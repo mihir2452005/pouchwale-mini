@@ -6,7 +6,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import PouchAnchor from "@/components/three/PouchAnchor";
 import { ArrowGo, Roll } from "@/components/ui/Hover";
 import { useReveals } from "@/animations/gsap";
-import { SIZES, sizeOf, type SizeId } from "@/lib/catalog";
+import type { SizeId } from "@/lib/catalog";
+import { useCatalog, useContent } from "@/content/SiteProvider";
 
 // The stage draws a Medium pouch at FIT of the box height and scales the others from it, so the three are true to each other.
 const FIT = 0.66, BASE_W = 160, BASE_H = 240;
@@ -19,6 +20,8 @@ export default function Sizes() {
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<SizeId>("m");
   const [seen, setSeen] = useState(false);
+  const { sizes: SIZES, sizeOf } = useCatalog();
+  const { sizes: c } = useContent();
   const dims = sizeOf(size).dims;
 
   // the pouches step in when the section arrives
@@ -34,12 +37,12 @@ export default function Sizes() {
     <section id="sizes" ref={scope} className="border-t-2 border-ink bg-pink py-24 md:py-32">
       <div className="container-pw">
         <div className="max-w-[640px]">
-          <p data-reveal className="eyebrow flex items-center gap-3 text-fg2"><span aria-hidden className="h-px w-10 bg-ink/40" />Size comparison</p>
+          <p data-reveal className="eyebrow flex items-center gap-3 text-fg2"><span aria-hidden className="h-px w-10 bg-ink/40" />{c.eyebrow}</p>
           <h2 data-reveal="lines" className="pw-h1 mt-6 text-white">
-            <span className="line-mask"><span>Three sizes,</span></span>
-            <span className="line-mask"><span className="text-yellow">side by side.</span></span>
+            <span className="line-mask"><span>{c.heading1}</span></span>
+            <span className="line-mask"><span className="text-yellow">{c.heading2}</span></span>
           </h2>
-          <p data-reveal="text" className="lead mt-6 max-w-[46ch]">Shown to scale against each other. Pick one to see its measurements.</p>
+          <p data-reveal="text" className="lead mt-6 max-w-[46ch]">{c.intro}</p>
         </div>
 
         <div data-reveal className="mt-14 grid items-stretch gap-8 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
@@ -89,8 +92,8 @@ export default function Sizes() {
                 </dl>
               </motion.div>
             </AnimatePresence>
-            <p className="meta mt-5">The gusset is the folded base that lets the pouch stand. Fill weight depends on how dense your product is, so check against a pack you already sell.</p>
-            <p className="meta mt-2">Dimensions are provisional until production signs them off.</p>
+            <p className="meta mt-5">{c.gussetNote}</p>
+            {c.provisionalNote && <p className="meta mt-2">{c.provisionalNote}</p>}
             <Link href={`/order?size=${size}`} className="btn btn-ink mt-auto self-start !mt-8"><Roll>{`Configure in ${sizeOf(size).name}`}</Roll> <ArrowGo /></Link>
           </div>
         </div>

@@ -1,22 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Lock } from "lucide-react";
 import { placeDemoOrder } from "@/app/actions";
 import { useCart } from "@/store/cart";
 import { scrollToY } from "@/components/layout/SmoothScroll";
-import { QTY_TOLERANCE, describe } from "@/lib/catalog";
+import { useCatalog, useContent, useFill } from "@/content/SiteProvider";
+import { track, visitorId } from "@/components/analytics/Beacon";
 
-const ACKS = [
-  { id: "shade", text: "Screen colours and the 3D preview are illustrative. The printed shade can differ slightly." },
-  { id: "tolerance", text: `My order is ±${QTY_TOLERANCE} pieces. Missing pieces are refunded automatically.` },
-  { id: "extras", text: "Extra pieces ship with my order. I get a payment link for them after dispatch." },
-  { id: "cancellation", text: "I have read the cancellation rule." },
-] as const;
-
-type AckId = (typeof ACKS)[number]["id"];
+// The four confirmations every order needs; their wording is edited in Admin → Website content → Checkout.
+const ACK_IDS = ["shade", "tolerance", "extras", "cancellation"] as const;
+type AckId = (typeof ACK_IDS)[number];
 
 /**
  * Checkout, as the second half of the Order page (id="checkout", so the cart drawer can jump straight here).
@@ -33,6 +29,22 @@ export default function Checkout() {
   const [acks, setAcks] = useState<Record<AckId, boolean>>({ shade: false, tolerance: false, extras: false, cancellation: false });
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const { describe } = useCatalog();
+  const { checkout: c } = useContent();
+  const fill = useFill();
+  const ACKS = ACK_IDS.map(id => ({
+    id, text: fill({ shade: c.ackShade, tolerance: c.ackTolerance, extras: c.ackExtras, cancellation: c.ackCancellation }[id]),
+  }));
+  const section = useRef<HTMLElement>(null);
+
+  // funnel: someone with something in the cart scrolled down to checkout
+  useEffect(() => {
+    const el = section.current;
+    if (!el || !items.length) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { track("checkout_view"); io.disconnect(); } }, { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [items.length]);
 
   const addressOk = form.name.length > 1 && form.address.length > 9 && /^\d{6}$/.test(form.pincode);
   const allAcks = Object.values(acks).every(Boolean);
@@ -44,7 +56,7 @@ export default function Checkout() {
     const res = await placeDemoOrder({
       items: items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })),
       mobile, ...form, acks,
-    });
+    }, visitorId());
     if (!res.ok) { setError(res.error); return; }
     saveOrder({ id: res.id, total: res.total, placedAt: res.placedAt, items, mobile });
     clear();
@@ -52,12 +64,12 @@ export default function Checkout() {
   });
 
   return (
-    <section id="checkout" className="border-t-2 border-ink">
+    <section id="checkout" ref={section} className="border-t-2 border-ink">
       <div className="border-b-2 border-ink bg-pink">
         <div className="container-pw pb-10 pt-12 md:pb-12 md:pt-14">
           <p className="chip !bg-yellow">Last step</p>
           <h2 className="pw-mega mt-5 text-white">Checkout</h2>
-          <p className="mt-5 max-w-[60ch] text-[18px] font-bold leading-[1.45] md:text-[20px]">Three short steps. Your order moves only after the payment is verified on our server.</p>
+          <p className="mt-5 max-w-[60ch] text-[18px] font-bold leading-[1.45] md:text-[20px]">{fill(c.intro)}</p>
         </div>
       </div>
       <div className="container-pw grid gap-8 pb-24 pt-10 md:pt-14 lg:grid-cols-[1.5fr_1fr] lg:gap-12">

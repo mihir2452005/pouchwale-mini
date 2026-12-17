@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { SIZES, QUANTITIES, type FinishId, type PRODUCTS } from "@/lib/catalog";
+import { QUANTITIES, type FinishId, type Product } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
 import { ArrowGo, Roll } from "@/components/ui/Hover";
 import PouchAnchor from "@/components/three/PouchAnchor";
 
-type Product = (typeof PRODUCTS)[number];
 const MEDIA = ["bg-yellow", "bg-blue"];
 const DISC = ["bg-pink", "bg-yellow"];
 
@@ -26,7 +26,7 @@ export default function ProductCard({ product, finish, index }: { product: Produ
         <p className="mt-3 text-[18px] font-bold">{product.tagline}</p>
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[16px]">
           <dt className="meta">Best for</dt><dd className="font-bold">{product.bestFor}</dd>
-          <dt className="meta">Sizes</dt><dd className="font-bold">{SIZES.map(s => s.name).join(" | ")}</dd>
+          <dt className="meta">Sizes</dt><dd className="font-bold">{useCatalog().sizes.map(s => s.name).join(" | ")}</dd>
           <dt className="meta">Quantities</dt><dd className="font-bold">{QUANTITIES.map(q => q.toLocaleString("en-IN")).join(" | ")} pcs</dd>
         </dl>
         <Link href={`/order?product=${product.id}`} className="btn btn-pink mt-8 self-start">

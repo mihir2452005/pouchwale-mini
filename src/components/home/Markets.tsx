@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { gsap } from "@/animations/gsap";
+import { useContent } from "@/content/SiteProvider";
 
-const MARKETS = ["Rice", "Grains", "Snacks", "Tea", "Spices", "Dry Fruits", "Pet Food", "Coffee", "Namkeen"];
 const SPEED = 55; // px per second
 const CATCH_UP = 0.002; // share of the gap to the target still left after one second: lower is snappier
 
@@ -13,6 +13,7 @@ const CATCH_UP = 0.002; // share of the gap to the target still left after one s
  */
 export default function Markets() {
   const root = useRef<HTMLElement>(null);
+  const MARKETS = useContent().markets.words.filter(Boolean);
 
   useEffect(() => {
     const el = root.current!;
@@ -72,8 +73,8 @@ export default function Markets() {
         {/* three copies: the loop shifts by one, so two must always cover even a very wide screen */}
         {[0, 1, 2].map(k => (
           <ul key={k} aria-hidden={k ? true : undefined} className="flex shrink-0 items-center">
-            {MARKETS.map(m => (
-              <li key={m} className="flex items-center">
+            {MARKETS.map((m, i) => (
+              <li key={i} className="flex items-center">
                 {/* all caps like every other display line; the top padding centres the caps on the dots */}
                 <span className="h-display whitespace-nowrap px-5 text-[30px] md:px-9 md:text-[44px]">{m}</span>
                 <span className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-ink bg-pink md:h-4 md:w-4" aria-hidden />

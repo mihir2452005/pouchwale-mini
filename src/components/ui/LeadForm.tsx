@@ -65,7 +65,6 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
         <p className="pw-h2 mt-6">{done.title}</p>
         <p className="mt-3 max-w-[48ch] text-[18px] font-semibold leading-[1.5]">{done.body}</p>
         <p className="meta mt-6 !text-ink">Reference {state.ref}</p>
-        <p className="meta mt-1 !text-ink">Staging preview: this form is not connected yet, so nothing was sent.</p>
       </motion.div>
     );
   }
@@ -108,6 +107,11 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
           </div>
         );
       })}
+      {errors.form?.[0] && (
+        <p role="alert" className="flex items-center gap-2 text-[15px] font-bold sm:col-span-2">
+          <CircleAlert aria-hidden size={18} strokeWidth={2.6} className="shrink-0 text-pink-shade" />{errors.form[0]}
+        </p>
+      )}
       <div className="flex flex-col items-start gap-4 pt-2 sm:col-span-2 sm:flex-row sm:items-center">
         <button type="submit" disabled={pending} className="btn btn-pink btn-pop">
           <Roll>{pending ? "Sending…" : submit}</Roll> <ArrowGo />

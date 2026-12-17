@@ -1,0 +1,84 @@
+import "server-only";
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { and, eq, gt, sql } from "drizzle-orm";
+import { getDb, schema } from "./db";
+import { randomToken, sha256 } from "./crypto";
+import { forbidden, unauthorized } from "./errors";
+import { ALL_PERMISSIONS, isPermission, type Permission } from "./permissions";
+
+export const ADMIN_COOKIE = "pwm_admin";
+const SESSION_DAYS = 7;
+
+export type Admin = {
+  id: string; email: string; name: string; isSuperadmin: boolean;
+  roleId: string | null; roleName: string | null; permissions: Permission[];
+};
+
+export async function clientInfo() {
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "unknown").trim();
+  return { ip, userAgent: h.get("user-agent")?.slice(0, 300) ?? null };
+}
+
+export async function createSession(adminId: string) {
+  const token = randomToken();
+  const { ip, userAgent } = await clientInfo();
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
+  const db = getDb();
+  await db.insert(schema.adminSessions).values({ tokenHash: sha256(token), adminId, expiresAt, ip, userAgent });
+  await db.update(schema.adminUsers).set({ lastLoginAt: new Date() }).where(eq(schema.adminUsers.id, adminId));
+  // housekeeping: drop expired sessions
+  await db.delete(schema.adminSessions).where(sql`${schema.adminSessions.expiresAt} < now()`);
+  (await cookies()).set(ADMIN_COOKIE, token, {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: expiresAt,
+  });
+}
+
+export async function destroySession() {
+  const jar = await cookies();
+  const token = jar.get(ADMIN_COOKIE)?.value;
+  if (token) await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.tokenHash, sha256(token)));
+  jar.delete(ADMIN_COOKIE);
+}
+
+/** Looks up the admin behind a session token. Disabled admins and expired sessions count as logged out. */
+export async function adminFromToken(token: string | undefined): Promise<Admin | null> {
+  if (!token) return null;
+  const db = getDb();
+  const [row] = await db
+    .select({ u: schema.adminUsers, role: schema.roles })
+    .from(schema.adminSessions)
+    .innerJoin(schema.adminUsers, eq(schema.adminUsers.id, schema.adminSessions.adminId))
+    .leftJoin(schema.roles, eq(schema.roles.id, schema.adminUsers.roleId))
+    .where(and(eq(schema.adminSessions.tokenHash, sha256(token)), gt(schema.adminSessions.expiresAt, new Date())))
+    .limit(1);
+  if (!row || !row.u.enabled) return null;
+  const permissions = row.u.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
+  return {
+    id: row.u.id, email: row.u.email, name: row.u.name, isSuperadmin: row.u.isSuperadmin,
+    roleId: row.u.roleId, roleName: row.u.isSuperadmin ? "Superadmin" : row.role?.name ?? null, permissions,
+  };
+}
+
+/** The logged-in admin for this request (read once per request). */
+export const getAdmin = cache(async () => adminFromToken((await cookies()).get(ADMIN_COOKIE)?.value));
+
+export const can = (admin: Admin | null, perm: Permission) => Boolean(admin?.permissions.includes(perm));
+
+/** For admin pages: sends logged-out visitors to the login page and shows "no access" for a missing permission. */
+export async function requireAdminPage(perm?: Permission) {
+  const admin = await getAdmin();
+  if (!admin) redirect("/admin/login");
+  if (perm && !can(admin, perm)) redirect("/admin?denied=" + encodeURIComponent(perm));
+  return admin;
+}
+
+/** For Server Actions: the backend check that matters (hiding a button is only convenience). */
+export async function requireAdminAction(perm?: Permission) {
+  const admin = await getAdmin();
+  if (!admin) throw unauthorized();
+  if (perm && !can(admin, perm)) throw forbidden();
+  return admin;
+}

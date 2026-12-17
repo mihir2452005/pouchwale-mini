@@ -4,10 +4,9 @@ import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus, Search, X } from "lucide-react";
 import { useReveals } from "@/animations/gsap";
-import { FAQ, FAQ_TOPICS, type FaqTopic } from "@/lib/faq";
+import { useContent, useFill } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const TOPICS = [{ id: "all", name: "All" }, ...FAQ_TOPICS] as const;
 
 /** Wraps every place the search words appear, so the eye lands on the match. */
 function mark(text: string, query: string): ReactNode {
@@ -20,24 +19,29 @@ function mark(text: string, query: string): ReactNode {
 /** Every question on one screen: type to filter as you go, or narrow by topic. */
 export default function Faq() {
   const scope = useReveals<HTMLElement>();
+  const { faq: c } = useContent();
+  const fill = useFill();
+  // [question, answer, topic], with company and catalog details filled in
+  const FAQ = c.questions.filter(x => x.q.trim()).map(x => [fill(x.q), fill(x.a), x.topic] as const);
+  const TOPICS = [{ id: "all", name: "All" }, ...c.topics.filter(t => t.id && FAQ.some(f => f[2] === t.id))];
   const [query, setQuery] = useState("");
-  const [topic, setTopic] = useState<FaqTopic | "all">("all");
-  const [picked, setPicked] = useState<string | null>(FAQ[0][0]);
+  const [topic, setTopic] = useState<string>("all");
+  const [picked, setPicked] = useState<string | null>(FAQ[0]?.[0] ?? null);
 
   const q = query.trim();
   const needle = q.toLowerCase();
   const list = FAQ.filter(([question, answer, t]) =>
     (topic === "all" || t === topic) && (!needle || question.toLowerCase().includes(needle) || answer.toLowerCase().includes(needle)));
-  const countOf = (id: FaqTopic | "all") => (id === "all" ? FAQ.length : FAQ.filter(f => f[2] === id).length);
+  const countOf = (id: string) => (id === "all" ? FAQ.length : FAQ.filter(f => f[2] === id).length);
 
   return (
     <section id="faq" ref={scope} className="border-t-2 border-ink bg-white py-24 md:py-32">
       <div className="container-pw grid gap-12 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
         <div className="lg:sticky lg:top-[104px] lg:self-start">
-          <p data-reveal className="eyebrow flex items-center gap-3 text-fg2"><span aria-hidden className="h-px w-10 bg-ink/40" />Questions</p>
+          <p data-reveal className="eyebrow flex items-center gap-3 text-fg2"><span aria-hidden className="h-px w-10 bg-ink/40" />{c.eyebrow}</p>
           <h2 data-reveal="lines" className="pw-h1 mt-6">
-            <span className="line-mask"><span>Before</span></span>
-            <span className="line-mask"><span className="text-pink-shade">you order.</span></span>
+            <span className="line-mask"><span>{c.heading1}</span></span>
+            <span className="line-mask"><span className="text-pink-shade">{c.heading2}</span></span>
           </h2>
 
           <div data-reveal className="mt-8">
@@ -102,8 +106,8 @@ export default function Faq() {
 
           {list.length === 0 && (
             <div className="py-10">
-              <p className="pw-h3">No answer for that yet.</p>
-              <p className="mt-3 max-w-[44ch] text-[16px] font-medium leading-[1.6] text-fg2">Try a different word, or ask us directly — a person from the Mini team gets back to you.</p>
+              <p className="pw-h3">{c.emptyTitle}</p>
+              <p className="mt-3 max-w-[44ch] text-[16px] font-medium leading-[1.6] text-fg2">{c.emptyBody}</p>
               <div className="mt-6 flex flex-wrap items-center gap-6">
                 <a href="#contact" className="btn btn-ink">Ask us</a>
                 <button type="button" className="link-action" onClick={() => { setQuery(""); setTopic("all"); }}>Show every question</button>

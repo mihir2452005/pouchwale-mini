@@ -1,10 +1,12 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { FINISHES, type FinishId } from "@/lib/catalog";
+import type { FinishId } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
 
 /** Segmented control: one pill slides between the options. */
 export default function FinishToggle({ value, onChange, id }: { value: FinishId; onChange: (f: FinishId) => void; id: string }) {
+  const FINISHES = useCatalog().finishes;
   return (
     <div role="radiogroup" aria-label="Finish" className="inline-flex rounded-full border-2 border-ink bg-yellow-tint p-[3px]">
       {FINISHES.map(f => (

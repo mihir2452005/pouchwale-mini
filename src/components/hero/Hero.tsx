@@ -7,15 +7,10 @@ import PouchAnchor from "@/components/three/PouchAnchor";
 import DigitRoll from "@/components/pricing/DigitRoll";
 import { gsap, useGSAP } from "@/animations/gsap";
 import { INTRO_DONE } from "@/components/intro/keys";
-import { DEFAULT_CONFIG, productOf } from "@/lib/catalog";
+import { DEFAULT_CONFIG } from "@/lib/catalog";
+import { useCatalog, useContent, useFill } from "@/content/SiteProvider";
 import QuickConfig, { type QuickChoice } from "./QuickConfig";
 import WaveRibbon from "./WaveRibbon";
-
-const FACTS = [
-  { value: "500", label: "Pieces minimum" },
-  { value: "9", label: "Working days to dispatch" },
-  { value: "2", label: "Finishes: matte or gloss" },
-];
 
 /**
  * Home hero in the loud brand look: blue field, white capital headline, the live 3D pouch on a pink blob with the
@@ -26,6 +21,9 @@ export default function Hero() {
   // the 3D pouch stays out of sight until the entrance reaches it (straight away when motion is reduced)
   const [pouchIn, setPouchIn] = useState(() => typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [choice, setChoice] = useState<QuickChoice>({ product: "standup-zipper", finish: DEFAULT_CONFIG.finish, size: DEFAULT_CONFIG.size });
+  const { productOf } = useCatalog();
+  const { hero } = useContent();
+  const fill = useFill();
   const product = productOf(choice.product);
 
   useGSAP(() => {
@@ -58,23 +56,20 @@ export default function Hero() {
     <section id="top" ref={root} className="loud relative overflow-hidden bg-blue text-ink">
       <div className="container-pw grid items-center gap-12 pb-12 pt-12 md:pb-14 md:pt-[72px] min-[961px]:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="min-w-0">
-          <p className="hero-kicker loud-chip bg-yellow">Custom printed stand-up pouches</p>
+          <p className="hero-kicker loud-chip bg-yellow">{hero.kicker}</p>
           <h1 className="hero-title loud-display mt-5 text-[clamp(48px,6.67vw,96px)] text-white">
-            <span className="block">Packaging</span>
-            <span className="block">that moves</span>
+            <span className="block">{hero.line1}</span>
+            <span className="block">{hero.line2}</span>
             <span className="block">
-              <span className="pw-stamp mr-[0.24em] inline-block rounded-lg bg-yellow px-[0.22em] pt-[0.04em] align-[0.24em] text-[0.56em] leading-[1.2] text-ink">Your</span>brand
+              <span className="pw-stamp mr-[0.24em] inline-block rounded-lg bg-yellow px-[0.22em] pt-[0.04em] align-[0.24em] text-[0.56em] leading-[1.2] text-ink">{hero.stamp}</span>{hero.line3}
             </span>
-            <span className="block">forward.</span>
+            <span className="block">{hero.line4}</span>
           </h1>
           <div className="hero-copy">
-            <p className="mt-7 max-w-[520px] text-[19px] font-bold leading-[1.45] text-white md:text-[20px]">
-              Design your pouch, get instant pricing and bring your packaging to life.
-              We dispatch in 9 working days — or you get your money back.
-            </p>
+            <p className="mt-7 max-w-[520px] text-[19px] font-bold leading-[1.45] text-white md:text-[20px]">{fill(hero.copy)}</p>
             <div className="mt-8 flex flex-wrap items-center gap-x-[18px] gap-y-4">
-              <Link href="/order" className="loud-btn loud-btn-pop">Create your pouch <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></Link>
-              <a href="#products" className="loud-btn loud-btn-outline">Explore products <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
+              <Link href="/order" className="loud-btn loud-btn-pop">{hero.ctaPrimary} <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></Link>
+              <a href="#products" className="loud-btn loud-btn-outline">{hero.ctaSecondary} <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
             </div>
           </div>
         </div>
@@ -86,7 +81,7 @@ export default function Hero() {
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.7} rotY={0.32} turn={0}
               label={`Illustrative 3D preview of the ${product.name}`} className="absolute inset-0" />
-            <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white">Illustrative 3D preview</figcaption>
+            <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white">{hero.previewTag}</figcaption>
             <span aria-hidden className="hero-spark absolute right-[14%] top-[52px] text-yellow sm:right-[22%]">
               <Sparkle size={34} strokeWidth={1.6} stroke="#111111" fill="currentColor" className="pw-twinkle" />
             </span>
@@ -101,10 +96,10 @@ export default function Hero() {
 
       <div className="border-b-2 border-ink bg-yellow">
         <dl className="hero-facts container-pw grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-x-8 gap-y-6 pb-[52px] pt-2">
-          {FACTS.map(f => (
-            <div key={f.label} className="flex flex-row-reverse items-center justify-end gap-4">
+          {hero.facts.map((f, i) => (
+            <div key={i} className="flex flex-row-reverse items-center justify-end gap-4">
               <dt className="loud-caps max-w-[190px] text-[18px] leading-[1.15] md:text-[20px]">{f.label}</dt>
-              <dd className="loud-display text-[60px] md:text-[72px]"><DigitRoll value={f.value} /></dd>
+              <dd className="loud-display text-[60px] md:text-[72px]"><DigitRoll value={f.value.replace(/\D/g, "") || "0"} /></dd>
             </div>
           ))}
         </dl>

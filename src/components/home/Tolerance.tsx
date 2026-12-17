@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import { useReveals } from "@/animations/gsap";
-import { QTY_TOLERANCE } from "@/lib/catalog";
+import { useCatalog, useContent, useFill } from "@/content/SiteProvider";
 
 const ORDERED = 1000;
-const MIN = ORDERED - QTY_TOLERANCE, MAX = ORDERED + QTY_TOLERANCE;
 const n = (v: number) => v.toLocaleString("en-IN");
 
 /** The ±200 rule as something to try: drag the slider to change how many pieces were made and read what happens. */
 export default function Tolerance() {
   const scope = useReveals<HTMLElement>();
+  const QTY_TOLERANCE = useCatalog().qtyTolerance;
+  const { tolerance: c } = useContent();
+  const fill = useFill();
+  const MIN = ORDERED - QTY_TOLERANCE, MAX = ORDERED + QTY_TOLERANCE;
   const [made, setMade] = useState(ORDERED);
   const diff = made - ORDERED;
   const result = diff < 0
@@ -24,12 +27,10 @@ export default function Tolerance() {
       <div className="container-pw grid items-center gap-12 md:grid-cols-[1fr_1.1fr] md:gap-16">
         <div>
           <h2 data-reveal="lines" className="pw-h1">
-            <span className="line-mask"><span>Pay only for</span></span>
-            <span className="line-mask"><span>what we make.</span></span>
+            <span className="line-mask"><span>{c.heading1}</span></span>
+            <span className="line-mask"><span>{c.heading2}</span></span>
           </h2>
-          <p data-reveal="text" className="lead mt-6 max-w-[42ch]">
-            Every print run varies a little, so each order is ±{QTY_TOLERANCE} pieces. If we make fewer, you get the difference back — automatically.
-          </p>
+          <p data-reveal="text" className="lead mt-6 max-w-[42ch]">{fill(c.body)}</p>
         </div>
 
         <div data-reveal className="stamp p-6 md:p-8">

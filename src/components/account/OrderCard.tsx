@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, RotateCcw } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
 import { openCart } from "@/store/ui";
-import { addWorkingDays, describe, fmtDate, inr, DISPATCH_WORKING_DAYS } from "@/lib/catalog";
+import { addWorkingDays, fmtDate, inr } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const STAGES = [
@@ -19,7 +20,7 @@ const STAGES = [
 const CURRENT = 1;
 
 /** Working days (Mon–Sat) that have fully passed since a date, capped at the promise. */
-function workingDaysSince(from: Date, now: number) {
+function workingDaysSince(from: Date, now: number, DISPATCH_WORKING_DAYS: number) {
   let n = 0;
   for (let d = addWorkingDays(from, 1); d.getTime() <= now && n < DISPATCH_WORKING_DAYS; d = addWorkingDays(d, 1)) n++;
   return n;
@@ -28,11 +29,12 @@ function workingDaysSince(from: Date, now: number) {
 /** One order: what was bought, reorder, and its tracking, opened in place instead of on another page. */
 export default function OrderCard({ order, defaultOpen = false }: { order: DemoOrder; defaultOpen?: boolean }) {
   const { add } = useCart();
+  const { describe, dispatchDays: DISPATCH_WORKING_DAYS } = useCatalog();
   const [open, setOpen] = useState(defaultOpen);
   const [now] = useState(() => Date.now());
   const approved = new Date(order.placedAt);
   const dueBy = addWorkingDays(approved, DISPATCH_WORKING_DAYS);
-  const used = workingDaysSince(approved, now);
+  const used = workingDaysSince(approved, now, DISPATCH_WORKING_DAYS);
 
   const reorder = () => { order.items.forEach(it => add(it, it.artworkName)); openCart(); };
 

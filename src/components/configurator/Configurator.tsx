@@ -7,10 +7,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, FileUp, ShoppingBag, Upload } from "lucide-react";
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
-import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, QTY_TOLERANCE, describe, inr, productOf, sizeOf,
-  type Config, type ProductId,
-} from "@/lib/catalog";
+import { DEFAULT_CONFIG, QUANTITIES, inr, type Config, type ProductId } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
+import { track } from "@/components/analytics/Beacon";
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
@@ -21,6 +20,7 @@ const PREVIEWABLE = ["image/png", "image/jpeg", "image/webp"];
 export default function Configurator() {
   const params = useSearchParams();
   const { add } = useCart();
+  const { products: PRODUCTS, finishes: FINISHES, sizes: SIZES, qtyTolerance: QTY_TOLERANCE, describe, productOf, sizeOf } = useCatalog();
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
@@ -45,7 +45,7 @@ export default function Configurator() {
   // Each step turns the pouch to show something different.
   useEffect(() => { spin.current = [0.35, 0.7, -0.5, 0.35, 0, Math.PI][step]; }, [step]);
 
-  const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
+  const set = <K extends keyof Config>(k: K, v: Config[K]) => { track("configure"); setConfig(c => ({ ...c, [k]: v })); };
   const go = (n: number) => { setDir(n > step ? 1 : -1); setStep(Math.max(0, Math.min(STEPS.length - 1, n))); };
 
   const onFile = (f: File | undefined) => {
@@ -56,6 +56,7 @@ export default function Configurator() {
 
   const addToCart = () => {
     add(config, artwork?.name);
+    track("add_to_cart");
     setAdded(true);
     setTimeout(() => { openCart(); setAdded(false); }, 700);
   };

@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { lockScroll } from "@/components/layout/SmoothScroll";
-import { DOCS } from "./docs";
+import { useLegalDocs } from "./docs";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -20,6 +20,7 @@ export default function LegalDrawer() {
   const router = useRouter();
   const still = useReducedMotion();
   const panel = useRef<HTMLDivElement>(null);
+  const DOCS = useLegalDocs();
   const doc = DOCS.find(d => d.id === params.get("legal"));
   const open = !!doc;
 

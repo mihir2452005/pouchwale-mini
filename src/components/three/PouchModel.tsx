@@ -3,7 +3,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { SIZES, type FinishId, type SizeId } from "@/lib/catalog";
+import type { FinishId, SizeId } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
 import { BASE, POUCH_H, pouchGeometry } from "./pouchGeometry";
 import { plainBack, sampleBack, sampleFront, sealBump } from "./pouchTextures";
 
@@ -53,7 +54,7 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
     return () => { alive = false; made?.front.dispose(); made?.back.dispose(); made?.bump.dispose(); };
   }, [artworkUrl]);
 
-  const dims = SIZES.find(s => s.id === size)!.dims;
+  const dims = useCatalog().sizeOf(size).dims;
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);

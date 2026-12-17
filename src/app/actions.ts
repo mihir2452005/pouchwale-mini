@@ -2,6 +2,10 @@
 
 import { z } from "zod";
 import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
+import { CheckoutSchema, createOrder, recordEvent } from "@/server/store";
+import { clientInfo } from "@/server/auth";
+import { rateLimit } from "@/server/rate-limit";
+import { AppError, log } from "@/server/errors";
 
 /** Server Function: instant price for one configuration. */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -11,29 +15,30 @@ export async function getQuote(config: unknown): Promise<Quote> {
 /** Server Function: price a whole cart (re-priced on the server, never trusted from the browser). */
 export async function quoteCart(items: unknown) {
   const parsed = z.array(ConfigSchema).max(20).parse(items);
-  const lines = parsed.map(c => priceFor(c));
+  const lines = await Promise.all(parsed.map(c => priceFor(c)));
   const sum = (k: keyof Quote) => lines.reduce((a, l) => a + (l[k] as number), 0);
   return { lines, subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total") };
 }
 
-const CheckoutSchema = z.object({
-  items: z.array(ConfigSchema).min(1).max(20),
-  mobile: z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
-  name: z.string().min(2),
-  address: z.string().min(10),
-  pincode: z.string().regex(/^\d{6}$/),
-  acks: z.object({ shade: z.literal(true), tolerance: z.literal(true), extras: z.literal(true), cancellation: z.literal(true) }),
-});
-
 /**
- * STAGING DEMO ONLY. In Phase 5 this creates a Razorpay order, and the order is
- * marked paid only after the server verifies the payment signature/webhook.
- * Here no payment is taken: it validates the checkout and returns a demo order id.
+ * STAGING DEMO: no payment is taken. The order is validated, re-priced on the server and saved to the database,
+ * so it appears in the admin panel. In Phase 5 this creates a Razorpay order, and the order is marked paid only
+ * after the server verifies the payment signature/webhook.
  */
-export async function placeDemoOrder(input: unknown) {
+export async function placeDemoOrder(input: unknown, visitorId?: string) {
   const result = CheckoutSchema.safeParse(input);
   if (!result.success) return { ok: false as const, error: result.error.issues[0]?.message ?? "Check your details" };
-  const quote = await quoteCart(result.data.items);
-  const id = "PWM-" + Math.floor(100000 + Math.random() * 900000);
-  return { ok: true as const, id, total: quote.total, placedAt: new Date().toISOString() };
+  try {
+    const { ip } = await clientInfo();
+    await rateLimit(`order:${ip}`, 10, 600);
+    const order = await createOrder(result.data);
+    if (visitorId && /^[\w-]{8,64}$/.test(visitorId)) {
+      await recordEvent({ type: "order_placed", visitorId, path: "/order" }).catch(() => {});
+    }
+    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
+  } catch (err) {
+    if (err instanceof AppError) return { ok: false as const, error: err.message };
+    log("error", "placeDemoOrder failed", { err: String(err) });
+    return { ok: false as const, error: "We couldn't place your order just now. Please try again in a minute." };
+  }
 }

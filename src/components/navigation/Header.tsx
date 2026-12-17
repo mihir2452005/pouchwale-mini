@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Menu, ShoppingBag, User, X } from "lucide-react";
-import { LEGAL, SECTIONS } from "@/lib/nav";
+import { LEGAL, SECTION_IDS, sectionsFrom } from "@/lib/nav";
+import { useContent } from "@/content/SiteProvider";
 import { useCart } from "@/store/cart";
 import { openCart } from "@/store/ui";
 import Logo from "@/components/ui/Logo";
@@ -23,6 +24,8 @@ export default function Header() {
   const { items, ready } = useCart();
   const path = usePathname();
   const home = path === "/";
+  const { nav } = useContent();
+  const SECTIONS = sectionsFrom(nav);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   // the menu is only "open" for the path it was opened on, so it closes itself on navigation
@@ -37,7 +40,7 @@ export default function Header() {
     const io = new IntersectionObserver(entries => {
       for (const e of entries) if (e.isIntersecting) setSeen(e.target.id === "top" ? null : e.target.id);
     }, { rootMargin: "-40% 0px -55% 0px" });
-    for (const id of ["top", ...SECTIONS.map(s => s[0])]) {
+    for (const id of ["top", ...SECTION_IDS]) {
       const el = document.getElementById(id);
       if (el) io.observe(el);
     }
@@ -109,7 +112,7 @@ export default function Header() {
                 )}
               </AnimatePresence>
             </button>
-            <Link href="/order" className="loud-btn loud-btn-ink hidden md:inline-flex">Design your pouch</Link>
+            <Link href="/order" className="loud-btn loud-btn-ink hidden md:inline-flex">{nav.cta}</Link>
             <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls="site-menu"
               aria-label={open ? "Close menu" : "Menu"} className={`${round} min-[1100px]:hidden ${open ? "!bg-ink !text-white" : ""}`}>
               {open ? <X size={20} strokeWidth={2.4} aria-hidden /> : <Menu size={20} strokeWidth={2.4} aria-hidden />}
@@ -135,7 +138,7 @@ export default function Header() {
                 ))}
               </ul>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href="/order" className="loud-btn loud-btn-pop">Design your pouch</Link>
+                <Link href="/order" className="loud-btn loud-btn-pop">{nav.cta}</Link>
                 <Link href="/account" className="loud-btn loud-btn-outline">Orders &amp; tracking</Link>
               </div>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-fg2">

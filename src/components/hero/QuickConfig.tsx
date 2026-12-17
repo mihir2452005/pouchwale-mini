@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { getQuote } from "@/app/actions";
-import { FINISHES, PRODUCTS, SIZES, inr, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
+import { inr, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
 import { ArrowRight } from "lucide-react";
 import Segmented from "@/components/ui/Segmented";
 
 export type QuickChoice = { product: ProductId; finish: FinishId; size: SizeId };
 
 const QTY = 1000;
-const PRODUCT_OPTIONS = PRODUCTS.map(p => ({ id: p.id, name: p.zipper ? "With zipper" : "Stand-up" }));
 
 type Price = { state: "loading" } | { state: "ready"; perPiece: number } | { state: "error" };
 
@@ -20,6 +20,8 @@ type Price = { state: "loading" } | { state: "ready"; perPiece: number } | { sta
  * The price always comes from the server; this component only displays it.
  */
 export default function QuickConfig({ value, onChange }: { value: QuickChoice; onChange: (v: QuickChoice) => void }) {
+  const { products: PRODUCTS, finishes: FINISHES, sizes: SIZES, sizeOf } = useCatalog();
+  const PRODUCT_OPTIONS = PRODUCTS.map(p => ({ id: p.id, name: p.zipper ? "With zipper" : "Stand-up" }));
   const [price, setPrice] = useState<Price>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
 

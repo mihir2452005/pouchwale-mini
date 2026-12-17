@@ -10,7 +10,8 @@ import { useCart } from "@/store/cart";
 import { closeCart, useCartOpen } from "@/store/ui";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
-import { describe, inr, productOf } from "@/lib/catalog";
+import { inr } from "@/lib/catalog";
+import { useCatalog } from "@/content/SiteProvider";
 
 type CartQuote = Awaited<ReturnType<typeof quoteCart>>;
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -24,6 +25,7 @@ export default function CartDrawer() {
   const path = usePathname();
   const still = useReducedMotion();
   const { items, remove, ready } = useCart();
+  const { describe, productOf } = useCatalog();
   const [fetched, setFetched] = useState<{ for: string; quote: CartQuote } | null>(null);
   const [failed, setFailed] = useState(false);
   const [, start] = useTransition();

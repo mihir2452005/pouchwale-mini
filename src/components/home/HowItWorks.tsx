@@ -4,29 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BadgePercent, Check, CreditCard, Image as ImageIcon, Layers, Plus, Timer, Truck, type LucideIcon } from "lucide-react";
 import { useReveals } from "@/animations/gsap";
+import { useContent, useFill } from "@/content/SiteProvider";
 
 type Step = { title: string; body: string; icon: LucideIcon; tint: string; points: string[] };
 
-// The customer flow from roadmap §01: configure → instant price → artwork → pay → 9-day clock → track.
-const STEPS: Step[] = [
-  { title: "Configure", icon: Layers, tint: "bg-pink",
-    body: "Pick your pouch, finish, size and quantity — one simple step at a time.",
-    points: ["Stand-Up or Stand-Up + Zipper", "Matte or Gloss", "500, 1,000 or 2,000 pieces"] },
-  { title: "Instant price", icon: BadgePercent, tint: "bg-blue",
-    body: "Your full price appears the moment you choose — calculated on our server, never guessed.",
-    points: ["Price per piece", "GST shown up front", "Shipping included in the breakdown"] },
-  { title: "Upload artwork", icon: ImageIcon, tint: "bg-orange",
-    body: "Upload now or after payment — your call. See it on a 3D pouch right away.",
-    points: ["Templates for every size", "Our team reviews every file", "Upload is not approval"] },
-  { title: "Pay securely", icon: CreditCard, tint: "bg-yellow",
-    body: "Pay with Razorpay. Every payment is verified on our server before your order moves.",
-    points: ["Login with mobile + OTP", "Every rule shown before you pay", "UPI, cards or netbanking"] },
-  { title: "9-day clock", icon: Timer, tint: "bg-pink",
-    body: "The moment our team approves your artwork, your 9-working-day dispatch clock starts.",
-    points: ["Live countdown in your account", "Missed it? Full refund", "You still get your pouches"] },
-  { title: "Track & receive", icon: Truck, tint: "bg-blue",
-    body: "Courier name and AWB number land in your account the day we dispatch.",
-    points: ["Order tracking", "Payment history and invoices", "One-click reorder"] },
+// Icon and colour follow the step's position; the words come from Admin → Website content → How it works.
+const LOOKS: { icon: LucideIcon; tint: string }[] = [
+  { icon: Layers, tint: "bg-pink" }, { icon: BadgePercent, tint: "bg-blue" }, { icon: ImageIcon, tint: "bg-orange" },
+  { icon: CreditCard, tint: "bg-yellow" }, { icon: Timer, tint: "bg-pink" }, { icon: Truck, tint: "bg-blue" },
 ];
 const DWELL = 5200; // ms each step stays up while the section plays on its own
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -34,8 +19,8 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 function Points({ step }: { step: Step }) {
   return (
     <ul className="grid gap-3">
-      {step.points.map(p => (
-        <li key={p} className="flex items-center gap-3 text-[16px] font-semibold">
+      {step.points.map((p, i) => (
+        <li key={i} className="flex items-center gap-3 text-[16px] font-semibold">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow text-ink"><Check size={14} strokeWidth={3} aria-hidden /></span>
           {p}
         </li>
@@ -53,7 +38,10 @@ export default function HowItWorks() {
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
   const touched = useRef(false);
-  const step = STEPS[active];
+  const { how: c } = useContent();
+  const fill = useFill();
+  const STEPS: Step[] = c.steps.map((st, i) => ({ ...st, body: fill(st.body), points: st.points.filter(Boolean), ...LOOKS[i % LOOKS.length] }));
+  const step = STEPS[Math.min(active, STEPS.length - 1)];
 
   // play only while the section is on screen, and never once the visitor has chosen a step or prefers reduced motion
   useEffect(() => {
@@ -70,15 +58,16 @@ export default function HowItWorks() {
   }, [playing, active]);
 
   const choose = (i: number) => { touched.current = true; setPlaying(false); setActive(i); };
+  if (!step) return null;
 
   return (
     <section id="how" ref={scope} className="border-t-2 border-ink bg-white py-24 md:py-32">
       <div className="container-pw">
         <div className="max-w-[640px]">
-          <p data-reveal className="eyebrow flex items-center gap-3 text-fg2"><span aria-hidden className="h-px w-10 bg-ink/40" />How it works</p>
+          <p data-reveal className="eyebrow flex items-center gap-3 text-fg2"><span aria-hidden className="h-px w-10 bg-ink/40" />{c.eyebrow}</p>
           <h2 data-reveal="lines" className="pw-h1 mt-6">
-            <span className="line-mask"><span>Six steps from idea</span></span>
-            <span className="line-mask"><span className="text-pink-shade">to dispatch.</span></span>
+            <span className="line-mask"><span>{c.heading1}</span></span>
+            <span className="line-mask"><span className="text-pink-shade">{c.heading2}</span></span>
           </h2>
         </div>
 
@@ -87,7 +76,7 @@ export default function HowItWorks() {
             {STEPS.map((s, i) => {
               const on = i === active;
               return (
-                <li key={s.title} className="relative border-b-2 border-ink">
+                <li key={i} className="relative border-b-2 border-ink">
                   <button type="button" aria-expanded={on} aria-controls={`how-panel-${i}`} id={`how-tab-${i}`} onClick={() => choose(i)}
                     className="group flex w-full items-center gap-5 py-5 text-left md:py-6">
                     <span className={`h-display w-12 text-[30px] leading-none tabular-nums transition-colors duration-300 ${on ? "text-pink-shade" : "text-ink/30 group-hover:text-ink"}`}>{String(i + 1).padStart(2, "0")}</span>

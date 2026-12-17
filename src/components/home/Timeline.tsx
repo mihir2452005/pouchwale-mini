@@ -6,17 +6,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, RotateCcw } from "lucide-react";
 import { useWebGL } from "@/components/three/webgl";
 import { useReveals } from "@/animations/gsap";
-import { DISPATCH_WORKING_DAYS } from "@/lib/catalog";
+import { useContent, useFill } from "@/content/SiteProvider";
 
-const LAST = DISPATCH_WORKING_DAYS;
+// The day-by-day animation is drawn for a 9-working-day run; the words around it are edited in the admin panel.
+const LAST = 9;
 
 /** What happens on which working day. Indicative: the guarantee is the dispatch on the last day, not each step. */
-const PHASES = [
-  { from: 0, to: 0, label: "Day 0", short: "Approved", title: "Artwork approved", body: "Your payment is in and our team has checked and approved your artwork. That approval starts the clock." },
-  { from: 1, to: 6, label: "Days 1–6", short: "Production", title: "Printing and pouch making", body: "Your design is printed, finished in matte or gloss, then formed and sealed into stand-up pouches." },
-  { from: 7, to: 8, label: "Days 7–8", short: "Quality check", title: "Quality check", body: "Pouches from your run are inspected for print, seals and size before anything is packed." },
-  { from: 9, to: LAST, label: `Day ${LAST}`, short: "Dispatch", title: "Packed and dispatched", body: "Cartons are sealed and handed to the courier. The clock stops when your order leaves with an AWB number." },
-] as const;
+const RANGES = [{ from: 0, to: 0 }, { from: 1, to: 6 }, { from: 7, to: 8 }, { from: 9, to: LAST }] as const;
 
 /** What the pouch is doing in the animation on each working day. Illustrative, like the schedule itself. */
 const WORK = ["Artwork approved", "Printing", "Printing", "Folding", "Sealing the sides", "Closing the zipper", "Pouch formed", "Quality check", "Quality check", "Packed for dispatch"];
@@ -24,13 +20,8 @@ const CHECKS = ["Print", "Seals", "Size"];
 
 const PromiseScene = dynamic(() => import("./PromiseScene"), { ssr: false });
 
-const RULES = [
-  { title: "Missed it? Full refund.", body: "Everything you paid comes back — and your pouches still reach you." },
-  { title: "A fair clock", body: "If a change on your side causes a delay, the clock restarts from the new approval." },
-  { title: "Honest limits", body: "Events outside our control are not covered. Everything else is on us." },
-];
 
-const phaseOf = (day: number) => PHASES.findIndex(p => day >= p.from && day <= p.to);
+const phaseOf = (day: number) => RANGES.findIndex(p => day >= p.from && day <= p.to);
 const STEP = 1250; // ms per working day while the section plays through once
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -50,6 +41,13 @@ export default function Timeline() {
   const [near, setNear] = useState(false);       // close enough to load the 3D scene
   const [onScreen, setOnScreen] = useState(false);
   const touched = useRef(false);
+  const { promise: c } = useContent();
+  const fill = useFill();
+  const PHASES = RANGES.map((r, i) => {
+    const t = c.phases[i] ?? { label: "", short: "", title: "", body: "" };
+    return { ...r, label: fill(t.label), short: fill(t.short), title: fill(t.title), body: fill(t.body) };
+  });
+  const RULES = c.rules.map(r => ({ title: fill(r.title), body: fill(r.body) }));
   const phase = phaseOf(day);
   const p = PHASES[phase];
 
@@ -83,15 +81,13 @@ export default function Timeline() {
       <div className="container-pw">
         <div className="grid items-end gap-8 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
           <div>
-            <p data-reveal className="eyebrow flex items-center gap-3"><span aria-hidden className="h-px w-10" />The {LAST}-day promise</p>
+            <p data-reveal className="eyebrow flex items-center gap-3"><span aria-hidden className="h-px w-10" />{fill(c.eyebrow)}</p>
             <h2 data-reveal="lines" className="pw-h1 mt-6 text-white">
-              <span className="line-mask"><span>Dispatched on time.</span></span>
-              <span className="line-mask"><span className="text-yellow">Or your money back.</span></span>
+              <span className="line-mask"><span>{c.heading1}</span></span>
+              <span className="line-mask"><span className="text-yellow">{c.heading2}</span></span>
             </h2>
           </div>
-          <p data-reveal="text" className="lead max-w-[44ch]">
-            The clock starts when our team approves your artwork and stops when your order leaves with an AWB number.
-          </p>
+          <p data-reveal="text" className="lead max-w-[44ch]">{fill(c.intro)}</p>
         </div>
 
         <div data-reveal className="mt-14 grid items-center gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
@@ -196,7 +192,7 @@ export default function Timeline() {
 
         <dl data-reveal="stagger" className="mt-16 grid gap-5 md:grid-cols-3">
           {RULES.map((r, i) => (
-            <div key={r.title} className={`stamp p-6 md:p-7 ${["", "md:rotate-[0.6deg]", "md:-rotate-[0.6deg]"][i]}`}>
+            <div key={i} className={`stamp p-6 md:p-7 ${["", "md:rotate-[0.6deg]", "md:-rotate-[0.6deg]"][i % 3]}`}>
               <dt className="pw-h4">{r.title}</dt>
               <dd className="mt-3 text-[16px] font-semibold leading-[1.55] text-fg2">{r.body}</dd>
             </div>
