@@ -1,0 +1,158 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, Trash2, X } from "lucide-react";
+import { quoteCart } from "@/app/actions";
+import { useCart } from "@/store/cart";
+import { closeCart, useCartOpen } from "@/store/ui";
+import AnimatedPrice from "@/components/pricing/AnimatedPrice";
+import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
+import { describe, inr, productOf } from "@/lib/catalog";
+
+type CartQuote = Awaited<ReturnType<typeof quoteCart>>;
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * The cart, as a panel that slides in from the right on any page. Prices are always re-read from the server;
+ * nothing here adds amounts up in the browser.
+ */
+export default function CartDrawer() {
+  const open = useCartOpen();
+  const path = usePathname();
+  const still = useReducedMotion();
+  const { items, remove, ready } = useCart();
+  const [fetched, setFetched] = useState<{ for: string; quote: CartQuote } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [, start] = useTransition();
+  const panel = useRef<HTMLDivElement>(null);
+
+  // a quote only counts for the exact set of items it was asked for
+  const sig = items.map(i => i.key).join(",");
+  const quote = fetched?.for === sig ? fetched.quote : null;
+  const count = ready ? items.length : 0;
+
+  useEffect(() => {
+    if (!open || !ready || !items.length) return;
+    let stale = false;
+    start(async () => {
+      try {
+        const q = await quoteCart(items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })));
+        if (!stale) { setFetched({ for: sig, quote: q }); setFailed(false); }
+      } catch { if (!stale) setFailed(true); }
+    });
+    return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sig stands for the items
+  }, [open, ready, sig]);
+
+  // moving to another page closes it
+  useEffect(() => closeCart, [path]);
+
+  // while open: page holds still, Escape closes, focus stays inside and returns to where it came from
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    lockScroll(true);
+    panel.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return closeCart();
+      if (e.key !== "Tab" || !panel.current) return;
+      const els = panel.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled])");
+      if (!els.length) return;
+      const first = els[0], last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); lockScroll(false); before?.focus?.(); };
+  }, [open]);
+
+  // already on the Order page: glide down to its checkout instead of reloading the page
+  const toCheckout = (e: MouseEvent) => {
+    closeCart();
+    if (path !== "/order") return;
+    e.preventDefault();
+    history.replaceState(null, "", "#checkout");
+    setTimeout(() => scrollToId("checkout"), 60); // after the drawer lets go of the scroll lock
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[70]">
+          <motion.div aria-hidden onClick={closeCart} className="absolute inset-0 bg-ink/45"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label="Your cart" data-lenis-prevent
+            initial={still ? { opacity: 0 } : { x: "100%" }} animate={still ? { opacity: 1 } : { x: 0 }} exit={still ? { opacity: 0 } : { x: "100%" }}
+            transition={{ duration: 0.45, ease: EASE }}
+            className="absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col overflow-hidden border-l-[3px] border-ink bg-white sm:inset-y-3 sm:right-3 sm:rounded-[20px] sm:border-[3px] sm:shadow-[8px_8px_0_0_var(--pw-ink)]">
+            <header className="flex items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-5">
+              <div>
+                <h2 className="pw-h3">Your cart</h2>
+                <p className="mt-1 text-[14px] font-semibold">{count ? `${count} ${count === 1 ? "pouch design" : "pouch designs"} · prices checked on our server` : "Nothing here yet"}</p>
+              </div>
+              <button type="button" data-autofocus onClick={closeCart} aria-label="Close cart"
+                className="loud-round hover:!bg-ink hover:text-white">
+                <X size={20} strokeWidth={2.4} aria-hidden />
+              </button>
+            </header>
+
+            {count === 0 ? (
+              <div className="flex flex-1 flex-col items-start justify-center gap-4 px-6">
+                <p className="pw-h2">Your cart is empty.</p>
+                <p className="max-w-[34ch] text-[16px] font-semibold leading-[1.6] text-fg2">Design a pouch in a few minutes. It waits here until you check out.</p>
+                <Link href="/order" onClick={closeCart} className="btn btn-pink mt-2">Design your pouch <ArrowRight size={18} strokeWidth={2.4} /></Link>
+              </div>
+            ) : (
+              <>
+                <ul className="flex-1 overflow-y-auto overscroll-contain px-6">
+                  <AnimatePresence initial={false}>
+                    {items.map((it, i) => (
+                      <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink">
+                        <div className="flex gap-4 py-5">
+                          <span aria-hidden className={`h-[72px] w-14 shrink-0 rounded-xl border-2 border-ink shadow-[3px_3px_0_0_var(--pw-ink)] ${it.finish === "gloss" ? "bg-pink" : "bg-yellow"}`} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <p className="text-[16px] font-extrabold uppercase leading-tight tracking-[0.02em]">{productOf(it.product).name}</p>
+                              <p className="shrink-0 text-[16px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : "—"}</p>
+                            </div>
+                            <p className="mt-1 text-[14px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
+                            <div className="mt-2 flex items-center justify-between gap-3">
+                              <p className="meta truncate">Artwork: {it.artworkName ?? "upload after payment"}</p>
+                              <button type="button" onClick={() => remove(it.key)} aria-label={`Remove ${describe(it)}`}
+                                className="flex shrink-0 items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
+                                <Trash2 size={15} strokeWidth={2.2} aria-hidden /> Remove
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+
+                <footer className="border-t-2 border-ink bg-yellow-tint px-6 py-5">
+                  {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">We could not check prices just now. Checkout will try again.</p>}
+                  <dl className="space-y-2 text-[15px]">
+                    <div className="flex justify-between"><dt className="text-fg2">Subtotal</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.subtotal) : "—"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-fg2">GST</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.gst) : "—"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-fg2">Shipping</dt><dd className="font-semibold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"}</dd></div>
+                  </dl>
+                  <div className="mt-4 flex items-baseline justify-between border-t-2 border-ink pt-4">
+                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">Total <span className="font-medium text-fg2">· sample pricing</span></span>
+                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[36px] tabular-nums" />
+                  </div>
+                  <Link href="/order#checkout" onClick={toCheckout} className="btn btn-pink btn-pop mt-5 w-full">Checkout <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  <Link href="/order" onClick={closeCart} className="link-action mt-4 w-full justify-center">Add another design</Link>
+                </footer>
+              </>
+            )}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}
