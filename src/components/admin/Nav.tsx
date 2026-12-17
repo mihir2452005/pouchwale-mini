@@ -1,0 +1,39 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  FileText, KeyRound, LayoutDashboard, Package, PhoneCall, ScrollText, Tags, UserCog, Users,
+} from "lucide-react";
+
+export const NAV = [
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
+  { href: "/admin/orders", label: "Orders", icon: Package, perm: "orders.view" },
+  { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
+  { href: "/admin/enquiries", label: "Call-backs", icon: PhoneCall, perm: "leads.view" },
+  { href: "/admin/content", label: "Website content", icon: FileText, perm: "content.edit" },
+  { href: "/admin/catalog", label: "Products & prices", icon: Tags, perm: "catalog.edit" },
+  { href: "/admin/users", label: "Admins & roles", icon: UserCog, perm: "users.manage" },
+  { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },
+  { href: "/admin/audit", label: "Audit log", icon: ScrollText, perm: "audit.view" },
+] as const;
+
+/** Side menu: only the screens this admin is allowed to open (the server checks again on every page and action). */
+export default function Nav({ permissions }: { permissions: string[] }) {
+  const path = usePathname();
+  const items = NAV.filter(i => permissions.includes(i.perm));
+  return (
+    <nav aria-label="Admin" className="grid gap-1">
+      {items.map(({ href, label, icon: Icon }) => {
+        const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
+        return (
+          <Link key={href} href={href} aria-current={on ? "page" : undefined}
+            className={`flex items-center gap-3 rounded-full border-2 px-4 py-2.5 text-[14px] font-extrabold uppercase tracking-[0.03em] transition-colors duration-200 ${on ? "border-ink bg-ink text-white" : "border-transparent hover:border-ink hover:bg-white"}`}>
+            <Icon size={18} strokeWidth={2.4} aria-hidden />{label}
+          </Link>
+        );
+      })}
+      {!items.length && <p className="meta px-4">Your role has no screens yet. Ask a superadmin for access.</p>}
+    </nav>
+  );
+}

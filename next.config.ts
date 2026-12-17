@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // server-only libraries loaded from node_modules at runtime instead of bundled
+  serverExternalPackages: ["exceljs", "pg"],
   partialPrefetching: true,
   // The site is three pages now (home, order, account); old addresses still land in the right place.
   // Query strings pass through, so /configure?size=l arrives as /order?size=l.

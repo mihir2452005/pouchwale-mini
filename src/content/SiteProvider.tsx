@@ -11,16 +11,15 @@ import { defaultContent, type Content } from "./registry";
 type Site = { content: Content; catalog: ReturnType<typeof withHelpers> };
 const SiteContext = createContext<Site | null>(null);
 
-// Last value seen, for components rendered outside React's tree (the 3D canvas has its own renderer).
-let latest: Site = { content: defaultContent(), catalog: withHelpers(DEFAULT_CATALOG) };
+// Built-in defaults, used only if a component renders outside the provider. (The 3D canvas receives context through React Three Fiber.)
+const FALLBACK: Site = { content: defaultContent(), catalog: withHelpers(DEFAULT_CATALOG) };
 
 export function SiteProvider({ content, catalog, children }: { content: Content; catalog: CatalogData; children: ReactNode }) {
   const value: Site = { content, catalog: withHelpers(catalog) };
-  latest = value;
   return <SiteContext value={value}>{children}</SiteContext>;
 }
 
-const useSite = () => use(SiteContext) ?? latest;
+const useSite = () => use(SiteContext) ?? FALLBACK;
 export const useContent = () => useSite().content;
 export const useCatalog = () => useSite().catalog;
 

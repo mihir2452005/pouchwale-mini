@@ -1,47 +1,93 @@
-# Pouchwale Mini — storefront (Phase 1 prototype)
+# Pouchwale Mini — shop, admin panel and API
 
-The customer-facing shop from the *Pouchwale Mini Roadmap* (5 Dec 2026): order custom-printed pouches online,
-approve artwork, dispatched in 9 working days.
+Order custom-printed pouches online, dispatched in 9 working days. One Next.js app holds three things:
 
-Built on the roadmap's stack: **Next.js 16 + React 19 + TypeScript + Tailwind CSS 4**, **Framer Motion** for UI motion,
-**Three.js + React Three Fiber** for the 3D pouch, plus **GSAP + ScrollTrigger** and **Locomotive Scroll v5** (Lenis)
-for scroll-driven animation. Theme: PouchWale design system (Mada/Mulish, yellow · pink · blue · orange, ink borders, hard shadows).
+- **The shop** (`/`, `/order`, `/account`): 3D pouch designer, instant server price, checkout, call-back form.
+- **The admin panel** (`/admin`): orders, customers, call-backs, analytics, every text on the site, the logo,
+  products, sizes and prices, admins and roles, API keys, audit log, Excel downloads.
+- **A versioned API** (`/api/v1/...`): read-only data for other apps and pages, described in `/api/v1/openapi.json`.
+
+Stack: Next.js 16 (App Router, Cache Components) · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL (Drizzle ORM) ·
+Three.js / React Three Fiber · Framer Motion · GSAP · ExcelJS. Design: PouchWale design system.
+
+## Run it on your computer
+
+Needs Node.js 22 or newer.
 
 ```powershell
 npm install
-npm run dev      # http://localhost:3000
-npm run build
+copy .env.example .env.local      # then check DATABASE_URL
+npm run db:dev                    # a local PostgreSQL on port 54329, data kept in .pgdata (leave it running)
+npm run dev                       # http://localhost:3000
 ```
 
-## Pages
+The database tables are created automatically when the app starts (migrations in `/drizzle`).
+Then open **`/admin`**: the first time, it asks you to create the first admin (a superadmin). That page closes for good
+once the first admin exists; everyone else is added from **Admins & roles**.
 
-| Route | What it does |
+```powershell
+npm run build                     # production build
+npm start                         # serve the build
+npm run db:generate               # after changing src/server/db/schema.ts: writes a new migration
+npm run db:studio                 # browse the database
+```
+
+## Settings (environment variables)
+
+| Name | What it is |
 |---|---|
-| `/` | Home: 3D hero that turns as you scroll, pinned horizontal "how it works" (6 steps), 9-day promise counter, ±200 rule, matte vs gloss |
-| `/shop` | Both products with live 3D preview and finish toggle |
-| `/configure` | Step-by-step configurator: pouch → finish → size → quantity → artwork (shows on the 3D pouch) → review; instant server price |
-| `/cart`, `/checkout` | Server re-pricing, mobile + OTP login, delivery, the 4 required acknowledgements, Razorpay placeholder |
-| `/track` | Order timeline and the 9-working-day "dispatch by" date |
-| `/account` | OTP login, orders, one-click reorder at today's price |
-| `/help`, `/about`, `/contact` | FAQ, company, contact |
+| `DATABASE_URL` | PostgreSQL connection string. Required in production (the app refuses to start without it). |
+| `DB_POOL_MAX` | Optional, database connections per instance (default 10). |
+
+Never commit real values; `.env.local` is ignored by git.
+
+## Admin panel
+
+| Screen | Permission | What you can do |
+|---|---|---|
+| Dashboard | `dashboard.view` | Sales, orders, visitors, conversion, funnel, best sellers, pincodes, call-back topics, devices (7/30/90/365 days) |
+| Orders | `orders.view` / `orders.update` | Search and filter, open an order, change status, courier and AWB, add history notes, internal notes |
+| Customers | `customers.view` / `customers.update` | Everyone who ordered or asked for a call-back (matched by mobile), totals, their orders and requests |
+| Call-backs | `leads.view` / `leads.update` | Requests from the contact form; mark contacted or closed |
+| Excel | `export.download` | The Excel button on Orders, Customers and Call-backs downloads exactly what the filters show |
+| Website content | `content.edit` (+ `media.manage` to upload) | Every text on the site, FAQ, steps, policies, banner, menu labels and the logo |
+| Products & prices | `catalog.edit` | Names, sizes (mm), company details, tolerance, dispatch days, the 36-price list, GST and shipping |
+| Admins & roles | `users.manage` | Add admins (one-time password), roles with a permission checklist, disable, reset passwords |
+| API keys | `apikeys.manage` | Create read-only keys with chosen scopes, revoke them |
+| Audit log | `audit.view` | Every admin change, with the value before and after |
+
+Permissions are declared once in `src/server/permissions.ts`; who gets them is decided in the admin panel.
+Saved text, prices and logo show on the live site at once (cached pages are refreshed on save).
+
+## API v1
+
+| Endpoint | Access |
+|---|---|
+| `GET /api/v1/health` | public |
+| `GET /api/v1/catalog`, `GET /api/v1/content?section=…` | public |
+| `GET /api/v1/orders`, `/orders/{code}` | key scope `orders:read` |
+| `GET /api/v1/customers`, `/customers/{id}` | key scope `customers:read` |
+| `GET /api/v1/leads` | key scope `leads:read` |
+| `GET /api/v1/analytics/summary?days=30` | key scope `analytics:read` |
+| `GET /api/v1/media/{id}` | public (uploaded images) |
+| `POST /api/v1/events` | the shop's own anonymous visit counter |
+
+Send keys as `Authorization: Bearer pwk_…`. Lists take `limit` (max 100), `offset`, `q`, `status`, `from`, `to`
+(YYYY-MM-DD, India time). Errors always look like `{ "error": { "code", "message" } }`. Internal notes are never returned.
+Breaking changes will go to `/api/v2`; v1 keeps working.
 
 ## Where things live
 
-- `src/lib/catalog.ts` — products, finishes, sizes, quantities, working-day helper (moves to the database + admin panel in Phase 3)
-- `src/lib/pricing.ts` — **server-only** pricing; `src/app/actions.ts` — Server Functions (`getQuote`, `quoteCart`, `placeDemoOrder`)
-- `src/components/SmoothScroll.tsx` — Locomotive Scroll running on the GSAP ticker, synced with ScrollTrigger
-- `src/components/motion.ts` — `useReveals()` scroll reveals (`data-reveal="up|lines|stagger|pop|wipe"`)
-- `src/components/Pouch3D.tsx` — procedural 3D stand-up pouch (zipper, matte/gloss material, size scaling, artwork texture, 2D fallback)
-- `src/components/home/*` — home page sections
+- `src/server/db/schema.ts` — tables; `drizzle/` — migrations; `src/instrumentation.ts` — runs migrations on start
+- `src/server/` — auth, permissions, queries, analytics, Excel export, rate limits, audit
+- `src/content/registry.ts` — every editable text with today's wording as default (add a field here to make more text editable)
+- `src/server/site.ts` — cached catalog, prices and content; `src/lib/pricing.ts` — server-side pricing
+- `src/app/(site)/` — the shop; `src/app/admin/` — the admin panel; `src/app/api/v1/` — the API
 
-All motion is switched off for users who set "reduce motion".
+## Still placeholders
 
-## Placeholders — replace before launch
-
-- **Prices**: `SAMPLE_PRICE_LIST` in `pricing.ts` is sample data. GST 18% and free shipping are assumptions.
-- **Dimensions**: the 6 dimension records in `catalog.ts` are placeholders.
-- **Logo**: `Logo.tsx` shows a labelled box (the wordmark is never re-typeset). Drop the real file into `/public`.
-- **Product photos**: `PhotoSlot` boxes, waiting for real photos (no stock images).
-- **Payments / OTP / orders**: staging demo only. No money is taken; OTP accepts any 6 digits; orders live in `localStorage`.
-  Razorpay with server verification arrives in Phase 5, PostgreSQL + Prisma in Phase 2.
-- **Working days**: Mon–Sat assumed until the holiday list is set (Phase 6).
+- **Prices** are sample figures until the real list is entered in Products & prices.
+- **Payments and OTP** are a staging demo: no money is taken, the OTP accepts any 6 digits. Razorpay comes later.
+- **Customer account page** still lists orders from the browser's own storage (real orders are in the admin panel),
+  because the demo OTP can't prove who owns a mobile number.
+- **Working days**: Monday to Saturday until a holiday list is added.

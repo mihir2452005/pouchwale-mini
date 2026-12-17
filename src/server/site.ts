@@ -62,19 +62,19 @@ async function settingValue(key: string): Promise<unknown> {
 
 /**
  * Each getter falls back to the defaults in code when the database is missing or unreachable (for example while
- * building), and then keeps that fallback only briefly so the real values arrive as soon as the database answers.
+ * building), and then keeps that fallback only for about a minute so the real values arrive as soon as the database answers.
  */
 export async function getCatalog(): Promise<CatalogData> {
   "use cache";
   cacheTag(TAGS.catalog);
-  if (!hasDatabase()) { cacheLife("seconds"); return DEFAULT_CATALOG; }
+  if (!hasDatabase()) { cacheLife("minutes"); return DEFAULT_CATALOG; }
   try {
     const parsed = CatalogSchema.safeParse(await settingValue("catalog"));
     cacheLife("hours");
     return parsed.success ? (parsed.data as CatalogData) : DEFAULT_CATALOG;
   } catch (err) {
     log("warn", "catalog: database unavailable, using defaults", { err: String(err) });
-    cacheLife("seconds");
+    cacheLife("minutes");
     return DEFAULT_CATALOG;
   }
 }
@@ -82,14 +82,14 @@ export async function getCatalog(): Promise<CatalogData> {
 export async function getPricing(): Promise<PricingData> {
   "use cache";
   cacheTag(TAGS.pricing);
-  if (!hasDatabase()) { cacheLife("seconds"); return DEFAULT_PRICING; }
+  if (!hasDatabase()) { cacheLife("minutes"); return DEFAULT_PRICING; }
   try {
     const parsed = PricingSchema.safeParse(await settingValue("pricing"));
     cacheLife("hours");
     return parsed.success ? parsed.data : DEFAULT_PRICING;
   } catch (err) {
     log("warn", "pricing: database unavailable, using defaults", { err: String(err) });
-    cacheLife("seconds");
+    cacheLife("minutes");
     return DEFAULT_PRICING;
   }
 }
@@ -97,14 +97,14 @@ export async function getPricing(): Promise<PricingData> {
 export async function getContent(): Promise<Content> {
   "use cache";
   cacheTag(TAGS.content);
-  if (!hasDatabase()) { cacheLife("seconds"); return mergeContent({}); }
+  if (!hasDatabase()) { cacheLife("minutes"); return mergeContent({}); }
   try {
     const rows = await getDb().select({ section: schema.contentSections.section, data: schema.contentSections.data }).from(schema.contentSections);
     cacheLife("hours");
     return mergeContent(Object.fromEntries(rows.map(r => [r.section, r.data])));
   } catch (err) {
     log("warn", "content: database unavailable, using defaults", { err: String(err) });
-    cacheLife("seconds");
+    cacheLife("minutes");
     return mergeContent({});
   }
 }

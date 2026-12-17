@@ -55,7 +55,7 @@ export default function HowItWorks() {
     if (!playing) return;
     const id = setTimeout(() => setActive(a => (a + 1) % STEPS.length), DWELL);
     return () => clearTimeout(id);
-  }, [playing, active]);
+  }, [playing, active, STEPS.length]);
 
   const choose = (i: number) => { touched.current = true; setPlaying(false); setActive(i); };
   if (!step) return null;
