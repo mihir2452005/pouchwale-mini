@@ -2,13 +2,14 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import gsap from "gsap";
 import * as THREE from "three";
 import type { FinishId, SizeId } from "@/lib/catalog";
 import PouchModel from "./PouchModel";
 import Studio from "./Studio";
 import { POUCH_H, POUCH_W } from "./pouchGeometry";
-import { anchorsOf, getActorsKey, measure, pointer, subscribe } from "./stage";
+import { anchorsOf, getActorsKey, hostOf, measure, pointer, subscribe } from "./stage";
 
 const FOV = 22, CAM_Z = 16;
 const WORLD_PER_VH = 2 * Math.tan((FOV * Math.PI) / 360) * CAM_Z; // world units covered by the viewport height at z = 0
@@ -53,18 +54,20 @@ function Actor({ name, calm }: { name: string; calm: boolean }) {
     if (!g) return;
     const dt = Math.min(Math.max(delta, 0), 0.05);
     const vw = state.size.width, vh = state.size.height;
+    // anchor boxes are measured against the viewport; the canvas sits inside the page, so work relative to it
+    const c = state.gl.domElement.getBoundingClientRect();
 
     // the furthest anchor down the page that has properly entered the viewport wins
     const list = anchorsOf(name).filter(a => a.rect);
     let active = list[0];
-    for (const a of list) if (a.rect!.top < vh * 0.78) active = a;
+    for (const a of list) if (a.rect!.top - c.top < vh * 0.78) active = a;
     if (!active) { g.visible = false; return; }
     const { spec } = active, r = active.rect!;
     if (spec.finish !== look.finish || spec.zipper !== look.zipper || spec.size !== look.size || spec.grounded !== look.grounded) setLook({ zipper: spec.zipper, finish: spec.finish, size: spec.size, grounded: spec.grounded });
 
     const wpp = WORLD_PER_VH / vh;
-    const cy = r.top + r.height / 2;
-    const tx = (r.left + r.width / 2 - vw / 2) * wpp;
+    const cy = r.top - c.top + r.height / 2;
+    const tx = (r.left - c.left + r.width / 2 - vw / 2) * wpp;
     const ty = -(cy - vh / 2) * wpp;
     const ts = Math.min((r.height * spec.fit * wpp) / POUCH_H, (r.width * spec.fit * wpp) / POUCH_W);
     const trot = spec.rotY + (0.5 - cy / vh) * spec.turn;
@@ -120,14 +123,20 @@ export default function StageCanvas() {
     return () => window.removeEventListener("pointermove", move);
   }, [calm]);
 
-  return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-30">
+  // The canvas lives inside the first anchor's box and scrolls with the page natively. A viewport-fixed
+  // canvas that follows the page from script trails native touch scrolling by a frame and judders on phones.
+  const host = useSyncExternalStore(subscribe, hostOf, () => null);
+  if (!host) return null;
+
+  return createPortal(
+    <div aria-hidden className="pointer-events-none absolute inset-0">
       <Canvas flat frameloop="never" dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }} camera={{ fov: FOV, position: [0, 0, CAM_Z], near: 1, far: 60 }}
         style={{ pointerEvents: "none" }}>
         <Studio />
         <Actors calm={calm} />
         <Driver />
       </Canvas>
-    </div>
+    </div>,
+    host,
   );
 }
