@@ -6,7 +6,7 @@ import { useSave } from "./useSave";
 
 type View = {
   secretReady: boolean;
-  otp: { enabled: boolean; customerKey: string; phoneFormat: string; apiKey: string | null };
+  otp: { enabled: boolean; customerKey: string; phonePrefix: string; apiKey: string | null };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
 };
 
@@ -15,7 +15,7 @@ function Secret({ label, saved, value, onChange, help }: { label: string; saved:
   return (
     <label className="grid gap-1">
       <span className="field-label">{label}</span>
-      <input className="field font-mono" type="password" autoComplete="off" spellCheck={false} value={value} onChange={e => onChange(e.target.value)}
+      <input className="field font-mono" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" spellCheck={false} value={value} onChange={e => onChange(e.target.value)}
         placeholder={saved ? `Saved (${saved}). Leave blank to keep it.` : "Not saved yet"} />
       {help && <span className="meta">{help}</span>}
     </label>
@@ -30,8 +30,8 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
-export function IntegrationsForm({ initial, webhookUrl, formats }: { initial: View; webhookUrl: string; formats: Record<string, string> }) {
-  const [otp, setOtp] = useState({ enabled: initial.otp.enabled, customerKey: initial.otp.customerKey, phoneFormat: initial.otp.phoneFormat, apiKey: "" });
+export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webhookUrl: string }) {
+  const [otp, setOtp] = useState({ enabled: initial.otp.enabled, customerKey: initial.otp.customerKey, phonePrefix: initial.otp.phonePrefix, apiKey: "" });
   const [pay, setPay] = useState({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, keySecret: "", webhookSecret: "" });
   const save = useSave();
   const rzp = useSave();
@@ -66,11 +66,12 @@ export function IntegrationsForm({ initial, webhookUrl, formats }: { initial: Vi
             <label className="grid gap-1"><span className="field-label">Customer Key</span>
               <input className="field font-mono" autoComplete="off" spellCheck={false} value={otp.customerKey} onChange={e => setOtp(o => ({ ...o, customerKey: e.target.value.trim() }))} /></label>
             <Secret label="API Key" saved={initial.otp.apiKey} value={otp.apiKey} onChange={v => setOtp(o => ({ ...o, apiKey: v }))} />
-            <label className="grid gap-1"><span className="field-label">Send mobile numbers as</span>
-              <select className="field" value={otp.phoneFormat} onChange={e => setOtp(o => ({ ...o, phoneFormat: e.target.value }))}>
-                {Object.entries(formats).map(([k, ex]) => <option key={k} value={k}>{ex}</option>)}
-              </select>
-              <span className="meta">Use the test below to confirm which format your miniOrange account accepts.</span></label>
+            <label className="grid gap-1"><span className="field-label">Prefix before the mobile number</span>
+              <input className="field font-mono" autoComplete="off" spellCheck={false} maxLength={5} placeholder="+91" value={otp.phonePrefix}
+                onChange={e => setOtp(o => ({ ...o, phonePrefix: e.target.value.replace(/[^\d+]/g, "") }))} />
+              <span className="meta">
+                Sent to miniOrange as <code className="font-bold">{otp.phonePrefix}9876543210</code>. Type +91, 91, or leave it empty, whichever your miniOrange account accepts (check with the test below).
+              </span></label>
           </div>
         </section>
 

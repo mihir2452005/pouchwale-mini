@@ -11,24 +11,28 @@ import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
  * Stored in `settings` under "integrations"; every secret is encrypted (see secrets.ts) and never sent back to the browser.
  */
 
-export const PHONE_FORMATS = { plus91: "+919876543210", cc91: "919876543210", plain: "9876543210" } as const;
-type PhoneFormat = keyof typeof PHONE_FORMATS;
+/** What goes in front of the 10-digit mobile when it is sent to miniOrange, typed by the admin: "+91", "91" or "" (nothing). */
+const PHONE_PREFIX = /^\+?\d{0,4}$/;
+/** settings saved before the prefix was a typed field stored a format name */
+const OLD_FORMATS: Record<string, string> = { plus91: "+91", cc91: "91", plain: "" };
 
 type Stored = {
-  otp: { enabled: boolean; customerKey: string; apiKey: string | null; phoneFormat: PhoneFormat };
+  otp: { enabled: boolean; customerKey: string; apiKey: string | null; phonePrefix: string };
   payments: { enabled: boolean; keyId: string; keySecret: string | null; webhookSecret: string | null };
 };
 
 const EMPTY: Stored = {
-  otp: { enabled: false, customerKey: "", apiKey: null, phoneFormat: "plus91" },
+  otp: { enabled: false, customerKey: "", apiKey: null, phonePrefix: "+91" },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
 };
 
 async function readStored(): Promise<Stored> {
   const [row] = await getDb().select({ value: schema.settings.value }).from(schema.settings)
     .where(eq(schema.settings.key, "integrations")).limit(1);
-  const v = (row?.value ?? {}) as Partial<Stored>;
-  return { otp: { ...EMPTY.otp, ...v.otp }, payments: { ...EMPTY.payments, ...v.payments } };
+  const v = (row?.value ?? {}) as { otp?: Partial<Stored["otp"]> & { phoneFormat?: string }; payments?: Partial<Stored["payments"]> };
+  const { phoneFormat, ...otp } = v.otp ?? {};
+  const phonePrefix = otp.phonePrefix ?? (phoneFormat !== undefined ? OLD_FORMATS[phoneFormat] : undefined) ?? EMPTY.otp.phonePrefix;
+  return { otp: { ...EMPTY.otp, ...otp, phonePrefix }, payments: { ...EMPTY.payments, ...v.payments } };
 }
 
 /** Last 4 characters only, so an admin can tell which key is saved. */
@@ -44,7 +48,7 @@ export async function getIntegrationsView() {
   const s = await readStored();
   return {
     secretReady: hasSettingsSecret(),
-    otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phoneFormat: s.otp.phoneFormat, apiKey: hint(s.otp.apiKey) },
+    otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: hint(s.otp.apiKey) },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId, mode: keyMode(s.payments.keyId),
       keySecret: hint(s.payments.keySecret), webhookSecret: hint(s.payments.webhookSecret),
@@ -59,7 +63,7 @@ export const IntegrationsInput = z.object({
     enabled: z.boolean(),
     customerKey: z.string().trim().max(100).regex(/^[0-9A-Za-z_-]*$/, "The miniOrange Customer Key has only letters and numbers."),
     apiKey: secretInput,
-    phoneFormat: z.enum(Object.keys(PHONE_FORMATS) as [PhoneFormat, ...PhoneFormat[]]),
+    phonePrefix: z.string().trim().regex(PHONE_PREFIX, "The prefix is digits only, with an optional + in front: +91, 91, or leave it empty."),
   }),
   payments: z.object({
     enabled: z.boolean(),
@@ -77,7 +81,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
   const before = await readStored();
   const seal = (fresh: string | undefined, old: string | null) => (fresh ? encryptSecret(fresh) : old);
   const next: Stored = {
-    otp: { enabled: input.otp.enabled, customerKey: input.otp.customerKey, phoneFormat: input.otp.phoneFormat, apiKey: seal(input.otp.apiKey, before.otp.apiKey) },
+    otp: { enabled: input.otp.enabled, customerKey: input.otp.customerKey, phonePrefix: input.otp.phonePrefix, apiKey: seal(input.otp.apiKey, before.otp.apiKey) },
     payments: {
       enabled: input.payments.enabled, keyId: input.payments.keyId,
       keySecret: seal(input.payments.keySecret, before.payments.keySecret),
@@ -89,7 +93,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     throw badRequest("Add the Razorpay Key Id, Key Secret and Webhook Secret before switching payments on.");
   }
   const summary = (s: Stored, changed?: Record<string, boolean>) => ({
-    otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phoneFormat: s.otp.phoneFormat, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none" },
+    otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none" },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId,
       keySecret: s.payments.keySecret ? (changed?.keySecret ? "changed" : "saved") : "none",
@@ -109,7 +113,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
 export async function getOtpConfig({ requireEnabled = true } = {}) {
   const { otp } = await readStored();
   if ((requireEnabled && !otp.enabled) || !otp.customerKey || !otp.apiKey) return null;
-  return { customerKey: otp.customerKey, apiKey: decryptSecret(otp.apiKey), phoneFormat: otp.phoneFormat };
+  return { customerKey: otp.customerKey, apiKey: decryptSecret(otp.apiKey), phonePrefix: otp.phonePrefix };
 }
 
 export async function getPaymentConfig({ requireEnabled = true } = {}) {
@@ -138,13 +142,13 @@ async function miniOrange(path: "challenge" | "validate", cfg: { customerKey: st
   return { httpStatus: res.status, status: json.status ?? null, message: json.message ?? text.slice(0, 200), txId: json.txId ?? null };
 }
 
-export function formatPhone(mobile: string, f: PhoneFormat) {
-  return f === "plus91" ? `+91${mobile}` : f === "cc91" ? `91${mobile}` : mobile;
+export function formatPhone(mobile: string, prefix: string) {
+  return `${prefix}${mobile}`;
 }
 
 /** Sends an SMS OTP. Returns the miniOrange transaction id to validate against. */
 export async function sendOtp(cfg: NonNullable<Awaited<ReturnType<typeof getOtpConfig>>>, mobile: string) {
-  const r = await miniOrange("challenge", cfg, { customerKey: cfg.customerKey, phone: formatPhone(mobile, cfg.phoneFormat), authType: "SMS" });
+  const r = await miniOrange("challenge", cfg, { customerKey: cfg.customerKey, phone: formatPhone(mobile, cfg.phonePrefix), authType: "SMS" });
   return { ok: r.status === "SUCCESS" && !!r.txId, txId: r.txId, message: r.message, httpStatus: r.httpStatus };
 }
 
