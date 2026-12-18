@@ -38,7 +38,8 @@ export const CONTENT = {
       sampleKit: text("Slide 2 link (phone menu)", "Free sample kit"),
       order: text("Slide 3 link", "Order"),
       freeSamples: text("Yellow ticket: free samples", "Free samples"),
-      orderNow: text("Yellow ticket on phones: order", "Order now"),
+      orderNow: text("Phone menu: order button", "Order now"),
+      freeKit: text("Phone menu: sample kit button", "Free sample kit"),
     },
   },
   hero: {
