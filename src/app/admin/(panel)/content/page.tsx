@@ -3,21 +3,31 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireAdminPage } from "@/server/auth";
 import { CONTENT } from "@/content/registry";
+import { getContentForAdmin } from "@/server/site";
 import { PageHeader } from "@/components/admin/ui";
+import { DraftBadge, PreviewLink, PublishAll } from "@/components/admin/Staging";
 
 export const metadata: Metadata = { title: "Website content" };
 
 export default async function ContentIndex() {
   await requireAdminPage("content.edit");
+  const { drafted } = await getContentForAdmin();
   return (
     <>
       <PageHeader eyebrow="Website" title="Website content"
-        intro="Change any text on the shop, the logo, product names, company details and the policies. A saved change shows on the live site straight away. Prices are under Prices." />
+        intro="Change any text on the shop from header to footer, the logo, product names, company details and the policies. Saved changes stay a draft: preview them on the real shop, then publish. Prices are under Prices."
+        actions={<><PreviewLink /><PublishAll count={drafted.length} /></>} />
+      {drafted.length > 0 && (
+        <p role="status" className="stamp mb-6 !bg-yellow-tint p-4 text-[15px] font-semibold">
+          {drafted.length} {drafted.length === 1 ? "section has" : "sections have"} unpublished changes: {drafted.map(k => CONTENT[k].label).join(", ")}. Visitors still see the live version.
+        </p>
+      )}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Object.entries(CONTENT).map(([key, s]) => (
           <li key={key}>
             <Link href={`/admin/content/${key}`} className="stamp group flex h-full items-center justify-between gap-4 p-5 transition-transform hover:-translate-y-0.5">
-              <span><span className="block text-[17px] font-extrabold">{s.label}</span><span className="meta">{Object.keys(s.fields).length} fields</span></span>
+              <span><span className="block text-[17px] font-extrabold">{s.label}</span><span className="meta">{Object.keys(s.fields).length} fields</span>
+                {drafted.includes(key as keyof typeof CONTENT) && <span className="mt-2 block"><DraftBadge drafted /></span>}</span>
               <ArrowRight size={20} strokeWidth={2.6} aria-hidden className="shrink-0 group-hover:text-pink-shade" />
             </Link>
           </li>

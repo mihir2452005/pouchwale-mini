@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { eq } from "drizzle-orm";
+import { draftMode } from "next/headers";
+import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
@@ -46,13 +47,20 @@ export const TAGS = { pricing: "site-pricing", content: "site-content" } as cons
  * Cached price list, refreshed the moment an admin saves. Falls back to the sample list when the database is
  * missing or unreachable (for example while building), and then keeps that fallback only for about a minute.
  */
+/**
+ * The price list quotes, carts and orders use. In preview (an admin's draft mode) it is the saved draft,
+ * when there is one; everyone else gets the published list. Draft mode skips this cache by itself.
+ */
 export async function getPricing(): Promise<PricingData> {
   "use cache";
   cacheTag(TAGS.pricing);
   if (!hasDatabase()) { cacheLife("minutes"); return DEFAULT_PRICING; }
   try {
-    const [row] = await getDb().select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, "pricing")).limit(1);
-    const parsed = PricingSchema.safeParse(row?.value);
+    const { isEnabled: preview } = await draftMode();
+    const rows = await getDb().select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings)
+      .where(inArray(schema.settings.key, preview ? ["pricing", "pricing_draft"] : ["pricing"]));
+    const pick = (k: string) => rows.find(r => r.key === k)?.value;
+    const parsed = PricingSchema.safeParse(pick("pricing_draft") ?? pick("pricing"));
     cacheLife("hours");
     return parsed.success ? { ...parsed.data, isSample: false } : DEFAULT_PRICING;
   } catch (err) {
@@ -63,20 +71,51 @@ export async function getPricing(): Promise<PricingData> {
 }
 
 /**
- * Website text and logo (Admin → Website content): today's wording overlaid with what admins saved.
- * Cached, and refreshed the moment an admin saves; falls back to the built-in wording without a database.
+ * Website text and logo (Admin → Website content): today's wording overlaid with what admins published.
+ * In preview (an admin's draft mode) saved drafts win, so the whole shop can be checked before publishing.
+ * Cached, and refreshed the moment an admin publishes; falls back to the built-in wording without a database.
  */
 export async function getContent(): Promise<Content> {
   "use cache";
   cacheTag(TAGS.content);
   if (!hasDatabase()) { cacheLife("minutes"); return mergeContent({}); }
   try {
-    const rows = await getDb().select({ section: schema.contentSections.section, data: schema.contentSections.data }).from(schema.contentSections);
+    const { isEnabled: preview } = await draftMode();
+    const c = schema.contentSections;
+    // visitors: published wording only (works before the draft column exists, e.g. while building)
+    const rows: { section: string; data: unknown; draft?: unknown }[] = preview
+      ? await getDb().select({ section: c.section, data: c.data, draft: c.draft }).from(c)
+      : await getDb().select({ section: c.section, data: c.data }).from(c);
     cacheLife("hours");
-    return mergeContent(Object.fromEntries(rows.map(r => [r.section, r.data])));
+    return mergeContent(Object.fromEntries(rows.map(r => [r.section, r.draft ?? r.data])));
   } catch (err) {
     log("warn", "content: database unavailable, using the built-in wording", { err: String(err) });
     cacheLife("minutes");
     return mergeContent({});
   }
+}
+
+/** Cache header for public reads: a preview (unpublished drafts) is never stored by a browser or a shared cache. */
+export async function publicCacheHeader() {
+  return { "cache-control": (await draftMode()).isEnabled ? "private, no-store" : "public, max-age=60" };
+}
+
+/** For the admin screens (never cached): live and draft content, and which sections have unpublished changes. */
+export async function getContentForAdmin() {
+  const rows = await getDb().select().from(schema.contentSections);
+  const live = mergeContent(Object.fromEntries(rows.map(r => [r.section, r.data])));
+  const draft = mergeContent(Object.fromEntries(rows.map(r => [r.section, r.draft ?? r.data])));
+  // a saved draft that ends up the same as the live wording is not a change
+  const drafted = (Object.keys(live) as (keyof Content)[]).filter(k => JSON.stringify(live[k]) !== JSON.stringify(draft[k]));
+  return { live, draft, drafted };
+}
+
+/** For the Prices screen (never cached): the published list and the saved draft, if any. */
+export async function getPricingForAdmin() {
+  const rows = await getDb().select().from(schema.settings).where(inArray(schema.settings.key, ["pricing", "pricing_draft"]));
+  const parse = (k: string) => { const p = PricingSchema.safeParse(rows.find(r => r.key === k)?.value); return p.success ? { ...p.data, isSample: false } : null; };
+  const live = parse("pricing") ?? DEFAULT_PRICING;
+  const draft = parse("pricing_draft");
+  const drafted = Boolean(draft) && JSON.stringify({ ...draft, isSample: false }) !== JSON.stringify({ ...live, isSample: false });
+  return { live, draft, drafted, current: draft ?? live };
 }

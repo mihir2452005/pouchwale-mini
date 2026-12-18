@@ -95,9 +95,9 @@ export default function CartDrawer() {
             <header className="flex items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-5">
               <div>
                 <h2 className="pw-h3">{t.title}</h2>
-                <p className="mt-1 text-[14px] font-semibold">{count ? `${count} ${count === 1 ? "pouch design" : "pouch designs"} · prices checked on our server` : "Nothing here yet"}</p>
+                <p className="mt-1 text-[14px] font-semibold">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
               </div>
-              <button type="button" data-autofocus onClick={closeCart} aria-label="Close cart"
+              <button type="button" data-autofocus onClick={closeCart} aria-label={t.close}
                 className="loud-round hover:!bg-ink hover:text-white">
                 <X size={20} strokeWidth={2.4} aria-hidden />
               </button>
@@ -125,10 +125,10 @@ export default function CartDrawer() {
                             </div>
                             <p className="mt-1 text-[14px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
                             <div className="mt-2 flex items-center justify-between gap-3">
-                              <p className="meta truncate">Artwork: {it.artworkName ?? "upload after payment"}</p>
-                              <button type="button" onClick={() => remove(it.key)} aria-label={`Remove ${describe(it)}`}
+                              <p className="meta truncate">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
+                              <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
                                 className="flex shrink-0 items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
-                                <Trash2 size={15} strokeWidth={2.2} aria-hidden /> Remove
+                                <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
                               </button>
                             </div>
                           </div>
@@ -139,14 +139,14 @@ export default function CartDrawer() {
                 </ul>
 
                 <footer className="border-t-2 border-ink bg-yellow-tint px-6 py-5">
-                  {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">We could not check prices just now. Checkout will try again.</p>}
+                  {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
                   <dl className="space-y-2 text-[15px]">
-                    <div className="flex justify-between"><dt className="text-fg2">Subtotal</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.subtotal) : "—"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-fg2">GST</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.gst) : "—"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-fg2">Shipping</dt><dd className="font-semibold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-fg2">{t.subtotal}</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.subtotal) : "—"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-fg2">{t.gst}</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.gst) : "—"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-fg2">{t.shipping}</dt><dd className="font-semibold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "—"}</dd></div>
                   </dl>
                   <div className="mt-4 flex items-baseline justify-between border-t-2 border-ink pt-4">
-                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">Total {(!quote || quote.lines.some(l => l.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}</span>
+                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}</span>
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[36px] tabular-nums" />
                   </div>
                   <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-5 w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>

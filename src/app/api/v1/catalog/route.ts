@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { getContent, getPricing, ALL_PRICE_KEYS } from "@/server/site";
+import { getContent, getPricing, publicCacheHeader, ALL_PRICE_KEYS } from "@/server/site";
 import { namesFrom } from "@/content/text";
 import { DISPATCH_WORKING_DAYS, FINISHES, PRODUCTS, QTY_TOLERANCE, QUANTITIES, SIZES } from "@/lib/catalog";
 import { json, route } from "@/server/http";
@@ -28,6 +28,6 @@ export const GET = route(async () => {
         gstRate: pricing.gstRate, shippingPaise: pricing.shippingPaise, samplePrices: pricing.isSample, prices,
       },
     },
-    { headers: { "cache-control": "public, max-age=60" } },
+    { headers: await publicCacheHeader() },
   );
 });

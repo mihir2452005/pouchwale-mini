@@ -24,7 +24,7 @@ const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, c
  */
 export default function Checkout() {
   const { items, orders, ready, clear, saveOrder } = useCart();
-  const { checkout: t } = useContent();
+  const { checkout: t, forms: fm } = useContent();
   const fill = useFill();
   const { describe } = useNames();
   const POINTS = POINT_IDS.map((id, i) => ({ id, text: fill(t.points[i]?.text ?? "") }));
@@ -44,7 +44,7 @@ export default function Checkout() {
   const gstOk = form.gst === "" || GSTIN.test(form.gst);
   const addressOk = gstOk && form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
   const canPay = verified && addressOk && agreed && items.length > 0;
-  const missing = !verified ? "Verify your mobile number to continue." : !addressOk ? "Add your delivery address to continue." : !agreed ? "Tick all four boxes to continue." : "";
+  const missing = !verified ? t.needMobile : !addressOk ? t.needAddress : !agreed ? t.needTicks : "";
 
   const pay = () => start(async () => {
     setError("");
@@ -90,28 +90,28 @@ export default function Checkout() {
           {/* 1. Mobile + OTP */}
           <Panel n={1} title={t.step1} done={verified}>
             {verified ? (
-              <p className="text-[16px] font-semibold">Verified · +91 {mobile}</p>
+              <p className="text-[16px] font-semibold">{fill(fm.verified, { mobile })}</p>
             ) : (
               <>
                 <div className="flex flex-wrap items-end gap-4">
                   <label className="min-w-[220px] flex-1">
-                    <span className="field-label">Mobile number</span>
-                    <input className="field" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={mobile}
+                    <span className="field-label">{t.mobileLabel}</span>
+                    <input className="field" inputMode="numeric" maxLength={10} placeholder={fm.mobilePlaceholder} value={mobile}
                       onChange={e => setMobile(e.target.value.replace(/\D/g, ""))} />
                   </label>
-                  {!otpSent && <button className="btn btn-yellow" disabled={!/^[6-9]\d{9}$/.test(mobile)} onClick={() => setOtpSent(true)}>Send OTP</button>}
+                  {!otpSent && <button className="btn btn-yellow" disabled={!/^[6-9]\d{9}$/.test(mobile)} onClick={() => setOtpSent(true)}>{fm.sendOtp}</button>}
                 </div>
                 <AnimatePresence>
                   {otpSent && (
                     <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                       <div className="flex flex-wrap items-end gap-4 pt-4">
                         <label className="w-[200px]">
-                          <span className="field-label">6-digit OTP</span>
+                          <span className="field-label">{fm.otpLabel}</span>
                           <input className="field tracking-[0.4em]" inputMode="numeric" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} />
                         </label>
-                        <button className="btn btn-ink" disabled={otp.length !== 6} onClick={() => setVerified(true)}>Verify</button>
+                        <button className="btn btn-ink" disabled={otp.length !== 6} onClick={() => setVerified(true)}>{fm.verify}</button>
                       </div>
-                      <p className="meta mt-3">Sent to +91 {mobile}.</p>
+                      <p className="meta mt-3">{fill(fm.otpSentCheckout, { mobile })}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -122,19 +122,19 @@ export default function Checkout() {
           {/* 2. Delivery */}
           <Panel n={2} title={t.step2} done={addressOk}>
             <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
-              <label className="sm:col-span-2"><span className="field-label">Name / brand name</span>
+              <label className="sm:col-span-2"><span className="field-label">{t.nameLabel}</span>
                 <input className="field" autoComplete="organization" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
-              <label className="sm:col-span-2"><span className="field-label">Full address</span>
+              <label className="sm:col-span-2"><span className="field-label">{t.addressLabel}</span>
                 <textarea className="field min-h-[96px]" autoComplete="street-address" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} /></label>
-              <label><span className="field-label">City</span>
+              <label><span className="field-label">{t.cityLabel}</span>
                 <input className="field" autoComplete="address-level2" value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} /></label>
-              <label><span className="field-label">Pincode</span>
+              <label><span className="field-label">{t.pincodeLabel}</span>
                 <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "") }))} /></label>
-              <label className="sm:col-span-2"><span className="field-label">GST number <span className="normal-case tracking-normal">(optional)</span></span>
-                <input className={`field uppercase ${gstOk ? "" : "!border-pink-shade"}`} maxLength={15} placeholder="e.g. 24ABCDE1234F1Z5" aria-invalid={!gstOk || undefined} aria-describedby="gst-note"
+              <label className="sm:col-span-2"><span className="field-label">{t.gstLabel} <span className="normal-case tracking-normal">{fm.optional}</span></span>
+                <input className={`field uppercase ${gstOk ? "" : "!border-pink-shade"}`} maxLength={15} placeholder={t.gstPlaceholder} aria-invalid={!gstOk || undefined} aria-describedby="gst-note"
                   value={form.gst} onChange={e => setForm(f => ({ ...f, gst: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") }))} />
                 <span id="gst-note" className={`mt-2 block text-[13px] font-semibold ${gstOk ? "text-fg2" : "font-bold text-pink-shade"}`}>
-                  {gstOk ? t.gstHint : "Check the GST number: it has 15 characters, like 24ABCDE1234F1Z5."}
+                  {gstOk ? t.gstHint : t.gstError}
                 </span></label>
             </div>
           </Panel>
@@ -143,7 +143,7 @@ export default function Checkout() {
           <Panel n={3} title={t.step3} done={agreed}>
             {/* required: payment stays locked until all four are ticked (and the server rejects orders without them) */}
             <fieldset className="grid gap-3">
-              <legend className="sr-only">Tick each box to confirm</legend>
+              <legend className="sr-only">{t.ticksLegend}</legend>
               {POINTS.map(p => (
                 <label key={p.id} className={`flex cursor-pointer gap-4 rounded-xl border-2 bg-white p-4 text-[15px] font-semibold leading-[1.5] transition-colors has-[:checked]:bg-yellow-tint ${!acks[p.id] && verified && addressOk ? "border-pink shadow-[4px_4px_0_0_var(--pw-pink)]" : "border-ink"}`}>
                   <input type="checkbox" required aria-required="true" aria-describedby="terms-note" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--pw-pink)]"
@@ -153,7 +153,7 @@ export default function Checkout() {
               ))}
             </fieldset>
             <p id="terms-note" className={`mt-3 text-[14px] font-bold ${agreed ? "text-fg2" : "text-pink-shade"}`}>
-              {agreed ? "Thank you — you can now pay." : `Required: tick all four boxes to pay${left < 4 ? ` (${left} left)` : ""}.`}
+              {agreed ? t.ticksDone : left < 4 ? fill(t.ticksLeft, { left }) : t.ticksNeeded}
             </p>
           </Panel>
         </div>
@@ -163,10 +163,10 @@ export default function Checkout() {
             <h3 className="pw-h3">{t.summaryTitle}</h3>
             <ul className="mt-4 divide-y-2 divide-ink">
               {items.map(i => <li key={i.key} className="py-3 text-[16px] font-bold">{describe(i)}</li>)}
-              {!items.length && <li className="py-3 text-[16px] font-semibold">Nothing yet. <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">Design a pouch above</button></li>}
+              {!items.length && <li className="py-3 text-[16px] font-semibold">{t.nothingYet} <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">{t.designAbove}</button></li>}
             </ul>
             <button className="btn btn-pink btn-pop mt-6 w-full" disabled={!canPay || pending} onClick={pay}>
-              <Lock size={18} strokeWidth={2.6} /> {pending ? "Placing order…" : t.pay}
+              <Lock size={18} strokeWidth={2.6} /> {pending ? t.placing : t.pay}
             </button>
             {error
               ? <p role="alert" className="mt-3 text-[14px] font-bold text-pink-shade">{error}</p>

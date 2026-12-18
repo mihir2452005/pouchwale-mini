@@ -10,7 +10,7 @@ import { ArrowLeft, ArrowRight, Check, FileUp, ShoppingBag, Upload, X } from "lu
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, QTY_TOLERANCE, inr, productOf, sizeOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, inr, productOf, sizeOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
@@ -33,7 +33,7 @@ type Art = {
 const PLACED = { scale: 1, x: 0, y: 0 };
 
 export default function Configurator() {
-  const { order: t } = useContent();
+  const { order: t, designer: d } = useContent();
   const fill = useFill();
   const names = useNames();
   const STEPS = STEP_DEFAULTS.map((s, i) => t.steps[i] || s);
@@ -155,7 +155,7 @@ export default function Configurator() {
   };
   const hasArt = !!(art.front || art.back);
   const artworkName = hasArt
-    ? SIDES.filter(s => art[s]).map(s => `${s === "front" ? "Front" : "Back"}: ${art[s]!.name}`).join(" · ")
+    ? SIDES.filter(s => art[s]).map(s => `${s === "front" ? d.front : d.backSide}: ${art[s]!.name}`).join(" · ")
     : undefined;
   const addToCart = () => {
     add(config, artworkName);
@@ -180,21 +180,21 @@ export default function Configurator() {
             />
             <PouchView zipper={product.zipper} finish={config.finish} size={config.size} artFront={art.front} artBack={art.back} spin={spin} className="relative h-[300px] sm:h-[400px] md:h-[500px]" />
             <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">
-              {([["W", dims.w], ["H", dims.h], ["Gusset", dims.g]] as const).map(([k, v]) => (
-                <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "Gusset" ? <><span className="sm:hidden">G</span><span className="max-sm:hidden">Gusset</span></> : k}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden"> mm</span></dd></div>
+              {([["w", dims.w], ["h", dims.h], ["g", dims.g]] as const).map(([k, v]) => (
+                <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? <><span className="sm:hidden">{d.dimGShort}</span><span className="max-sm:hidden">{d.dimG}</span></> : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden"> {d.mm}</span></dd></div>
               ))}
             </dl>
           </div>
-          <figcaption className="meta mt-3 text-[13px] sm:mt-5"><span className="sm:hidden">Sizes in mm. </span>{fill(t.previewCaption)}</figcaption>
+          <figcaption className="meta mt-3 text-[13px] sm:mt-5">{d.sizesInMm && <span className="sm:hidden">{d.sizesInMm} </span>}{fill(t.previewCaption)}</figcaption>
         </figure>
 
         <div className="stamp mt-6 hidden items-end justify-between gap-4 p-5 sm:flex md:p-6">
           <div>
-            <p className="eyebrow">Total {pending && <span className="normal-case tracking-normal">· updating</span>}</p>
+            <p className="eyebrow">{d.total} {pending && <span className="normal-case tracking-normal">{d.updating}</span>}</p>
             <AnimatedPrice paise={quote?.total ?? null} className="h-display mt-1 block text-[48px] leading-none tabular-nums" />
           </div>
           <p className="meta text-right">
-            {quote ? `${inr(quote.perPiece)} per pouch` : " "}<br />incl. GST · {quote && quote.shipping ? `${inr(quote.shipping)} shipping` : "free shipping"}
+            {quote ? fill(d.perPouch, { price: inr(quote.perPiece) }) : " "}<br />{d.inclGst} · {quote && quote.shipping ? fill(d.paidShipping, { price: inr(quote.shipping) }) : d.freeShipping}
           </p>
         </div>
       </div>
@@ -202,13 +202,13 @@ export default function Configurator() {
       {/* Steps */}
       <div ref={stepsTop} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="chip shrink-0 !bg-yellow">Step {step + 1} of {STEPS.length}<span className="sm:hidden"> · {STEPS[step]}</span></p>
+          <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}<span className="sm:hidden"> · {STEPS[step]}</span></p>
           <p className="meta min-w-0 text-[13px] sm:truncate sm:text-[14px]">{names.describe(config)}</p>
         </div>
-        <ol className="mt-3 grid grid-cols-6 gap-1" aria-label="Steps">
+        <ol className="mt-3 grid grid-cols-6 gap-1" aria-label={d.stepsLabel}>
           {STEPS.map((s, i) => (
             <li key={s}>
-              <button onClick={() => go(i)} aria-current={i === step ? "step" : undefined} aria-label={`Step ${i + 1}: ${s}`}
+              <button onClick={() => go(i)} aria-current={i === step ? "step" : undefined} aria-label={fill(d.stepLabel, { n: i + 1, name: s })}
                 className="group block w-full pt-2 text-left">
                 <span className={`block h-3 rounded-full border-2 border-ink transition-colors ${i < step ? "bg-ink" : i === step ? "bg-pink" : "bg-white group-hover:bg-pink-tint"}`} />
                 <span className={`mt-2 hidden text-[12px] font-extrabold uppercase tracking-[0.04em] sm:block ${i === step ? "text-ink" : "text-fg2"}`}>{s}</span>
@@ -281,7 +281,7 @@ export default function Configurator() {
                 <Step title={t.artTitle} sub={fill(t.artSub)}>
                   <label className="flex cursor-pointer flex-col items-center gap-3 rounded-[20px] border-[3px] border-dashed border-ink bg-yellow-tint px-6 py-6 text-center transition-colors hover:bg-yellow sm:py-8">
                     <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-pink text-white"><Upload size={22} strokeWidth={2.4} /></span>
-                    <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{hasArt ? "Add or replace files" : "Choose files"}</span>
+                    <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{hasArt ? d.replaceFiles : d.chooseFiles}</span>
                     <span className="meta max-w-[40ch]">{fill(t.artHelp)}</span>
                     <input type="file" multiple className="sr-only"
                       onChange={e => { onFiles(e.target.files); e.target.value = ""; }} />
@@ -293,7 +293,7 @@ export default function Configurator() {
                       const a = art[s], on = side === s;
                       return (
                         <div key={s} className={`relative flex items-center gap-3 rounded-[16px] border-2 border-ink p-3 transition-colors ${on ? "bg-yellow shadow-[4px_4px_0_0_var(--pw-ink)]" : "bg-white hover:bg-yellow-tint"}`}>
-                          <button type="button" onClick={() => face(s)} aria-pressed={on} className="absolute inset-0 rounded-[14px]" aria-label={`Show the ${s}`} />
+                          <button type="button" onClick={() => face(s)} aria-pressed={on} className="absolute inset-0 rounded-[14px]" aria-label={fill(d.showSide, { side: s === "front" ? d.front : d.backSide })} />
                           <span className="pointer-events-none grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-2 border-ink bg-white">
                             {a?.url
                               // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
@@ -301,12 +301,12 @@ export default function Configurator() {
                               : <FileUp size={16} strokeWidth={2.4} className={a?.busy ? "animate-pulse" : ""} />}
                           </span>
                           <span className="pointer-events-none min-w-0 flex-1">
-                            <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em]">{s === "front" ? "Front" : "Back"}</span>
-                            <span className="block truncate text-[14px] font-bold">{a ? a.name : "No file yet"}</span>
-                            {a && <span className="block truncate text-[12px] font-semibold text-fg2">{a.busy ? "Reading…" : a.exact ? `${a.kind} · on the pouch` : "Team will open it"}</span>}
+                            <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em]">{s === "front" ? d.front : d.backSide}</span>
+                            <span className="block truncate text-[14px] font-bold">{a ? a.name : d.noFile}</span>
+                            {a && <span className="block truncate text-[12px] font-semibold text-fg2">{a.busy ? d.reading : a.exact ? fill(d.onPouch, { kind: a.kind }) : d.teamOpens}</span>}
                           </span>
                           {a ? (
-                            <button type="button" onClick={() => remove(s)} aria-label={`Remove ${s} artwork`}
+                            <button type="button" onClick={() => remove(s)} aria-label={fill(d.removeSide, { side: s === "front" ? d.front : d.backSide })}
                               className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-white hover:bg-pink hover:text-white">
                               <X size={15} strokeWidth={2.8} />
                             </button>
@@ -328,25 +328,25 @@ export default function Configurator() {
                 <Step title={t.reviewTitle} sub={fill(t.reviewSub)}>
                   <dl className="panel divide-y-2 divide-ink">
                     {[
-                      ["Pouch", product.name], ["Size", names.size(config.size)],
-                      ["Dimensions", `W ${dims.w} mm × H ${dims.h} mm × Gusset ${dims.g} mm`], ["Finish", names.finish(config.finish).name],
-                      ["Bottom gusset", t.gusset],
-                      ["Quantity", `${config.qty.toLocaleString("en-IN")} pcs (±${QTY_TOLERANCE})`], ["Artwork", artworkName ?? "Upload after payment"],
-                      ["Subtotal", quote ? inr(quote.subtotal) : "—"], [`GST (${quote ? quote.gstRate * 100 : 18}%)`, quote ? inr(quote.gst) : "—"],
-                      ["Shipping", quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"],
-                    ].map(([k, v]) => (
-                      <div key={k} className="flex items-baseline justify-between gap-4 px-6 py-3">
+                      [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
+                      [d.rowDims, `${d.dimW} ${dims.w} ${d.mm} × ${d.dimH} ${dims.h} ${d.mm} × ${d.dimG} ${dims.g} ${d.mm}`], [d.rowFinish, names.finish(config.finish).name],
+                      [d.rowGusset, t.gusset],
+                      [d.rowQty, fill(d.qtyValue, { qty: config.qty.toLocaleString("en-IN") })], [d.rowArtwork, artworkName ?? d.artLater],
+                      [d.rowSubtotal, quote ? inr(quote.subtotal) : "—"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "—"],
+                      [d.rowShipping, quote ? (quote.shipping ? inr(quote.shipping) : d.free) : "—"],
+                    ].map(([k, v], row) => (
+                      <div key={row} className="flex items-baseline justify-between gap-4 px-6 py-3">
                         <dt className="meta shrink-0">{k}</dt><dd className="min-w-0 break-words text-right text-[16px] font-bold">{v}</dd>
                       </div>
                     ))}
                     <div className="flex items-baseline justify-between gap-4 px-6 py-4">
-                      <dt className="text-[16px] font-semibold">Total</dt>
+                      <dt className="text-[16px] font-semibold">{d.rowTotal}</dt>
                       <dd className="h-display text-[30px] tabular-nums">{quote ? inr(quote.total) : "—"}</dd>
                     </div>
                   </dl>
                   <p className="meta mt-4">{fill(t.reviewNote)}</p>
                   <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || !quote} className="btn btn-pink btn-pop mt-6 w-full">
-                    {added ? <><Check size={18} strokeWidth={3} /> Added — opening cart</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
+                    {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
                   </motion.button>
                 </Step>
               )}
@@ -357,17 +357,17 @@ export default function Configurator() {
         {/* Back / Next. On phones it sticks to the bottom of the screen with the live total, so the next step is always one tap away. */}
         <div className="sticky bottom-0 z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
           <div className="mb-3 flex items-baseline justify-between gap-3 sm:hidden">
-            <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">Total{pending ? " · updating" : ""}</span>
+            <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
             <span className="text-right">
               <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[28px] leading-none tabular-nums" />
-              <span className="meta ml-2 text-[12px]">{quote ? `${inr(quote.perPiece)}/pc` : ""}</span>
+              <span className="meta ml-2 text-[12px]">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
             </span>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <button className="link-action disabled:invisible" onClick={() => go(step - 1)} disabled={step === 0}><ArrowLeft size={18} strokeWidth={2.6} /> Back</button>
+            <button className="link-action disabled:invisible" onClick={() => go(step - 1)} disabled={step === 0}><ArrowLeft size={18} strokeWidth={2.6} /> {d.back}</button>
             {step < STEPS.length - 1 && (
               <button className="btn btn-yellow" onClick={() => go(step + 1)}>
-                {step === 4 && !hasArt ? "Skip for now" : `Next: ${STEPS[step + 1]}`} <ArrowRight size={18} strokeWidth={2.6} />
+                {step === 4 && !hasArt ? d.skip : fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
               </button>
             )}
           </div>

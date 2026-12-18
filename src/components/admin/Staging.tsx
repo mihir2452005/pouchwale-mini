@@ -1,0 +1,68 @@
+"use client";
+
+import { Eye, RotateCcw, Upload } from "lucide-react";
+import { discardContentDraft, discardPricingDraft, publishContent, publishPricing } from "@/app/admin/actions";
+import { useSave } from "./useSave";
+
+/** Opens the shop in preview, with unpublished changes, in a new tab. */
+export function PreviewLink({ to = "/", label = "Preview on the shop" }: { to?: string; label?: string }) {
+  return (
+    <a href={`/admin/preview?to=${encodeURIComponent(to)}`} target="_blank" rel="noopener" className="btn btn-outline">
+      <Eye size={16} strokeWidth={2.4} aria-hidden /> {label}
+    </a>
+  );
+}
+
+/** Says whether there are unpublished changes. Words, not only colour. */
+export function DraftBadge({ drafted }: { drafted: boolean }) {
+  return drafted
+    ? <span className="chip !bg-orange !text-white">Unpublished changes</span>
+    : <span className="chip !bg-blue-tint">Live</span>;
+}
+
+/**
+ * The staging bar of one content section or of the price list: what is live, preview, publish, discard.
+ * `drafted` is whether a saved draft differs from what is live.
+ */
+export function StagingBar({ target, drafted }: { target: { section: string } | "pricing"; drafted: boolean }) {
+  const { run, pending, Notice } = useSave();
+  const pricing = target === "pricing";
+  const publish = () => run(() => pricing ? publishPricing() : publishContent([target.section]), "Published. The live shop shows it now.");
+  const discard = () => {
+    if (confirm("Throw away the unpublished changes? The live shop keeps what it shows now.")) {
+      run(() => pricing ? discardPricingDraft() : discardContentDraft(target.section), "Changes thrown away.", () => location.reload());
+    }
+  };
+  return (
+    <section aria-label="Staging" className={`stamp mb-6 flex flex-wrap items-center gap-3 p-4 ${drafted ? "!bg-yellow-tint" : ""}`}>
+      <DraftBadge drafted={drafted} />
+      <p className="min-w-[16ch] flex-1 text-[15px] font-semibold">
+        {drafted
+          ? "Saved as a draft. Visitors still see the live version — preview it, then publish."
+          : "Saving keeps changes as a draft until you publish them."}
+      </p>
+      <PreviewLink to={pricing ? "/#order" : "/"} />
+      {drafted && <>
+        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={publish}><Upload size={16} strokeWidth={2.4} aria-hidden /> Publish</button>
+        <button type="button" className="btn btn-outline" disabled={pending} onClick={discard}><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Discard changes</button>
+      </>}
+      <Notice />
+    </section>
+  );
+}
+
+/** Publishes every section with unpublished changes at once. */
+export function PublishAll({ count }: { count: number }) {
+  const { run, pending, Notice } = useSave();
+  // keep the "Published" message after the button goes away
+  if (!count) return <Notice />;
+  return (
+    <>
+      <button type="button" className="btn btn-pink btn-pop" disabled={pending}
+        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? The live shop shows them straight away.`)) run(() => publishContent(), "Published. The live shop shows it now."); }}>
+        <Upload size={16} strokeWidth={2.4} aria-hidden /> Publish all ({count})
+      </button>
+      <Notice />
+    </>
+  );
+}

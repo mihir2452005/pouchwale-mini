@@ -4,7 +4,7 @@ import { z } from "zod";
 import { after } from "next/server";
 import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
-import { createOrder, trackStep } from "@/server/store";
+import { createOrder, getOrderTracking, trackStep } from "@/server/store";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
@@ -58,5 +58,21 @@ export async function placeDemoOrder(input: unknown) {
     if (err instanceof AppError) return { ok: false as const, error: err.message };
     log("error", "placeDemoOrder failed", { err: String(err) });
     return { ok: false as const, error: "We couldn't place your order just now. Please try again in a minute." };
+  }
+}
+
+const TrackSchema = z.object({ code: z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i), mobile: z.string().regex(/^[6-9]\d{9}$/) });
+
+/** Server Function: live status of one order for the shop's tracker (order number + the mobile it was placed with). */
+export async function trackOrder(input: unknown) {
+  const parsed = TrackSchema.safeParse(input);
+  if (!parsed.success) return null;
+  try {
+    const { ip } = await clientInfo();
+    await rateLimit(`track:${ip}`, 60, 600);
+    return await getOrderTracking(parsed.data.code, parsed.data.mobile);
+  } catch (err) {
+    if (!(err instanceof AppError)) log("error", "trackOrder failed", { err: String(err) });
+    return null; // the card keeps showing what it knows; tracking is not worth an error screen
   }
 }

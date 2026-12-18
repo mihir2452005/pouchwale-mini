@@ -71,11 +71,11 @@ export default function LegalDrawer() {
                   {legal.badge && <p className="chip !bg-yellow">{legal.badge}</p>}
                   <h2 id="legal-title" className="pw-h2 mt-4 text-white">{doc.title}</h2>
                 </div>
-                <button type="button" data-autofocus onClick={close} aria-label="Close" className="loud-round hover:!bg-ink hover:text-white">
+                <button type="button" data-autofocus onClick={close} aria-label={legal.close} className="loud-round hover:!bg-ink hover:text-white">
                   <X size={20} strokeWidth={2.4} aria-hidden />
                 </button>
               </div>
-              <nav aria-label="Policies" className="mt-5 inline-flex rounded-full border-2 border-ink bg-yellow-tint p-[3px]">
+              <nav aria-label={legal.tabsLabel} className="mt-5 inline-flex rounded-full border-2 border-ink bg-yellow-tint p-[3px]">
                 {DOCS.map(d => {
                   const on = d.id === doc.id;
                   return (

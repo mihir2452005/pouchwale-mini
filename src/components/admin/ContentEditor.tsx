@@ -62,7 +62,7 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload 
   }));
 
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); run(() => saveContentSection(sectionKey, clean()), "Saved. The website shows it now."); }}>
+    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); run(() => saveContentSection(sectionKey, clean()), "Draft saved. Preview it on the shop, then publish."); }}>
       {Object.entries(section.fields).map(([k, f]) => {
         const id = `f-${k}`;
         return (
@@ -78,9 +78,9 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload 
         );
       })}
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t-2 border-ink bg-yellow px-4 py-4 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10">
-        <button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save section"}</button>
+        <button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button>
         <button type="button" className="btn btn-outline" disabled={pending}
-          onClick={() => { if (confirm("Put this whole section back to the original wording? Your changes to it are removed.")) run(() => resetContentSection(sectionKey), "Back to the original wording.", () => location.reload()); }}>
+          onClick={() => { if (confirm("Put the original wording for this whole section into the draft? It goes live only when you publish.")) run(() => resetContentSection(sectionKey), "Original wording saved as a draft. Publish to make it live.", () => location.reload()); }}>
           <RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Original wording</button>
         <Notice />
       </div>
