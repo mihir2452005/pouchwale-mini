@@ -52,6 +52,8 @@ export const subscribe = (l: () => void) => { listeners.add(l); return () => { l
 /** "lead|standup": the pouches the current page needs */
 export const getActorsKey = () => actorsKey;
 export const anchorsOf = (actor: string) => anchors.filter(a => a.spec.actor === actor);
+/** the box the stage canvas lives in: the first anchor on the page */
+export const hostOf = () => anchors[0]?.el ?? null;
 
 /** Read every anchor's box once per frame. Returns whether any of them is on screen. */
 export function measure() {
