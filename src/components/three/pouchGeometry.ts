@@ -13,41 +13,39 @@ export const POUCH_W = BASE.w * UNIT;
 export const POUCH_H = BASE.h * UNIT;
 
 /** seal widths as fractions of the half-width (side) and of the height (top) */
-export const SEAL = { side: 0.085, top: 0.05, corner: 0.2 };
+export const SEAL = { side: 0.1, top: 0.05 };
 /** height of the zipper track, as a fraction of the pouch height */
 export const ZIP_V = 0.855;
 
 export const FILM = 0.006;                             // half thickness where the two films are welded together
-const GUSSET = (BASE.g * UNIT) / 2;
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+/** K-seal: the bottom corners pull in by 10% of the width over the height of the folded gusset */
+const K_H = (BASE.g / 2) / BASE.h;
+const sealAt = (v: number) => SEAL.side + (1 - SEAL.side) * 0.1 * Math.pow(1 - Math.min(v / K_H, 1), 2);
 
-/** how far the side seal reaches in at height v: wider near the bottom corners, as on a doyen-style base */
-const sealAt = (v: number) => SEAL.side + SEAL.corner * Math.pow(1 - smooth(0, 0.2, v), 2);
-
-/** 0 at the seal, 1 on the centre line */
+/** lens-shaped cross-section: 0 at the seal, 1 on the centre line */
 export function across(u: number, v: number) {
   const a = Math.abs(u) / (1 - sealAt(v));
-  return a >= 1 ? 0 : Math.pow(1 - a * a, 0.75);
+  if (a >= 1) return 0;
+  return Math.sqrt(1 - a * a) * Math.pow(1 - a, 0.38);
 }
+
+/** full depth of the filled body at the base: 70% of the gusset, never more than 62% of the open width */
+const DEPTH = Math.min(0.7 * BASE.g, 0.62 * BASE.w * (1 - SEAL.side)) * UNIT;
+/** the films lie flat from just under the zipper track up to the top seal */
+const FLAT_V = ZIP_V - 0.015;
 
 /** half depth of the pouch at across-position u (-1..1) and height v (0 bottom..1 top) */
 export function halfDepth(u: number, v: number, zipper: boolean) {
   const open = across(u, v);
   if (open === 0) return FILM;
-  const closeTop = 1 - smooth(1 - SEAL.top - 0.1, 1 - SEAL.top, v);
-  // lightly filled: full at the base gusset so it stands, then the film lies nearly flat towards the top
-  const fill = 0.16 + 0.84 * Math.pow(1 - smooth(0, 0.75, v), 1.6);
-  const body = (0.02 + GUSSET * 0.85 * fill) * closeTop;
-  // soft film waviness, strongest where the pouch is fullest
-  const wave = 0.008 * Math.sin(u * 5.3 + v * 7.1) * Math.sin(v * 11.7 - u * 2.9) * closeTop * (1 - v * 0.6);
+  // deepest at the gusset, easing smoothly to flat at the zipper, with a slight belly in the middle
+  const t = Math.min(v / FLAT_V, 1);
+  const body = v >= FLAT_V ? 0 : (DEPTH / 2) * Math.pow(1 - t, 0.9) * (1 + 0.18 * Math.sin(Math.PI * t));
   // press-to-close track: two raised ribs across the mouth
   const rib = (c: number) => Math.exp(-Math.pow((v - c) / 0.0055, 2));
   const zip = zipper ? 0.03 * (rib(ZIP_V - 0.011) + rib(ZIP_V + 0.011)) * Math.min(1, open * 3) : 0;
-  return FILM + (body + wave) * open + zip;
+  return FILM + body * open + zip;
 }
 
 type Point = [x: number, y: number, z: number];
@@ -82,7 +80,8 @@ function build(zipper: boolean) {
   // bottom gusset: spans front to back and tucks up along its centre fold
   grid(NU, 10, (s, t) => {
     const u = s * 2 - 1, k = t * 2 - 1;
-    const tuck = 0.16 * (1 - k * k) * across(u, 0);
+    // flat base, with only a hint of the centre fold
+    const tuck = 0.012 * (1 - k * k) * across(u, 0);
     return { p: [u * POUCH_W / 2, -POUCH_H / 2 + tuck, k * halfDepth(u, 0, false)], uv: [s, 0.004] };
   }, false, 2);
 

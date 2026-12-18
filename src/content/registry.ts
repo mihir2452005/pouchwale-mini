@@ -94,6 +94,7 @@ export const CONTENT = {
       nameLabel: text("Field: name", "Your name"),
       phoneLabel: text("Field: mobile", "Mobile number"),
       addressLabel: text("Field: address", "Delivery address"),
+      cityLabel: text("Field: city", "City"),
       pincodeLabel: text("Field: pincode", "Pincode"),
       emailLabel: text("Field: email", "Email"),
       productLabel: text("Field: product", "What will you pack?"),

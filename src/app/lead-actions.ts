@@ -25,8 +25,9 @@ const SCHEMAS = {
   sampleKit: z.object({
     name: z.string().trim().min(2, { error: "Tell us your name" }).max(120),
     phone,
-    email: z.union([z.literal(""), z.email({ error: "Check your email address" })]).optional(),
+    email: z.email({ error: "Enter your email address" }),
     address: z.string().trim().min(10, { error: "Add your full address" }).max(400),
+    city: z.string().trim().min(2, { error: "Add your city" }).max(80),
     pincode: z.string().trim().regex(/^\d{6}$/, { error: "Enter a 6-digit pincode" }),
     product: z.string().trim().max(200).optional(),
     phoneVerified: z.literal("1", { error: "Verify your mobile number with the OTP" }),
@@ -59,7 +60,7 @@ export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadSt
     await rateLimit(`lead:${ip}`, 5, 600);
     const lead = await createLead({
       kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
-      email: d.email, address: d.address, pincode: d.pincode, product: d.product, phoneVerified: d.phoneVerified === "1",
+      email: d.email, address: d.city ? `${d.address}, ${d.city}` : d.address, pincode: d.pincode, product: d.product, phoneVerified: d.phoneVerified === "1",
     });
     if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
     return { status: "ok", ref: lead.ref };

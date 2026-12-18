@@ -20,8 +20,9 @@ export default async function SampleKit() {
     { name: "name", label: t.nameLabel, autoComplete: "name" },
     { name: "phone", label: t.phoneLabel, type: "tel", autoComplete: "tel-national", otp: true },
     { name: "address", label: t.addressLabel, type: "textarea", autoComplete: "street-address", wide: true },
+    { name: "city", label: t.cityLabel, autoComplete: "address-level2" },
     { name: "pincode", label: t.pincodeLabel, autoComplete: "postal-code" },
-    { name: "email", label: t.emailLabel, type: "email", autoComplete: "email", optional: true },
+    { name: "email", label: t.emailLabel, type: "email", autoComplete: "email", wide: true },
     { name: "product", label: t.productLabel, optional: true, wide: true, hint: fill(t.productHint) || undefined },
   ];
   return (
