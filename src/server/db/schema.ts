@@ -75,11 +75,13 @@ export const auditLog = pgTable("audit_log", {
 export const contentSections = pgTable("content_sections", {
   section: text("section").primaryKey(),
   data: jsonb("data").notNull().default({}),
+  /** Saved but not yet published (Admin → Website content → Publish); null when the section has no pending changes. */
+  draft: jsonb("draft"),
   updatedBy: uuid("updated_by").references(() => adminUsers.id, { onDelete: "set null" }),
   updatedAt: updated(),
 });
 
-/** Key/value settings: "catalog" (names, sizes, company, rules) and "pricing" (price list, GST, shipping). */
+/** Key/value settings: "pricing" (the live price list, GST, shipping) and "pricing_draft" (saved, not yet published). */
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").notNull(),

@@ -1,9 +1,10 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 import { updateTag } from "next/cache";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/server/db";
 import { createSession, destroySession, clientInfo, requireAdminAction, type Admin } from "@/server/auth";
@@ -14,6 +15,7 @@ import { audit } from "@/server/audit";
 import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS } from "@/server/site";
 import { isContentKey, parseSection } from "@/content/validate";
+import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getOtpConfig, getPaymentConfig, sendOtp } from "@/server/integrations";
 
@@ -86,6 +88,7 @@ export async function login(_: unknown, form: FormData): Promise<Result> {
 
 export async function logout() {
   await destroySession();
+  (await draftMode()).disable();
   redirect("/admin/login");
 }
 
@@ -106,26 +109,64 @@ export async function changeOwnPassword(_: unknown, form: FormData): Promise<Res
 
 /* ---------- Website content and images ---------- */
 
+/*
+ * Staging. Saving a section stores it as a draft: the live shop keeps showing the published wording,
+ * while an admin in preview (draft mode, see /admin/preview) sees the drafts. Publishing copies the draft live.
+ * A section that was never published has data = {} (the built-in wording).
+ */
+
+async function saveDraft(admin: Admin, section: string, value: Record<string, unknown>, action: string) {
+  const db = getDb();
+  const [before] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
+  await db.insert(schema.contentSections).values({ section, data: {}, draft: value, updatedBy: admin.id })
+    .onConflictDoUpdate({ target: schema.contentSections.section, set: { draft: value, updatedBy: admin.id, updatedAt: new Date() } });
+  await audit(admin, action, section, before?.draft ?? before?.data, value);
+}
+
+/** Saves a section as a draft (not live until published). */
 export async function saveContentSection(section: string, data: unknown): Promise<Result> {
   return act("content.edit", async admin => {
     if (!isContentKey(section)) throw notFound("No such section.");
-    const value = parseSection(section, data);
-    const db = getDb();
-    const [before] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
-    await db.insert(schema.contentSections).values({ section, data: value, updatedBy: admin.id })
-      .onConflictDoUpdate({ target: schema.contentSections.section, set: { data: value, updatedBy: admin.id, updatedAt: new Date() } });
-    await audit(admin, "content.update", section, before?.data, value);
+    await saveDraft(admin, section, parseSection(section, data), "content.draft");
     updateTag(TAGS.content);
     return {};
   });
 }
 
-/** Puts a section back to the wording in code. */
+/** Puts the original wording into the draft, to preview and publish like any other change. */
 export async function resetContentSection(section: string): Promise<Result> {
   return act("content.edit", async admin => {
     if (!isContentKey(section)) throw notFound("No such section.");
-    const [before] = await getDb().delete(schema.contentSections).where(eq(schema.contentSections.section, section)).returning();
-    await audit(admin, "content.reset", section, before?.data, null);
+    await saveDraft(admin, section, defaultContent()[section] as Record<string, unknown>, "content.reset");
+    updateTag(TAGS.content);
+    return {};
+  });
+}
+
+/** Makes the drafts of these sections (or of every section) live. */
+export async function publishContent(sections?: string[]): Promise<Result<{ count: number }>> {
+  return act("content.edit", async admin => {
+    if (sections?.some(s => !isContentKey(s))) throw notFound("No such section.");
+    const db = getDb();
+    const where = sections ? and(isNotNull(schema.contentSections.draft), inArray(schema.contentSections.section, sections)) : isNotNull(schema.contentSections.draft);
+    const rows = await db.select().from(schema.contentSections).where(where);
+    for (const r of rows) {
+      await db.update(schema.contentSections).set({ data: r.draft, draft: null, updatedBy: admin.id, updatedAt: new Date() })
+        .where(eq(schema.contentSections.section, r.section));
+      await audit(admin, "content.publish", r.section, r.data, r.draft);
+    }
+    updateTag(TAGS.content);
+    return { count: rows.length };
+  });
+}
+
+/** Throws away the unpublished changes of a section; the live wording stays. */
+export async function discardContentDraft(section: string): Promise<Result> {
+  return act("content.edit", async admin => {
+    if (!isContentKey(section)) throw notFound("No such section.");
+    const [before] = await getDb().update(schema.contentSections).set({ draft: null, updatedAt: new Date() })
+      .where(eq(schema.contentSections.section, section)).returning();
+    if (before) await audit(admin, "content.discard", section, undefined, null);
     updateTag(TAGS.content);
     return {};
   });
@@ -164,7 +205,7 @@ export async function deleteMedia(id: string): Promise<Result> {
 
 /* ---------- Prices ---------- */
 
-async function saveSetting(admin: Admin, key: "pricing", value: object) {
+async function saveSetting(admin: Admin, key: "pricing" | "pricing_draft", value: object) {
   const db = getDb();
   const [before] = await db.select().from(schema.settings).where(eq(schema.settings.key, key));
   await db.insert(schema.settings).values({ key, value, updatedBy: admin.id })
@@ -172,9 +213,32 @@ async function saveSetting(admin: Admin, key: "pricing", value: object) {
   await audit(admin, `${key}.update`, key, before?.value, value);
 }
 
+/** Saves the price list as a draft: quotes in preview use it, the live shop keeps the published list. */
 export async function savePricing(data: unknown): Promise<Result> {
   return act("catalog.edit", async admin => {
-    await saveSetting(admin, "pricing", PricingSchema.parse(data));
+    await saveSetting(admin, "pricing_draft", PricingSchema.parse(data));
+    updateTag(TAGS.pricing);
+    return {};
+  });
+}
+
+export async function publishPricing(): Promise<Result> {
+  return act("catalog.edit", async admin => {
+    const db = getDb();
+    const [draft] = await db.select().from(schema.settings).where(eq(schema.settings.key, "pricing_draft"));
+    if (!draft) throw badRequest("There are no unpublished price changes.");
+    await saveSetting(admin, "pricing", PricingSchema.parse(draft.value));
+    await db.delete(schema.settings).where(eq(schema.settings.key, "pricing_draft"));
+    await audit(admin, "pricing.publish", "pricing", undefined, draft.value);
+    updateTag(TAGS.pricing);
+    return {};
+  });
+}
+
+export async function discardPricingDraft(): Promise<Result> {
+  return act("catalog.edit", async admin => {
+    const [before] = await getDb().delete(schema.settings).where(eq(schema.settings.key, "pricing_draft")).returning();
+    if (before) await audit(admin, "pricing.discard", "pricing", before.value, null);
     updateTag(TAGS.pricing);
     return {};
   });

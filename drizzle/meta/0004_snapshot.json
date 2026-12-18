@@ -450,6 +450,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "draft": {
+          "name": "draft",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

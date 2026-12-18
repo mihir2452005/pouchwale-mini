@@ -21,7 +21,7 @@ export function PricingForm({ initial }: { initial: { perPiece: Record<string, n
   const submit = () => {
     const perPiece: Record<string, number> = {};
     for (const [k, v] of Object.entries(prices)) perPiece[k] = Math.round(num(v) * 100);
-    run(() => savePricing({ perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100) }), "Prices saved. New quotes use them now.");
+    run(() => savePricing({ perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100) }), "Draft saved. Preview the prices in the designer, then publish.");
   };
 
   return (
@@ -61,7 +61,7 @@ export function PricingForm({ initial }: { initial: { perPiece: Record<string, n
         <label><span className="field-label">Shipping per order (₹)</span><input className="field" type="number" step="0.01" min={0} value={ship} onChange={e => setShip(e.target.value)} required />
           <span className="meta mt-1 block">0 shows as free shipping.</span></label>
       </section>
-      <div className="flex flex-wrap items-center gap-3"><button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save prices"}</button><Notice /></div>
+      <div className="flex flex-wrap items-center gap-3"><button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button><Notice /></div>
     </form>
   );
 }

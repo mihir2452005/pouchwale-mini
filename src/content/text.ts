@@ -3,8 +3,8 @@ import type { Content } from "./registry";
 
 /** Helpers for admin-edited text, usable on the server and in the browser. */
 
-/** Fills {days}, {tolerance}, {quantities}, {company}, {address}, {email} and {phone} with the live values. */
-export function fillTokens(text: string, c: Content) {
+/** Fills {days}, {tolerance}, {quantities}, {company}, {address}, {email} and {phone} with the live values, plus any `vars` given. */
+export function fillTokens(text: string, c: Content, vars: Record<string, string | number> = {}) {
   const values: Record<string, string> = {
     days: String(DISPATCH_WORKING_DAYS),
     tolerance: QTY_TOLERANCE.toLocaleString("en-IN"),
@@ -13,6 +13,7 @@ export function fillTokens(text: string, c: Content) {
     address: c.brand.address,
     email: c.brand.email,
     phone: c.brand.phone,
+    ...Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])),
   };
   return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
 }

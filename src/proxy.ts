@@ -12,7 +12,8 @@ export function proxy(req: NextRequest, event: NextFetchEvent) {
   const isPageLoad = req.method === "GET" && req.headers.get("sec-fetch-dest") !== "iframe"
     && !req.headers.get("rsc") && !req.headers.get("next-router-prefetch") && req.headers.get("purpose") !== "prefetch"
     && (req.headers.get("accept") ?? "").includes("text/html");
-  if (!isPageLoad) return res;
+  // not a visit: an admin previewing unpublished changes
+  if (!isPageLoad || req.cookies.has("__prerender_bypass")) return res;
 
   let visitorId = req.cookies.get(VISITOR_COOKIE)?.value;
   if (!isVisitorId(visitorId)) {

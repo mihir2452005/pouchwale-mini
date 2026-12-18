@@ -26,8 +26,15 @@
     {
       "idx": 3,
       "version": "7",
+      "when": 1797588000000,
+      "tag": "0003_content_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
       "when": 1797588195884,
-      "tag": "0003_razorpay_payments",
+      "tag": "0004_razorpay_payments",
       "breakpoints": true
     }
   ]

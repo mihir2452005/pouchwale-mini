@@ -56,18 +56,18 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-3">
             <span className="h-display text-[30px]">{order.id}</span>
-            <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? "Cancelled" : STAGES[CURRENT].title}</span>
+            <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : STAGES[CURRENT].title}</span>
           </p>
           <p className="mt-3 text-[16px] font-bold">{order.items.map(describe).join(" + ")}</p>
           <p className="meta mt-1">
-            Placed {placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · Paid {inr(order.total)}
-            {!cancelled && (dueBy ? <> · Dispatch by {fmtDate(dueBy)}</> : <> · Dispatch {DISPATCH_WORKING_DAYS} working days after artwork approval</>)}
+            {fill(tracking.placed, { date: placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), total: inr(order.total) })}
+            {!cancelled && (dueBy ? fill(tracking.dueBy, { date: fmtDate(dueBy) }) : fill(tracking.dueAfter))}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={reorder} className="btn btn-outline"><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Reorder</button>
+          <button type="button" onClick={reorder} className="btn btn-outline"><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> {tracking.reorder}</button>
           <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls={`track-${order.id}`} className="btn btn-ink">
-            {open ? "Hide tracking" : "Track order"}
+            {open ? tracking.hide : tracking.track}
             <ChevronDown size={16} strokeWidth={2.4} aria-hidden className={`transition-transform duration-300 ease-pw ${open ? "rotate-180" : ""}`} />
           </button>
         </div>
@@ -101,34 +101,34 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
 
               <div className="stamp self-start p-6 md:p-8">
                 {cancelled ? (
-                  <p className="pw-h3">This order was cancelled.</p>
+                  <p className="pw-h3">{tracking.cancelledTitle}</p>
                 ) : live && live.awb ? (
                   <>
-                    <p className="eyebrow">Dispatched with</p>
-                    <p className="pw-h2 mt-2">{live.courier || "Courier"}</p>
-                    <p className="mt-3 text-[16px] font-bold">AWB <span className="tabular-nums">{live.awb}</span></p>
+                    <p className="eyebrow">{tracking.dispatchedWith}</p>
+                    <p className="pw-h2 mt-2">{live.courier || tracking.courier}</p>
+                    <p className="mt-3 text-[16px] font-bold">{tracking.awb} <span className="tabular-nums">{live.awb}</span></p>
                   </>
                 ) : dueBy && approved ? (
                   <>
                     <p className="eyebrow">{tracking.dispatchBy}</p>
                     <p className="pw-h2 mt-2">{fmtDate(dueBy)}</p>
-                    <div className="mt-6 flex gap-1" role="img" aria-label={`Working day ${Math.min(used + 1, DISPATCH_WORKING_DAYS)} of ${DISPATCH_WORKING_DAYS}`}>
+                    <div className="mt-6 flex gap-1" role="img" aria-label={fill(tracking.workingDay, { n: Math.min(used + 1, DISPATCH_WORKING_DAYS) })}>
                       {Array.from({ length: DISPATCH_WORKING_DAYS }, (_, i) => (
                         <motion.span key={i} className={`h-3 flex-1 rounded-full border-2 border-ink ${i < used ? "bg-ink" : i === used ? "bg-pink" : "bg-white"}`}
                           initial={{ scaleY: 0.3, opacity: 0 }} animate={{ scaleY: 1, opacity: 1 }} transition={{ duration: 0.3, delay: 0.3 + i * 0.04, ease: EASE }} />
                       ))}
                     </div>
-                    <p className="mt-2 text-[14px] font-semibold tabular-nums">Working day {Math.min(used + 1, DISPATCH_WORKING_DAYS)} of {DISPATCH_WORKING_DAYS}</p>
+                    <p className="mt-2 text-[14px] font-semibold tabular-nums">{fill(tracking.workingDay, { n: Math.min(used + 1, DISPATCH_WORKING_DAYS) })}</p>
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
-                      {DISPATCH_WORKING_DAYS} working days (Monday to Saturday) from artwork approval on {fmtDate(approved)}. If we miss it, you get a full refund — and you keep the pouches.
+                      {fill(tracking.clockNote, { date: fmtDate(approved) })}
                     </p>
                   </>
                 ) : (
                   <>
                     <p className="eyebrow">{tracking.dispatchBy}</p>
-                    <p className="pw-h3 mt-2">{DISPATCH_WORKING_DAYS} working days after your artwork is approved</p>
+                    <p className="pw-h3 mt-2">{fill(tracking.waitingTitle)}</p>
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
-                      The clock starts the day our team approves your artwork. If we miss it, you get a full refund — and you keep the pouches.
+                      {fill(tracking.waitingNote)}
                     </p>
                   </>
                 )}

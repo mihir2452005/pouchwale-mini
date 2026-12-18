@@ -12,7 +12,7 @@ export default function Footer() {
   return (
     <footer className="border-t-2 border-ink bg-ink text-white">
       <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-8">
-        <Logo onColor alt="Pouchwale Mini" className="h-10" />
+        <Logo onColor alt={brand.logoAlt} className="h-10" />
         <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[15px] font-extrabold">
           <li><a href={telHref(brand.phone)} className="link-line">{brand.phone}</a></li>
           <li><a href={`mailto:${brand.email}`} className="link-line">{brand.email}</a></li>

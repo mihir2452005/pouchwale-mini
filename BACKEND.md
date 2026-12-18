@@ -62,7 +62,7 @@ Never commit real values; `.env.local` is ignored by git.
 | Sample kits | `leads.view` / `leads.update` | Kit requests with the posting address; mark contacted or closed |
 | Excel | `export.download` | The Excel button on Orders, Customers and Sample kits downloads exactly what the filters show |
 | Website content | `content.edit`, `media.manage` | Every word on the shop, the logo, product names, company details and the three policies (see below) |
-| Prices | `catalog.edit` | The 36-price list, GST and shipping. Quotes, carts and orders use it at once |
+| Prices | `catalog.edit` | The 36-price list, GST and shipping. Saved as a draft; quotes, carts and orders use it once published |
 | Admins & roles | `users.manage` | Add admins (one-time password), roles with a permission checklist, disable, reset passwords |
 | API keys | `apikeys.manage` | Create read-only keys with chosen scopes, revoke them |
 | Audit log | `audit.view` | Every admin change, with the value before and after |
@@ -70,13 +70,24 @@ Never commit real values; `.env.local` is ignored by git.
 ### Website content
 
 - Sections: browser title, logo & company details, menu, slide 1 (intro and guarantee seal), slide 2 (sample kit),
-  slide 3 (designer), pouch/finish/size names, cart, checkout, order tracking, policies.
+  slide 3 (designer), designer buttons & labels (price box, steps, 3D viewer, artwork, review table), forms & mobile OTP,
+  pouch/finish/size names, cart, checkout, order tracking, policies. Screen-reader labels are fields too.
 - `src/content/registry.ts` holds every field and its default, which is the frontend's own wording. The database
-  (`content_sections`) stores only what an admin changed; "Original wording" deletes the change.
-- Text can use `{days}`, `{tolerance}`, `{quantities}`, `{company}`, `{address}`, `{email}`, `{phone}`; policies also
-  take blank lines for paragraphs, `- ` for bullets and `[words](link)`.
+  (`content_sections`) stores what an admin published (`data`) and what is saved but not published (`draft`).
+- Text can use `{days}`, `{tolerance}`, `{quantities}`, `{company}`, `{address}`, `{email}`, `{phone}`; some fields
+  have their own values, named in their help text (`{count}`, `{mobile}`, `{n}`, `{date}`, …). Policies also take
+  blank lines for paragraphs, `- ` for bullets and `[words](link)`.
 - Uploaded logos are stored in the database (`media`) and served from `/api/v1/media/{id}`.
-- A save shows on the shop at once (the page cache is refreshed by tag).
+
+### Staging: save, preview, publish
+
+- **Save draft** keeps a change as a draft. Visitors keep seeing the published version.
+- **Preview on the shop** (`/admin/preview`) opens the real shop with every draft — text, logo and prices — for that
+  browser only, with a "Preview — not live yet" bar to publish or leave. It uses Next.js Draft Mode: only a signed-in
+  admin with `content.edit` or `catalog.edit` can turn it on, and logging out turns it off. Preview visits are not counted.
+- **Publish** (per section, or **Publish all** on Website content; **Publish** on Prices) makes the draft live at once.
+  **Discard changes** throws the draft away. **Original wording** puts the built-in wording into the draft.
+- The price draft is the `pricing_draft` setting. Every publish and discard is in the audit log.
 - Still set in code (`src/lib/catalog.ts`): which pouches, sizes and quantities exist, the 9 days and ±200 rules,
   and the layout and colours. A new frontend component's text needs a field in the registry to become editable.
 

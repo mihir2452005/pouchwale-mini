@@ -9,6 +9,7 @@ import PouchModel, { type PouchModelProps } from "./PouchModel";
 import Studio from "./Studio";
 import { POUCH_H } from "./pouchGeometry";
 import { Pouch2D, useWebGL } from "./webgl";
+import { useContent } from "@/content/SiteProvider";
 
 export type PouchViewerProps = PouchModelProps & {
   /** turn the pouch to this angle (radians) whenever the value changes, e.g. per configurator step */
@@ -80,6 +81,7 @@ const tool = "grid h-11 min-w-11 place-items-center rounded-full border-2 border
  */
 export default function PouchViewer({ spin, className = "", ...model }: PouchViewerProps) {
   const webgl = useWebGL();
+  const { designer: d } = useContent();
   const rig = useRef<RigHandle>(null);
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -100,7 +102,7 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
   return (
     <div ref={wrap} className={`relative ${className}`}>
       <div className="h-full w-full cursor-grab active:cursor-grabbing" data-cursor="drag" data-lenis-prevent-touch
-        role="img" aria-label="Illustrative 3D preview of your pouch. Drag any way to turn it.">
+        role="img" aria-label={d.viewerLabel}>
         {webgl && (
           <Canvas flat dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}
             camera={{ fov: 32, position: [Math.sin(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar), Math.cos(HOME.polar) * HOME.distance, Math.cos(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar)] }}>
@@ -114,15 +116,15 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
         )}
       </div>
 
-      <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2" role="group" aria-label="Preview controls">
+      <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2" role="group" aria-label={d.controlsLabel}>
         <div className="flex gap-2">
-          <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: 0, polar: HOME.polar })}>Front</button>
-          <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: Math.PI, polar: HOME.polar })}>Back</button>
+          <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: 0, polar: HOME.polar })}>{d.viewFront}</button>
+          <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: Math.PI, polar: HOME.polar })}>{d.viewBack}</button>
         </div>
         <div className="flex gap-2">
-          <button type="button" className={tool} aria-label="Zoom out" onClick={() => rig.current?.zoom(1.25)}><Minus size={18} strokeWidth={2.6} aria-hidden /></button>
-          <button type="button" className={tool} aria-label="Zoom in" onClick={() => rig.current?.zoom(0.8)}><Plus size={18} strokeWidth={2.6} aria-hidden /></button>
-          <button type="button" className={tool} aria-label="Reset view" onClick={() => rig.current?.go(HOME)}><RotateCcw size={18} strokeWidth={2.6} aria-hidden /></button>
+          <button type="button" className={tool} aria-label={d.zoomOut} onClick={() => rig.current?.zoom(1.25)}><Minus size={18} strokeWidth={2.6} aria-hidden /></button>
+          <button type="button" className={tool} aria-label={d.zoomIn} onClick={() => rig.current?.zoom(0.8)}><Plus size={18} strokeWidth={2.6} aria-hidden /></button>
+          <button type="button" className={tool} aria-label={d.resetView} onClick={() => rig.current?.go(HOME)}><RotateCcw size={18} strokeWidth={2.6} aria-hidden /></button>
         </div>
       </div>
     </div>
