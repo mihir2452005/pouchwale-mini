@@ -286,7 +286,7 @@ export default function Configurator() {
                     {SIDES.map(s => {
                       const a = art[s], on = side === s;
                       return (
-                        <div key={s} className={`relative flex items-center gap-3 rounded-[16px] border-2 border-ink p-3 transition-colors ${on ? "bg-yellow shadow-[4px_4px_0_0_var(--pw-ink)]" : "bg-white hover:bg-yellow-tint"}`}>
+                        <div key={s} className={`relative flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[16px] border-2 border-ink p-3 transition-colors ${on ? "bg-yellow shadow-[4px_4px_0_0_var(--pw-ink)]" : "bg-white hover:bg-yellow-tint"}`}>
                           <button type="button" onClick={() => face(s)} aria-pressed={on} className="absolute inset-0 rounded-[14px]" aria-label={`Show the ${s}`} />
                           <span className="pointer-events-none grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-2 border-ink bg-white">
                             {a?.url
@@ -295,9 +295,9 @@ export default function Configurator() {
                               : <FileUp size={16} strokeWidth={2.4} className={a?.busy ? "animate-pulse" : ""} />}
                           </span>
                           <span className="pointer-events-none min-w-0 flex-1">
-                            <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em]">{s === "front" ? "Front" : "Back"}</span>
-                            <span className="block truncate text-[14px] font-bold">{a ? a.name : "No file yet"}</span>
-                            {a && <span className="block truncate text-[12px] font-semibold text-fg2">{a.busy ? "Reading…" : a.exact ? `${a.kind} · on the pouch` : "Team will open it"}</span>}
+                            <span className="block text-[13px] font-extrabold uppercase tracking-[0.04em]">{s === "front" ? "Front" : "Back"}</span>
+                            <span className="block text-[14px] font-bold leading-[1.3] max-sm:line-clamp-2 max-sm:break-all sm:truncate">{a ? a.name : "No file yet"}</span>
+                            {a && <span className="block text-[12px] font-semibold leading-[1.3] text-fg2 sm:truncate">{a.busy ? "Reading…" : a.exact ? `${a.kind} · on the pouch` : "Team will open it"}</span>}
                           </span>
                           {a ? (
                             <button type="button" onClick={() => remove(s)} aria-label={`Remove ${s} artwork`}
@@ -305,7 +305,7 @@ export default function Configurator() {
                               <X size={15} strokeWidth={2.8} />
                             </button>
                           ) : (
-                            <label className="relative shrink-0 cursor-pointer rounded-full border-2 border-ink bg-white px-3 py-1 text-[12px] font-extrabold uppercase hover:bg-pink hover:text-white">
+                            <label className="relative shrink-0 cursor-pointer rounded-full border-2 border-ink bg-white px-3 py-1 text-center text-[12px] font-extrabold uppercase hover:bg-pink hover:text-white max-sm:basis-full max-sm:py-1.5 max-sm:text-[13px]">
                               Add
                               <input type="file" className="sr-only"
                                 onChange={e => { onFiles(e.target.files, s); e.target.value = ""; }} />
