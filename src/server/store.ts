@@ -7,7 +7,7 @@ import { log } from "./errors";
 import { priceFor } from "@/lib/pricing";
 import type { Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
-import { getContent } from "./site";
+import { getContent, getPricing } from "./site";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
@@ -40,13 +40,14 @@ export type OrderInput = {
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
 export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid") {
   // the item wording the customer saw (Admin → Website content → Pouches, finishes & sizes)
-  const { describe } = namesFrom(await getContent());
+  const [content, { dims }] = await Promise.all([getContent(), getPricing()]);
+  const { describe } = namesFrom(content);
   const lines: OrderItem[] = [];
   for (const it of input.items) {
     const q = await priceFor(it);
     lines.push({
       product: it.product, finish: it.finish, size: it.size, qty: it.qty, artworkName: it.artworkName ?? null,
-      description: describe(it as Config), perPiece: q.perPiece, subtotal: q.subtotal, gst: q.gst, shipping: q.shipping, total: q.total,
+      description: describe(it as Config), dims: dims[it.size as Config["size"]], perPiece: q.perPiece, subtotal: q.subtotal, gst: q.gst, shipping: q.shipping, total: q.total,
     });
   }
   const sum = (k: "subtotal" | "gst" | "shipping" | "total") => lines.reduce((a, l) => a + l[k], 0);

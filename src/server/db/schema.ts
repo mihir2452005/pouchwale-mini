@@ -122,6 +122,8 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export type OrderItem = {
   product: string; finish: string; size: string; qty: number;
   artworkName?: string | null; description: string; perPiece: number; subtotal: number; gst: number; shipping: number; total: number;
+  /** Width, height and gusset in mm when ordered (sizes can change later in Admin → Prices). Older orders have none. */
+  dims?: { w: number; h: number; g: number };
 };
 
 export const orders = pgTable("orders", {

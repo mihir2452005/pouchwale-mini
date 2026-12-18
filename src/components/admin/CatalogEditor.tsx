@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { savePricing } from "@/app/admin/actions";
-import { FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config } from "@/lib/catalog";
+import { FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type SizeDims, type SizeId } from "@/lib/catalog";
 import { useSave } from "./useSave";
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
@@ -12,7 +12,8 @@ const priceKey = (c: Config) => `${c.product}|${c.finish}|${c.size}|${c.qty}`;
  * The price list: one price per piece for every pouch × finish × size × quantity the shop sells, plus GST and shipping.
  * The pouches, finishes, sizes and quantities themselves come from the shop's own catalogue (src/lib/catalog.ts).
  */
-export function PricingForm({ initial }: { initial: { perPiece: Record<string, number>; gstRate: number; shippingPaise: number } }) {
+export function PricingForm({ initial }: { initial: { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims } }) {
+  const [dims, setDims] = useState(() => Object.fromEntries(SIZES.map(s => [s.id, { w: String(initial.dims[s.id].w), h: String(initial.dims[s.id].h), g: String(initial.dims[s.id].g) }])) as Record<SizeId, { w: string; h: string; g: string }>);
   const [prices, setPrices] = useState(() => Object.fromEntries(Object.entries(initial.perPiece).map(([k, v]) => [k, (v / 100).toFixed(2)])));
   const [gst, setGst] = useState(String(Math.round(initial.gstRate * 10000) / 100));
   const [ship, setShip] = useState(String(initial.shippingPaise / 100));
@@ -21,7 +22,8 @@ export function PricingForm({ initial }: { initial: { perPiece: Record<string, n
   const submit = () => {
     const perPiece: Record<string, number> = {};
     for (const [k, v] of Object.entries(prices)) perPiece[k] = Math.round(num(v) * 100);
-    run(() => savePricing({ perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100) }), "Draft saved. Preview the prices in the designer, then publish.");
+    const sizes = Object.fromEntries(SIZES.map(s => [s.id, { w: num(dims[s.id].w), h: num(dims[s.id].h), g: num(dims[s.id].g) }]));
+    run(() => savePricing({ perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes }), "Draft saved. Preview the prices in the designer, then publish.");
   };
 
   return (
@@ -56,6 +58,26 @@ export function PricingForm({ initial }: { initial: { perPiece: Record<string, n
           </table>
         </section>
       ))}
+      <section className="stamp p-5 md:p-6">
+        <h2 className="pw-h4">Pouch sizes</h2>
+        <p className="meta mt-1">Width × height × bottom gusset, in mm. The designer, the 3D pouch and new orders use them; names are under Website content.</p>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          {SIZES.map(s => (
+            <fieldset key={s.id} className="rounded-xl border-2 border-ink p-4">
+              <legend className="px-1 text-[13px] font-extrabold uppercase tracking-[0.04em]">{s.name}</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {(["w", "h", "g"] as const).map(k => (
+                  <label key={k}><span className="field-label">{k === "w" ? "Width" : k === "h" ? "Height" : "Gusset"}</span>
+                    <input className="field !px-3 !py-2 tabular-nums" type="number" step="1" min={k === "g" ? 0 : 40} max={k === "h" ? 1000 : k === "w" ? 800 : 400} required
+                      aria-label={`${s.name} ${k === "w" ? "width" : k === "h" ? "height" : "gusset"} in mm`}
+                      value={dims[s.id][k]} onChange={e => setDims(x => ({ ...x, [s.id]: { ...x[s.id], [k]: e.target.value } }))} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+      </section>
       <section className="stamp grid gap-4 p-5 sm:grid-cols-2 md:p-6">
         <label><span className="field-label">GST (%)</span><input className="field" type="number" step="0.01" min={0} max={50} value={gst} onChange={e => setGst(e.target.value)} required /></label>
         <label><span className="field-label">Shipping per order (₹)</span><input className="field" type="number" step="0.01" min={0} value={ship} onChange={e => setShip(e.target.value)} required />

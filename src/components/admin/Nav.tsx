@@ -12,7 +12,7 @@ export const NAV = [
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
   { href: "/admin/content", label: "Website content", icon: FileText, perm: "content.edit" },
-  { href: "/admin/catalog", label: "Prices", icon: Tags, perm: "catalog.edit" },
+  { href: "/admin/catalog", label: "Prices & sizes", icon: Tags, perm: "catalog.edit" },
   { href: "/admin/live", label: "Live website", icon: Globe, perm: "live.publish" },
   { href: "/admin/users", label: "Admins & roles", icon: UserCog, perm: "users.manage" },
   { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },

@@ -22,7 +22,7 @@ export const GET = route(async () => {
       data: {
         products: PRODUCTS.map(p => ({ id: p.id, zipper: p.zipper, ...names.product(p.id) })),
         finishes: FINISHES.map(f => ({ id: f.id, ...names.finish(f.id) })),
-        sizes: SIZES.map(s => ({ id: s.id, name: names.size(s.id), dims: s.dims })),
+        sizes: SIZES.map(s => ({ id: s.id, name: names.size(s.id), dims: pricing.dims[s.id] })),
         quantities: QUANTITIES, company: { legal, address, email, phone },
         rules: { quantityTolerance: QTY_TOLERANCE, dispatchWorkingDays: DISPATCH_WORKING_DAYS },
         gstRate: pricing.gstRate, shippingPaise: pricing.shippingPaise, samplePrices: pricing.isSample, prices,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Eye, RotateCcw, Upload } from "lucide-react";
 import { discardContentDraft, discardPricingDraft, publishContent, publishPricing } from "@/app/admin/actions";
 import { useSave } from "./useSave";
@@ -25,8 +26,11 @@ export function DraftBadge({ drafted }: { drafted: boolean }) {
  * `drafted` is whether a saved draft differs from what is live.
  */
 export function StagingBar({ target, drafted }: { target: { section: string } | "pricing"; drafted: boolean }) {
-  const { run, pending, Notice } = useSave();
+  const { run, pending, Notice, clear } = useSave();
   const pricing = target === "pricing";
+  // a new draft makes an earlier "Published" message out of date
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (drafted) clear(); }, [drafted]);
   const publish = () => run(() => pricing ? publishPricing() : publishContent([target.section]), "Published. This site shows it now (send it to the live website from Live website).");
   const discard = () => {
     if (confirm("Throw away the unpublished changes? The live shop keeps what it shows now.")) {

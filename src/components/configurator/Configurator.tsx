@@ -10,13 +10,13 @@ import { ArrowLeft, ArrowRight, Check, FileUp, ShoppingBag, Upload, X } from "lu
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, inr, productOf, sizeOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, inr, productOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
-import { useContent, useFill, useNames } from "@/content/SiteProvider";
+import { useContent, useDims, useFill, useNames } from "@/content/SiteProvider";
 
 /** Step names, in order (the wording comes from Admin → Website content → Slide 3). */
 const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"] as const;
@@ -164,7 +164,8 @@ export default function Configurator() {
   };
 
   const product = { ...productOf(config.product), ...names.product(config.product) };
-  const dims = sizeOf(config.size).dims;
+  const dimsOf = useDims();
+  const dims = dimsOf(config.size);
 
   return (
     <div className="container-pw grid grid-cols-[minmax(0,1fr)] gap-6 pb-10 pt-6 md:gap-8 md:pb-24 md:pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
@@ -254,7 +255,7 @@ export default function Configurator() {
                   <div className="grid gap-4 sm:grid-cols-3">
                     {SIZES.map(s => (
                       <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={names.size(s.id)}
-                        body={`${s.dims.w} × ${s.dims.h} × ${s.dims.g} mm`} />
+                        body={`${dimsOf(s.id).w} × ${dimsOf(s.id).h} × ${dimsOf(s.id).g} mm`} />
                     ))}
                   </div>
                 </Step>
