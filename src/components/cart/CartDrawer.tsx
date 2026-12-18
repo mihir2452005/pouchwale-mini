@@ -10,7 +10,8 @@ import { useCart } from "@/store/cart";
 import { closeCart, useCartOpen } from "@/store/ui";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
-import { describe, inr, productOf } from "@/lib/catalog";
+import { inr } from "@/lib/catalog";
+import { useContent, useFill, useNames } from "@/content/SiteProvider";
 
 type CartQuote = Awaited<ReturnType<typeof quoteCart>>;
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -20,6 +21,9 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  * nothing here adds amounts up in the browser.
  */
 export default function CartDrawer() {
+  const { cart: t } = useContent();
+  const fill = useFill();
+  const { product: productOf, describe } = useNames();
   const open = useCartOpen();
   const path = usePathname();
   const still = useReducedMotion();
@@ -84,13 +88,13 @@ export default function CartDrawer() {
         <div className="fixed inset-0 z-[70]">
           <motion.div aria-hidden onClick={closeCart} className="absolute inset-0 bg-ink/45"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />
-          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label="Your cart" data-lenis-prevent
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label={t.title} data-lenis-prevent
             initial={still ? { opacity: 0 } : { x: "100%" }} animate={still ? { opacity: 1 } : { x: 0 }} exit={still ? { opacity: 0 } : { x: "100%" }}
             transition={{ duration: 0.45, ease: EASE }}
             className="absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col overflow-hidden border-l-[3px] border-ink bg-white sm:inset-y-3 sm:right-3 sm:rounded-[20px] sm:border-[3px] sm:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <header className="flex items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-5">
               <div>
-                <h2 className="pw-h3">Your cart</h2>
+                <h2 className="pw-h3">{t.title}</h2>
                 <p className="mt-1 text-[14px] font-semibold">{count ? `${count} ${count === 1 ? "pouch design" : "pouch designs"} · prices checked on our server` : "Nothing here yet"}</p>
               </div>
               <button type="button" data-autofocus onClick={closeCart} aria-label="Close cart"
@@ -101,9 +105,9 @@ export default function CartDrawer() {
 
             {count === 0 ? (
               <div className="flex flex-1 flex-col items-start justify-center gap-4 px-6">
-                <p className="pw-h2">Your cart is empty.</p>
-                <p className="max-w-[34ch] text-[16px] font-semibold leading-[1.6] text-fg2">Design a pouch in a few minutes. It waits here until you check out.</p>
-                <Link href="/#order" onClick={goTo("order")} className="btn btn-pink mt-2">Design your pouch <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                <p className="pw-h2">{t.emptyTitle}</p>
+                <p className="max-w-[34ch] text-[16px] font-semibold leading-[1.6] text-fg2">{fill(t.emptyBody)}</p>
+                <Link href="/#order" onClick={goTo("order")} className="btn btn-pink mt-2">{t.emptyButton} <ArrowRight size={18} strokeWidth={2.4} /></Link>
               </div>
             ) : (
               <>
@@ -142,11 +146,11 @@ export default function CartDrawer() {
                     <div className="flex justify-between"><dt className="text-fg2">Shipping</dt><dd className="font-semibold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"}</dd></div>
                   </dl>
                   <div className="mt-4 flex items-baseline justify-between border-t-2 border-ink pt-4">
-                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">Total <span className="font-medium text-fg2">· sample pricing</span></span>
+                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">Total {(!quote || quote.lines.some(l => l.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}</span>
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[36px] tabular-nums" />
                   </div>
-                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-5 w-full">Checkout <ArrowRight size={18} strokeWidth={2.4} /></Link>
-                  <Link href="/#order" onClick={goTo("order")} className="link-action mt-4 w-full justify-center">Add another design</Link>
+                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-5 w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  <Link href="/#order" onClick={goTo("order")} className="link-action mt-4 w-full justify-center">{t.another}</Link>
                 </footer>
               </>
             )}

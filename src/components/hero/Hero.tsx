@@ -9,25 +9,24 @@ import { gsap, useGSAP } from "@/animations/gsap";
 import { DEFAULT_CONFIG, productOf } from "@/lib/catalog";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import GuaranteeSeal from "./GuaranteeSeal";
+import { useContent, useFill, useNames } from "@/content/SiteProvider";
 
-/** Taglines that take turns under the headline (all of them stay readable to screen readers). */
-const TAGLINES = [
-  "Start at 500 pouches — not 50,000.",
-  "Printed, sealed and dispatched in 9 working days.",
-  "Dispatched late? You get 100% of your money back.",
-  "Matte or gloss. Zipper or not. Your call.",
-  "Aapka brand. Aapka pouch. Bas 500 se shuru.",
-];
-
-/** One tagline at a time, wiping in on a white stamp; holds still on the first one when motion is reduced. */
+/**
+ * Taglines that take turns under the headline (all of them stay readable to screen readers),
+ * one at a time, wiping in on a white stamp; holds still on the first one when motion is reduced.
+ * The lines come from Admin → Website content → Slide 1.
+ */
 function Taglines() {
+  const fill = useFill();
+  const TAGLINES = useContent().hero.taglines.map(fill).filter(Boolean);
   const still = useReducedMotion();
   const [i, setI] = useState(0);
   useEffect(() => {
     if (still) return;
-    const t = setInterval(() => setI(n => (n + 1) % TAGLINES.length), 3200);
+    const t = setInterval(() => setI(n => (n + 1) % Math.max(1, TAGLINES.length)), 3200);
     return () => clearInterval(t);
-  }, [still]);
+  }, [still, TAGLINES.length]);
+  if (!TAGLINES.length) return null;
   return (
     <div className="mt-4 max-w-[560px] sm:mt-7">
       <ul className="sr-only">{TAGLINES.map(t => <li key={t}>{t}</li>)}</ul>
@@ -36,10 +35,10 @@ function Taglines() {
           <motion.p key={i} initial={{ y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -26, opacity: 0 }}
             transition={{ duration: 0.32, ease: [0.34, 1.56, 0.64, 1] }}
             className="text-[15px] font-extrabold leading-[1.3] text-ink sm:text-[18px] md:text-[20px]">
-            {TAGLINES[i]}
+            {TAGLINES[i % TAGLINES.length]}
           </motion.p>
         </AnimatePresence>
-        <span className="absolute bottom-0 left-0 h-[4px] bg-pink" style={{ width: `${((i + 1) / TAGLINES.length) * 100}%`, transition: "width 360ms cubic-bezier(0.2,0.8,0.2,1)" }} />
+        <span className="absolute bottom-0 left-0 h-[4px] bg-pink" style={{ width: `${((i % TAGLINES.length + 1) / TAGLINES.length) * 100}%`, transition: "width 360ms cubic-bezier(0.2,0.8,0.2,1)" }} />
       </div>
     </div>
   );
@@ -53,12 +52,6 @@ const glide = (id: string) => (e: MouseEvent) => {
   history.replaceState(null, "", `#${id}`);
 };
 
-const FACTS = [
-  { value: "500", label: "Pieces minimum" },
-  { value: "9", label: "Working days to dispatch" },
-  { value: "2", label: "Finishes: matte or gloss" },
-];
-
 /**
  * Slide 1, the intro, in the loud brand look: blue field, white capital headline, taglines that take turns,
  * the three facts on a yellow strip across the top, and the live 3D pouch on a pink blob.
@@ -68,7 +61,10 @@ export default function Hero() {
   // the 3D pouch stays out of sight until the entrance reaches it (straight away when motion is reduced)
   const [pouchIn, setPouchIn] = useState(() => typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const choice = { finish: DEFAULT_CONFIG.finish, size: DEFAULT_CONFIG.size };
-  const product = productOf("standup-zipper");
+  const product = { ...productOf("standup-zipper"), ...useNames().product("standup-zipper") };
+  const fill = useFill();
+  const { hero } = useContent();
+  const FACTS = hero.facts.map(f => ({ value: f.value.replace(/\D/g, "") || "0", label: fill(f.label) }));
 
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
@@ -98,8 +94,8 @@ export default function Hero() {
       {/* the three facts lead the page */}
       <div className="border-b-2 border-ink bg-yellow">
         <dl className="hero-facts container-pw grid grid-cols-3 gap-x-3 py-3 sm:gap-x-8 sm:py-4">
-          {FACTS.map(f => (
-            <div key={f.label} className="flex flex-col-reverse justify-end gap-1 sm:flex-row-reverse sm:items-center sm:justify-start sm:gap-4">
+          {FACTS.map((f, k) => (
+            <div key={k} className="flex flex-col-reverse justify-end gap-1 sm:flex-row-reverse sm:items-center sm:justify-start sm:gap-4">
               <dt className="loud-caps max-w-[190px] text-[11px] leading-[1.2] sm:text-[16px] sm:leading-[1.15] md:text-[18px]">{f.label}</dt>
               <dd className="loud-display text-[34px] sm:text-[48px] md:text-[60px]"><DigitRoll value={f.value} /></dd>
             </div>
@@ -109,22 +105,22 @@ export default function Hero() {
 
       <div className="container-pw grid flex-1 items-center gap-3 pb-4 pt-5 sm:gap-12 sm:pb-12 sm:pt-12 md:pb-14 md:pt-16 min-[961px]:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="min-w-0">
-          <p className="hero-kicker loud-chip bg-yellow">Pouchwale Mini · Custom printed pouches</p>
+          <p className="hero-kicker loud-chip bg-yellow">{fill(hero.kicker)}</p>
           <h1 className="hero-title loud-display mt-3.5 text-[44px] text-white sm:mt-5 sm:text-[clamp(48px,6.67vw,96px)]">
-            <span className="block">Mini runs.</span>
-            <span className="max-sm:inline sm:block">Mighty </span>
+            <span className="block">{hero.line1}</span>
+            <span className="max-sm:inline sm:block">{hero.line2} </span>
             <span className="max-sm:inline sm:block">
-              <span className="pw-stamp mr-[0.24em] inline-block rounded-lg bg-yellow px-[0.22em] pt-[0.04em] align-[0.24em] text-[0.56em] leading-[1.2] text-ink">Shelf</span>moments.
+              {hero.stamp && <span className="pw-stamp mr-[0.24em] inline-block rounded-lg bg-yellow px-[0.22em] pt-[0.04em] align-[0.24em] text-[0.56em] leading-[1.2] text-ink">{hero.stamp}</span>}{hero.line3}
             </span>
           </h1>
           <div className="hero-copy">
             <Taglines />
             <p className="mt-6 hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px]">
-              Your own printed stand-up pouches in short runs — so your brand looks shelf-ready from its very first batch.
+              {fill(hero.copy)}
             </p>
             <div className="mt-4 grid gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
-              <a href="#order" onClick={glide("order")} className="loud-btn loud-btn-pop max-sm:justify-center">Order your pouch <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
-              <a href="#sample-kit" onClick={glide("sample-kit")} className="loud-btn loud-btn-outline max-sm:justify-center">Get a free sample kit <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
+              <a href="#order" onClick={glide("order")} className="loud-btn loud-btn-pop max-sm:justify-center">{hero.ctaPrimary} <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
+              <a href="#sample-kit" onClick={glide("sample-kit")} className="loud-btn loud-btn-outline max-sm:justify-center">{hero.ctaSecondary} <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
             </div>
           </div>
         </div>
@@ -137,7 +133,7 @@ export default function Hero() {
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.7} rotY={0.32} turn={0}
               label={`Illustrative 3D preview of the ${product.name}`} className="absolute inset-0" />
-            <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white max-sm:!px-2.5 max-sm:!py-1 max-sm:!text-[10px]">Illustrative 3D preview</figcaption>
+            <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white max-sm:!px-2.5 max-sm:!py-1 max-sm:!text-[10px]">{hero.previewTag}</figcaption>
             {/* the guarantee: a seal in the top-right corner, clear of the pouch */}
             <div className="hero-seal absolute right-0 top-0 z-40 w-[30%] max-w-[110px] rotate-[8deg] sm:-right-2 sm:-top-2 sm:w-[32%] sm:max-w-[170px] lg:-right-4 lg:max-w-[180px]">
               <GuaranteeSeal className="block h-auto w-full" />

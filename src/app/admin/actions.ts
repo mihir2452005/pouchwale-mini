@@ -13,6 +13,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS } from "@/server/site";
+import { isContentKey, parseSection } from "@/content/validate";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -98,6 +99,64 @@ export async function changeOwnPassword(_: unknown, form: FormData): Promise<Res
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, admin.id));
     await createSession(admin.id);
     await audit(admin, "admin.password_changed", admin.email);
+    return {};
+  });
+}
+
+/* ---------- Website content and images ---------- */
+
+export async function saveContentSection(section: string, data: unknown): Promise<Result> {
+  return act("content.edit", async admin => {
+    if (!isContentKey(section)) throw notFound("No such section.");
+    const value = parseSection(section, data);
+    const db = getDb();
+    const [before] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
+    await db.insert(schema.contentSections).values({ section, data: value, updatedBy: admin.id })
+      .onConflictDoUpdate({ target: schema.contentSections.section, set: { data: value, updatedBy: admin.id, updatedAt: new Date() } });
+    await audit(admin, "content.update", section, before?.data, value);
+    updateTag(TAGS.content);
+    return {};
+  });
+}
+
+/** Puts a section back to the wording in code. */
+export async function resetContentSection(section: string): Promise<Result> {
+  return act("content.edit", async admin => {
+    if (!isContentKey(section)) throw notFound("No such section.");
+    const [before] = await getDb().delete(schema.contentSections).where(eq(schema.contentSections.section, section)).returning();
+    await audit(admin, "content.reset", section, before?.data, null);
+    updateTag(TAGS.content);
+    return {};
+  });
+}
+
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "image/avif"];
+const MAX_IMAGE = 5 * 1024 * 1024;
+
+export async function uploadMedia(form: FormData): Promise<Result<{ id: string }>> {
+  return act("media.manage", async admin => {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) throw badRequest("Choose an image to upload.");
+    if (file.size > MAX_IMAGE) throw badRequest("Images can be up to 5 MB.");
+    if (!IMAGE_TYPES.includes(file.type)) throw badRequest("Upload a PNG, JPG, WebP, SVG, GIF or AVIF image.");
+    const data = Buffer.from(await file.arrayBuffer());
+    if (file.type === "image/svg+xml" && /<script|on\w+\s*=|javascript:/i.test(data.toString("utf8"))) {
+      throw badRequest("This SVG contains scripts. Export it again without scripts or upload a PNG.");
+    }
+    const sha = createHash("sha256").update(data).digest("hex");
+    const [row] = await getDb().insert(schema.media).values({
+      name: file.name.slice(0, 200), mime: file.type, size: file.size, sha256: sha, data, uploadedBy: admin.id,
+    }).returning({ id: schema.media.id });
+    await audit(admin, "media.upload", row.id, undefined, { name: file.name, size: file.size, mime: file.type });
+    return { id: row.id };
+  });
+}
+
+export async function deleteMedia(id: string): Promise<Result> {
+  return act("media.manage", async admin => {
+    const [row] = await getDb().delete(schema.media).where(eq(schema.media.id, z.uuid().parse(id))).returning({ name: schema.media.name });
+    if (!row) throw notFound();
+    await audit(admin, "media.delete", id, { name: row.name });
     return {};
   });
 }

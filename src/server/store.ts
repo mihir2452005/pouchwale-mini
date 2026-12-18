@@ -5,7 +5,9 @@ import { getDb, schema } from "./db";
 import { shortRef } from "./crypto";
 import { log } from "./errors";
 import { priceFor } from "@/lib/pricing";
-import { describe, type Config } from "@/lib/catalog";
+import type { Config } from "@/lib/catalog";
+import { namesFrom } from "@/content/text";
+import { getContent } from "./site";
 import type { FunnelEvent, OrderItem } from "./db/schema";
 
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
@@ -37,6 +39,8 @@ export type OrderInput = {
 
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
 export async function createOrder(input: OrderInput) {
+  // the item wording the customer saw (Admin → Website content → Pouches, finishes & sizes)
+  const { describe } = namesFrom(await getContent());
   const lines: OrderItem[] = [];
   for (const it of input.items) {
     const q = await priceFor(it);

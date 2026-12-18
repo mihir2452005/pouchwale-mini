@@ -1,0 +1,258 @@
+import { image, items, lines, text, textarea, type Section, type SectionValues } from "./fields";
+
+/**
+ * Everything on the shop that the admin panel can change (Admin → Website content), section by section.
+ * Every default is the shop's wording today, so nothing changes until an admin saves something.
+ * To make another piece of text editable: add a field here, then read it in the component with useContent().
+ * Admins only ever override fields; a field added here later simply starts at its default.
+ *
+ * In any text, {days} {tolerance} {quantities} {company} {address} {email} {phone} fill in the live values.
+ */
+export const CONTENT = {
+  site: {
+    label: "Browser title & search",
+    fields: {
+      title: text("Browser tab title", "Pouchwale Mini — Custom printed pouches, dispatched in 9 working days"),
+      titleTemplate: text("Title ending on other pages", "Pouchwale Mini", "Shown as “Page · this text”."),
+      description: textarea("Search engine description",
+        "Design your custom-printed stand-up pouch online. Matte or gloss, 500 to 2,000 pieces, instant price, artwork upload, secure payment — dispatched in 9 working days."),
+    },
+  },
+  brand: {
+    label: "Logo & company details",
+    description: "The logo in the menu bar and footer, and the company details in the footer and policies.",
+    fields: {
+      logo: image("Logo for white and yellow backgrounds", "/brand/logo-pink.png", "PNG or SVG with a transparent background. Used on the yellow phone menu."),
+      logoOnColor: image("Logo for pink and dark backgrounds", "/brand/logo-white.png", "Usually the white version. Used in the pink menu bar and the footer."),
+      tag: text("Stamp beside the logo", "Mini", "Leave empty to hide the stamp."),
+      legal: text("Company name", "Gujarat Print Pack Publications Pvt Ltd"),
+      address: text("Address", "232 GIDC Phase 2, Mehsana 384002, Gujarat"),
+      email: text("Email", "info@pouchwale.com"),
+      phone: text("Phone (as shown)", "+91 78319 44444", "The call link is made from the digits."),
+    },
+  },
+  nav: {
+    label: "Menu",
+    fields: {
+      intro: text("Slide 1 link", "Intro"),
+      sampleKit: text("Slide 2 link (phone menu)", "Free sample kit"),
+      order: text("Slide 3 link", "Order"),
+      freeSamples: text("Yellow ticket: free samples", "Free samples"),
+      orderNow: text("Yellow ticket on phones: order", "Order now"),
+    },
+  },
+  hero: {
+    label: "Slide 1: intro",
+    fields: {
+      facts: items("Facts on the yellow strip", "Fact", { value: text("Number", ""), label: text("Label", "") }, [
+        { value: "500", label: "Pieces minimum" },
+        { value: "9", label: "Working days to dispatch" },
+        { value: "2", label: "Finishes: matte or gloss" },
+      ], { help: "The numbers roll in when the page opens, so keep them to digits.", fixedCount: true }),
+      kicker: text("Small label above the headline", "Pouchwale Mini · Custom printed pouches"),
+      line1: text("Headline line 1", "Mini runs."),
+      line2: text("Headline line 2", "Mighty"),
+      stamp: text("Headline line 3: word in the yellow stamp", "Shelf"),
+      line3: text("Headline line 3: after the stamp", "moments."),
+      taglines: lines("Taglines that take turns", [
+        "Start at 500 pouches — not 50,000.",
+        "Printed, sealed and dispatched in 9 working days.",
+        "Dispatched late? You get 100% of your money back.",
+        "Matte or gloss. Zipper or not. Your call.",
+        "Aapka brand. Aapka pouch. Bas 500 se shuru.",
+      ], "One per line."),
+      copy: textarea("Text under the taglines (larger screens)",
+        "Your own printed stand-up pouches in short runs — so your brand looks shelf-ready from its very first batch."),
+      ctaPrimary: text("Main button", "Order your pouch"),
+      ctaSecondary: text("Second button", "Get a free sample kit"),
+      previewTag: text("Label on the 3D preview", "Illustrative 3D preview"),
+      sealTop: text("Guarantee seal: top arc", "DISPATCH IN"),
+      sealUnit: text("Guarantee seal: after the number", "DAYS", "The number is the dispatch days."),
+      sealOr: text("Guarantee seal: ribbon, left word", "OR"),
+      sealBig: text("Guarantee seal: ribbon, big word", "100%"),
+      sealRefund: text("Guarantee seal: ribbon, right word", "REFUND"),
+      sealBottom: text("Guarantee seal: bottom arc", "GUARANTEED"),
+      sealLabel: text("Guarantee seal: description for screen readers", "Dispatch in {days} working days or 100% refund — guaranteed"),
+    },
+  },
+  sampleKit: {
+    label: "Slide 2: free sample kit",
+    fields: {
+      chip: text("Small label", "Free sample kit"),
+      headBefore: text("Headline: start", "Feel it"),
+      headHighlight: text("Headline: yellow word", "before"),
+      headAfter: text("Headline: end", "you print it."),
+      lead: text("Line under the headline", "Order your free sample kit now."),
+      kit: items("What is in the kit", "Item", { title: text("Title", ""), body: textarea("Text (larger screens)", "") }, [
+        { title: "Both pouch styles", body: "A Stand-Up Pouch and a Stand-Up Pouch + Zipper — open, close and fill them yourself." },
+        { title: "Matte and gloss", body: "See how each finish catches the light, and feel the difference in your hand." },
+        { title: "All three sizes", body: "S, M and L side by side, so you can check which one fits your product." },
+      ], { fixedCount: true }),
+      formTitle: text("Form title", "Send me a kit"),
+      formNote: text("Line under the form title", "Tell us where to post it. It costs you nothing."),
+      nameLabel: text("Field: name", "Your name"),
+      phoneLabel: text("Field: mobile", "Mobile number"),
+      addressLabel: text("Field: address", "Where should we send it?"),
+      pincodeLabel: text("Field: pincode", "Pincode"),
+      emailLabel: text("Field: email", "Email"),
+      productLabel: text("Field: product", "What will you pack?"),
+      productHint: text("Hint under the product field", "Spices, coffee, snacks, pet treats — it helps us pick the right sizes."),
+      submit: text("Send button", "Send my free kit"),
+      doneTitle: text("Thank-you title", "Your kit is on the list."),
+      doneBody: textarea("Thank-you text", "We’ll be in touch on your mobile number about your sample kit."),
+      doneNote: text("Small note under the reference", "", "Leave empty to show nothing."),
+    },
+  },
+  order: {
+    label: "Slide 3: design your pouch",
+    fields: {
+      chip: text("Small label", "Order"),
+      title: text("Headline", "Design your pouch."),
+      lead: textarea("Line under the headline", "Six quick choices with the price updating as you go — then check out right below."),
+      steps: lines("Step names (6)", ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"], "Exactly six, in this order."),
+      pouchTitle: text("Step 1 title", "Pick your pouch"),
+      pouchSub: textarea("Step 1 text", "A stand-up pouch that stands tall on any shelf. Add a zipper to keep the product fresh after opening."),
+      zipperLabel: text("Step 1: zipper option", "Add a zipper"),
+      sizeTitle: text("Step 2 title", "Choose a size"),
+      sizeSub: textarea("Step 2 text", "Width × height × bottom gusset. An artwork template is available for every size."),
+      finishTitle: text("Step 3 title", "Choose a finish"),
+      finishSub: textarea("Step 3 text", "Two different materials, each with its own price."),
+      qtyTitle: text("Step 4 title", "How many pouches?"),
+      qtySub: textarea("Step 4 text", "Each order is ±{tolerance} pieces. Fewer made: the difference is refunded. More made: they ship too, billed after dispatch."),
+      artTitle: text("Step 5 title", "Add your artwork"),
+      artSub: textarea("Step 5 text", "Any file works — it appears on the 3D pouch straight away. Optional now: you can also upload after payment. Our artwork team checks every file before printing."),
+      artHelp: textarea("Step 5: upload box text", "One file with both sides (like a front & back sheet or a 2-page PDF) fills the whole pouch. Or add two files: front first, then back. Any format works."),
+      reviewTitle: text("Step 6 title", "Review your pouch"),
+      reviewSub: textarea("Step 6 text", "Prices are checked again on our server at checkout."),
+      gusset: text("Review: bottom gusset", "Plain white"),
+      reviewNote: textarea("Review: note under the total", "We give a plain white bottom gusset on every pouch — your artwork prints on the front and back."),
+      addToCart: text("Add to cart button", "Add to cart"),
+      previewCaption: textarea("Caption under the 3D preview", "Illustrative 3D preview: drag any way to turn it. Plain white bottom gusset. Printed colours and finish can differ from your screen."),
+    },
+  },
+  products: {
+    label: "Pouches, finishes & sizes",
+    description: "Names and descriptions only. Sizes in mm and the price list are fixed by the 3D designer and Admin → Prices.",
+    fields: {
+      standupName: text("Stand-up pouch: name", "Stand-Up Pouch"),
+      standupShort: text("Stand-up pouch: short name (cart, orders)", "Stand-Up"),
+      standupTagline: text("Stand-up pouch: tagline", "Stands tall on any shelf."),
+      standupBestFor: text("Stand-up pouch: best for", "Rice | Grains | Snacks | Tea | Spices"),
+      zipperName: text("Zipper pouch: name", "Stand-Up Pouch + Zipper"),
+      zipperShort: text("Zipper pouch: short name (cart, orders)", "Stand-Up + Zipper"),
+      zipperTagline: text("Zipper pouch: tagline", "Reseal it. Reuse it. Keep it fresh."),
+      zipperBestFor: text("Zipper pouch: best for", "Dry Fruits | Pet Food | Coffee | Namkeen"),
+      matteName: text("Matte: name", "Matte"),
+      matteNote: text("Matte: description", "Soft, premium, no glare."),
+      glossName: text("Gloss: name", "Gloss"),
+      glossNote: text("Gloss: description", "Bright, punchy colours that pop."),
+      sizeS: text("Small size: name", "Small"),
+      sizeM: text("Medium size: name", "Medium"),
+      sizeL: text("Large size: name", "Large"),
+    },
+  },
+  cart: {
+    label: "Cart",
+    fields: {
+      title: text("Title", "Your cart"),
+      emptyTitle: text("Empty cart: title", "Your cart is empty."),
+      emptyBody: textarea("Empty cart: text", "Design a pouch in a few minutes. It waits here until you check out."),
+      emptyButton: text("Empty cart: button", "Design your pouch"),
+      sampleNote: text("Note beside the total while prices are samples", "· sample pricing"),
+      checkout: text("Checkout button", "Checkout"),
+      another: text("Add another design link", "Add another design"),
+    },
+  },
+  checkout: {
+    label: "Checkout",
+    fields: {
+      chip: text("Small label", "Last step"),
+      title: text("Headline", "Checkout"),
+      lead: textarea("Line under the headline", "Three short steps. Your order moves only after the payment is verified on our server."),
+      step1: text("Step 1 title", "Login with your mobile"),
+      step2: text("Step 2 title", "Delivery address"),
+      step3: text("Step 3 title", "Before you pay"),
+      points: items("The four boxes to tick", "Box", { text: textarea("Text", "") }, [
+        { text: "Screen colours and the 3D preview are illustrative. The printed shade can differ slightly." },
+        { text: "Your order is ±{tolerance} pieces. Missing pieces are refunded automatically." },
+        { text: "Extra pieces ship with your order. You get a payment link for them after dispatch." },
+        { text: "No refund on cancellation." },
+      ], { fixedCount: true, help: "Always four, in this order: colour, quantity, extras, cancellation. The order is only accepted with all four ticked." }),
+      gstHint: text("GST field hint", "Add it to get a GST invoice for your business."),
+      summaryTitle: text("Summary title", "You are ordering"),
+      pay: text("Pay button", "Pay with Razorpay"),
+      emptyTitle: text("Empty cart: title", "Your cart is empty."),
+      emptyBody: textarea("Empty cart: text", "Design a pouch above and add it to your cart — checkout opens right here."),
+      emptyButton: text("Empty cart: button", "Design a pouch"),
+      thanksTitle: text("After ordering: title", "Thank you — your order is in."),
+      thanksBody: textarea("After ordering: text", "Keep your order number handy. Tracking for this order is below."),
+    },
+  },
+  tracking: {
+    label: "Order tracking",
+    fields: {
+      stages: items("Stages", "Stage", { title: text("Title", ""), body: textarea("Text", "") }, [
+        { title: "Payment received", body: "Verified on our server." },
+        { title: "Artwork approved", body: "Our team checked your file. The {days}-day clock starts now." },
+        { title: "In production", body: "Printing and pouch making." },
+        { title: "Quality checked", body: "Counted and packed. ±{tolerance} adjustments settled." },
+        { title: "Dispatched", body: "Courier name and AWB number shared." },
+      ], { fixedCount: true }),
+      dispatchBy: text("“Dispatch by” label", "Dispatch by"),
+      demoNote: text("Note under the tracker", "Demo status: live stages and dates will come from the order system.", "Leave empty to hide."),
+    },
+  },
+  legal: {
+    label: "Policies",
+    description: "The privacy, cookie and terms panels. Blank line = new paragraph, “- ” starts a bullet, [words](link) makes a link (use ?legal=cookies to open another policy).",
+    fields: {
+      badge: text("Label on every policy", "Draft — pending legal review", "Leave empty to hide."),
+      privacyLabel: text("Privacy: tab and footer name", "Privacy policy"),
+      privacyTab: text("Privacy: short tab name", "Privacy"),
+      privacyTitle: text("Privacy: title", "Privacy policy"),
+      privacyIntro: textarea("Privacy: intro", "What we collect, why we need it and how you stay in control — written for people, not lawyers."),
+      privacy: items("Privacy: sections", "Section", { title: text("Title", ""), body: textarea("Text", "") }, [
+        { title: "Who looks after your data", body: "{company}, {address}, runs Pouchwale Mini and looks after the information you share here." },
+        { title: "What we collect", body: "- Your mobile number, to log you in with a one-time password.\n- Your name, delivery address and pincode, to deliver your order.\n- The artwork files you upload and the details of your orders.\n- What you type into the call-back form on our home page." },
+        { title: "Payments", body: "Payments are handled by Razorpay. We never see or store your card, UPI or bank details." },
+        { title: "How we use it", body: "To make and deliver your pouches, send order updates and ring you back when you ask us to. Nothing else." },
+        { title: "Who we share it with", body: "Only the partners who help us deliver: our courier for shipping and our payment provider for payments. Your information is never sold." },
+        { title: "Your choices", body: "You can ask to see, correct or delete the information we hold about you by writing to {email}." },
+        { title: "Cookies and storage", body: "See our [cookie policy](?legal=cookies)." },
+        { title: "Still to confirm before launch", body: "The grievance officer’s name and contact, data retention periods and the governing courts." },
+      ]),
+      cookiesLabel: text("Cookies: footer name", "Cookie policy"),
+      cookiesTab: text("Cookies: short tab name", "Cookies"),
+      cookiesTitle: text("Cookies: title", "Cookie policy"),
+      cookiesIntro: textarea("Cookies: intro", "Short version: no advertising or tracking cookies. We only keep what makes the shop work."),
+      cookies: items("Cookies: sections", "Section", { title: text("Title", ""), body: textarea("Text", "") }, [
+        { title: "What we store in your browser", body: "- Your cart, so it is still there when you come back.\n- Your recent orders on this device, for quick tracking.\n- A note that you have watched the intro film, so it does not play again." },
+        { title: "Where it lives", body: "These are kept in your browser’s local storage on your device. They are not sent to us with every page, and clearing your browser data removes them." },
+        { title: "What we don’t use", body: "No advertising cookies, no third-party tracking and no analytics today." },
+        { title: "If this changes", body: "If we add analytics or login sessions, we will list them here first and ask for your consent where the law requires it." },
+      ]),
+      termsLabel: text("Terms: footer name", "Terms & conditions"),
+      termsTab: text("Terms: short tab name", "Terms"),
+      termsTitle: text("Terms: title", "Terms & conditions"),
+      termsIntro: textarea("Terms: intro", "The rules for ordering on Pouchwale Mini, in plain words. Bulk and made-to-order PouchWale orders are quoted separately and carry their own terms."),
+      terms: items("Terms: sections", "Section", { title: text("Title", ""), body: textarea("Text", "") }, [
+        { title: "Who you are buying from", body: "Pouchwale Mini is run by {company}, {address}. Questions: {email} or {phone}." },
+        { title: "Orders and quantities", body: "You can order {quantities} pieces of any pouch, finish and size.\n\nEvery print run varies a little, so orders are ±{tolerance} pieces. If we make fewer, the missing pieces are refunded automatically. If we make more, everything ships together and the extras are billed by payment link after dispatch." },
+        { title: "Prices and payment", body: "Your price, GST and shipping are shown before you pay. Payment is taken online through Razorpay, and an order counts as paid only after our server verifies the payment." },
+        { title: "Your artwork", body: "You can upload artwork before or after payment. Uploading is not approval: our artwork team checks every file before printing.\n\nThe words on your pouch are yours to check — spelling, claims and any information your product is required to carry.\n\nThe 3D preview is illustrative. Screens cannot promise an exact colour match, and printed shades can differ slightly." },
+        { title: "The {days}-day dispatch promise", body: "We dispatch within {days} working days. The clock starts when our team approves your artwork and stops when your order is handed to the courier with an AWB number.\n\nIf we miss it, you get a full refund of everything you paid — and you still receive your pouches. This does not apply if a delay is caused on your side (the clock restarts) or by events outside our control." },
+        { title: "Cancellations", body: "There is no refund on cancellation. Once you have paid, cancelling the order does not return the payment." },
+        { title: "Still to confirm before launch", body: "Claims windows for print defects and transit damage, the governing courts, and the grievance contact." },
+      ]),
+    },
+  },
+} satisfies Record<string, Section>;
+
+export type ContentKey = keyof typeof CONTENT;
+export type Content = { [K in ContentKey]: SectionValues<(typeof CONTENT)[K]> };
+
+export function defaultContent(): Content {
+  return Object.fromEntries(
+    Object.entries(CONTENT).map(([key, s]) => [key, Object.fromEntries(Object.entries(s.fields).map(([n, f]) => [n, structuredClone(f.default)]))]),
+  ) as Content;
+}

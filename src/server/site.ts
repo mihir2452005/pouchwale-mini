@@ -5,6 +5,8 @@ import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
 import { FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config } from "@/lib/catalog";
+import { mergeContent } from "@/content/validate";
+import type { Content } from "@/content/registry";
 
 /**
  * The shop's catalog (pouches, finishes, sizes, quantities, company details) is part of the frontend
@@ -37,7 +39,7 @@ export const DEFAULT_PRICING: PricingData = (() => {
   return { perPiece, gstRate: 0.18, shippingPaise: 0, isSample: true };
 })();
 
-export const TAGS = { pricing: "site-pricing" } as const;
+export const TAGS = { pricing: "site-pricing", content: "site-content" } as const;
 
 /**
  * Cached price list, refreshed the moment an admin saves. Falls back to the sample list when the database is
@@ -56,5 +58,24 @@ export async function getPricing(): Promise<PricingData> {
     log("warn", "pricing: database unavailable, using the sample list", { err: String(err) });
     cacheLife("minutes");
     return DEFAULT_PRICING;
+  }
+}
+
+/**
+ * Website text and logo (Admin → Website content): today's wording overlaid with what admins saved.
+ * Cached, and refreshed the moment an admin saves; falls back to the built-in wording without a database.
+ */
+export async function getContent(): Promise<Content> {
+  "use cache";
+  cacheTag(TAGS.content);
+  if (!hasDatabase()) { cacheLife("minutes"); return mergeContent({}); }
+  try {
+    const rows = await getDb().select({ section: schema.contentSections.section, data: schema.contentSections.data }).from(schema.contentSections);
+    cacheLife("hours");
+    return mergeContent(Object.fromEntries(rows.map(r => [r.section, r.data])));
+  } catch (err) {
+    log("warn", "content: database unavailable, using the built-in wording", { err: String(err) });
+    cacheLife("minutes");
+    return mergeContent({});
   }
 }

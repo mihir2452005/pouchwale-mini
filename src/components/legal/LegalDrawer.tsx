@@ -6,7 +6,8 @@ import { useEffect, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { lockScroll } from "@/components/layout/SmoothScroll";
-import { DOCS } from "./docs";
+import { useLegalDocs } from "./docs";
+import { useContent } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -20,6 +21,8 @@ export default function LegalDrawer() {
   const router = useRouter();
   const still = useReducedMotion();
   const panel = useRef<HTMLDivElement>(null);
+  const DOCS = useLegalDocs();
+  const { legal } = useContent();
   const doc = DOCS.find(d => d.id === params.get("legal"));
   const open = !!doc;
 
@@ -65,7 +68,7 @@ export default function LegalDrawer() {
             <header className="border-b-2 border-ink bg-orange px-6 pb-5 pt-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="chip !bg-yellow">Draft — pending legal review</p>
+                  {legal.badge && <p className="chip !bg-yellow">{legal.badge}</p>}
                   <h2 id="legal-title" className="pw-h2 mt-4 text-white">{doc.title}</h2>
                 </div>
                 <button type="button" data-autofocus onClick={close} aria-label="Close" className="loud-round hover:!bg-ink hover:text-white">

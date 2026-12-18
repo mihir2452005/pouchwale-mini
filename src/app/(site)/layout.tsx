@@ -8,30 +8,38 @@ import LegalDrawer from "@/components/legal/LegalDrawer";
 import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import PouchStage from "@/components/three/PouchStage";
+import { SiteProvider } from "@/content/SiteProvider";
+import { getContent } from "@/server/site";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
 const mada = Mada({ variable: "--font-mada", subsets: ["latin"], weight: ["900"] });
 const mulish = Mulish({ variable: "--font-mulish", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
 
-export const metadata: Metadata = {
-  title: { default: "Pouchwale Mini — Custom printed pouches, dispatched in 9 working days", template: "%s · Pouchwale Mini" },
-  description:
-    "Design your custom-printed stand-up pouch online. Matte or gloss, 500 to 2,000 pieces, instant price, artwork upload, secure payment — dispatched in 9 working days.",
-  // Staging preview: keep it out of search engines until launch.
-  robots: { index: false, follow: false },
-};
+// Title and description come from Admin → Website content → Browser title & search.
+export async function generateMetadata(): Promise<Metadata> {
+  const { site } = await getContent();
+  return {
+    title: { default: site.title, template: `%s · ${site.titleTemplate}` },
+    description: site.description,
+    // Staging preview: keep it out of search engines until launch.
+    robots: { index: false, follow: false },
+  };
+}
 
 // Before first paint: hide scroll-revealed elements (only when motion is allowed), so nothing flashes.
 // The site opens straight on the intro slide — the pouch-birth film was retired (docs/retired-pages/intro-born).
 const headScript = `try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('motion-ok')}catch(e){}`;
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // the shop's text and logo, as edited in Admin → Website content (cached; refreshed when an admin saves)
+  const content = await getContent();
   return (
     <html lang="en" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>
       <body className="min-h-screen max-[859px]:pb-[92px]">
+        <SiteProvider content={content}>
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">
@@ -41,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <CartDrawer />
         <Suspense fallback={null}><LegalDrawer /></Suspense>
         <PouchStage />
+        </SiteProvider>
       </body>
     </html>
   );

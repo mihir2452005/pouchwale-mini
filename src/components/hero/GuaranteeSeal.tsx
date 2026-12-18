@@ -1,9 +1,13 @@
+"use client";
+
 import { DISPATCH_WORKING_DAYS } from "@/lib/catalog";
+import { useContent, useFill } from "@/content/SiteProvider";
 
 /**
  * The guarantee sticker: a pink starburst seal with a yellow ribbon —
  * "Dispatch in 9 days, or 100% refund. Guaranteed." Drawn in code so it stays sharp at any size.
  * The burst turns slowly (stopped when motion is reduced); the words stay still.
+ * The words come from Admin → Website content → Slide 1.
  */
 const C = { x: 300, y: 260 };
 const POINTS = 40, OUTER = 232, INNER = 212;
@@ -22,9 +26,11 @@ const star = (cx: number, cy: number, r: number) =>
 const DISPLAY = { fontFamily: "var(--font-display)", fontWeight: 900 } as const;
 
 export default function GuaranteeSeal({ className = "" }: { className?: string }) {
+  const { hero } = useContent();
+  const fill = useFill();
   return (
     <svg viewBox="0 10 600 500" role="img" className={className}
-      aria-label={`Dispatch in ${DISPATCH_WORKING_DAYS} working days or 100% refund — guaranteed`}>
+      aria-label={fill(hero.sealLabel)}>
       <defs>
         {/* top words run over the arc; bottom words run under it and read upright */}
         <path id="seal-top" d={`M ${C.x - 152},${C.y} A 152,152 0 0 1 ${C.x + 152},${C.y}`} />
@@ -39,10 +45,10 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
       <circle cx={C.x} cy={C.y} r="194" fill="none" stroke="#fff" strokeWidth="5" />
 
       <text fill="#fff" fontSize="34" letterSpacing="7" style={DISPLAY}>
-        <textPath href="#seal-top" startOffset="50%" textAnchor="middle">DISPATCH IN</textPath>
+        <textPath href="#seal-top" startOffset="50%" textAnchor="middle">{hero.sealTop}</textPath>
       </text>
       <text x="246" y="302" fill="#fff" fontSize="176" textAnchor="middle" style={DISPLAY}>{DISPATCH_WORKING_DAYS}</text>
-      <text x="292" y="300" fill="#fff" fontSize="66" style={DISPLAY}>DAYS</text>
+      <text x="292" y="300" fill="#fff" fontSize="66" style={DISPLAY}>{hero.sealUnit}</text>
 
       {/* ribbon: orange tails folding behind a yellow band */}
       <polygon points="96,330 8,330 40,366 8,404 96,404" fill="var(--pw-orange)" stroke="var(--pw-ink)" strokeWidth="2" strokeLinejoin="round" />
@@ -53,13 +59,13 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
       <polygon points={star(92, 350, 12)} fill="var(--pw-pink)" />
       <polygon points={star(508, 350, 12)} fill="var(--pw-pink)" />
       <text x="300" y="374" fill="var(--pw-ink)" textAnchor="middle" style={DISPLAY}>
-        <tspan fontSize="28" letterSpacing="2">OR </tspan>
-        <tspan fontSize="64">100%</tspan>
-        <tspan fontSize="28" letterSpacing="2"> REFUND</tspan>
+        <tspan fontSize="28" letterSpacing="2">{hero.sealOr} </tspan>
+        <tspan fontSize="64">{hero.sealBig}</tspan>
+        <tspan fontSize="28" letterSpacing="2"> {hero.sealRefund}</tspan>
       </text>
 
       <text fill="#fff" fontSize="27" letterSpacing="4" style={DISPLAY}>
-        <textPath href="#seal-bottom" startOffset="50%" textAnchor="middle">GUARANTEED</textPath>
+        <textPath href="#seal-bottom" startOffset="50%" textAnchor="middle">{hero.sealBottom}</textPath>
       </text>
     </svg>
   );

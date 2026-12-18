@@ -29,7 +29,7 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
   kind: LeadKind;
   fields: LeadField[];
   submit: string;
-  done: { title: string; body: string };
+  done: { title: string; body: string; note?: string };
   note?: string;
 }) {
   const id = useId();
@@ -74,7 +74,7 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
         <p className="pw-h2 mt-6">{done.title}</p>
         <p className="mt-3 max-w-[48ch] text-[18px] font-semibold leading-[1.5]">{done.body}</p>
         <p className="meta mt-6 !text-ink">Reference {state.ref}</p>
-        <p className="meta mt-1 !text-ink">Staging preview: this form is not connected yet, so nothing was sent.</p>
+        {done.note && <p className="meta mt-1 !text-ink">{done.note}</p>}
       </motion.div>
     );
   }

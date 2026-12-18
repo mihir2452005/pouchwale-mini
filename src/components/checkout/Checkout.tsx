@@ -7,16 +7,11 @@ import { placeDemoOrder } from "@/app/actions";
 import { useCart } from "@/store/cart";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import OrderCard from "@/components/account/OrderCard";
-import { QTY_TOLERANCE, describe } from "@/lib/catalog";
+import { useContent, useFill, useNames } from "@/content/SiteProvider";
 
-/** The four things the customer must accept before paying: each has its own required tick box. */
-const POINTS = [
-  { id: "colour", text: "Screen colours and the 3D preview are illustrative. The printed shade can differ slightly." },
-  { id: "qty", text: `Your order is ±${QTY_TOLERANCE} pieces. Missing pieces are refunded automatically.` },
-  { id: "extras", text: "Extra pieces ship with your order. You get a payment link for them after dispatch." },
-  { id: "cancel", text: "No refund on cancellation." },
-] as const;
-type Ack = (typeof POINTS)[number]["id"];
+/** The four things the customer must accept before paying: each has its own required tick box (wording from Admin → Website content). */
+const POINT_IDS = ["colour", "qty", "extras", "cancel"] as const;
+type Ack = (typeof POINT_IDS)[number];
 /** 15-character Indian GSTIN: state code, PAN, entity number, Z, check character */
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, cancel: false };
@@ -29,6 +24,10 @@ const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, c
  */
 export default function Checkout() {
   const { items, orders, ready, clear, saveOrder } = useCart();
+  const { checkout: t } = useContent();
+  const fill = useFill();
+  const { describe } = useNames();
+  const POINTS = POINT_IDS.map((id, i) => ({ id, text: fill(t.points[i]?.text ?? "") }));
   const [placedId, setPlacedId] = useState<string | null>(null);
   const placed = orders.find(o => o.id === placedId);
   const [mobile, setMobile] = useState("");
@@ -64,32 +63,32 @@ export default function Checkout() {
     <section id="checkout" className="border-t-2 border-ink">
       <div className="border-b-2 border-ink bg-pink">
         <div className="container-pw pb-7 pt-8 md:pb-12 md:pt-14">
-          <p className="chip !bg-yellow">Last step</p>
-          <h2 className="pw-mega mt-4 text-white max-sm:!text-[40px] md:mt-5">Checkout</h2>
-          <p className="mt-3 max-w-[60ch] text-[16px] font-bold leading-[1.45] md:mt-5 md:text-[20px]">Three short steps. Your order moves only after the payment is verified on our server.</p>
+          <p className="chip !bg-yellow">{t.chip}</p>
+          <h2 className="pw-mega mt-4 text-white max-sm:!text-[40px] md:mt-5">{t.title}</h2>
+          <p className="mt-3 max-w-[60ch] text-[16px] font-bold leading-[1.45] md:mt-5 md:text-[20px]">{fill(t.lead)}</p>
         </div>
       </div>
       {placed ? (
         <div className="container-pw pb-24 pt-10 md:pt-14">
-          <p className="pw-h2">Thank you — your order is in.</p>
-          <p className="lead mt-3 max-w-[60ch]">Keep your order number handy. Tracking for this order is below.</p>
+          <p className="pw-h2">{t.thanksTitle}</p>
+          <p className="lead mt-3 max-w-[60ch]">{fill(t.thanksBody)}</p>
           <div className="mt-8"><OrderCard order={placed} defaultOpen /></div>
         </div>
       ) : ready && !items.length ? (
         <div className="container-pw pb-16 pt-8 md:pb-24 md:pt-14">
           <div className="stamp flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between md:p-8">
             <div>
-              <p className="pw-h3">Your cart is empty.</p>
-              <p className="mt-2 text-[16px] font-semibold text-fg2">Design a pouch above and add it to your cart — checkout opens right here.</p>
+              <p className="pw-h3">{t.emptyTitle}</p>
+              <p className="mt-2 text-[16px] font-semibold text-fg2">{fill(t.emptyBody)}</p>
             </div>
-            <button type="button" onClick={() => scrollToId("order")} className="btn btn-pink shrink-0">Design a pouch</button>
+            <button type="button" onClick={() => scrollToId("order")} className="btn btn-pink shrink-0">{t.emptyButton}</button>
           </div>
         </div>
       ) : (
       <div className="container-pw grid gap-8 pb-24 pt-10 md:pt-14 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
         <div className="space-y-6">
           {/* 1. Mobile + OTP */}
-          <Panel n={1} title="Login with your mobile" done={verified}>
+          <Panel n={1} title={t.step1} done={verified}>
             {verified ? (
               <p className="text-[16px] font-semibold">Verified · +91 {mobile}</p>
             ) : (
@@ -121,7 +120,7 @@ export default function Checkout() {
           </Panel>
 
           {/* 2. Delivery */}
-          <Panel n={2} title="Delivery address" done={addressOk}>
+          <Panel n={2} title={t.step2} done={addressOk}>
             <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
               <label className="sm:col-span-2"><span className="field-label">Name / brand name</span>
                 <input className="field" autoComplete="organization" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
@@ -135,13 +134,13 @@ export default function Checkout() {
                 <input className={`field uppercase ${gstOk ? "" : "!border-pink-shade"}`} maxLength={15} placeholder="e.g. 24ABCDE1234F1Z5" aria-invalid={!gstOk || undefined} aria-describedby="gst-note"
                   value={form.gst} onChange={e => setForm(f => ({ ...f, gst: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") }))} />
                 <span id="gst-note" className={`mt-2 block text-[13px] font-semibold ${gstOk ? "text-fg2" : "font-bold text-pink-shade"}`}>
-                  {gstOk ? "Add it to get a GST invoice for your business." : "Check the GST number: it has 15 characters, like 24ABCDE1234F1Z5."}
+                  {gstOk ? t.gstHint : "Check the GST number: it has 15 characters, like 24ABCDE1234F1Z5."}
                 </span></label>
             </div>
           </Panel>
 
           {/* 3. Terms */}
-          <Panel n={3} title="Before you pay" done={agreed}>
+          <Panel n={3} title={t.step3} done={agreed}>
             {/* required: payment stays locked until all four are ticked (and the server rejects orders without them) */}
             <fieldset className="grid gap-3">
               <legend className="sr-only">Tick each box to confirm</legend>
@@ -161,13 +160,13 @@ export default function Checkout() {
 
         <aside className="lg:sticky lg:top-[104px] lg:self-start">
           <div className="stamp border-[3px] p-6 shadow-[8px_8px_0_0_var(--pw-ink)] md:p-8">
-            <h3 className="pw-h3">You are ordering</h3>
+            <h3 className="pw-h3">{t.summaryTitle}</h3>
             <ul className="mt-4 divide-y-2 divide-ink">
               {items.map(i => <li key={i.key} className="py-3 text-[16px] font-bold">{describe(i)}</li>)}
               {!items.length && <li className="py-3 text-[16px] font-semibold">Nothing yet. <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">Design a pouch above</button></li>}
             </ul>
             <button className="btn btn-pink btn-pop mt-6 w-full" disabled={!canPay || pending} onClick={pay}>
-              <Lock size={18} strokeWidth={2.6} /> {pending ? "Placing order…" : "Pay with Razorpay"}
+              <Lock size={18} strokeWidth={2.6} /> {pending ? "Placing order…" : t.pay}
             </button>
             {error
               ? <p role="alert" className="mt-3 text-[14px] font-bold text-pink-shade">{error}</p>

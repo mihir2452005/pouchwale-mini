@@ -11,6 +11,8 @@ export const PERMISSIONS = {
   "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },
   "leads.update": { module: "Enquiries", label: "Change enquiry status and notes" },
   "export.download": { module: "Exports", label: "Download Excel files" },
+  "content.edit": { module: "Website", label: "Edit website text, product names and policies" },
+  "media.manage": { module: "Website", label: "Upload the logo and images" },
   "catalog.edit": { module: "Shop", label: "Edit the price list, GST and shipping" },
   "users.manage": { module: "Admin", label: "Add admins, change roles and permissions" },
   "apikeys.manage": { module: "Admin", label: "Create and revoke API keys" },
@@ -24,6 +26,7 @@ export const isPermission = (p: string): p is Permission => p in PERMISSIONS;
 /** Read-only scopes an API key can carry (for other apps and pages that show Pouchwale Mini data). */
 export const API_SCOPES = {
   "catalog:read": "Products, sizes, finishes and prices",
+  "content:read": "Website text",
   "orders:read": "Orders",
   "customers:read": "Customers",
   "leads:read": "Sample kit requests and call-backs",
@@ -45,8 +48,8 @@ export const DEFAULT_ROLES: { name: string; description: string; permissions: Pe
     permissions: ["dashboard.view", "orders.view", "orders.update", "customers.view", "customers.update", "leads.view", "leads.update", "export.download"],
   },
   {
-    name: "Prices",
-    description: "The price list only. No customer data.",
-    permissions: ["catalog.edit"],
+    name: "Content editor",
+    description: "Website text, logo and the price list. No customer data.",
+    permissions: ["content.edit", "media.manage", "catalog.edit"],
   },
 ];

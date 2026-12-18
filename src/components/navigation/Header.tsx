@@ -11,6 +11,7 @@ import { openCart } from "@/store/ui";
 import Logo from "@/components/ui/Logo";
 import LegalLink from "@/components/legal/LegalLink";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
+import { useContent } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -23,6 +24,10 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  */
 export default function Header() {
   const { items, ready } = useCart();
+  const { nav, legal } = useContent();
+  // menu labels and policy names from Admin → Website content
+  const sectionLabel = (id: string) => ({ intro: nav.intro, "sample-kit": nav.sampleKit, order: nav.order } as Record<string, string>)[id] ?? id;
+  const legalLabel = (doc: string) => ({ privacy: legal.privacyLabel, cookies: legal.cookiesLabel, terms: legal.termsLabel } as Record<string, string>)[doc] ?? doc;
   const path = usePathname();
   const home = path === "/";
   const root = useRef<HTMLDivElement>(null);
@@ -108,7 +113,8 @@ export default function Header() {
 
           <nav className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label="Sections">
             {/* the free sample kit has its own ticket button, so it is not repeated here */}
-            {SECTIONS.filter(([id]) => id !== "sample-kit").map(([id, label]) => {
+            {SECTIONS.filter(([id]) => id !== "sample-kit").map(([id]) => {
+              const label = sectionLabel(id);
               const on = active === id;
               return (
                 <Link key={id} href={`/#${id}`} onClick={jump(id)} aria-current={on ? "location" : undefined}
@@ -123,8 +129,8 @@ export default function Header() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-2.5 min-[860px]:ml-2 min-[860px]:gap-3">
-            <Link href="/#sample-kit" onClick={jump("sample-kit")} className="pw-ticket">Free samples</Link>
-            <Link href="/#order" onClick={jump("order")} className="pw-ticket min-[860px]:hidden">Order now</Link>
+            <Link href="/#sample-kit" onClick={jump("sample-kit")} className="pw-ticket">{nav.freeSamples}</Link>
+            <Link href="/#order" onClick={jump("order")} className="pw-ticket min-[860px]:hidden">{nav.orderNow}</Link>
             <div className="hidden items-center gap-2 min-[860px]:flex">
               {orders("text-ink hover:bg-white/30")}
               {cart}
@@ -142,18 +148,18 @@ export default function Header() {
               transition={{ duration: 0.3, ease: EASE }}
               className="loud-card absolute inset-x-0 bottom-[calc(100%+12px)] max-h-[calc(100dvh-180px)] origin-bottom overflow-y-auto overscroll-contain p-6">
               <ul>
-                {SECTIONS.map(([id, label], i) => (
+                {SECTIONS.map(([id], i) => (
                   <motion.li key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i, duration: 0.3, ease: EASE }}
                     className="border-b-2 border-ink/15">
                     <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5">
-                      <span className={`loud-display text-[28px] ${active === id ? "text-pink-shade" : ""}`}>{label}</span>
+                      <span className={`loud-display text-[28px] ${active === id ? "text-pink-shade" : ""}`}>{sectionLabel(id)}</span>
                       <ArrowRight size={18} strokeWidth={2.4} aria-hidden />
                     </Link>
                   </motion.li>
                 ))}
               </ul>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-fg2">
-                {LEGAL.map(([doc, label]) => <li key={doc}><LegalLink doc={doc} className="link-line">{label}</LegalLink></li>)}
+                {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line">{legalLabel(doc)}</LegalLink></li>)}
               </ul>
             </motion.nav>
           )}

@@ -1,0 +1,3 @@
+-- Website text and logo are editable again: give the content permissions back to the default roles.
+UPDATE "roles" SET "name" = 'Content editor', "description" = 'Website text, logo and the price list. No customer data.', "permissions" = '{content.edit,media.manage,catalog.edit}', "updated_at" = now() WHERE "name" = 'Prices' AND NOT EXISTS (SELECT 1 FROM "roles" WHERE "name" = 'Content editor');--> statement-breakpoint
+UPDATE "roles" SET "permissions" = array_cat("permissions", '{content.edit,media.manage}'), "updated_at" = now() WHERE "name" = 'Manager' AND NOT ('content.edit' = ANY("permissions"));

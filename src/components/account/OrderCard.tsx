@@ -5,16 +5,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, RotateCcw } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
 import { openCart } from "@/store/ui";
-import { addWorkingDays, describe, fmtDate, inr, DISPATCH_WORKING_DAYS } from "@/lib/catalog";
+import { addWorkingDays, fmtDate, inr, DISPATCH_WORKING_DAYS } from "@/lib/catalog";
+import { useContent, useFill, useNames } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const STAGES = [
-  { title: "Payment received", body: "Verified on our server." },
-  { title: "Artwork approved", body: "Our team checked your file. The 9-day clock starts now." },
-  { title: "In production", body: "Printing and pouch making." },
-  { title: "Quality checked", body: "Counted and packed. ±200 adjustments settled." },
-  { title: "Dispatched", body: "Courier name and AWB number shared." },
-];
 // Staging: every order is shown at "Artwork approved" so the clock is visible. Real stages come from the order system.
 const CURRENT = 1;
 
@@ -28,6 +22,11 @@ function workingDaysSince(from: Date, now: number) {
 /** One order: what was bought, reorder, and its tracking, opened in place instead of on another page. */
 export default function OrderCard({ order, defaultOpen = false }: { order: DemoOrder; defaultOpen?: boolean }) {
   const { add } = useCart();
+  // stage names and notes from Admin → Website content → Order tracking
+  const { tracking } = useContent();
+  const fill = useFill();
+  const { describe } = useNames();
+  const STAGES = tracking.stages.map(s => ({ title: fill(s.title), body: fill(s.body) }));
   const [open, setOpen] = useState(defaultOpen);
   const [now] = useState(() => Date.now());
   const approved = new Date(order.placedAt);
@@ -85,7 +84,7 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
               </ol>
 
               <div className="stamp self-start p-6 md:p-8">
-                <p className="eyebrow">Dispatch by</p>
+                <p className="eyebrow">{tracking.dispatchBy}</p>
                 <p className="pw-h2 mt-2">{fmtDate(dueBy)}</p>
                 <div className="mt-6 flex gap-1" role="img" aria-label={`Working day ${Math.min(used + 1, DISPATCH_WORKING_DAYS)} of ${DISPATCH_WORKING_DAYS}`}>
                   {Array.from({ length: DISPATCH_WORKING_DAYS }, (_, i) => (
@@ -97,7 +96,7 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
                 <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
                   {DISPATCH_WORKING_DAYS} working days (Monday to Saturday) from artwork approval on {fmtDate(approved)}. If we miss it, you get a full refund — and you keep the pouches.
                 </p>
-                <p className="meta mt-3">Demo status: live stages and dates will come from the order system.</p>
+                {tracking.demoNote && <p className="meta mt-3">{tracking.demoNote}</p>}
               </div>
             </div>
           </motion.div>

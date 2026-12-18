@@ -10,14 +10,16 @@ import { ArrowLeft, ArrowRight, Check, FileUp, ShoppingBag, Upload, X } from "lu
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, QTY_TOLERANCE, describe, inr, productOf, sizeOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, QTY_TOLERANCE, inr, productOf, sizeOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
+import { useContent, useFill, useNames } from "@/content/SiteProvider";
 
-const STEPS = ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"] as const;
+/** Step names, in order (the wording comes from Admin → Website content → Slide 3). */
+const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"] as const;
 
 type Side = "front" | "back";
 const SIDES: Side[] = ["front", "back"];
@@ -31,6 +33,10 @@ type Art = {
 const PLACED = { scale: 1, x: 0, y: 0 };
 
 export default function Configurator() {
+  const { order: t } = useContent();
+  const fill = useFill();
+  const names = useNames();
+  const STEPS = STEP_DEFAULTS.map((s, i) => t.steps[i] || s);
   const params = useSearchParams();
   const { add } = useCart();
 
@@ -157,7 +163,7 @@ export default function Configurator() {
     setTimeout(() => { openCart(); setAdded(false); }, 700);
   };
 
-  const product = productOf(config.product);
+  const product = { ...productOf(config.product), ...names.product(config.product) };
   const dims = sizeOf(config.size).dims;
 
   return (
@@ -179,7 +185,7 @@ export default function Configurator() {
               ))}
             </dl>
           </div>
-          <figcaption className="meta mt-3 text-[13px] sm:mt-5"><span className="sm:hidden">Sizes in mm. </span>Illustrative 3D preview: drag any way to turn it. Plain white bottom gusset. Printed colours and finish can differ from your screen.</figcaption>
+          <figcaption className="meta mt-3 text-[13px] sm:mt-5"><span className="sm:hidden">Sizes in mm. </span>{fill(t.previewCaption)}</figcaption>
         </figure>
 
         <div className="stamp mt-6 hidden items-end justify-between gap-4 p-5 sm:flex md:p-6">
@@ -197,7 +203,7 @@ export default function Configurator() {
       <div ref={stepsTop} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p className="chip shrink-0 !bg-yellow">Step {step + 1} of {STEPS.length}<span className="sm:hidden"> · {STEPS[step]}</span></p>
-          <p className="meta min-w-0 text-[13px] sm:truncate sm:text-[14px]">{describe(config)}</p>
+          <p className="meta min-w-0 text-[13px] sm:truncate sm:text-[14px]">{names.describe(config)}</p>
         </div>
         <ol className="mt-3 grid grid-cols-6 gap-1" aria-label="Steps">
           {STEPS.map((s, i) => (
@@ -224,46 +230,46 @@ export default function Configurator() {
               transition={{ type: "spring", stiffness: 380, damping: 34 }}
             >
               {step === 0 && (
-                <Step title="Pick your pouch" sub="A stand-up pouch that stands tall on any shelf. Add a zipper to keep the product fresh after opening.">
+                <Step title={t.pouchTitle} sub={fill(t.pouchSub)}>
                   <div className="grid gap-4 sm:max-w-[420px]">
                     {/* the only pouch we sell, so it is shown, not picked */}
                     <div className="rounded-[20px] border-2 border-ink bg-yellow p-5 shadow-[6px_6px_0_0_var(--pw-ink)] sm:p-6">
-                      <span className="h-display block text-[22px] sm:text-[26px]">{PRODUCTS[0].name}</span>
-                      <span className="mt-2.5 block text-[16px] font-bold">{PRODUCTS[0].tagline}</span>
-                      <span className="meta mt-2 block">{PRODUCTS[0].bestFor}</span>
+                      <span className="h-display block text-[22px] sm:text-[26px]">{names.product(PRODUCTS[0].id).name}</span>
+                      <span className="mt-2.5 block text-[16px] font-bold">{names.product(PRODUCTS[0].id).tagline}</span>
+                      <span className="meta mt-2 block">{names.product(PRODUCTS[0].id).bestFor}</span>
                     </div>
                     <label className="flex cursor-pointer items-center gap-4 rounded-[20px] border-2 border-ink bg-white p-4 shadow-pw-md transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint sm:p-5">
                       <input type="checkbox" className="h-6 w-6 shrink-0 accent-pink" checked={product.zipper}
                         onChange={e => set("product", e.target.checked ? "standup-zipper" : "standup")} />
                       <span>
-                        <span className="block text-[17px] font-extrabold">Add a zipper</span>
-                        <span className="meta mt-0.5 block">{PRODUCTS[1].tagline}</span>
+                        <span className="block text-[17px] font-extrabold">{t.zipperLabel}</span>
+                        <span className="meta mt-0.5 block">{names.product(PRODUCTS[1].id).tagline}</span>
                       </span>
                     </label>
                   </div>
                 </Step>
               )}
               {step === 1 && (
-                <Step title="Choose a size" sub="Width × height × bottom gusset. An artwork template is available for every size.">
+                <Step title={t.sizeTitle} sub={fill(t.sizeSub)}>
                   <div className="grid gap-4 sm:grid-cols-3">
                     {SIZES.map(s => (
-                      <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={s.name}
+                      <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={names.size(s.id)}
                         body={`${s.dims.w} × ${s.dims.h} × ${s.dims.g} mm`} />
                     ))}
                   </div>
                 </Step>
               )}
               {step === 2 && (
-                <Step title="Choose a finish" sub="Two different materials, each with its own price.">
+                <Step title={t.finishTitle} sub={fill(t.finishSub)}>
                   <div className="grid gap-4 sm:grid-cols-2">
                     {FINISHES.map(f => (
-                      <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={f.name} body={f.note} />
+                      <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={names.finish(f.id).name} body={names.finish(f.id).note} />
                     ))}
                   </div>
                 </Step>
               )}
               {step === 3 && (
-                <Step title="How many pouches?" sub={`Each order is ±${QTY_TOLERANCE} pieces. Fewer made: the difference is refunded. More made: they ship too, billed after dispatch.`}>
+                <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
                   <div className="grid gap-4 sm:grid-cols-3">
                     {QUANTITIES.map(q => (
                       <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`}
@@ -273,11 +279,11 @@ export default function Configurator() {
                 </Step>
               )}
               {step === 4 && (
-                <Step title="Add your artwork" sub="Any file works — it appears on the 3D pouch straight away. Optional now: you can also upload after payment. Our artwork team checks every file before printing.">
+                <Step title={t.artTitle} sub={fill(t.artSub)}>
                   <label className="flex cursor-pointer flex-col items-center gap-3 rounded-[20px] border-[3px] border-dashed border-ink bg-yellow-tint px-6 py-6 text-center transition-colors hover:bg-yellow sm:py-8">
                     <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-pink text-white"><Upload size={22} strokeWidth={2.4} /></span>
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{hasArt ? "Add or replace files" : "Choose files"}</span>
-                    <span className="meta max-w-[40ch]">One file with both sides (like a front &amp; back sheet or a 2-page PDF) fills the whole pouch. Or add two files: front first, then back. Any format works.</span>
+                    <span className="meta max-w-[40ch]">{fill(t.artHelp)}</span>
                     <input type="file" multiple className="sr-only"
                       onChange={e => { onFiles(e.target.files); e.target.value = ""; }} />
                   </label>
@@ -320,12 +326,12 @@ export default function Configurator() {
                 </Step>
               )}
               {step === 5 && (
-                <Step title="Review your pouch" sub="Prices are checked again on our server at checkout.">
+                <Step title={t.reviewTitle} sub={fill(t.reviewSub)}>
                   <dl className="panel divide-y-2 divide-ink">
                     {[
-                      ["Pouch", product.name], ["Size", SIZES.find(s => s.id === config.size)!.name],
-                      ["Dimensions", `W ${dims.w} mm × H ${dims.h} mm × Gusset ${dims.g} mm`], ["Finish", FINISHES.find(f => f.id === config.finish)!.name],
-                      ["Bottom gusset", "Plain white"],
+                      ["Pouch", product.name], ["Size", names.size(config.size)],
+                      ["Dimensions", `W ${dims.w} mm × H ${dims.h} mm × Gusset ${dims.g} mm`], ["Finish", names.finish(config.finish).name],
+                      ["Bottom gusset", t.gusset],
                       ["Quantity", `${config.qty.toLocaleString("en-IN")} pcs (±${QTY_TOLERANCE})`], ["Artwork", artworkName ?? "Upload after payment"],
                       ["Subtotal", quote ? inr(quote.subtotal) : "—"], [`GST (${quote ? quote.gstRate * 100 : 18}%)`, quote ? inr(quote.gst) : "—"],
                       ["Shipping", quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"],
@@ -339,9 +345,9 @@ export default function Configurator() {
                       <dd className="h-display text-[30px] tabular-nums">{quote ? inr(quote.total) : "—"}</dd>
                     </div>
                   </dl>
-                  <p className="meta mt-4">We give a plain white bottom gusset on every pouch — your artwork prints on the front and back.</p>
+                  <p className="meta mt-4">{fill(t.reviewNote)}</p>
                   <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || !quote} className="btn btn-pink btn-pop mt-6 w-full">
-                    {added ? <><Check size={18} strokeWidth={3} /> Added — opening cart</> : <><ShoppingBag size={18} strokeWidth={2.6} /> Add to cart</>}
+                    {added ? <><Check size={18} strokeWidth={3} /> Added — opening cart</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
                   </motion.button>
                 </Step>
               )}
