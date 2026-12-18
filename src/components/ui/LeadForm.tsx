@@ -6,6 +6,7 @@ import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import { submitLead, type LeadKind, type LeadState } from "@/app/lead-actions";
 import { ArrowGo, Roll } from "@/components/ui/Hover";
 import { scrollToY } from "@/components/layout/SmoothScroll";
+import { useContent, useFill } from "@/content/SiteProvider";
 
 export type LeadField = {
   name: string;
@@ -33,6 +34,8 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
   note?: string;
 }) {
   const id = useId();
+  const { forms: fm } = useContent();
+  const fill = useFill();
   const form = useRef<HTMLFormElement>(null);
   const [state, setState] = useState<LeadState>({ status: "idle" });
   const [pending, start] = useTransition();
@@ -93,14 +96,14 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
         return (
           <div key={f.name} className={f.wide || f.type === "textarea" ? "sm:col-span-2" : undefined}>
             <label htmlFor={fid} className="field-label">
-              {f.label}{f.optional && <span className="normal-case tracking-normal"> (optional)</span>}
+              {f.label}{f.optional && <span className="normal-case tracking-normal"> {fm.optional}</span>}
             </label>
             {f.type === "textarea" ? (
               <textarea {...common} rows={4} className={`${common.className} resize-y max-sm:!min-h-0 max-sm:h-[88px]`} />
             ) : f.type === "select" ? (
               <div className="relative">
                 <select {...common} defaultValue={f.defaultValue ?? ""} className={`${common.className} appearance-none pr-12`}>
-                  <option value="" disabled>Choose one</option>
+                  <option value="" disabled>{fm.chooseOne}</option>
                   {f.options?.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
                 <ChevronDown aria-hidden size={20} strokeWidth={2.4} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
@@ -108,22 +111,22 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
             ) : f.otp ? (
               <>
                 <div className="flex gap-2">
-                  <input {...common} type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={mobile} readOnly={otp.ok}
+                  <input {...common} type="tel" inputMode="numeric" maxLength={10} placeholder={fm.mobilePlaceholder} value={mobile} readOnly={otp.ok}
                     onChange={e => { setMobile(e.target.value.replace(/\D/g, "")); setOtp({ sent: false, code: "", ok: false }); }} />
                   {!otp.sent && (
-                    <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!mobileOk} onClick={() => setOtp({ sent: true, code: "", ok: false })}>Send OTP</button>
+                    <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!mobileOk} onClick={() => setOtp({ sent: true, code: "", ok: false })}>{fm.sendOtp}</button>
                   )}
                 </div>
                 {otp.sent && !otp.ok && (
                   <div className="mt-3 flex gap-2">
-                    <input aria-label="6-digit OTP" className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="OTP"
+                    <input aria-label={fm.otpLabel} className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder={fm.otpPlaceholder}
                       value={otp.code} onChange={e => setOtp(o => ({ ...o, code: e.target.value.replace(/\D/g, "") }))} />
-                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={otp.code.length !== 6} onClick={() => setOtp(o => ({ ...o, ok: true }))}>Verify</button>
+                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={otp.code.length !== 6} onClick={() => setOtp(o => ({ ...o, ok: true }))}>{fm.verify}</button>
                   </div>
                 )}
                 <p className="meta mt-2" aria-live="polite">
-                  {otp.ok ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> Verified · +91 {mobile}</span>
-                    : otp.sent ? `OTP sent to +91 ${mobile}.` : "We send an OTP to verify your number."}
+                  {otp.ok ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> {fill(fm.verified, { mobile })}</span>
+                    : otp.sent ? fill(fm.otpSent, { mobile }) : fm.otpHint}
                 </p>
                 <input type="hidden" name="phoneVerified" value={otp.ok ? "1" : ""} />
               </>
@@ -141,9 +144,9 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
       })}
       <div className="flex flex-col items-start gap-4 pt-2 sm:col-span-2 sm:flex-row sm:items-center">
         <button type="submit" disabled={pending || blocked} className="btn btn-pink btn-pop">
-          <Roll>{pending ? "Sending…" : submit}</Roll> <ArrowGo />
+          <Roll>{pending ? fm.sending : submit}</Roll> <ArrowGo />
         </button>
-        {blocked ? <p className="meta">Verify your mobile number to send.</p> : note && <p className="meta">{note}</p>}
+        {blocked ? <p className="meta">{fm.verifyToSend}</p> : note && <p className="meta">{note}</p>}
       </div>
     </form>
   );

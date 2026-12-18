@@ -11,7 +11,7 @@ import { openCart } from "@/store/ui";
 import Logo from "@/components/ui/Logo";
 import LegalLink from "@/components/legal/LegalLink";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
-import { useContent } from "@/content/SiteProvider";
+import { useContent, useFill } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -25,6 +25,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 export default function Header() {
   const { items, ready } = useCart();
   const { nav, legal } = useContent();
+  const fill = useFill();
   // menu labels and policy names from Admin → Website content
   const sectionLabel = (id: string) => ({ intro: nav.intro, "sample-kit": nav.sampleKit, order: nav.order } as Record<string, string>)[id] ?? id;
   const legalLabel = (doc: string) => ({ privacy: legal.privacyLabel, cookies: legal.cookiesLabel, terms: legal.termsLabel } as Record<string, string>)[doc] ?? doc;
@@ -83,7 +84,7 @@ export default function Header() {
   const count = ready ? items.length : 0;
 
   const cart = (
-    <button type="button" onClick={openCart} aria-label={`Open cart, ${count} ${count === 1 ? "item" : "items"}`}
+    <button type="button" onClick={openCart} aria-label={fill(count === 1 ? nav.cartOne : nav.cartMany, { count })}
       className="relative grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-white text-ink transition-colors hover:bg-yellow min-[860px]:h-11 min-[860px]:w-11">
       <ShoppingBag size={20} strokeWidth={2.4} aria-hidden />
       <AnimatePresence>
@@ -97,7 +98,7 @@ export default function Header() {
     </button>
   );
   const orders = (tone: string) => (
-    <Link href="/#checkout" onClick={jump("checkout")} aria-label="Your orders" className={`grid h-11 w-11 place-items-center rounded-full transition-colors ${tone}`}>
+    <Link href="/#checkout" onClick={jump("checkout")} aria-label={nav.ordersLabel} className={`grid h-11 w-11 place-items-center rounded-full transition-colors ${tone}`}>
       <UserRound size={22} strokeWidth={2.4} aria-hidden />
     </Link>
   );
@@ -107,7 +108,7 @@ export default function Header() {
       {/* top bar */}
       <div className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
         <div className="container-pw flex h-[76px] items-center gap-6">
-          <Link href="/" aria-label="Pouchwale Mini home" className="hidden shrink-0 min-[860px]:block">
+          <Link href="/" aria-label={nav.homeLabel} className="hidden shrink-0 min-[860px]:block">
             <Logo onColor className="h-10" tag="text-[11px] px-2 py-[3px]" preload />
           </Link>
 
@@ -138,10 +139,10 @@ export default function Header() {
           <div ref={root} className="relative flex-1 min-[860px]:hidden">
             <div className="grid h-[56px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
               <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls="site-menu"
-                aria-label={open ? "Close menu" : "Menu"} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
+                aria-label={open ? nav.menuClose : nav.menuOpen} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
                 {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}
               </button>
-              <Link href="/" aria-label="Pouchwale Mini home"><Logo className="h-8 min-[380px]:h-9" tag="text-[10px] px-1.5 py-[2px]" pull="-ml-3" preload /></Link>
+              <Link href="/" aria-label={nav.homeLabel}><Logo className="h-8 min-[380px]:h-9" tag="text-[10px] px-1.5 py-[2px]" pull="-ml-3" preload /></Link>
               <div className="flex items-center gap-1 justify-self-end">
                 {orders("text-ink hover:bg-yellow-shade")}
                 {cart}

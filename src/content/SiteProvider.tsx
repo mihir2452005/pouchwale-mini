@@ -23,7 +23,7 @@ export const useContent = () => use(ContentContext) ?? FALLBACK;
 /** Fills {days}, {tolerance}, {company} and the other live values into admin-written text. */
 export function useFill() {
   const c = useContent();
-  return (text: string) => fillTokens(text, c);
+  return (text: string, vars?: Record<string, string | number>) => fillTokens(text, c, vars);
 }
 
 /** Pouch, finish and size names as edited in Admin → Website content. */

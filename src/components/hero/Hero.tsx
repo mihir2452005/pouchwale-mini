@@ -18,7 +18,7 @@ import { useContent, useFill, useNames } from "@/content/SiteProvider";
  */
 function Taglines() {
   const fill = useFill();
-  const TAGLINES = useContent().hero.taglines.map(fill).filter(Boolean);
+  const TAGLINES = useContent().hero.taglines.map(s => fill(s)).filter(Boolean);
   const still = useReducedMotion();
   const [i, setI] = useState(0);
   useEffect(() => {
@@ -132,7 +132,7 @@ export default function Hero() {
               <div className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.7} rotY={0.32} turn={0}
-              label={`Illustrative 3D preview of the ${product.name}`} className="absolute inset-0" />
+              label={fill(hero.previewLabel, { product: product.name })} className="absolute inset-0" />
             <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white max-sm:!px-2.5 max-sm:!py-1 max-sm:!text-[10px]">{hero.previewTag}</figcaption>
             {/* the guarantee: a seal in the top-right corner, clear of the pouch */}
             <div className="hero-seal absolute right-0 top-0 z-40 w-[30%] max-w-[110px] rotate-[8deg] sm:-right-2 sm:-top-2 sm:w-[32%] sm:max-w-[170px] lg:-right-4 lg:max-w-[180px]">

@@ -10,6 +10,7 @@ import SmoothScroll from "@/components/layout/SmoothScroll";
 import PouchStage from "@/components/three/PouchStage";
 import { SiteProvider } from "@/content/SiteProvider";
 import { getContent } from "@/server/site";
+import PreviewBanner from "@/components/preview/PreviewBanner";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
 const mada = Mada({ variable: "--font-mada", subsets: ["latin"], weight: ["900"] });
@@ -50,6 +51,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}><LegalDrawer /></Suspense>
         <PouchStage />
         </SiteProvider>
+        <Suspense fallback={null}><PreviewBanner /></Suspense>
       </body>
     </html>
   );

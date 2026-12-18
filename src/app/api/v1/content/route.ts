@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { getContent } from "@/server/site";
+import { getContent, publicCacheHeader } from "@/server/site";
 import { isContentKey } from "@/content/validate";
 import { notFound } from "@/server/errors";
 import { json, route } from "@/server/http";
@@ -11,10 +11,11 @@ import { json, route } from "@/server/http";
 export const GET = route(async req => {
   await connection();
   const content = await getContent();
+  const headers = await publicCacheHeader();
   const section = new URL(req.url).searchParams.get("section");
   if (section) {
     if (!isContentKey(section)) throw notFound("No such section.");
-    return json({ data: content[section] }, { headers: { "cache-control": "public, max-age=60" } });
+    return json({ data: content[section] }, { headers });
   }
-  return json({ data: content }, { headers: { "cache-control": "public, max-age=60" } });
+  return json({ data: content }, { headers });
 });
