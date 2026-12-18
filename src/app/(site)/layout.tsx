@@ -35,10 +35,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">
-          {/* One place for every prototype caveat, instead of notes scattered through the pages */}
-          <p className="border-b-2 border-ink bg-yellow-tint px-4 py-1.5 text-center text-[11px] sm:text-[12px] font-extrabold uppercase leading-4 tracking-[0.04em] text-ink">
-            Staging preview<span className="max-sm:hidden"> — prices, payment, OTP and photos are placeholders</span><span className="sm:hidden"> · placeholder prices</span>.
-          </p>
           {children}
         </main>
         <Footer />

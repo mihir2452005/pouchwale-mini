@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowDown, ArrowRight, Sparkle } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import PouchAnchor from "@/components/three/PouchAnchor";
 import DigitRoll from "@/components/pricing/DigitRoll";
 import { gsap, useGSAP } from "@/animations/gsap";
 import { DEFAULT_CONFIG, productOf } from "@/lib/catalog";
 import { scrollToId } from "@/components/layout/SmoothScroll";
+import GuaranteeSeal from "./GuaranteeSeal";
 
 /** Taglines that take turns under the headline (all of them stay readable to screen readers). */
 const TAGLINES = [
@@ -79,7 +80,8 @@ export default function Hero() {
         .from(".hero-copy > *", { y: 20, autoAlpha: 0, duration: 0.45, stagger: 0.08, ease: "power3.out" }, 0.45)
         .from(".hero-blob", { scale: 0, duration: 0.6, ease: "back.out(1.6)" }, 0.2)
         .call(() => setPouchIn(true), undefined, 0.55)
-        .from(".hero-tag, .hero-spark", { scale: 0, autoAlpha: 0, duration: 0.36, stagger: 0.1, ease: "back.out(2)" }, 0.7);
+        .from(".hero-seal", { scale: 0, rotate: -50, autoAlpha: 0, duration: 0.7, ease: "back.out(1.8)" }, 0.35)
+        .from(".hero-tag", { scale: 0, autoAlpha: 0, duration: 0.36, stagger: 0.1, ease: "back.out(2)" }, 0.7);
 
       // each fact rolls in from 0; the left column travels longest, so the number settles right to left
       gsap.utils.toArray<HTMLElement>(".hero-facts .digits-row", root.current).forEach((row, k) => {
@@ -127,17 +129,19 @@ export default function Hero() {
           </div>
         </div>
 
-        <div className="min-w-0">
-          <figure className="relative h-[230px] sm:h-[430px]">
+        {/* on one-column screens the pouch and the guarantee sticker come first */}
+        <div className="min-w-0 max-[960px]:order-first">
+          <figure className="relative h-[240px] sm:h-[430px]">
             <div aria-hidden className="absolute left-1/2 top-2 h-[220px] w-[min(250px,100%)] -translate-x-1/2 sm:top-3.5 sm:h-[400px] sm:w-[min(430px,100%)]">
-              <div className="hero-blob pw-blob h-full w-full bg-pink" />
+              <div className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.7} rotY={0.32} turn={0}
               label={`Illustrative 3D preview of the ${product.name}`} className="absolute inset-0" />
             <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white max-sm:!px-2.5 max-sm:!py-1 max-sm:!text-[10px]">Illustrative 3D preview</figcaption>
-            <span aria-hidden className="hero-spark absolute right-[8%] top-[30px] text-yellow sm:right-[22%] sm:top-[52px]">
-              <Sparkle size={34} strokeWidth={1.6} stroke="#111111" fill="currentColor" className="pw-twinkle" />
-            </span>
+            {/* the guarantee: a seal in the top-right corner, clear of the pouch */}
+            <div className="hero-seal absolute right-0 top-0 z-40 w-[30%] max-w-[110px] rotate-[8deg] sm:-right-2 sm:-top-2 sm:w-[32%] sm:max-w-[170px] lg:-right-4 lg:max-w-[180px]">
+              <GuaranteeSeal className="block h-auto w-full" />
+            </div>
           </figure>
         </div>
       </div>

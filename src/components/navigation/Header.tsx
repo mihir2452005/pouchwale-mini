@@ -16,8 +16,9 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 /**
  * The menu bar, laid out like the main Pouchwale site's header.
- *  - Desktop: a blue bar with the white logo, white section links, a yellow "Free samples" ticket, your orders and the cart.
- *  - Phone: a blue strip with two tickets at the top, and a floating yellow pill at the bottom with menu, logo, orders and cart.
+ *  Pink, so it never blends into the blue intro below it.
+ *  - Desktop: a pink bar with the white logo, section links, a yellow "Free samples" ticket, your orders and the cart.
+ *  - Phone: a pink strip with two tickets at the top, and a floating yellow pill at the bottom with menu, logo, orders and cart.
  * Every link is one of the three slides, so one click glides there; an underline marks the section you are reading.
  */
 export default function Header() {
@@ -98,23 +99,24 @@ export default function Header() {
 
   return (
     <header className="loud">
-      {/* top bar: blue, as on the main site */}
-      <div className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-blue">
+      {/* top bar */}
+      <div className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
         <div className="container-pw flex h-[76px] items-center gap-6">
           <Link href="/" aria-label="Pouchwale Mini home" className="hidden shrink-0 min-[860px]:block">
             <Logo onColor className="h-10" tag="text-[11px] px-2 py-[3px]" preload />
           </Link>
 
           <nav className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label="Sections">
-            {SECTIONS.map(([id, label]) => {
+            {/* the free sample kit has its own ticket button, so it is not repeated here */}
+            {SECTIONS.filter(([id]) => id !== "sample-kit").map(([id, label]) => {
               const on = active === id;
               return (
                 <Link key={id} href={`/#${id}`} onClick={jump(id)} aria-current={on ? "location" : undefined}
-                  className="loud-caps group relative whitespace-nowrap py-3 text-[13px] leading-5 text-white">
+                  className="loud-caps group relative whitespace-nowrap py-3 text-[14px] leading-5 text-ink">
                   {label}
                   {on
-                    ? <motion.span layoutId="pill-here" transition={{ type: "spring", stiffness: 380, damping: 34 }} className="absolute inset-x-0 bottom-1.5 h-[3px] rounded-full bg-yellow" />
-                    : <span aria-hidden className="absolute inset-x-0 bottom-1.5 h-0.5 origin-left scale-x-0 bg-white transition-transform duration-200 group-hover:scale-x-100" />}
+                    ? <motion.span layoutId="pill-here" transition={{ type: "spring", stiffness: 380, damping: 34 }} className="absolute inset-x-0 bottom-1.5 h-[3px] rounded-full bg-ink" />
+                    : <span aria-hidden className="absolute inset-x-0 bottom-1.5 h-0.5 origin-left scale-x-0 bg-ink transition-transform duration-200 group-hover:scale-x-100" />}
                 </Link>
               );
             })}
@@ -124,7 +126,7 @@ export default function Header() {
             <Link href="/#sample-kit" onClick={jump("sample-kit")} className="pw-ticket">Free samples</Link>
             <Link href="/#order" onClick={jump("order")} className="pw-ticket min-[860px]:hidden">Order now</Link>
             <div className="hidden items-center gap-2 min-[860px]:flex">
-              {orders("text-white hover:bg-white/15")}
+              {orders("text-ink hover:bg-white/30")}
               {cart}
             </div>
           </div>

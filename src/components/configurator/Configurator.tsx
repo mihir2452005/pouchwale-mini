@@ -226,7 +226,12 @@ export default function Configurator() {
               {step === 0 && (
                 <Step title="Pick your pouch" sub="A stand-up pouch that stands tall on any shelf. Add a zipper to keep the product fresh after opening.">
                   <div className="grid gap-4 sm:max-w-[420px]">
-                    <Choice on onClick={() => {}} title={PRODUCTS[0].name} body={PRODUCTS[0].tagline} foot={PRODUCTS[0].bestFor} />
+                    {/* the only pouch we sell, so it is shown, not picked */}
+                    <div className="rounded-[20px] border-2 border-ink bg-yellow p-5 shadow-[6px_6px_0_0_var(--pw-ink)] sm:p-6">
+                      <span className="h-display block text-[22px] sm:text-[26px]">{PRODUCTS[0].name}</span>
+                      <span className="mt-2.5 block text-[16px] font-bold">{PRODUCTS[0].tagline}</span>
+                      <span className="meta mt-2 block">{PRODUCTS[0].bestFor}</span>
+                    </div>
                     <label className="flex cursor-pointer items-center gap-4 rounded-[20px] border-2 border-ink bg-white p-4 shadow-pw-md transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint sm:p-5">
                       <input type="checkbox" className="h-6 w-6 shrink-0 accent-pink" checked={product.zipper}
                         onChange={e => set("product", e.target.checked ? "standup-zipper" : "standup")} />
@@ -318,14 +323,15 @@ export default function Configurator() {
                 <Step title="Review your pouch" sub="Prices are checked again on our server at checkout.">
                   <dl className="panel divide-y-2 divide-ink">
                     {[
-                      ["Pouch", product.name], ["Size", SIZES.find(s => s.id === config.size)!.name], ["Finish", FINISHES.find(f => f.id === config.finish)!.name],
+                      ["Pouch", product.name], ["Size", SIZES.find(s => s.id === config.size)!.name],
+                      ["Dimensions", `W ${dims.w} mm × H ${dims.h} mm × Gusset ${dims.g} mm`], ["Finish", FINISHES.find(f => f.id === config.finish)!.name],
                       ["Bottom gusset", "Plain white"],
                       ["Quantity", `${config.qty.toLocaleString("en-IN")} pcs (±${QTY_TOLERANCE})`], ["Artwork", artworkName ?? "Upload after payment"],
                       ["Subtotal", quote ? inr(quote.subtotal) : "—"], [`GST (${quote ? quote.gstRate * 100 : 18}%)`, quote ? inr(quote.gst) : "—"],
                       ["Shipping", quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"],
                     ].map(([k, v]) => (
                       <div key={k} className="flex items-baseline justify-between gap-4 px-6 py-3">
-                        <dt className="meta">{k}</dt><dd className="truncate text-right text-[16px] font-bold">{v}</dd>
+                        <dt className="meta shrink-0">{k}</dt><dd className="min-w-0 break-words text-right text-[16px] font-bold">{v}</dd>
                       </div>
                     ))}
                     <div className="flex items-baseline justify-between gap-4 px-6 py-4">
@@ -344,7 +350,7 @@ export default function Configurator() {
         </div>
 
         {/* Back / Next. On phones it sticks to the bottom of the screen with the live total, so the next step is always one tap away. */}
-        <div className="sticky bottom-[88px] z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
+        <div className="sticky bottom-0 z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[calc(92px+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
           <div className="mb-3 flex items-baseline justify-between gap-3 sm:hidden">
             <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">Total{pending ? " · updating" : ""}</span>
             <span className="text-right">
