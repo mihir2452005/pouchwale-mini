@@ -18,5 +18,5 @@ export const FAQ = [
   ["What is the difference between matte and gloss?", "They are different materials with different prices. Matte is soft and glare-free. Gloss is bright and shiny.", "ordering"],
   ["How do I pay?", "Online with Razorpay — UPI, cards or netbanking. Your order is marked paid only after our server verifies the payment.", "payment"],
   ["How do I log in?", "With your mobile number and a one-time password (OTP). No passwords to remember.", "payment"],
-  ["Can I cancel?", "Yes, within the cancellation window. The exact rule will be published here before launch.", "ordering"],
+  ["Can I cancel?", "You can ask us to cancel, but there is no refund on cancellation.", "ordering"],
 ] as const satisfies readonly (readonly [string, string, FaqTopic])[];

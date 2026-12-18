@@ -7,16 +7,17 @@ import { placeDemoOrder } from "@/app/actions";
 import { useCart } from "@/store/cart";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import OrderCard from "@/components/account/OrderCard";
-import LegalLink from "@/components/legal/LegalLink";
 import { QTY_TOLERANCE, describe } from "@/lib/catalog";
 
-/** What the customer should know before paying. All four are part of the Terms, so one tick covers them. */
+/** The four things the customer must accept before paying: each has its own required tick box. */
 const POINTS = [
-  "Screen colours and the 3D preview are illustrative. The printed shade can differ slightly.",
-  `Your order is ±${QTY_TOLERANCE} pieces. Missing pieces are refunded automatically.`,
-  "Extra pieces ship with your order. You get a payment link for them after dispatch.",
-  "Cancellations follow the cancellation rule in the Terms.",
+  { id: "colour", text: "Screen colours and the 3D preview are illustrative. The printed shade can differ slightly." },
+  { id: "qty", text: `Your order is ±${QTY_TOLERANCE} pieces. Missing pieces are refunded automatically.` },
+  { id: "extras", text: "Extra pieces ship with your order. You get a payment link for them after dispatch." },
+  { id: "cancel", text: "No refund on cancellation." },
 ] as const;
+type Ack = (typeof POINTS)[number]["id"];
+const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, cancel: false };
 
 
 /**
@@ -32,20 +33,22 @@ export default function Checkout() {
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
   const [verified, setVerified] = useState(false);
-  const [form, setForm] = useState({ name: "", address: "", pincode: "" });
-  const [agreed, setAgreed] = useState(false); // one box: the terms already cover colour, quantity, extras and cancellation
+  const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "" });
+  const [acks, setAcks] = useState(NONE);
+  const agreed = POINTS.every(p => acks[p.id]);
+  const left = POINTS.filter(p => !acks[p.id]).length;
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
-  const addressOk = form.name.length > 1 && form.address.length > 9 && /^\d{6}$/.test(form.pincode);
+  const addressOk = form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
   const canPay = verified && addressOk && agreed && items.length > 0;
-  const missing = !verified ? "Verify your mobile number to continue." : !addressOk ? "Add your delivery address to continue." : !agreed ? "Tick the box to agree to the terms and continue." : "";
+  const missing = !verified ? "Verify your mobile number to continue." : !addressOk ? "Add your delivery address to continue." : !agreed ? "Tick all four boxes to continue." : "";
 
   const pay = () => start(async () => {
     setError("");
     const res = await placeDemoOrder({
       items: items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })),
-      mobile, ...form, acks: { terms: agreed },
+      mobile, ...form, acks,
     });
     if (!res.ok) { setError(res.error); return; }
     saveOrder({ id: res.id, total: res.total, placedAt: res.placedAt, items, mobile });
@@ -121,6 +124,8 @@ export default function Checkout() {
                 <input className="field" autoComplete="organization" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
               <label className="sm:col-span-2"><span className="field-label">Full address</span>
                 <textarea className="field min-h-[96px]" autoComplete="street-address" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} /></label>
+              <label><span className="field-label">City</span>
+                <input className="field" autoComplete="address-level2" value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} /></label>
               <label><span className="field-label">Pincode</span>
                 <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "") }))} /></label>
             </div>
@@ -128,22 +133,19 @@ export default function Checkout() {
 
           {/* 3. Terms */}
           <Panel n={3} title="Before you pay" done={agreed}>
-            <ul className="mb-4 grid gap-2 rounded-xl border-2 border-ink bg-white p-4 text-[15px] font-semibold leading-[1.5]">
-              {POINTS.map(t => (
-                <li key={t} className="flex gap-3"><span aria-hidden className="font-extrabold text-pink">•</span>{t}</li>
+            {/* required: payment stays locked until all four are ticked (and the server rejects orders without them) */}
+            <fieldset className="grid gap-3">
+              <legend className="sr-only">Tick each box to confirm</legend>
+              {POINTS.map(p => (
+                <label key={p.id} className={`flex cursor-pointer gap-4 rounded-xl border-2 bg-white p-4 text-[15px] font-semibold leading-[1.5] transition-colors has-[:checked]:bg-yellow-tint ${!acks[p.id] && verified && addressOk ? "border-pink shadow-[4px_4px_0_0_var(--pw-pink)]" : "border-ink"}`}>
+                  <input type="checkbox" required aria-required="true" aria-describedby="terms-note" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--pw-pink)]"
+                    checked={acks[p.id]} onChange={e => setAcks(a => ({ ...a, [p.id]: e.target.checked }))} />
+                  <span>{p.text} <span aria-hidden className="text-pink-shade">*</span></span>
+                </label>
               ))}
-            </ul>
-            {/* required: payment stays locked until this is ticked (and the server rejects orders without it) */}
-            <label className={`flex cursor-pointer gap-4 rounded-xl border-2 bg-white p-4 text-[16px] font-semibold leading-[1.5] transition-colors has-[:checked]:bg-yellow-tint ${!agreed && verified && addressOk ? "border-pink shadow-[4px_4px_0_0_var(--pw-pink)]" : "border-ink"}`}>
-              <input type="checkbox" required aria-required="true" aria-describedby="terms-note" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--pw-pink)]"
-                checked={agreed} onChange={e => setAgreed(e.target.checked)} />
-              <span>
-                I have read and agree to the <LegalLink doc="terms" className="link-line text-ink">Terms &amp; Conditions</LegalLink> and{" "}
-                <LegalLink doc="privacy" className="link-line text-ink">Privacy Policy</LegalLink>. <span aria-hidden className="text-pink-shade">*</span>
-              </span>
-            </label>
-            <p id="terms-note" className={`mt-2 text-[14px] font-bold ${agreed ? "text-fg2" : "text-pink-shade"}`}>
-              {agreed ? "Thank you — you can now pay." : "Required: you can pay only after ticking this box."}
+            </fieldset>
+            <p id="terms-note" className={`mt-3 text-[14px] font-bold ${agreed ? "text-fg2" : "text-pink-shade"}`}>
+              {agreed ? "Thank you — you can now pay." : `Required: tick all four boxes to pay${left < 4 ? ` (${left} left)` : ""}.`}
             </p>
           </Panel>
         </div>

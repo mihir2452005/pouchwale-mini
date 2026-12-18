@@ -79,7 +79,7 @@ export default function Header() {
     <header className="loud fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-white">
       <div ref={root} className="container-pw relative">
         <div className="flex h-[76px] items-center gap-3 sm:gap-6">
-          <Link href="/" aria-label="Pouchwale Mini home" className="shrink-0"><Logo className="h-8 min-[360px]:h-9 sm:h-10" tag="text-[10px] px-1.5 py-[2px] sm:text-[11px] sm:px-2 sm:py-[3px]" preload /></Link>
+          <Link href="/" aria-label="Pouchwale Mini home" className="shrink-0"><Logo className="h-8 min-[360px]:h-9 sm:h-10" tag="text-[10px] px-1.5 py-[2px] sm:text-[11px] sm:px-2 sm:py-[3px]" pull="-ml-3 sm:-ml-4" preload /></Link>
 
           <nav className="hidden min-w-0 flex-1 items-center justify-center gap-[26px] min-[860px]:flex" aria-label="Sections">
             {SECTIONS.map(([id, label]) => {

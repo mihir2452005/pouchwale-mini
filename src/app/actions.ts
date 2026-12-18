@@ -21,9 +21,10 @@ const CheckoutSchema = z.object({
   mobile: z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
   name: z.string().min(2),
   address: z.string().min(10),
+  city: z.string().trim().min(2, "Add your city"),
   pincode: z.string().regex(/^\d{6}$/),
-  // the customer ticked "I have read and agree to the Terms & Conditions and Privacy Policy"
-  acks: z.object({ terms: z.literal(true) }),
+  // the customer ticked all four boxes: colour, ±quantity, extras billed after dispatch, no refund on cancellation
+  acks: z.object({ colour: z.literal(true), qty: z.literal(true), extras: z.literal(true), cancel: z.literal(true) }),
 });
 
 /**

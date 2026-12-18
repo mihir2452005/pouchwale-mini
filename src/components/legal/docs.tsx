@@ -62,7 +62,7 @@ export const DOCS: LegalDocument[] = [
           <p>We dispatch within {DISPATCH_WORKING_DAYS} working days. The clock starts when our team approves your artwork and stops when your order is handed to the courier with an AWB number.</p>
           <p>If we miss it, you get a full refund of everything you paid — and you still receive your pouches. This does not apply if a delay is caused on your side (the clock restarts) or by events outside our control.</p>
         </> },
-        { title: "Cancellations", body: <p>You can cancel within the cancellation window. The exact window will be published here before launch.</p> },
+        { title: "Cancellations", body: <p>There is no refund on cancellation. Once you have paid, cancelling the order does not return the payment.</p> },
         { title: "Still to confirm before launch", body: <p>Claims windows for print defects and transit damage, the governing courts, and the grievance contact.</p> },],
   },
 ];
