@@ -8,7 +8,7 @@ import { priceFor } from "@/lib/pricing";
 import type { Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
 import { getContent } from "./site";
-import type { FunnelEvent, OrderItem } from "./db/schema";
+import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
 
@@ -38,7 +38,7 @@ export type OrderInput = {
 };
 
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
-export async function createOrder(input: OrderInput) {
+export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid") {
   // the item wording the customer saw (Admin → Website content → Pouches, finishes & sizes)
   const { describe } = namesFrom(await getContent());
   const lines: OrderItem[] = [];
@@ -60,10 +60,11 @@ export async function createOrder(input: OrderInput) {
         code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + l.qty, 0),
         subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
-        gstin: input.gst || null, acks: input.acks,
+        gstin: input.gst || null, acks: input.acks, paymentStatus,
       }).onConflictDoNothing({ target: schema.orders.code }).returning();
       if (inserted[0]) {
-        await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed", note: "Placed on the website (staging demo, no payment taken)" });
+        await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",
+          note: paymentStatus === "pending" ? "Placed on the website, waiting for the Razorpay payment" : "Placed on the website (demo, no payment taken)" });
         return inserted[0];
       }
       if (attempt > 5) throw new Error("Could not allocate an order number");
@@ -143,4 +144,22 @@ export async function getOrderTracking(code: string, mobile: string) {
   const [approved] = await db.select({ at: e.createdAt }).from(e)
     .where(sql`${e.orderId} = ${order.id} and ${e.status} = 'artwork_approved'`).orderBy(e.createdAt).limit(1);
   return { status: order.status, courier: order.courier, awb: order.awb, approvedAt: approved?.at.toISOString() ?? null };
+}
+
+/** Links an order to its Razorpay order; null = Razorpay could not create one, so the order is closed as failed. */
+export async function setRazorpayOrder(orderId: string, razorpayOrderId: string | null) {
+  const db = getDb();
+  if (razorpayOrderId) {
+    await db.update(schema.orders).set({ razorpayOrderId, updatedAt: new Date() }).where(sql`${schema.orders.id} = ${orderId}`);
+    return;
+  }
+  await db.update(schema.orders).set({ status: "cancelled", paymentStatus: "failed", updatedAt: new Date() }).where(sql`${schema.orders.id} = ${orderId}`);
+  await db.insert(schema.orderEvents).values({ orderId, status: "cancelled", note: "Razorpay could not start the payment; closed automatically" });
+}
+
+/** The order a payment belongs to: order number and the mobile it was placed with must both match. */
+export async function findOrderForPayment(code: string, mobile: string) {
+  const o = schema.orders;
+  const [row] = await getDb().select().from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
+  return row ?? null;
 }

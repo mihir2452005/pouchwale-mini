@@ -12,6 +12,10 @@ import { OrderEditor } from "@/components/admin/OrderEditor";
 
 export const metadata: Metadata = { title: "Order" };
 
+const PAYMENT_LABEL: Record<string, string> = {
+  paid: "Paid (verified with Razorpay)", pending: "Waiting for payment", failed: "Payment failed", demo_unpaid: "Demo order, no payment taken",
+};
+
 async function load(code: string) {
   try { return await getOrder(code); } catch (e) { if (e instanceof AppError && e.status === 404) notFound(); throw e; }
 }
@@ -42,7 +46,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {row("Subtotal", inr(o.subtotal))}{row("GST", inr(o.gst))}{row("Shipping", o.shipping ? inr(o.shipping) : "Free")}
               <div className="flex justify-between gap-4 pt-2 text-[18px] font-extrabold"><dt>Total</dt><dd className="tabular-nums">{inr(o.total)}</dd></div>
             </dl>
-            <p className="meta mt-2">Payment: {o.paymentStatus.replace(/_/g, " ")} (payments are not connected yet).</p>
+            <dl className="mt-4 border-t-2 border-ink pt-3 text-[15px]">
+              {row("Payment", PAYMENT_LABEL[o.paymentStatus] ?? o.paymentStatus)}
+              {o.paidAt && row("Paid at", fmtDateTime(o.paidAt))}
+              {o.razorpayPaymentId && row("Razorpay payment", <code>{o.razorpayPaymentId}</code>)}
+              {o.razorpayOrderId && row("Razorpay order", <code>{o.razorpayOrderId}</code>)}
+            </dl>
           </Card>
           <Card>
             <h2 className="pw-h4">History</h2>

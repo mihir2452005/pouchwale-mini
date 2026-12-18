@@ -47,8 +47,8 @@ export async function getOrder(codeOrId: string) {
 /* ---------- Customers (with their order totals) ---------- */
 
 const customerStats = {
-  orders: sql<number>`(select count(*)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled')`,
-  spent: sql<number>`(select coalesce(sum(total), 0)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled')`,
+  orders: sql<number>`(select count(*)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
+  spent: sql<number>`(select coalesce(sum(total), 0)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
   lastOrderAt: sql<Date | null>`(select max(placed_at) from orders where orders.customer_id = customers.id)`,
   enquiries: sql<number>`(select count(*)::int from leads where leads.customer_id = customers.id)`,
 };

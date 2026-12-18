@@ -21,7 +21,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <Filters q={get("q")} status={get("status")} statuses={ORDER_STATUSES} from={get("from")} to={get("to")}
         placeholder="Order number, name, mobile or pincode" exportHref={exportHref} />
       {rows.length ? (
-        <Table head={["Order", "Placed", "Customer", "Pouches", "Total", "Status"]}>
+        <Table head={["Order", "Placed", "Customer", "Pouches", "Total", "Payment", "Status"]}>
           {rows.map(o => (
             <tr key={o.id} className="hover:bg-yellow-tint">
               <td><Link href={`/admin/orders/${o.code}`} className="link-line font-extrabold">{o.code}</Link></td>
@@ -29,6 +29,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <td><span className="font-bold">{o.contactName}</span><span className="meta block">{o.mobile} · {o.pincode}</span></td>
               <td>{o.itemCount} item{o.itemCount === 1 ? "" : "s"}<span className="meta block">{o.pieces.toLocaleString("en-IN")} pcs</span></td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(o.total)}</td>
+              <td className="whitespace-nowrap text-[14px] font-bold">{o.paymentStatus === "demo_unpaid" ? "demo" : o.paymentStatus}</td>
               <td><Status value={o.status} /></td>
             </tr>
           ))}

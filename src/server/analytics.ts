@@ -26,10 +26,10 @@ export async function getSummary(range: Range) {
     db.execute(sql`
       select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue, coalesce(sum(pieces),0)::bigint as pieces,
              count(distinct customer_id)::int as buyers
-      from orders where status <> 'cancelled' and placed_at between ${from} and ${to}`),
+      from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}`),
     db.execute(sql`
       select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue
-      from orders where status <> 'cancelled' and placed_at between ${prevFrom} and ${from}`),
+      from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${prevFrom} and ${from}`),
     db.execute(sql`
       with days as (
         select generate_series(date_trunc('day', ${from}::timestamptz at time zone 'Asia/Kolkata'),
@@ -38,7 +38,7 @@ export async function getSummary(range: Range) {
              coalesce(o.orders,0)::int as orders, coalesce(o.revenue,0)::bigint as revenue, coalesce(v.visitors,0)::int as visitors
       from days d
       left join (select date_trunc('day', placed_at at time zone 'Asia/Kolkata') as day, count(*) as orders, sum(total) as revenue
-                 from orders where status <> 'cancelled' and placed_at between ${from} and ${to} group by 1) o on o.day = d.day
+                 from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to} group by 1) o on o.day = d.day
       left join (select date_trunc('day', created_at at time zone 'Asia/Kolkata') as day, count(distinct visitor_id) as visitors
                  from events where type = 'page_view' and created_at between ${from} and ${to} group by 1) v on v.day = d.day
       order by d.day`),
@@ -47,14 +47,14 @@ export async function getSummary(range: Range) {
       select i->>'product' as product, i->>'finish' as finish, i->>'size' as size,
              count(*)::int as lines, sum((i->>'qty')::int)::bigint as pieces, sum((i->>'total')::bigint)::bigint as revenue
       from orders, jsonb_array_elements(items) i
-      where status <> 'cancelled' and placed_at between ${from} and ${to}
+      where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}
       group by 1,2,3 order by revenue desc limit 12`),
     db.execute(sql`
       select type, count(distinct visitor_id)::int as visitors
       from events where created_at between ${from} and ${to} group by type`),
     db.execute(sql`
       select pincode, count(*)::int as orders, sum(total)::bigint as revenue
-      from orders where status <> 'cancelled' and placed_at between ${from} and ${to}
+      from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}
       group by pincode order by orders desc, revenue desc limit 8`),
     db.execute(sql`select count(*)::int as n from customers where created_at between ${from} and ${to}`),
     db.execute(sql`

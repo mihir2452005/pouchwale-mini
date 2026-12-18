@@ -114,6 +114,8 @@ export const customers = pgTable("customers", {
 
 export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "dispatched", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const PAYMENT_STATUSES = ["demo_unpaid", "pending", "paid", "failed"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export type OrderItem = {
   product: string; finish: string; size: string; qty: number;
@@ -125,7 +127,8 @@ export const orders = pgTable("orders", {
   code: text("code").notNull().unique(),
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
   status: text("status").$type<OrderStatus>().notNull().default("placed"),
-  paymentStatus: text("payment_status").notNull().default("demo_unpaid"),
+  /** demo_unpaid (payments switched off), pending (Razorpay opened), paid (signature or webhook verified), failed */
+  paymentStatus: text("payment_status").$type<PaymentStatus>().notNull().default("demo_unpaid"),
   items: jsonb("items").$type<OrderItem[]>().notNull(),
   itemCount: integer("item_count").notNull(),
   pieces: integer("pieces").notNull(),
@@ -140,6 +143,9 @@ export const orders = pgTable("orders", {
   pincode: text("pincode").notNull(),
   gstin: text("gstin"),
   acks: jsonb("acks").notNull(),
+  razorpayOrderId: text("razorpay_order_id"),
+  razorpayPaymentId: text("razorpay_payment_id"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
   courier: text("courier"),
   awb: text("awb"),
   internalNotes: text("internal_notes").notNull().default(""),
@@ -151,6 +157,7 @@ export const orders = pgTable("orders", {
   index("orders_status_idx").on(t.status),
   index("orders_placed_idx").on(t.placedAt),
   index("orders_pincode_idx").on(t.pincode),
+  uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
 ]);
 
 export const orderEvents = pgTable("order_events", {

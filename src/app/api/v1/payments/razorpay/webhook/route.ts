@@ -1,0 +1,38 @@
+import { connection } from "next/server";
+import { getPaymentConfig } from "@/server/integrations";
+import { markOrderFailed, markOrderPaid, webhookSignatureOk } from "@/server/payments";
+import { json, route } from "@/server/http";
+import { log } from "@/server/errors";
+
+type PaymentEntity = { id?: string; order_id?: string; error_description?: string };
+type Event = { event?: string; payload?: { payment?: { entity?: PaymentEntity } } };
+
+/**
+ * POST /api/v1/payments/razorpay/webhook — set this URL in Razorpay → Account & Settings → Webhooks
+ * (events: payment.captured, order.paid, payment.failed). Every call must carry X-Razorpay-Signature, an HMAC of the
+ * raw body with the Webhook Secret saved in Admin → Payments & OTP; anything else is refused.
+ * Razorpay may send an event twice or out of order: marking paid only happens once, and a failure never undoes "paid".
+ */
+export const POST = route(async req => {
+  await connection();
+  const raw = await req.text(); // the signature is over these exact bytes: read before any parsing
+  const cfg = await getPaymentConfig({ requireEnabled: false });
+  if (!cfg?.webhookSecret) return json({ error: { code: "not_configured", message: "Payments are not set up." } }, { status: 503 });
+  if (!webhookSignatureOk(cfg.webhookSecret, raw, req.headers.get("x-razorpay-signature"))) {
+    log("warn", "razorpay webhook: bad signature");
+    return json({ error: { code: "bad_signature", message: "Signature check failed." } }, { status: 400 });
+  }
+
+  let evt: Event;
+  try { evt = JSON.parse(raw); } catch { return json({ error: { code: "bad_json", message: "Body is not JSON." } }, { status: 400 }); }
+  const p = evt.payload?.payment?.entity;
+  if (p?.id && p.order_id) {
+    if (evt.event === "payment.captured" || evt.event === "order.paid") {
+      const order = await markOrderPaid(p.order_id, p.id, "webhook");
+      log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? "already paid or not ours", payment: p.id });
+    } else if (evt.event === "payment.failed") {
+      await markOrderFailed(p.order_id, p.id, p.error_description ?? "");
+    }
+  }
+  return json({ ok: true }); // answer fast (Razorpay retries anything that isn't 2xx within 5 seconds)
+});

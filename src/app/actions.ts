@@ -4,7 +4,9 @@ import { z } from "zod";
 import { after } from "next/server";
 import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
-import { createOrder, getOrderTracking, trackStep } from "@/server/store";
+import { createOrder, findOrderForPayment, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
+import { getPaymentConfig } from "@/server/integrations";
+import { checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
@@ -44,11 +46,12 @@ const CheckoutSchema = z.object({
 });
 
 /**
- * STAGING DEMO: no payment is taken. The order is validated, re-priced on the server and saved to the database,
- * so it appears in the admin panel. In Phase 5 this creates a Razorpay order, and the order is marked paid only
- * after the server verifies the payment signature/webhook.
+ * Server Function behind "Pay". The order is validated and re-priced on the server, then:
+ *  - payments switched off (Admin → Payments & OTP): saved as a demo order (no money taken), done;
+ *  - payments on: saved with payment "pending", and a Razorpay order is created for its total. The browser then
+ *    opens Razorpay's checkout and sends the result to confirmPayment. Nothing is marked paid here.
  */
-export async function placeDemoOrder(input: unknown) {
+export async function placeOrder(input: unknown) {
   const result = CheckoutSchema.safeParse(input);
   if (!result.success) return { ok: false as const, error: result.error.issues[0]?.message ?? "Check your details" };
   try {
@@ -56,13 +59,61 @@ export async function placeDemoOrder(input: unknown) {
     if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: "Verify your mobile number with the OTP again." };
     const { ip } = await clientInfo();
     await rateLimit(`order:${ip}`, 10, 600);
-    const order = await createOrder(data);
-    after(() => trackStep("order_placed", false));
-    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
+    const pay = await getPaymentConfig();
+    if (!pay) {
+      const order = await createOrder(data, "demo_unpaid");
+      after(() => trackStep("order_placed", false));
+      return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
+    }
+    const order = await createOrder(data, "pending");
+    const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } });
+    if (!rzpOrderId) {
+      await setRazorpayOrder(order.id, null);
+      return { ok: false as const, error: "We couldn't start the payment just now. Please try again in a minute." };
+    }
+    await setRazorpayOrder(order.id, rzpOrderId);
+    return {
+      ok: true as const, mode: "razorpay" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(),
+      razorpay: { keyId: pay.keyId, orderId: rzpOrderId, amount: order.total, currency: "INR" },
+    };
   } catch (err) {
     if (err instanceof AppError) return { ok: false as const, error: err.message };
-    log("error", "placeDemoOrder failed", { err: String(err) });
+    log("error", "placeOrder failed", { err: String(err) });
     return { ok: false as const, error: "We couldn't place your order just now. Please try again in a minute." };
+  }
+}
+
+const ConfirmSchema = z.object({
+  code: z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i),
+  mobile: z.string().regex(/^[6-9]\d{9}$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
+  razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/**
+ * Server Function: Razorpay's checkout said the payment went through. Checked against OUR saved Razorpay order id
+ * with the Key Secret; only then is the order marked paid. (The webhook does the same if the browser never gets here.)
+ */
+export async function confirmPayment(input: unknown) {
+  const parsed = ConfirmSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "We couldn't confirm the payment. If money was taken, it is safe: contact us with your order number." };
+  const v = parsed.data;
+  try {
+    const { ip } = await clientInfo();
+    await rateLimit(`pay-confirm:${ip}`, 20, 600);
+    const [pay, order] = await Promise.all([getPaymentConfig({ requireEnabled: false }), findOrderForPayment(v.code, v.mobile)]);
+    if (!pay || !order?.razorpayOrderId || order.razorpayOrderId !== v.razorpay_order_id
+      || !checkoutSignatureOk(pay.keySecret, order.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
+      log("warn", "payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
+      return { ok: false as const, error: "We couldn't confirm this payment. If money was taken, it is safe: contact us with your order number " + v.code + "." };
+    }
+    const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");
+    if (changed) after(() => trackStep("order_placed", false));
+    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
+  } catch (err) {
+    log("error", "confirmPayment failed", { err: String(err), code: v.code });
+    return { ok: false as const, error: "Your payment went through, but we couldn't update the order just now. Don't pay again: we'll confirm it shortly. Order " + v.code + "." };
   }
 }
 

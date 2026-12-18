@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, CircleAlert, Lock } from "lucide-react";
-import { placeDemoOrder } from "@/app/actions";
+import { confirmPayment, placeOrder } from "@/app/actions";
+import { payWithRazorpay } from "./razorpay";
 import { useCart } from "@/store/cart";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import OrderCard from "@/components/account/OrderCard";
@@ -16,6 +17,7 @@ type Ack = (typeof POINT_IDS)[number];
 /** 15-character Indian GSTIN: state code, PAN, entity number, Z, check character */
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, cancel: false };
+type Started = Extract<Awaited<ReturnType<typeof placeOrder>>, { mode: "razorpay" }>;
 
 
 /**
@@ -46,17 +48,39 @@ export default function Checkout() {
   const canPay = verified && addressOk && agreed && items.length > 0;
   const missing = !verified ? "Verify your mobile number to continue." : !addressOk ? "Add your delivery address to continue." : !agreed ? "Tick all four boxes to continue." : "";
 
+  // an order waiting for its Razorpay payment: paying again reuses it, unless the cart or details changed
+  const [started, setStarted] = useState<{ key: string; order: Started } | null>(null);
+
+  const done = (r: { id: string; total: number; placedAt: string }) => {
+    saveOrder({ id: r.id, total: r.total, placedAt: r.placedAt, items, mobile });
+    clear();
+    setStarted(null);
+    setPlacedId(r.id);
+    setTimeout(() => scrollToId("checkout"), 60);
+  };
+
   const pay = () => start(async () => {
     setError("");
-    const res = await placeDemoOrder({
-      items: items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })),
-      mobile, ...form, acks, otpProof: otp.proof ?? undefined,
-    });
-    if (!res.ok) { setError(res.error); return; }
-    saveOrder({ id: res.id, total: res.total, placedAt: res.placedAt, items, mobile });
-    clear();
-    setPlacedId(res.id);
-    setTimeout(() => scrollToId("checkout"), 60);
+    const input = { items: items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })), mobile, ...form, acks, otpProof: otp.proof ?? undefined };
+    const key = JSON.stringify([input.items, mobile, form]);
+    let order = started?.key === key ? started.order : null;
+    if (!order) {
+      const res = await placeOrder(input).catch(() => null);
+      if (!res) return setError("Couldn’t reach us. Check your connection and try again.");
+      if (!res.ok) return setError(res.error);
+      if (res.mode === "demo") return done(res); // payments switched off in the admin: demo order, no money taken
+      order = res;
+      setStarted({ key, order });
+    }
+    // Razorpay's own window; the order is marked paid only after our server checks the signature
+    const outcome = await payWithRazorpay({ ...order.razorpay, code: order.id, mobile, name: form.name }).catch(() => null);
+    if (!outcome) return setError("The payment window couldn’t load. Check your connection and tap Pay again.");
+    if ("closed" in outcome) return setError(`Payment not finished. Your order ${order.id} is saved: tap Pay to try again.`);
+    if ("failed" in outcome) return setError(`${outcome.failed} Tap Pay to try again (order ${order.id}).`);
+    const confirmed = await confirmPayment({ code: order.id, mobile, ...outcome.paid }).catch(() => null);
+    if (!confirmed) return setError(`Your payment went through, but we couldn’t reach our server to confirm it. Don’t pay again: order ${order.id} will update shortly.`);
+    if (!confirmed.ok) return setError(confirmed.error);
+    done(confirmed);
   });
 
   return (
@@ -175,7 +199,7 @@ export default function Checkout() {
               {!items.length && <li className="py-3 text-[16px] font-semibold">Nothing yet. <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">Design a pouch above</button></li>}
             </ul>
             <button className="btn btn-pink btn-pop mt-6 w-full" disabled={!canPay || pending} onClick={pay}>
-              <Lock size={18} strokeWidth={2.6} /> {pending ? "Placing order…" : t.pay}
+              <Lock size={18} strokeWidth={2.6} /> {pending ? "Waiting for payment…" : t.pay}
             </button>
             {error
               ? <p role="alert" className="mt-3 text-[14px] font-bold text-pink-shade">{error}</p>
