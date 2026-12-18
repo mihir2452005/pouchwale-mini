@@ -9,7 +9,7 @@ import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import PouchStage from "@/components/three/PouchStage";
 import { SiteProvider } from "@/content/SiteProvider";
-import { getContent } from "@/server/site";
+import { getContent, getPricing } from "@/server/site";
 import PreviewBanner from "@/components/preview/PreviewBanner";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
@@ -33,14 +33,14 @@ const headScript = `try{if(!matchMedia('(prefers-reduced-motion: reduce)').match
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the shop's text and logo, as edited in Admin → Website content (cached; refreshed when an admin saves)
-  const content = await getContent();
+  const [content, { dims }] = await Promise.all([getContent(), getPricing()]);
   return (
     <html lang="en" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>
       <body className="min-h-screen">
-        <SiteProvider content={content}>
+        <SiteProvider content={content} dims={dims}>
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">

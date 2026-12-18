@@ -5,7 +5,7 @@ import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
-import { FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config } from "@/lib/catalog";
+import { DEFAULT_DIMS, FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type SizeDims } from "@/lib/catalog";
 import { mergeContent } from "@/content/validate";
 import type { Content } from "@/content/registry";
 
@@ -19,14 +19,23 @@ export const priceKey = (c: Pick<Config, "product" | "finish" | "size" | "qty">)
 export const ALL_PRICE_KEYS = PRODUCTS.flatMap(p => FINISHES.flatMap(f => SIZES.flatMap(s => QUANTITIES.map(q =>
   priceKey({ product: p.id, finish: f.id, size: s.id, qty: q })))));
 
-export type PricingData = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; isSample: boolean };
+export type PricingData = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims; isSample: boolean };
+
+const mm = (label: string, min: number, max: number) =>
+  z.number({ error: `Enter the ${label} in mm.` }).int(`The ${label} is a whole number of mm.`).min(min, `The ${label} is at least ${min} mm.`).max(max, `The ${label} is at most ${max} mm.`);
+const DimsSchema = z.object({ w: mm("width", 40, 800), h: mm("height", 40, 1000), g: mm("gusset", 0, 400) });
 
 export const PricingSchema = z.object({
   perPiece: z.record(z.string(), z.number().int().min(1).max(10_000_00))
     .refine(m => ALL_PRICE_KEYS.every(k => k in m), "Every combination needs a price."),
   gstRate: z.number().min(0).max(0.5),
   shippingPaise: z.number().int().min(0).max(10_000_000),
+  // pouch sizes; lists saved before sizes were editable have none and use the built-in ones
+  dims: z.object({ s: DimsSchema, m: DimsSchema, l: DimsSchema }).optional(),
 });
+
+/** A stored price list as the shop uses it: built-in sizes where none were saved. */
+const toPricing = (p: z.infer<typeof PricingSchema>): PricingData => ({ ...p, dims: p.dims ?? DEFAULT_DIMS, isSample: false });
 
 /** The sample price list the frontend shipped with (paise per piece). It stays in use until an admin saves real prices. */
 export const DEFAULT_PRICING: PricingData = (() => {
@@ -38,7 +47,7 @@ export const DEFAULT_PRICING: PricingData = (() => {
     const raw = (base[s.id] + (p.zipper ? 140 : 0)) * qtyFactor[q];
     perPiece[priceKey({ product: p.id, finish: f.id, size: s.id, qty: q })] = Math.round(raw);
   }
-  return { perPiece, gstRate: 0.18, shippingPaise: 0, isSample: true };
+  return { perPiece, gstRate: 0.18, shippingPaise: 0, dims: DEFAULT_DIMS, isSample: true };
 })();
 
 export const TAGS = { pricing: "site-pricing", content: "site-content" } as const;
@@ -62,7 +71,7 @@ export async function getPricing(): Promise<PricingData> {
     const pick = (k: string) => rows.find(r => r.key === k)?.value;
     const parsed = PricingSchema.safeParse(pick("pricing_draft") ?? pick("pricing"));
     cacheLife("hours");
-    return parsed.success ? { ...parsed.data, isSample: false } : DEFAULT_PRICING;
+    return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
   } catch (err) {
     log("warn", "pricing: database unavailable, using the sample list", { err: String(err) });
     cacheLife("minutes");
@@ -113,7 +122,7 @@ export async function getContentForAdmin() {
 /** For the Prices screen (never cached): the published list and the saved draft, if any. */
 export async function getPricingForAdmin() {
   const rows = await getDb().select().from(schema.settings).where(inArray(schema.settings.key, ["pricing", "pricing_draft"]));
-  const parse = (k: string) => { const p = PricingSchema.safeParse(rows.find(r => r.key === k)?.value); return p.success ? { ...p.data, isSample: false } : null; };
+  const parse = (k: string) => { const p = PricingSchema.safeParse(rows.find(r => r.key === k)?.value); return p.success ? toPricing(p.data) : null; };
   const live = parse("pricing") ?? DEFAULT_PRICING;
   const draft = parse("pricing_draft");
   const drafted = Boolean(draft) && JSON.stringify({ ...draft, isSample: false }) !== JSON.stringify({ ...live, isSample: false });

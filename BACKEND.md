@@ -62,7 +62,7 @@ Never commit real values; `.env.local` is ignored by git.
 | Sample kits | `leads.view` / `leads.update` | Kit requests with the posting address; mark contacted or closed |
 | Excel | `export.download` | The Excel button on Orders, Customers and Sample kits downloads exactly what the filters show |
 | Website content | `content.edit`, `media.manage` | Every word on the shop, the logo, product names, company details and the three policies (see below) |
-| Prices | `catalog.edit` | The 36-price list, GST and shipping. Saved as a draft; quotes, carts and orders use it once published |
+| Prices & sizes | `catalog.edit` | The 36-price list, GST, shipping and the pouch sizes (width × height × gusset in mm). Saved as a draft; the designer, 3D pouch, quotes, carts and orders use it once published. Each order line keeps the size it was ordered with |
 | Admins & roles | `users.manage` | Add admins (one-time password), roles with a permission checklist, disable, reset passwords |
 | API keys | `apikeys.manage` | Create read-only keys with chosen scopes, revoke them |
 | Audit log | `audit.view` | Every admin change, with the value before and after |
@@ -87,8 +87,8 @@ Never commit real values; `.env.local` is ignored by git.
   admin with `content.edit` or `catalog.edit` can turn it on, and logging out turns it off. Preview visits are not counted.
 - **Publish** (per section, or **Publish all** on Website content; **Publish** on Prices) makes the draft live at once.
   **Discard changes** throws the draft away. **Original wording** puts the built-in wording into the draft.
-- The price draft is the `pricing_draft` setting. Every publish and discard is in the audit log.
-- Still set in code (`src/lib/catalog.ts`): which pouches, sizes and quantities exist, the 9 days and ±200 rules,
+- The price draft is the `pricing_draft` setting (prices, GST, shipping and pouch sizes together). Every publish and discard is in the audit log.
+- Still set in code (`src/lib/catalog.ts`): which pouches, sizes and quantities exist (their dimensions are edited under Prices & sizes), the 9 days and ±200 rules,
   and the layout and colours. A new frontend component's text needs a field in the registry to become editable.
 
 ## API v1
