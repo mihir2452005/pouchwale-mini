@@ -11,7 +11,7 @@ import { PRODUCTS, FINISHES, SIZES, QUANTITIES, type Config } from "./catalog";
  */
 const PER_PIECE_PAISE: Record<string, number> = (() => {
   const base = { s: 520, m: 690, l: 890 } as const;            // per piece, 500 pcs, matte, stand-up
-  const zipper = 140, gloss = -40;                              // sample adjustments
+  const zipper = 140, gloss = 0;                                // sample adjustments: matte and gloss cost the same
   const qtyFactor = { 500: 1, 1000: 0.84, 2000: 0.72 } as const;
   const out: Record<string, number> = {};
   for (const p of PRODUCTS) for (const f of FINISHES) for (const s of SIZES) for (const q of QUANTITIES) {

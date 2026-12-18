@@ -13,7 +13,7 @@ import { QTY_TOLERANCE, describe } from "@/lib/catalog";
 const POINTS = [
   { id: "colour", text: "Screen colours and the 3D preview are illustrative. The printed shade can differ slightly." },
   { id: "qty", text: `Your order is ±${QTY_TOLERANCE} pieces. Missing pieces are refunded automatically.` },
-  { id: "extras", text: "Extra pieces ship with your order. You get a payment link for them after dispatch." },
+  { id: "extras", text: "If extra pieces are made, you pay for them before dispatch." },
   { id: "cancel", text: "No refund on cancellation." },
 ] as const;
 type Ack = (typeof POINTS)[number]["id"];
@@ -66,7 +66,7 @@ export default function Checkout() {
         <div className="container-pw pb-7 pt-8 md:pb-12 md:pt-14">
           <p className="chip !bg-yellow">Last step</p>
           <h2 className="pw-mega mt-4 text-white max-sm:!text-[40px] md:mt-5">Checkout</h2>
-          <p className="mt-3 max-w-[60ch] text-[16px] font-bold leading-[1.45] md:mt-5 md:text-[20px]">Three short steps. Your order moves only after the payment is verified on our server.</p>
+          <p className="mt-3 max-w-[60ch] text-[16px] font-bold leading-[1.45] md:mt-5 md:text-[20px]">Three short steps. Your order moves only after the payment is verified.</p>
         </div>
       </div>
       {placed ? (

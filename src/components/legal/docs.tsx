@@ -50,7 +50,7 @@ export const DOCS: LegalDocument[] = [
         { title: "Who you are buying from", body: <p>Pouchwale Mini is run by {COMPANY.legal}, {COMPANY.address}. Questions: <a href={`mailto:${COMPANY.email}`} className="link-line text-ink">{COMPANY.email}</a> or {COMPANY.phone}.</p> },
         { title: "Orders and quantities", body: <>
           <p>You can order {qtys} pieces of any pouch, finish and size.</p>
-          <p>Every print run varies a little, so orders are ±{QTY_TOLERANCE} pieces. If we make fewer, the missing pieces are refunded automatically. If we make more, everything ships together and the extras are billed by payment link after dispatch.</p>
+          <p>Every print run varies a little, so orders are ±{QTY_TOLERANCE} pieces. If we make fewer, the missing pieces are refunded automatically. If we make more, we send you a payment link for the extra pieces, and the order is dispatched once it is paid.</p>
         </> },
         { title: "Prices and payment", body: <p>Your price, GST and shipping are shown before you pay. Payment is taken online through Razorpay, and an order counts as paid only after our server verifies the payment.</p> },
         { title: "Your artwork", body: <>

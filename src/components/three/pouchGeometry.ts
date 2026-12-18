@@ -39,9 +39,11 @@ export function halfDepth(u: number, v: number, zipper: boolean) {
   const open = across(u, v);
   if (open === 0) return FILM;
   const closeTop = 1 - smooth(1 - SEAL.top - 0.1, 1 - SEAL.top, v);
-  const body = (0.03 + GUSSET * (1 - smooth(0.06, 1.02, v))) * closeTop;
+  // lightly filled: full at the base gusset so it stands, then the film lies nearly flat towards the top
+  const fill = 0.16 + 0.84 * Math.pow(1 - smooth(0, 0.75, v), 1.6);
+  const body = (0.02 + GUSSET * 0.85 * fill) * closeTop;
   // soft film waviness, strongest where the pouch is fullest
-  const wave = 0.014 * Math.sin(u * 5.3 + v * 7.1) * Math.sin(v * 11.7 - u * 2.9) * closeTop * (1 - v * 0.6);
+  const wave = 0.008 * Math.sin(u * 5.3 + v * 7.1) * Math.sin(v * 11.7 - u * 2.9) * closeTop * (1 - v * 0.6);
   // press-to-close track: two raised ribs across the mouth
   const rib = (c: number) => Math.exp(-Math.pow((v - c) / 0.0055, 2));
   const zip = zipper ? 0.03 * (rib(ZIP_V - 0.011) + rib(ZIP_V + 0.011)) * Math.min(1, open * 3) : 0;

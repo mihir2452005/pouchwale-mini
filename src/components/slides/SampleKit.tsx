@@ -11,7 +11,7 @@ const IN_KIT = [
 const FIELDS: LeadField[] = [
   { name: "name", label: "Your name", autoComplete: "name" },
   { name: "phone", label: "Mobile number", type: "tel", autoComplete: "tel-national", otp: true },
-  { name: "address", label: "Where should we send it?", type: "textarea", autoComplete: "street-address", wide: true },
+  { name: "address", label: "Delivery address", type: "textarea", autoComplete: "street-address", wide: true },
   { name: "pincode", label: "Pincode", autoComplete: "postal-code" },
   { name: "email", label: "Email", type: "email", autoComplete: "email", optional: true },
   { name: "product", label: "What will you pack?", optional: true, wide: true, hint: "Spices, coffee, snacks, pet treats — it helps us pick the right sizes." },
@@ -48,7 +48,7 @@ export default function SampleKit() {
           <div className="stamp !rounded-[20px] !border-[3px] p-5 !shadow-[6px_6px_0_0_var(--pw-ink)] sm:p-6 sm:!shadow-[8px_8px_0_0_var(--pw-ink)] md:p-8">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center sm:h-12 sm:w-12 rounded-full border-2 border-ink bg-yellow"><Package size={22} strokeWidth={2.4} aria-hidden /></span>
-              <h3 className="pw-h3">Send me a kit</h3>
+              <h3 className="pw-h3">Send me a sample kit</h3>
             </div>
             <p className="meta mt-3">Tell us where to post it. It costs you nothing.</p>
             <div className="mt-4 sm:mt-6">

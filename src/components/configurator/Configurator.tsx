@@ -254,7 +254,7 @@ export default function Configurator() {
                 </Step>
               )}
               {step === 2 && (
-                <Step title="Choose a finish" sub="Two different materials, each with its own price.">
+                <Step title="Choose a finish" sub="Matte or gloss — both are the same price.">
                   <div className="grid gap-4 sm:grid-cols-2">
                     {FINISHES.map(f => (
                       <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={f.name} body={f.note} />
@@ -263,11 +263,10 @@ export default function Configurator() {
                 </Step>
               )}
               {step === 3 && (
-                <Step title="How many pouches?" sub={`Each order is ±${QTY_TOLERANCE} pieces. Fewer made: the difference is refunded. More made: they ship too, billed after dispatch.`}>
+                <Step title="How many pouches?" sub={`Each order is ±${QTY_TOLERANCE} pieces. Fewer made: the difference is refunded. More made: you pay for the extra pieces before we dispatch.`}>
                   <div className="grid gap-4 sm:grid-cols-3">
                     {QUANTITIES.map(q => (
-                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`}
-                        body={`${(q - QTY_TOLERANCE).toLocaleString("en-IN")}–${(q + QTY_TOLERANCE).toLocaleString("en-IN")} delivered`} />
+                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`} />
                     ))}
                   </div>
                 </Step>
@@ -382,7 +381,7 @@ function Step({ title, sub, children }: { title: string; sub: string; children: 
   );
 }
 
-function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () => void; title: string; body: string; foot?: string }) {
+function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () => void; title: string; body?: string; foot?: string }) {
   return (
     <motion.button
       type="button" onClick={onClick} aria-pressed={on} whileHover={{ y: -2 }} whileTap={{ y: 2 }}
@@ -393,7 +392,7 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
       <span className="h-display block pr-8 text-[22px] sm:text-[26px]">{title}</span>
-      <span className="mt-2.5 block text-[16px] font-bold">{body}</span>
+      {body && <span className="mt-2.5 block text-[16px] font-bold">{body}</span>}
       {foot && <span className="meta mt-2 block">{foot}</span>}
     </motion.button>
   );
