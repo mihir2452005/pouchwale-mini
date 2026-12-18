@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
-import { getDb, schema } from "./db";
+import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
 import { log } from "./errors";
 import { priceFor } from "@/lib/pricing";
@@ -120,6 +120,7 @@ export async function recordEvent(e: { type: FunnelEvent; visitorId: string; pat
 
 /** From a Server Function: counts a funnel step for the visitor making this request. Never throws. */
 export async function trackStep(type: FunnelEvent, once = true) {
+  if (!hasDatabase()) return;
   try {
     const visitorId = (await cookies()).get(VISITOR_COOKIE)?.value;
     if (!isVisitorId(visitorId)) return;
@@ -135,6 +136,7 @@ export async function trackStep(type: FunnelEvent, once = true) {
  * so a guessed order number reveals nothing. The dispatch clock starts at the first "artwork approved" event.
  */
 export async function getOrderTracking(code: string, mobile: string) {
+  if (!hasDatabase()) return null; // the live site keeps no orders: the tracker shows what the browser saved
   const db = getDb();
   const o = schema.orders;
   const [order] = await db.select({ id: o.id, status: o.status, courier: o.courier, awb: o.awb })

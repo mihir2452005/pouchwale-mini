@@ -11,6 +11,7 @@ import { checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/serve
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
+import { hasDatabase } from "@/server/db";
 import { isPhoneVerified } from "@/server/otp";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
@@ -57,6 +58,12 @@ export async function placeOrder(input: unknown) {
   if (!result.success) return { ok: false as const, error: result.error.issues[0]?.message ?? "Check your details" };
   try {
     const { otpProof, ...data } = result.data;
+    if (!hasDatabase()) {
+      // the live site (no database yet): the same demo order as before, nothing saved, no money taken
+      const quote = await quoteCart(data.items);
+      const id = "PWM-" + Math.floor(100000 + Math.random() * 900000);
+      return { ok: true as const, mode: "demo" as const, id, total: quote.total, placedAt: new Date().toISOString() };
+    }
     if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: "Verify your mobile number with the OTP again." };
     const { ip } = await clientInfo();
     await rateLimit(`order:${ip}`, 10, 600);

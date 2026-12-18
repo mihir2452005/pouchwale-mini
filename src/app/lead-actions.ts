@@ -8,6 +8,7 @@ import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { isPhoneVerified } from "@/server/otp";
+import { hasDatabase } from "@/server/db";
 
 // accepts "+91 98765 43210", "098765-43210" or "9876543210"
 const phone = z.string()
@@ -51,6 +52,8 @@ export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadSt
   const parsed = schema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { status: "error", errors: z.flattenError(parsed.error).fieldErrors };
   const d = parsed.data as Record<string, string | undefined>;
+  // the live site (no database yet): checked, then answered with a reference as before; nothing is stored
+  if (!hasDatabase()) return { status: "ok", ref: `PWM-${kind === "sampleKit" ? "KIT" : "CB"}-${Math.floor(10000 + Math.random() * 90000)}` };
   try {
     // the sample kit needs a verified mobile: a signed proof from the OTP check (once OTP is switched on in the admin)
     if (kind === "sampleKit" && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {

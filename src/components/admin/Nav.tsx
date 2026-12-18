@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileText, KeyRound, LayoutDashboard, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  FileText, Globe, KeyRound, LayoutDashboard, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
@@ -13,6 +13,7 @@ export const NAV = [
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
   { href: "/admin/content", label: "Website content", icon: FileText, perm: "content.edit" },
   { href: "/admin/catalog", label: "Prices", icon: Tags, perm: "catalog.edit" },
+  { href: "/admin/live", label: "Live website", icon: Globe, perm: "live.publish" },
   { href: "/admin/users", label: "Admins & roles", icon: UserCog, perm: "users.manage" },
   { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },
   { href: "/admin/integrations", label: "Payments & OTP", icon: Plug, perm: "integrations.manage" },

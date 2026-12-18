@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { getDb } from "./db";
+import { getDb, hasDatabase } from "./db";
 import { tooMany } from "./errors";
 
 /**
@@ -8,6 +8,7 @@ import { tooMany } from "./errors";
  * Throws a 429 AppError when `key` has been used more than `max` times in the current window.
  */
 export async function rateLimit(key: string, max: number, windowSeconds: number) {
+  if (!hasDatabase()) return; // the live site: no database, nothing is stored
   const db = getDb();
   const res = await db.execute<{ count: number }>(sql`
     insert into rate_limits (key, window_start, count)

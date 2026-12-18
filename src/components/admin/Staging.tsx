@@ -27,7 +27,7 @@ export function DraftBadge({ drafted }: { drafted: boolean }) {
 export function StagingBar({ target, drafted }: { target: { section: string } | "pricing"; drafted: boolean }) {
   const { run, pending, Notice } = useSave();
   const pricing = target === "pricing";
-  const publish = () => run(() => pricing ? publishPricing() : publishContent([target.section]), "Published. The live shop shows it now.");
+  const publish = () => run(() => pricing ? publishPricing() : publishContent([target.section]), "Published. This site shows it now (send it to the live website from Live website).");
   const discard = () => {
     if (confirm("Throw away the unpublished changes? The live shop keeps what it shows now.")) {
       run(() => pricing ? discardPricingDraft() : discardContentDraft(target.section), "Changes thrown away.", () => location.reload());
@@ -59,7 +59,7 @@ export function PublishAll({ count }: { count: number }) {
   return (
     <>
       <button type="button" className="btn btn-pink btn-pop" disabled={pending}
-        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? The live shop shows them straight away.`)) run(() => publishContent(), "Published. The live shop shows it now."); }}>
+        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? This site shows them straight away.`)) run(() => publishContent(), "Published. This site shows it now (send it to the live website from Live website)."); }}>
         <Upload size={16} strokeWidth={2.4} aria-hidden /> Publish all ({count})
       </button>
       <Notice />

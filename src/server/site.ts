@@ -5,6 +5,7 @@ import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
+import { fetchLiveSnapshot, isLiveMirror } from "./live";
 import { FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config } from "@/lib/catalog";
 import { mergeContent } from "@/content/validate";
 import type { Content } from "@/content/registry";
@@ -44,6 +45,12 @@ export const DEFAULT_PRICING: PricingData = (() => {
 export const TAGS = { pricing: "site-pricing", content: "site-content" } as const;
 
 /**
+ * The live site (no database): refresh the replica's snapshot in the background every 15 minutes, serving the
+ * copy it has meanwhile, so visitors never wait for the replica. "Publish to live site" refreshes it at once.
+ */
+const LIVE_LIFE = { stale: 60, revalidate: 900, expire: 60 * 60 * 24 * 365 };
+
+/**
  * Cached price list, refreshed the moment an admin saves. Falls back to the sample list when the database is
  * missing or unreachable (for example while building), and then keeps that fallback only for about a minute.
  */
@@ -54,7 +61,16 @@ export const TAGS = { pricing: "site-pricing", content: "site-content" } as cons
 export async function getPricing(): Promise<PricingData> {
   "use cache";
   cacheTag(TAGS.pricing);
-  if (!hasDatabase()) { cacheLife("minutes"); return DEFAULT_PRICING; }
+  if (!hasDatabase()) {
+    if (isLiveMirror()) {
+      const snap = await fetchLiveSnapshot();
+      const parsed = PricingSchema.safeParse(snap?.pricing);
+      if (snap) cacheLife(LIVE_LIFE); else cacheLife("minutes");
+      return parsed.success ? { ...parsed.data, isSample: false } : DEFAULT_PRICING;
+    }
+    cacheLife("minutes");
+    return DEFAULT_PRICING;
+  }
   try {
     const { isEnabled: preview } = await draftMode();
     const rows = await getDb().select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings)
@@ -78,7 +94,15 @@ export async function getPricing(): Promise<PricingData> {
 export async function getContent(): Promise<Content> {
   "use cache";
   cacheTag(TAGS.content);
-  if (!hasDatabase()) { cacheLife("minutes"); return mergeContent({}); }
+  if (!hasDatabase()) {
+    if (isLiveMirror()) {
+      const snap = await fetchLiveSnapshot();
+      if (snap) cacheLife(LIVE_LIFE); else cacheLife("minutes");
+      return mergeContent(snap?.content ?? {});
+    }
+    cacheLife("minutes");
+    return mergeContent({});
+  }
   try {
     const { isEnabled: preview } = await draftMode();
     const c = schema.contentSections;

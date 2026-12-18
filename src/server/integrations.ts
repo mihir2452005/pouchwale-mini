@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, schema } from "./db";
+import { getDb, hasDatabase, schema } from "./db";
 import { badRequest } from "./errors";
 import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
 
@@ -27,6 +27,7 @@ const EMPTY: Stored = {
 };
 
 async function readStored(): Promise<Stored> {
+  if (!hasDatabase()) return EMPTY; // the live site: demo OTP and demo checkout
   const [row] = await getDb().select({ value: schema.settings.value }).from(schema.settings)
     .where(eq(schema.settings.key, "integrations")).limit(1);
   const v = (row?.value ?? {}) as { otp?: Partial<Stored["otp"]> & { phoneFormat?: string }; payments?: Partial<Stored["payments"]> };

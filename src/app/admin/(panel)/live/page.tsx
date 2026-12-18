@@ -1,0 +1,73 @@
+import type { Metadata } from "next";
+import { requireAdminPage } from "@/server/auth";
+import { currentPublished, liveDifferences, liveSiteUrl, readLiveSnapshot } from "@/server/live";
+import { getContentForAdmin, getPricingForAdmin } from "@/server/site";
+import { CONTENT } from "@/content/registry";
+import { isContentKey } from "@/content/validate";
+import { Card, PageHeader, fmtDateTime } from "@/components/admin/ui";
+import { PublishToLive } from "@/components/admin/PublishToLive";
+
+export const metadata: Metadata = { title: "Live website" };
+
+const sectionName = (k: string) => (isContentKey(k) ? CONTENT[k].label : k);
+
+export default async function LivePage() {
+  await requireAdminPage("live.publish");
+  const [live, now, content, pricing] = await Promise.all([readLiveSnapshot(), currentPublished(), getContentForAdmin(), getPricingForAdmin()]);
+  const diff = liveDifferences(live, now);
+  const changes = [...diff.sections.map(sectionName), ...(diff.pricing ? ["Prices"] : [])];
+  const drafts = [...content.drafted.map(sectionName), ...(pricing.drafted ? ["Prices"] : [])];
+  const url = liveSiteUrl();
+  const ready = Boolean(url && (process.env.LIVE_REFRESH_SECRET?.length ?? 0) >= 32);
+
+  return (
+    <>
+      <PageHeader eyebrow="Website" title="Live website"
+        intro="This site is the replica: changes you publish in Website content and Prices show here first. When they look right, send them to the live website with one button." />
+
+      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+        <Card>
+          <h2 className="pw-h4">Send to the live website</h2>
+          <dl className="mt-4 grid gap-2 text-[15px]">
+            <div className="flex flex-wrap justify-between gap-3"><dt className="font-semibold text-fg2">Live website</dt>
+              <dd className="font-bold">{url ? <a className="link-line" href={url} target="_blank" rel="noopener">{url.replace(/^https?:\/\//, "")}</a> : "not set"}</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="font-semibold text-fg2">Last sent</dt>
+              <dd className="font-bold">{live.publishedAt ? `${fmtDateTime(live.publishedAt)}${live.publishedBy ? ` by ${live.publishedBy}` : ""}` : "never (the live website shows its built-in words and prices)"}</dd></div>
+          </dl>
+
+          <div className="mt-5 border-t-2 border-ink pt-4">
+            {changes.length ? (
+              <>
+                <p className="font-extrabold">Published here, not on the live website yet:</p>
+                <ul className="mt-2 flex flex-wrap gap-2">{changes.map(c => <li key={c} className="chip !bg-orange !text-white">{c}</li>)}</ul>
+              </>
+            ) : <p className="font-bold">The live website shows everything published here.</p>}
+          </div>
+
+          {drafts.length > 0 && (
+            <p className="mt-4 rounded-xl border-2 border-ink bg-yellow-tint p-3 text-[14px] font-semibold">
+              Not included: unpublished drafts in {drafts.join(", ")}. Publish them in Website content or Prices first if they should go live.
+            </p>
+          )}
+
+          <div className="mt-6"><PublishToLive changes={changes.length} ready={ready} /></div>
+        </Card>
+
+        <Card>
+          <h2 className="pw-h4">How it works</h2>
+          <ol className="mt-3 grid list-decimal gap-2 pl-5 text-[15px] font-semibold leading-[1.5]">
+            <li>Edit in Website content or Prices, preview, then Publish: this replica shows it.</li>
+            <li>Check it here on the replica.</li>
+            <li>Press <b>Send to live website</b>: the live website shows the same words, logo and prices from its next page load.</li>
+          </ol>
+          <p className="meta mt-4">Orders, sample kit requests and the OTP on the live website stay as they are today. If the live website can&rsquo;t be reached, it picks the changes up by itself within 15 minutes.</p>
+          {!ready && (
+            <p className="mt-4 rounded-xl border-2 border-ink bg-pink-tint p-3 text-[14px] font-bold">
+              Not connected yet: this server needs LIVE_SITE_URL and LIVE_REFRESH_SECRET (at least 32 characters), and the live website needs LIVE_SOURCE_URL and the same LIVE_REFRESH_SECRET.
+            </p>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

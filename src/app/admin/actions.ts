@@ -17,6 +17,7 @@ import { PricingSchema, TAGS } from "@/server/site";
 import { isContentKey, parseSection } from "@/content/validate";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
+import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
 import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getOtpConfig, getPaymentConfig, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -457,5 +458,23 @@ export async function revokeApiKey(id: string): Promise<Result> {
     if (!row) throw notFound();
     await audit(admin, "apikey.revoke", row.name);
     return {};
+  });
+}
+
+/**
+ * "Publish to live site": copies what this replica has PUBLISHED (words, logo, prices; never unpublished drafts)
+ * to the live website, then asks the live website to refresh straight away.
+ */
+export async function publishToLive(): Promise<Result<{ message: string }>> {
+  return act("live.publish", async admin => {
+    const before = await readLiveSnapshot();
+    const snap = await saveLiveSnapshot(admin.name);
+    await audit(admin, "live.publish", "live website", { publishedAt: before.publishedAt }, { publishedAt: snap.publishedAt });
+    const ping = await pingLiveSite();
+    return {
+      message: ping.ok
+        ? "Sent to the live website. It shows the new version from the next page load."
+        : `Saved for the live website, but ${ping.reason}. It picks the changes up by itself within 15 minutes.`,
+    };
   });
 }

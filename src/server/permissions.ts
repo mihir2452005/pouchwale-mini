@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   "content.edit": { module: "Website", label: "Edit website text, product names and policies" },
   "media.manage": { module: "Website", label: "Upload the logo and images" },
   "catalog.edit": { module: "Shop", label: "Edit the price list, GST and shipping" },
+  "live.publish": { module: "Website", label: "Send the published words, logo and prices to the live website" },
   "users.manage": { module: "Admin", label: "Add admins, change roles and permissions" },
   "apikeys.manage": { module: "Admin", label: "Create and revoke API keys" },
   "integrations.manage": { module: "Admin", label: "Set up payments (Razorpay) and phone OTP (miniOrange) keys" },
@@ -39,8 +40,8 @@ export const ALL_SCOPES = Object.keys(API_SCOPES) as ApiScope[];
 export const DEFAULT_ROLES: { name: string; description: string; permissions: Permission[] }[] = [
   {
     name: "Manager",
-    description: "Everything except managing admins, API keys and payment/OTP keys.",
-    permissions: ALL_PERMISSIONS.filter(p => p !== "users.manage" && p !== "apikeys.manage" && p !== "integrations.manage"),
+    description: "Everything except managing admins, API keys, payment/OTP keys and publishing to the live website.",
+    permissions: ALL_PERMISSIONS.filter(p => p !== "users.manage" && p !== "apikeys.manage" && p !== "integrations.manage" && p !== "live.publish"),
   },
   {
     name: "Sales",
