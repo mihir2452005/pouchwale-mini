@@ -1,0 +1,37 @@
+import { buildExport, EXPORT_KINDS, type ExportKind } from "@/server/export";
+import { listParamsFrom } from "@/server/queries";
+import { audit } from "@/server/audit";
+import { forbidden, notFound, unauthorized } from "@/server/errors";
+import { resolveCaller, route } from "@/server/http";
+import { rateLimit } from "@/server/rate-limit";
+import type { Permission } from "@/server/permissions";
+
+const NEEDS: Record<ExportKind, Permission> = { customers: "customers.view", orders: "orders.view", leads: "leads.view" };
+
+/**
+ * GET /api/v1/admin/export/:kind.xlsx (customers | orders | leads) — Excel download for logged-in admins with
+ * "Download Excel files" plus access to that list. Takes the same ?q ?status ?from ?to filters as the screen.
+ */
+export const GET = route<{ params: Promise<{ kind: string }> }>(async (req, { params }) => {
+  const kind = (await params).kind.replace(/\.xlsx$/, "") as ExportKind;
+  if (!EXPORT_KINDS.includes(kind)) throw notFound();
+  const caller = await resolveCaller(req);
+  if (caller.kind !== "admin") throw unauthorized();
+  const { admin } = caller;
+  if (!admin.permissions.includes("export.download") || !admin.permissions.includes(NEEDS[kind])) throw forbidden();
+  await rateLimit(`export:${admin.id}`, 20, 600);
+
+  const url = new URL(req.url);
+  const filters = listParamsFrom(k => url.searchParams.get(k));
+  const file = await buildExport(kind, filters);
+  await audit(admin, `export.${kind}`, undefined, undefined, { filters: Object.fromEntries(url.searchParams) });
+
+  const stamp = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  return new Response(new Uint8Array(file), {
+    headers: {
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-disposition": `attachment; filename="pouchwale-mini-${kind}-${stamp}.xlsx"`,
+      "cache-control": "no-store",
+    },
+  });
+});

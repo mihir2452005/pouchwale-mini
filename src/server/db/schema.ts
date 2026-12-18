@@ -1,0 +1,210 @@
+import { sql } from "drizzle-orm";
+import {
+  bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+} from "drizzle-orm/pg-core";
+
+/**
+ * Pouchwale Mini database (v1).
+ * Money is always in paise (integer). Every table has created_at; rows people edit also have updated_at.
+ * Change the schema here, then run `npm run db:generate` to write a migration into /drizzle.
+ */
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+
+/* ---------- Admin access ---------- */
+
+export const roles = pgTable("roles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  description: text("description").notNull().default(""),
+  permissions: text("permissions").array().notNull().default(sql`'{}'::text[]`),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+
+export const adminUsers = pgTable("admin_users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  isSuperadmin: boolean("is_superadmin").notNull().default(false),
+  enabled: boolean("enabled").notNull().default(true),
+  roleId: uuid("role_id").references(() => roles.id, { onDelete: "set null" }),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [uniqueIndex("admin_users_email_uq").on(sql`lower(${t.email})`), index("admin_users_role_idx").on(t.roleId)]);
+
+export const adminSessions = pgTable("admin_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  adminId: uuid("admin_id").notNull().references(() => adminUsers.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: created(),
+}, t => [index("admin_sessions_admin_idx").on(t.adminId), index("admin_sessions_expires_idx").on(t.expiresAt)]);
+
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  prefix: text("prefix").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: created(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  actorEmail: text("actor_email"),
+  action: text("action").notNull(),
+  target: text("target"),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  createdAt: created(),
+}, t => [index("audit_log_created_idx").on(t.createdAt), index("audit_log_action_idx").on(t.action)]);
+
+/* ---------- Site content, catalog and settings (edited in the admin panel) ---------- */
+
+/** One row per content section; the value holds only the fields an admin changed (defaults live in code). */
+export const contentSections = pgTable("content_sections", {
+  section: text("section").primaryKey(),
+  data: jsonb("data").notNull().default({}),
+  updatedBy: uuid("updated_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  updatedAt: updated(),
+});
+
+/** Key/value settings: "catalog" (names, sizes, company, rules) and "pricing" (price list, GST, shipping). */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  updatedAt: updated(),
+});
+
+export const media = pgTable("media", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  sha256: text("sha256").notNull(),
+  data: bytea("data").notNull(),
+  uploadedBy: uuid("uploaded_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, t => [index("media_created_idx").on(t.createdAt)]);
+
+/* ---------- Customers, orders and enquiries ---------- */
+
+export const customers = pgTable("customers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  mobile: text("mobile").notNull().unique(),
+  name: text("name"),
+  email: text("email"),
+  source: text("source").notNull().default("order"), // where we first met them: order | callback | sample_kit
+  notes: text("notes").notNull().default(""),
+  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [index("customers_last_activity_idx").on(t.lastActivityAt), index("customers_created_idx").on(t.createdAt)]);
+
+export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "dispatched", "delivered", "cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export type OrderItem = {
+  product: string; finish: string; size: string; qty: number;
+  artworkName?: string | null; description: string; perPiece: number; subtotal: number; gst: number; shipping: number; total: number;
+};
+
+export const orders = pgTable("orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
+  status: text("status").$type<OrderStatus>().notNull().default("placed"),
+  paymentStatus: text("payment_status").notNull().default("demo_unpaid"),
+  items: jsonb("items").$type<OrderItem[]>().notNull(),
+  itemCount: integer("item_count").notNull(),
+  pieces: integer("pieces").notNull(),
+  subtotal: integer("subtotal").notNull(),
+  gst: integer("gst").notNull(),
+  shipping: integer("shipping").notNull(),
+  total: integer("total").notNull(),
+  contactName: text("contact_name").notNull(),
+  mobile: text("mobile").notNull(),
+  address: text("address").notNull(),
+  city: text("city").notNull().default(""),
+  pincode: text("pincode").notNull(),
+  gstin: text("gstin"),
+  acks: jsonb("acks").notNull(),
+  courier: text("courier"),
+  awb: text("awb"),
+  internalNotes: text("internal_notes").notNull().default(""),
+  placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [
+  index("orders_customer_idx").on(t.customerId),
+  index("orders_status_idx").on(t.status),
+  index("orders_placed_idx").on(t.placedAt),
+  index("orders_pincode_idx").on(t.pincode),
+]);
+
+export const orderEvents = pgTable("order_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  note: text("note").notNull().default(""),
+  actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, t => [index("order_events_order_idx").on(t.orderId)]);
+
+export const LEAD_STATUSES = ["new", "contacted", "closed"] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+export const leads = pgTable("leads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ref: text("ref").notNull().unique(),
+  kind: text("kind").notNull(),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  topic: text("topic"),
+  message: text("message"),
+  // sample-kit requests: where to post it and what they will pack
+  email: text("email"),
+  address: text("address"),
+  pincode: text("pincode"),
+  product: text("product"),
+  phoneVerified: boolean("phone_verified").notNull().default(false),
+  status: text("status").$type<LeadStatus>().notNull().default("new"),
+  internalNotes: text("internal_notes").notNull().default(""),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [index("leads_created_idx").on(t.createdAt), index("leads_status_idx").on(t.status), index("leads_customer_idx").on(t.customerId)]);
+
+/* ---------- Analytics (first-party, anonymous) and rate limits ---------- */
+
+/** page_view: a visit; configure: a price asked for in the designer; add_to_cart: the cart priced (it holds items); order_placed. */
+export const FUNNEL_EVENTS = ["page_view", "configure", "add_to_cart", "checkout_view", "order_placed", "sample_kit"] as const;
+export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
+
+/** Anonymous: a random visitor id kept for the browser session, never a name, number or IP. */
+export const events = pgTable("events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  type: text("type").$type<FunnelEvent>().notNull(),
+  visitorId: text("visitor_id").notNull(),
+  path: text("path").notNull(),
+  referrer: text("referrer"),
+  device: text("device"),
+  createdAt: created(),
+}, t => [index("events_created_idx").on(t.createdAt), index("events_type_created_idx").on(t.type, t.createdAt)]);
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").notNull(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull().default(0),
+}, t => [primaryKey({ columns: [t.key, t.windowStart] })]);

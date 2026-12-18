@@ -1,0 +1,20 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { getDb } from "./db";
+import { tooMany } from "./errors";
+
+/**
+ * Fixed-window rate limit kept in Postgres, so it holds across several server instances.
+ * Throws a 429 AppError when `key` has been used more than `max` times in the current window.
+ */
+export async function rateLimit(key: string, max: number, windowSeconds: number) {
+  const db = getDb();
+  const res = await db.execute<{ count: number }>(sql`
+    insert into rate_limits (key, window_start, count)
+    values (${key}, to_timestamp(floor(extract(epoch from now()) / ${windowSeconds}) * ${windowSeconds}), 1)
+    on conflict (key, window_start) do update set count = rate_limits.count + 1
+    returning count`);
+  // now and then, clear windows older than a day
+  if (Math.random() < 0.01) await db.execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
+  if (Number(res.rows[0]?.count ?? 0) > max) throw tooMany();
+}

@@ -1,0 +1,126 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
+import { getDb, schema } from "./db";
+import { shortRef } from "./crypto";
+import { log } from "./errors";
+import { priceFor } from "@/lib/pricing";
+import { describe, type Config } from "@/lib/catalog";
+import type { FunnelEvent, OrderItem } from "./db/schema";
+
+/** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+type Source = "order" | "callback" | "sample_kit";
+
+/** Finds the customer by mobile or creates them; keeps the newest name/email and bumps their last activity. */
+async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null) {
+  const [row] = await tx.insert(schema.customers)
+    .values({ mobile, name, source, email: email || null })
+    .onConflictDoUpdate({
+      target: schema.customers.mobile,
+      set: {
+        name: sql`coalesce(${name}, ${schema.customers.name})`,
+        email: sql`coalesce(${email || null}, ${schema.customers.email})`,
+        lastActivityAt: sql`now()`, updatedAt: sql`now()`,
+      },
+    })
+    .returning({ id: schema.customers.id });
+  return row.id;
+}
+
+export type OrderInput = {
+  items: { product: string; finish: string; size: string; qty: number; artworkName?: string }[];
+  mobile: string; name: string; address: string; city: string; pincode: string; gst?: string;
+  acks: Record<string, boolean>;
+};
+
+/** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
+export async function createOrder(input: OrderInput) {
+  const lines: OrderItem[] = [];
+  for (const it of input.items) {
+    const q = await priceFor(it);
+    lines.push({
+      product: it.product, finish: it.finish, size: it.size, qty: it.qty, artworkName: it.artworkName ?? null,
+      description: describe(it as Config), perPiece: q.perPiece, subtotal: q.subtotal, gst: q.gst, shipping: q.shipping, total: q.total,
+    });
+  }
+  const sum = (k: "subtotal" | "gst" | "shipping" | "total") => lines.reduce((a, l) => a + l[k], 0);
+
+  return getDb().transaction(async tx => {
+    const customerId = await upsertCustomer(tx, input.mobile, input.name, "order");
+    // retry on the rare clash of a random order number
+    for (let attempt = 0; ; attempt++) {
+      const code = shortRef("PWM");
+      const inserted = await tx.insert(schema.orders).values({
+        code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + l.qty, 0),
+        subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
+        contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
+        gstin: input.gst || null, acks: input.acks,
+      }).onConflictDoNothing({ target: schema.orders.code }).returning();
+      if (inserted[0]) {
+        await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed", note: "Placed on the website (staging demo, no payment taken)" });
+        return inserted[0];
+      }
+      if (attempt > 5) throw new Error("Could not allocate an order number");
+    }
+  });
+}
+
+export type LeadInput = {
+  kind: "callback" | "sampleKit"; name: string; phone: string; topic?: string; message?: string;
+  email?: string; address?: string; pincode?: string; product?: string; phoneVerified?: boolean;
+};
+
+export async function createLead(input: LeadInput) {
+  const isKit = input.kind === "sampleKit";
+  return getDb().transaction(async tx => {
+    const customerId = await upsertCustomer(tx, input.phone, input.name, isKit ? "sample_kit" : "callback", input.email);
+    for (let attempt = 0; ; attempt++) {
+      const ref = shortRef(isKit ? "PWM-KIT" : "PWM-CB", 5);
+      const [row] = await tx.insert(schema.leads).values({
+        ref, kind: input.kind, customerId, name: input.name, phone: input.phone,
+        topic: isKit ? "Free sample kit" : input.topic ?? null, message: input.message || null,
+        email: input.email || null, address: input.address || null, pincode: input.pincode || null,
+        product: input.product || null, phoneVerified: input.phoneVerified ?? false,
+      }).onConflictDoNothing({ target: schema.leads.ref }).returning();
+      if (row) return row;
+      if (attempt > 5) throw new Error("Could not allocate a reference");
+    }
+  });
+}
+
+/* ---------- Anonymous analytics ---------- */
+
+/** The anonymous visitor cookie set by src/proxy.ts: a random id, never a name, number or IP. */
+export const VISITOR_COOKIE = "pwm_vid";
+export const isVisitorId = (v: string | undefined): v is string => !!v && /^[\w-]{8,64}$/.test(v);
+export const deviceOf = (ua: string) => (/iPad|Tablet/i.test(ua) ? "tablet" : /Mobi|Android|iPhone/i.test(ua) ? "mobile" : "desktop");
+
+/**
+ * Records one funnel step. With `once`, a visitor is counted for that step at most once every 30 minutes,
+ * so repeated price checks in the designer don't flood the table.
+ */
+export async function recordEvent(e: { type: FunnelEvent; visitorId: string; path: string; referrer?: string | null; device?: string | null }, once = false) {
+  const db = getDb();
+  if (!once) {
+    await db.insert(schema.events).values({ ...e, referrer: e.referrer ?? null, device: e.device ?? null });
+    return;
+  }
+  await db.execute(sql`
+    insert into events (type, visitor_id, path, referrer, device)
+    select ${e.type}, ${e.visitorId}, ${e.path}, ${e.referrer ?? null}, ${e.device ?? null}
+    where not exists (select 1 from events where visitor_id = ${e.visitorId} and type = ${e.type} and created_at > now() - interval '30 minutes')`);
+}
+
+/** From a Server Function: counts a funnel step for the visitor making this request. Never throws. */
+export async function trackStep(type: FunnelEvent, once = true) {
+  try {
+    const visitorId = (await cookies()).get(VISITOR_COOKIE)?.value;
+    if (!isVisitorId(visitorId)) return;
+    const device = deviceOf((await headers()).get("user-agent") ?? "");
+    await recordEvent({ type, visitorId, path: "/", device }, once);
+  } catch (err) {
+    log("warn", "trackStep failed", { type, err: String(err) });
+  }
+}

@@ -1,7 +1,12 @@
 "use server";
 
 import { z } from "zod";
+import { after } from "next/server";
 import { CALLBACK_TOPICS } from "@/lib/forms";
+import { createLead, trackStep } from "@/server/store";
+import { clientInfo } from "@/server/auth";
+import { rateLimit } from "@/server/rate-limit";
+import { AppError, log } from "@/server/errors";
 
 // accepts "+91 98765 43210", "098765-43210" or "9876543210"
 const phone = z.string()
@@ -34,14 +39,28 @@ export type LeadState =
   | { status: "error"; errors: Record<string, string[] | undefined> };
 
 /**
- * Server Function behind the enquiry forms.
- * STAGING: validated on the server, then not stored or sent anywhere yet.
- * Before launch it should hand the request to the team's inbox or CRM and be rate limited.
+ * Server Function behind the enquiry forms (the free sample kit, and the call-back form if it is used again):
+ * validated, rate limited, then saved as an enquiry (Admin → Enquiries) and linked to the customer with that mobile.
+ * Problems are reported on the mobile-number field, because the form shows its messages under each field.
  */
 export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadState> {
   if (!Object.hasOwn(SCHEMAS, kind)) return { status: "error", errors: { form: ["Unknown form"] } };
   const schema: z.ZodType = SCHEMAS[kind]; // the forms differ, the handling does not
   const parsed = schema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { status: "error", errors: z.flattenError(parsed.error).fieldErrors };
-  return { status: "ok", ref: `PWM-${kind === "sampleKit" ? "KIT" : "CB"}-${Math.floor(10000 + Math.random() * 90000)}` };
+  const d = parsed.data as Record<string, string | undefined>;
+  try {
+    const { ip } = await clientInfo();
+    await rateLimit(`lead:${ip}`, 5, 600);
+    const lead = await createLead({
+      kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
+      email: d.email, address: d.address, pincode: d.pincode, product: d.product, phoneVerified: d.phoneVerified === "1",
+    });
+    if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
+    return { status: "ok", ref: lead.ref };
+  } catch (err) {
+    const message = err instanceof AppError ? err.message : "We couldn’t send that just now. Please try again in a minute.";
+    if (!(err instanceof AppError)) log("error", "submitLead failed", { kind, err: String(err) });
+    return { status: "error", errors: { form: [message], phone: [message] } };
+  }
 }

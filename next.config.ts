@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // server-only packages used by the backend (database, Excel downloads)
+  serverExternalPackages: ["exceljs", "pg"],
   // The site is one page of three slides now; old addresses still land on the right slide.
   async redirects() {
     const to = (source: string, destination: string) => ({ source, destination, permanent: false });

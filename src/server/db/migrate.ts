@@ -1,0 +1,26 @@
+import path from "node:path";
+import { sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { getDb, schema } from "./index";
+import { DEFAULT_ROLES } from "../permissions";
+import { log } from "../errors";
+
+/**
+ * Runs on every server start (src/instrumentation.ts): applies new migrations from /drizzle, then creates the
+ * default roles the first time. A Postgres advisory lock makes it safe when several instances start together.
+ */
+export async function migrateAndSeed() {
+  const db = getDb();
+  await db.execute(sql`select pg_advisory_lock(727001)`);
+  try {
+    await migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+    const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.roles);
+    if (count === 0) {
+      await db.insert(schema.roles).values(DEFAULT_ROLES.map(r => ({ name: r.name, description: r.description, permissions: r.permissions })));
+      log("info", "seeded default roles", { roles: DEFAULT_ROLES.map(r => r.name) });
+    }
+    log("info", "database ready");
+  } finally {
+    await db.execute(sql`select pg_advisory_unlock(727001)`);
+  }
+}

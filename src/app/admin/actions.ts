@@ -1,0 +1,290 @@
+"use server";
+
+import { createHash } from "node:crypto";
+import { redirect } from "next/navigation";
+import { updateTag } from "next/cache";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { z } from "zod";
+import { getDb, schema } from "@/server/db";
+import { createSession, destroySession, clientInfo, requireAdminAction, type Admin } from "@/server/auth";
+import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
+import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
+import { rateLimit } from "@/server/rate-limit";
+import { audit } from "@/server/audit";
+import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
+import { PricingSchema, TAGS } from "@/server/site";
+import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
+
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** Runs an admin action: checks the permission on the server, turns errors into a message the screen can show. */
+async function act<T extends object>(perm: Permission | null, fn: (admin: Admin) => Promise<T>): Promise<Result<T>> {
+  try {
+    const admin = await requireAdminAction(perm ?? undefined);
+    return { ok: true, ...(await fn(admin)) };
+  } catch (err) {
+    if (err instanceof AppError) return { ok: false, error: err.message };
+    if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the details and try again." };
+    log("error", "admin action failed", { err: err instanceof Error ? err.stack : String(err) });
+    return { ok: false, error: "Something went wrong. Try again in a moment." };
+  }
+}
+
+const Email = z.email("Enter a valid email address.").max(200).transform(s => s.trim().toLowerCase());
+const Password = z.string().min(10, "Use at least 10 characters.").max(200);
+const Name = z.string().trim().min(2, "Enter a name.").max(120);
+
+/* ---------- First admin, login and logout ---------- */
+
+/** Creates the first superadmin. Works only while no admin exists at all (checked again inside the transaction). */
+export async function setupFirstAdmin(_: unknown, form: FormData): Promise<Result> {
+  const parsed = z.object({ name: Name, email: Email, password: Password, confirm: z.string() })
+    .refine(v => v.password === v.confirm, { message: "The two passwords don't match.", path: ["confirm"] })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { ip } = await clientInfo();
+  try { await rateLimit(`setup:${ip}`, 5, 600); } catch (e) { return { ok: false, error: (e as Error).message }; }
+
+  const hash = await hashPassword(parsed.data.password);
+  const db = getDb();
+  const id = await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(727002)`);
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers);
+    if (n > 0) return null;
+    const [row] = await tx.insert(schema.adminUsers).values({ name: parsed.data.name, email: parsed.data.email, passwordHash: hash, isSuperadmin: true }).returning({ id: schema.adminUsers.id });
+    return row.id;
+  });
+  if (!id) return { ok: false, error: "Setup is already done. Log in instead." };
+  await audit({ id, email: parsed.data.email }, "admin.setup", parsed.data.email);
+  await createSession(id);
+  redirect("/admin");
+}
+
+export async function login(_: unknown, form: FormData): Promise<Result> {
+  const parsed = z.object({ email: Email, password: z.string().min(1).max(200) }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, error: "Enter your email and password." };
+  const { email, password } = parsed.data;
+  const { ip } = await clientInfo();
+  try {
+    await rateLimit(`login:ip:${ip}`, 20, 600);
+    await rateLimit(`login:email:${sha256(email)}`, 8, 600);
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+
+  const [user] = await getDb().select().from(schema.adminUsers).where(sql`lower(${schema.adminUsers.email}) = ${email}`).limit(1);
+  // same work and the same message whether or not the email exists
+  const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !valid || !user.enabled) {
+    if (user) await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip });
+    return { ok: false, error: "That email and password don't match an active admin." };
+  }
+  await createSession(user.id);
+  await audit({ id: user.id, email: user.email }, "admin.login", user.email, undefined, { ip });
+  redirect("/admin");
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/admin/login");
+}
+
+export async function changeOwnPassword(_: unknown, form: FormData): Promise<Result> {
+  return act(null, async admin => {
+    const v = z.object({ current: z.string().min(1), password: Password, confirm: z.string() })
+      .refine(x => x.password === x.confirm, "The two new passwords don't match.").parse(Object.fromEntries(form));
+    const [me] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, admin.id));
+    if (!(await verifyPassword(v.current, me.passwordHash))) throw badRequest("Your current password is not right.");
+    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(v.password), updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
+    // sign out every other device
+    await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, admin.id));
+    await createSession(admin.id);
+    await audit(admin, "admin.password_changed", admin.email);
+    return {};
+  });
+}
+
+/* ---------- Prices ---------- */
+
+async function saveSetting(admin: Admin, key: "pricing", value: object) {
+  const db = getDb();
+  const [before] = await db.select().from(schema.settings).where(eq(schema.settings.key, key));
+  await db.insert(schema.settings).values({ key, value, updatedBy: admin.id })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+  await audit(admin, `${key}.update`, key, before?.value, value);
+}
+
+export async function savePricing(data: unknown): Promise<Result> {
+  return act("catalog.edit", async admin => {
+    await saveSetting(admin, "pricing", PricingSchema.parse(data));
+    updateTag(TAGS.pricing);
+    return {};
+  });
+}
+
+/* ---------- Orders, enquiries and customers ---------- */
+
+export async function updateOrder(id: string, data: unknown): Promise<Result> {
+  return act("orders.update", async admin => {
+    const v = z.object({
+      status: z.enum(ORDER_STATUSES),
+      courier: z.string().trim().max(80),
+      awb: z.string().trim().max(80),
+      internalNotes: z.string().max(5000),
+      note: z.string().trim().max(500).optional(),
+    }).parse(data);
+    const db = getDb();
+    await db.transaction(async tx => {
+      const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound("No such order.");
+      await tx.update(schema.orders).set({ status: v.status, courier: v.courier || null, awb: v.awb || null, internalNotes: v.internalNotes, updatedAt: new Date() })
+        .where(eq(schema.orders.id, id));
+      if (before.status !== v.status || v.note) {
+        await tx.insert(schema.orderEvents).values({ orderId: id, status: v.status, note: v.note ?? "", actorId: admin.id });
+      }
+      await audit(admin, "order.update", before.code,
+        { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
+        { status: v.status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
+    });
+    return {};
+  });
+}
+
+export async function updateLead(id: string, data: unknown): Promise<Result> {
+  return act("leads.update", async admin => {
+    const v = z.object({ status: z.enum(LEAD_STATUSES), internalNotes: z.string().max(5000) }).parse(data);
+    const [before] = await getDb().select().from(schema.leads).where(eq(schema.leads.id, z.uuid().parse(id)));
+    if (!before) throw notFound();
+    await getDb().update(schema.leads).set({ ...v, updatedAt: new Date() }).where(eq(schema.leads.id, id));
+    await audit(admin, "lead.update", before.ref, { status: before.status, internalNotes: before.internalNotes }, v);
+    return {};
+  });
+}
+
+export async function updateCustomer(id: string, data: unknown): Promise<Result> {
+  return act("customers.update", async admin => {
+    const v = z.object({
+      name: z.string().trim().max(160), email: z.union([z.literal(""), z.email().max(200)]), notes: z.string().max(5000),
+    }).parse(data);
+    const [before] = await getDb().select().from(schema.customers).where(eq(schema.customers.id, z.uuid().parse(id)));
+    if (!before) throw notFound();
+    await getDb().update(schema.customers).set({ name: v.name || null, email: v.email || null, notes: v.notes, updatedAt: new Date() })
+      .where(eq(schema.customers.id, id));
+    await audit(admin, "customer.update", before.mobile, { name: before.name, email: before.email, notes: before.notes }, v);
+    return {};
+  });
+}
+
+/* ---------- Admins and roles ---------- */
+
+const Perms = z.array(z.string()).transform(list => [...new Set(list.filter(isPermission))]);
+
+async function superadminCount(excludeId?: string) {
+  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers)
+    .where(and(eq(schema.adminUsers.isSuperadmin, true), eq(schema.adminUsers.enabled, true), excludeId ? ne(schema.adminUsers.id, excludeId) : undefined));
+  return n;
+}
+
+export async function createAdminUser(data: unknown): Promise<Result<{ password: string }>> {
+  return act("users.manage", async admin => {
+    const v = z.object({ name: Name, email: Email, roleId: z.uuid().nullable(), isSuperadmin: z.boolean() }).parse(data);
+    if (v.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can make another superadmin.");
+    // a one-time password the new admin changes after logging in
+    const password = randomToken(9);
+    try {
+      await getDb().insert(schema.adminUsers).values({ ...v, passwordHash: await hashPassword(password) });
+    } catch (e) {
+      if (String(e).includes("admin_users_email_uq")) throw conflict("An admin with that email already exists.");
+      throw e;
+    }
+    await audit(admin, "admin.create", v.email, undefined, { name: v.name, roleId: v.roleId, isSuperadmin: v.isSuperadmin });
+    return { password };
+  });
+}
+
+export async function updateAdminUser(id: string, data: unknown): Promise<Result> {
+  return act("users.manage", async admin => {
+    const v = z.object({ name: Name, roleId: z.uuid().nullable(), isSuperadmin: z.boolean(), enabled: z.boolean() }).parse(data);
+    const [before] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
+    if (!before) throw notFound();
+    if ((v.isSuperadmin !== before.isSuperadmin) && !admin.isSuperadmin) throw forbidden("Only a superadmin can grant or remove superadmin.");
+    if (before.isSuperadmin && (!v.isSuperadmin || !v.enabled) && (await superadminCount(id)) === 0) {
+      throw badRequest("This is the last active superadmin. Make someone else a superadmin first.");
+    }
+    if (id === admin.id && !v.enabled) throw badRequest("You can't disable your own account.");
+    await getDb().update(schema.adminUsers).set({ ...v, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
+    if (!v.enabled) await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+    await audit(admin, "admin.update", before.email,
+      { name: before.name, roleId: before.roleId, isSuperadmin: before.isSuperadmin, enabled: before.enabled }, v);
+    return {};
+  });
+}
+
+export async function resetAdminPassword(id: string): Promise<Result<{ password: string }>> {
+  return act("users.manage", async admin => {
+    const [user] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
+    if (!user) throw notFound();
+    if (user.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can reset a superadmin's password.");
+    const password = randomToken(9);
+    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(password), updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
+    await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+    await audit(admin, "admin.password_reset", user.email);
+    return { password };
+  });
+}
+
+export async function saveRole(id: string | null, data: unknown): Promise<Result> {
+  return act("users.manage", async admin => {
+    const v = z.object({ name: Name, description: z.string().trim().max(300), permissions: Perms }).parse(data);
+    const db = getDb();
+    try {
+      if (id) {
+        const [before] = await db.select().from(schema.roles).where(eq(schema.roles.id, z.uuid().parse(id)));
+        if (!before) throw notFound();
+        await db.update(schema.roles).set({ ...v, updatedAt: new Date() }).where(eq(schema.roles.id, id));
+        await audit(admin, "role.update", v.name, before, v);
+      } else {
+        await db.insert(schema.roles).values(v);
+        await audit(admin, "role.create", v.name, undefined, v);
+      }
+    } catch (e) {
+      if (String(e).includes("roles_name_unique")) throw conflict("A role with that name already exists.");
+      throw e;
+    }
+    return {};
+  });
+}
+
+export async function deleteRole(id: string): Promise<Result> {
+  return act("users.manage", async admin => {
+    const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers).where(eq(schema.adminUsers.roleId, z.uuid().parse(id)));
+    if (n > 0) throw badRequest(`${n} admin${n === 1 ? " has" : "s have"} this role. Give them another role first.`);
+    const [row] = await getDb().delete(schema.roles).where(eq(schema.roles.id, id)).returning();
+    if (!row) throw notFound();
+    await audit(admin, "role.delete", row.name, row);
+    return {};
+  });
+}
+
+/* ---------- API keys (read-only) ---------- */
+
+export async function createApiKey(data: unknown): Promise<Result<{ key: string }>> {
+  return act("apikeys.manage", async admin => {
+    const v = z.object({
+      name: Name,
+      scopes: z.array(z.string()).transform(s => s.filter(x => (ALL_SCOPES as string[]).includes(x))).pipe(z.array(z.string()).min(1, "Pick at least one thing this key can read.")),
+    }).parse(data);
+    const key = `pwk_${randomToken(24)}`;
+    await getDb().insert(schema.apiKeys).values({ name: v.name, prefix: key.slice(0, 10), keyHash: sha256(key), scopes: v.scopes, createdBy: admin.id });
+    await audit(admin, "apikey.create", v.name, undefined, { scopes: v.scopes });
+    return { key };
+  });
+}
+
+export async function revokeApiKey(id: string): Promise<Result> {
+  return act("apikeys.manage", async admin => {
+    const [row] = await getDb().update(schema.apiKeys).set({ revokedAt: new Date() })
+      .where(and(eq(schema.apiKeys.id, z.uuid().parse(id)), sql`${schema.apiKeys.revokedAt} is null`)).returning();
+    if (!row) throw notFound();
+    await audit(admin, "apikey.revoke", row.name);
+    return {};
+  });
+}
