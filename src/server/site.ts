@@ -33,7 +33,8 @@ export const DEFAULT_PRICING: PricingData = (() => {
   const qtyFactor = { 500: 1, 1000: 0.84, 2000: 0.72 } as const;
   const perPiece: Record<string, number> = {};
   for (const p of PRODUCTS) for (const f of FINISHES) for (const s of SIZES) for (const q of QUANTITIES) {
-    const raw = (base[s.id] + (p.zipper ? 140 : 0))   // matte and gloss cost the same * qtyFactor[q];
+    // matte and gloss cost the same
+    const raw = (base[s.id] + (p.zipper ? 140 : 0)) * qtyFactor[q];
     perPiece[priceKey({ product: p.id, finish: f.id, size: s.id, qty: q })] = Math.round(raw);
   }
   return { perPiece, gstRate: 0.18, shippingPaise: 0, isSample: true };
