@@ -9,8 +9,6 @@ import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import PouchStage from "@/components/three/PouchStage";
 import Cursor from "@/components/ui/Cursor";
-import IntroLoader from "@/components/intro/IntroLoader";
-import { INTRO_SEEN_KEY } from "@/components/intro/keys";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
 const mada = Mada({ variable: "--font-mada", subsets: ["latin"], weight: ["900"] });
@@ -24,10 +22,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Before first paint:
-//  - motion-ok: hide scroll-revealed elements (only when motion is allowed), so nothing flashes
-//  - intro: first visit to the homepage (or ?intro) shows the intro over the page
-const headScript = `try{var d=document.documentElement,r=matchMedia('(prefers-reduced-motion: reduce)').matches,q=new URLSearchParams(location.search).has('intro');if(!r)d.classList.add('motion-ok');if(location.pathname==='/'&&(q||(!r&&!localStorage.getItem('${INTRO_SEEN_KEY}'))))d.classList.add('intro')}catch(e){}`;
+// Before first paint: hide scroll-revealed elements (only when motion is allowed), so nothing flashes.
+// The site opens straight on the intro slide — the pouch-birth film was retired (docs/retired-pages/intro-born).
+const headScript = `try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('motion-ok')}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -36,7 +33,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>
       <body className="min-h-screen">
-        <IntroLoader />
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">

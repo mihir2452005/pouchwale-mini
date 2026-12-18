@@ -21,7 +21,7 @@ export function scrollToId(id: string, immediate = false) {
   else window.scrollTo(0, y);
   return true;
 }
-/** pause smooth scrolling while the intro film covers the page */
+/** pause smooth scrolling (e.g. while a full-screen overlay is open) */
 export const lockScroll = (on: boolean) => (on ? loco?.stop() : loco?.start());
 
 /**
@@ -47,7 +47,6 @@ export default function SmoothScroll() {
         destroyCustomTicker: render => gsap.ticker.remove(render),
       });
       gsap.ticker.lagSmoothing(0);
-      if (document.documentElement.classList.contains("intro")) loco.stop();
       if (process.env.NODE_ENV !== "production") Object.assign(window, { gsap, ScrollTrigger, loco }); // dev debugging only
       ScrollTrigger.refresh();
     });

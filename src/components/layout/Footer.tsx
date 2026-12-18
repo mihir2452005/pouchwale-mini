@@ -19,8 +19,6 @@ export default function Footer() {
           <p>{COMPANY.legal} · {COMPANY.address}</p>
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
             {LEGAL.map(([doc, label]) => <li key={doc}><LegalLink doc={doc} className="link-line">{label}</LegalLink></li>)}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full page load on purpose: the intro is decided before first paint */}
-            <li><a href="/?intro" className="link-line">Replay the intro</a></li>
           </ul>
         </div>
       </div>

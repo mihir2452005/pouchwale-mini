@@ -223,11 +223,6 @@ body {
 .pw-cursor:is([data-state="explore"], [data-state="drag"], [data-state="view"]) .pw-cursor-badge > span { opacity: 1; }
 .pw-cursor.is-down .pw-cursor-badge { background: var(--pw-pink); }
 
-/* first-visit intro film: rendered on the server, shown only when the head script adds html.intro */
-#pw-intro { display: none; }
-html.intro #pw-intro { display: flex; }
-html.intro, html.intro body { overflow: hidden; }
-
 /* elements GSAP reveals start hidden only when JS + motion are on */
 html.motion-ok [data-reveal] { visibility: hidden; }
 

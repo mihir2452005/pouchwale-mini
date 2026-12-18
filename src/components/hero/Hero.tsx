@@ -6,7 +6,6 @@ import { ArrowDown, ArrowRight, Sparkle } from "lucide-react";
 import PouchAnchor from "@/components/three/PouchAnchor";
 import DigitRoll from "@/components/pricing/DigitRoll";
 import { gsap, useGSAP } from "@/animations/gsap";
-import { INTRO_DONE } from "@/components/intro/keys";
 import { DEFAULT_CONFIG, productOf } from "@/lib/catalog";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import WaveRibbon from "./WaveRibbon";
@@ -73,11 +72,8 @@ export default function Hero() {
 
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
-      // entrance: chip, headline lines and copy pop in, the blob grows and the pouch steps onto it.
-      // If the intro is playing, wait for it to hand over.
-      const waiting = document.documentElement.classList.contains("intro");
-      const tl = gsap.timeline({ paused: waiting });
-      if (waiting) window.addEventListener(INTRO_DONE, () => tl.play(), { once: true });
+      // entrance: chip, headline lines and copy pop in, the blob grows and the pouch steps onto it
+      const tl = gsap.timeline();
       tl
         .from(".hero-kicker", { y: 16, autoAlpha: 0, duration: 0.36, ease: "back.out(1.7)" })
         .from(".hero-title > span", { y: 44, autoAlpha: 0, duration: 0.5, stagger: 0.07, ease: "back.out(1.5)" }, 0.08)
