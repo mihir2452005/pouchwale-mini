@@ -18,7 +18,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  * The menu bar, laid out like the main Pouchwale site's header.
  *  Pink, so it never blends into the blue intro below it.
  *  - Desktop: a pink bar with the white logo, section links, a yellow "Free samples" ticket, your orders and the cart.
- *  - Phone: a pink strip with two tickets at the top, and a floating yellow pill at the bottom with menu, logo, orders and cart.
+ *  - Phone: a yellow pill in the pink bar with the menu, logo, orders and cart; the menu drops down from it.
  * Every link is one of the three slides, so one click glides there; an underline marks the section you are reading.
  */
 export default function Header() {
@@ -79,7 +79,7 @@ export default function Header() {
 
   const cart = (
     <button type="button" onClick={openCart} aria-label={`Open cart, ${count} ${count === 1 ? "item" : "items"}`}
-      className="relative grid h-11 w-11 place-items-center rounded-full border-2 border-ink bg-white text-ink transition-colors hover:bg-yellow">
+      className="relative grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-white text-ink transition-colors hover:bg-yellow min-[860px]:h-11 min-[860px]:w-11">
       <ShoppingBag size={20} strokeWidth={2.4} aria-hidden />
       <AnimatePresence>
         {count > 0 && (
@@ -122,55 +122,57 @@ export default function Header() {
             })}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2.5 min-[860px]:ml-2 min-[860px]:gap-3">
+          <div className="ml-2 hidden shrink-0 items-center gap-3 min-[860px]:flex">
             <Link href="/#sample-kit" onClick={jump("sample-kit")} className="pw-ticket">Free samples</Link>
-            <Link href="/#order" onClick={jump("order")} className="pw-ticket min-[860px]:hidden">Order now</Link>
-            <div className="hidden items-center gap-2 min-[860px]:flex">
-              {orders("text-ink hover:bg-white/30")}
-              {cart}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* phones: a floating pill at the bottom with the menu, the logo, your orders and the cart */}
-      <div ref={root} className="fixed inset-x-3 bottom-3 z-50 min-[860px]:hidden" style={{ bottom: "max(12px, env(safe-area-inset-bottom))" }}>
-        <AnimatePresence>
-          {open && (
-            <motion.nav id="site-menu" aria-label="Site" data-lenis-prevent
-              initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }}
-              transition={{ duration: 0.3, ease: EASE }}
-              className="loud-card absolute inset-x-0 bottom-[calc(100%+12px)] max-h-[calc(100dvh-180px)] origin-bottom overflow-y-auto overscroll-contain p-6">
-              <ul>
-                {SECTIONS.map(([id, label], i) => (
-                  <motion.li key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i, duration: 0.3, ease: EASE }}
-                    className="border-b-2 border-ink/15">
-                    <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5">
-                      <span className={`loud-display text-[28px] ${active === id ? "text-pink-shade" : ""}`}>{label}</span>
-                      <ArrowRight size={18} strokeWidth={2.4} aria-hidden />
-                    </Link>
-                  </motion.li>
-                ))}
-              </ul>
-              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-fg2">
-                {LEGAL.map(([doc, label]) => <li key={doc}><LegalLink doc={doc} className="link-line">{label}</LegalLink></li>)}
-              </ul>
-            </motion.nav>
-          )}
-        </AnimatePresence>
-
-        <div className="grid h-[64px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2.5 shadow-[4px_4px_0_0_var(--pw-ink)]">
-          <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls="site-menu"
-            aria-label={open ? "Close menu" : "Menu"} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
-            {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}
-          </button>
-          <Link href="/" aria-label="Pouchwale Mini home"><Logo className="h-9" tag="text-[10px] px-1.5 py-[2px]" pull="-ml-3" /></Link>
-          <div className="flex items-center gap-1 justify-self-end">
-            {orders("text-ink hover:bg-yellow-shade")}
+            {orders("text-ink hover:bg-white/30")}
             {cart}
           </div>
+
+          {/* phones: one yellow pill with the menu, the logo, your orders and the cart */}
+          <div ref={root} className="relative flex-1 min-[860px]:hidden">
+            <div className="grid h-[56px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
+              <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls="site-menu"
+                aria-label={open ? "Close menu" : "Menu"} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
+                {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}
+              </button>
+              <Link href="/" aria-label="Pouchwale Mini home"><Logo className="h-8 min-[380px]:h-9" tag="text-[10px] px-1.5 py-[2px]" pull="-ml-3" preload /></Link>
+              <div className="flex items-center gap-1 justify-self-end">
+                {orders("text-ink hover:bg-yellow-shade")}
+                {cart}
+              </div>
+            </div>
+
+            <AnimatePresence>
+              {open && (
+                <motion.nav id="site-menu" aria-label="Site" data-lenis-prevent
+                  initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                  transition={{ duration: 0.3, ease: EASE }}
+                  className="loud-card absolute inset-x-0 top-[calc(100%+12px)] max-h-[calc(100dvh-112px)] origin-top overflow-y-auto overscroll-contain p-6">
+                  <ul>
+                    {SECTIONS.map(([id, label], i) => (
+                      <motion.li key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i, duration: 0.3, ease: EASE }}
+                        className="border-b-2 border-ink/15">
+                        <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5">
+                          <span className={`loud-display text-[28px] ${active === id ? "text-pink-shade" : ""}`}>{label}</span>
+                          <ArrowRight size={18} strokeWidth={2.4} aria-hidden />
+                        </Link>
+                      </motion.li>
+                    ))}
+                  </ul>
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    <Link href="/#order" onClick={jump("order")} className="loud-btn loud-btn-pop">Order now</Link>
+                    <Link href="/#sample-kit" onClick={jump("sample-kit")} className="loud-btn loud-btn-orange">Free sample kit</Link>
+                  </div>
+                  <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-fg2">
+                    {LEGAL.map(([doc, label]) => <li key={doc}><LegalLink doc={doc} className="link-line">{label}</LegalLink></li>)}
+                  </ul>
+                </motion.nav>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
+
     </header>
   );
 }

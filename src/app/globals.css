@@ -242,6 +242,9 @@ html.motion-ok [data-reveal] { visibility: hidden; }
 .loud-btn-pop:hover { transform: translate(2px, 2px); background: var(--pw-yellow-shade); box-shadow: 4px 4px 0 0 var(--pw-ink); }
 .loud-btn-pop:active { transform: translate(6px, 6px); box-shadow: 0 0 0 0 var(--pw-ink); }
 .loud-btn-outline:hover { background: var(--pw-ink); color: #fff; }
+.loud-btn-orange { padding-inline: 24px; background: var(--pw-orange); color: var(--pw-ink); box-shadow: 6px 6px 0 0 var(--pw-ink); }
+.loud-btn-orange:hover { transform: translate(2px, 2px); background: var(--pw-orange-shade); box-shadow: 4px 4px 0 0 var(--pw-ink); }
+.loud-btn-orange:active { transform: translate(6px, 6px); box-shadow: 0 0 0 0 var(--pw-ink); }
 .loud-btn-ink { min-height: 44px; padding: 0 20px; background: var(--pw-ink); color: #fff; font-size: 13px; }
 .loud-btn-ink:hover { background: var(--pw-pink-shade); border-color: var(--pw-pink-shade); }
 .loud-round { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 2px solid var(--pw-ink); border-radius: 999px; background: #fff; color: var(--pw-ink); transition: background-color 140ms cubic-bezier(.2,.8,.2,1); }

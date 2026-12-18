@@ -172,7 +172,7 @@ export default function Configurator() {
               transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
               className={`pw-blob absolute left-1/2 top-1/2 border-2 border-ink h-[180px] w-[180px] -translate-x-1/2 sm:h-[280px] sm:w-[280px] -translate-y-1/2 md:h-[360px] md:w-[360px] ${config.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}
             />
-            <PouchView zipper={product.zipper} finish={config.finish} size={config.size} artFront={art.front} artBack={art.back} spin={spin} className="relative h-[250px] sm:h-[400px] md:h-[500px]" />
+            <PouchView zipper={product.zipper} finish={config.finish} size={config.size} artFront={art.front} artBack={art.back} spin={spin} className="relative h-[300px] sm:h-[400px] md:h-[500px]" />
             <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">
               {([["W", dims.w], ["H", dims.h], ["Gusset", dims.g]] as const).map(([k, v]) => (
                 <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "Gusset" ? <><span className="sm:hidden">G</span><span className="max-sm:hidden">Gusset</span></> : k}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden"> mm</span></dd></div>
@@ -350,7 +350,7 @@ export default function Configurator() {
         </div>
 
         {/* Back / Next. On phones it sticks to the bottom of the screen with the live total, so the next step is always one tap away. */}
-        <div className="sticky bottom-0 z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[calc(92px+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
+        <div className="sticky bottom-0 z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
           <div className="mb-3 flex items-baseline justify-between gap-3 sm:hidden">
             <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">Total{pending ? " · updating" : ""}</span>
             <span className="text-right">

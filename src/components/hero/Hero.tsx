@@ -31,7 +31,7 @@ function Taglines() {
   return (
     <div className="mt-4 max-w-[560px] sm:mt-7">
       <ul className="sr-only">{TAGLINES.map(t => <li key={t}>{t}</li>)}</ul>
-      <div aria-hidden className="loud-card relative flex min-h-[58px] items-center overflow-hidden !bg-white px-4 py-2.5 sm:min-h-[64px] sm:px-5 sm:py-3">
+      <div aria-hidden className="loud-card relative flex min-h-[68px] items-center overflow-hidden !bg-white px-4 pb-3.5 pt-2.5 sm:min-h-[64px] sm:pb-3 sm:px-5 sm:py-3">
         <AnimatePresence mode="wait" initial={false}>
           <motion.p key={i} initial={{ y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -26, opacity: 0 }}
             transition={{ duration: 0.32, ease: [0.34, 1.56, 0.64, 1] }}
@@ -124,7 +124,7 @@ export default function Hero() {
             </p>
             <div className="mt-4 grid gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
               <a href="#order" onClick={glide("order")} className="loud-btn loud-btn-pop max-sm:justify-center">Order your pouch <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
-              <a href="#sample-kit" onClick={glide("sample-kit")} className="loud-btn loud-btn-outline max-sm:justify-center">Get a free sample kit <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
+              <a href="#sample-kit" onClick={glide("sample-kit")} className="loud-btn loud-btn-orange max-sm:justify-center">Get a free sample kit <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
             </div>
           </div>
         </div>

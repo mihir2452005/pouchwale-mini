@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>
-      <body className="min-h-screen max-[859px]:pb-[92px]">
+      <body className="min-h-screen">
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">
