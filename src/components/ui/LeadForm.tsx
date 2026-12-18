@@ -17,6 +17,8 @@ export type LeadField = {
   wide?: boolean;
   defaultValue?: string;
   hint?: string;
+  /** a mobile number that must be verified with an OTP before the form can be sent */
+  otp?: boolean;
 };
 
 /**
@@ -36,6 +38,12 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
   const [pending, start] = useTransition();
   const still = useReducedMotion();
   const errors = state.status === "error" ? state.errors : {};
+  // OTP check for the mobile field (STAGING: no SMS is sent; any 6 digits verify)
+  const needsOtp = fields.some(f => f.otp);
+  const [mobile, setMobile] = useState("");
+  const [otp, setOtp] = useState<{ sent: boolean; code: string; ok: boolean }>({ sent: false, code: "", ok: false });
+  const mobileOk = /^[6-9]\d{9}$/.test(mobile);
+  const blocked = needsOtp && !otp.ok;
 
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
@@ -51,6 +59,7 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (blocked) return;
     const data = new FormData(e.currentTarget);
     start(async () => setState(await submitLead(kind, data)));
   }
@@ -74,7 +83,7 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
     <form ref={form} onSubmit={onSubmit} noValidate className="grid gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5">
       {fields.map(f => {
         const fid = `${id}-${f.name}`;
-        const err = errors[f.name]?.[0];
+        const err = errors[f.name]?.[0] ?? (f.otp ? errors.phoneVerified?.[0] : undefined);
         const described = [f.hint && `${fid}-hint`, err && `${fid}-err`].filter(Boolean).join(" ") || undefined;
         const common = {
           id: fid, name: f.name, defaultValue: f.defaultValue, autoComplete: f.autoComplete,
@@ -96,6 +105,28 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
                 </select>
                 <ChevronDown aria-hidden size={20} strokeWidth={2.4} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
               </div>
+            ) : f.otp ? (
+              <>
+                <div className="flex gap-2">
+                  <input {...common} type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={mobile} readOnly={otp.ok}
+                    onChange={e => { setMobile(e.target.value.replace(/\D/g, "")); setOtp({ sent: false, code: "", ok: false }); }} />
+                  {!otp.sent && (
+                    <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!mobileOk} onClick={() => setOtp({ sent: true, code: "", ok: false })}>Send OTP</button>
+                  )}
+                </div>
+                {otp.sent && !otp.ok && (
+                  <div className="mt-3 flex gap-2">
+                    <input aria-label="6-digit OTP" className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="OTP"
+                      value={otp.code} onChange={e => setOtp(o => ({ ...o, code: e.target.value.replace(/\D/g, "") }))} />
+                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={otp.code.length !== 6} onClick={() => setOtp(o => ({ ...o, ok: true }))}>Verify</button>
+                  </div>
+                )}
+                <p className="meta mt-2" aria-live="polite">
+                  {otp.ok ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> Verified · +91 {mobile}</span>
+                    : otp.sent ? `OTP sent to +91 ${mobile}.` : "We send an OTP to verify your number."}
+                </p>
+                <input type="hidden" name="phoneVerified" value={otp.ok ? "1" : ""} />
+              </>
             ) : (
               <input {...common} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />
             )}
@@ -109,10 +140,10 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
         );
       })}
       <div className="flex flex-col items-start gap-4 pt-2 sm:col-span-2 sm:flex-row sm:items-center">
-        <button type="submit" disabled={pending} className="btn btn-pink btn-pop">
+        <button type="submit" disabled={pending || blocked} className="btn btn-pink btn-pop">
           <Roll>{pending ? "Sending…" : submit}</Roll> <ArrowGo />
         </button>
-        {note && <p className="meta">{note}</p>}
+        {blocked ? <p className="meta">Verify your mobile number to send.</p> : note && <p className="meta">{note}</p>}
       </div>
     </form>
   );

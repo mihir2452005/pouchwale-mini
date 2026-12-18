@@ -207,22 +207,6 @@ body {
 .digit-strip { display: flex; flex-direction: column; transform: translateY(calc(var(--d, 0) * -5%)); }
 .digit-strip > span { height: 1em; display: block; text-align: center; }
 
-/* pointer follower (components/ui/Cursor.tsx): a dot that becomes a labelled badge over [data-cursor] elements.
-   The system cursor stays on; this only adds a hint, so it never blocks clicks or text selection. */
-.pw-cursor { position: fixed; left: 0; top: 0; z-index: var(--pw-z-cursor); pointer-events: none; visibility: hidden; opacity: 0; }
-.pw-cursor-badge {
-  display: grid; place-items: center; width: 72px; height: 72px; margin: -36px 0 0 -36px;
-  border: 1px solid var(--pw-ink); border-radius: 999px; background: var(--pw-ink);
-  font: 700 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.04em; color: var(--pw-ink);
-  transform: scale(0.14);
-  transition: transform var(--pw-dur-base) var(--pw-ease-bounce), background-color var(--pw-dur-micro) var(--pw-ease), opacity var(--pw-dur-micro) var(--pw-ease);
-}
-.pw-cursor-badge > span { opacity: 0; transition: opacity var(--pw-dur-micro) var(--pw-ease); }
-.pw-cursor[data-state="action"] .pw-cursor-badge { opacity: 0; }
-.pw-cursor:is([data-state="explore"], [data-state="drag"], [data-state="view"]) .pw-cursor-badge { transform: scale(1) translate(44px, 44px); background: var(--pw-yellow); box-shadow: var(--pw-shadow-md); }
-.pw-cursor:is([data-state="explore"], [data-state="drag"], [data-state="view"]) .pw-cursor-badge > span { opacity: 1; }
-.pw-cursor.is-down .pw-cursor-badge { background: var(--pw-pink); }
-
 /* elements GSAP reveals start hidden only when JS + motion are on */
 html.motion-ok [data-reveal] { visibility: hidden; }
 

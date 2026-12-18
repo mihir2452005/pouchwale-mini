@@ -67,7 +67,7 @@ function Rig({ ref, spin }: { ref: Ref<RigHandle>; spin?: RefObject<number> }) {
 
   return (
     <OrbitControls ref={controls} makeDefault enablePan={false} enableDamping dampingFactor={0.09} rotateSpeed={0.85} zoomSpeed={0.7}
-      minDistance={NEAR} maxDistance={FAR} minPolarAngle={Math.PI * 0.3} maxPolarAngle={Math.PI * 0.6}
+      minDistance={NEAR} maxDistance={FAR} minPolarAngle={0.01} maxPolarAngle={Math.PI - 0.01}
       onStart={() => { goal.current = null; }} />
   );
 }
@@ -84,14 +84,14 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
   const wrap = useRef<HTMLDivElement>(null);
 
   // Wheel scrolls the page, not the camera: zoom is on the buttons, on pinch, and on Ctrl + wheel.
-  // Vertical swipes also stay with the page, so the preview never traps a phone user.
+  // Swipes on the preview turn the pouch every way, up and down too (the page scrolls from outside the preview).
   useEffect(() => {
     const el = wrap.current;
     if (!el || !webgl) return;
     const onWheel = (e: WheelEvent) => { if (!e.ctrlKey) e.stopPropagation(); };
     el.addEventListener("wheel", onWheel, { capture: true });
     const canvas = el.querySelector("canvas");
-    const id = requestAnimationFrame(() => { if (canvas) canvas.style.touchAction = "pan-y"; });
+    const id = requestAnimationFrame(() => { if (canvas) canvas.style.touchAction = "none"; });
     return () => { el.removeEventListener("wheel", onWheel, { capture: true }); cancelAnimationFrame(id); };
   }, [webgl]);
 
@@ -100,7 +100,7 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
   return (
     <div ref={wrap} className={`relative ${className}`}>
       <div className="h-full w-full cursor-grab active:cursor-grabbing" data-cursor="drag" data-lenis-prevent-touch
-        role="img" aria-label="Illustrative 3D preview of your pouch. Drag to rotate.">
+        role="img" aria-label="Illustrative 3D preview of your pouch. Drag any way to turn it.">
         {webgl && (
           <Canvas flat dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}
             camera={{ fov: 32, position: [Math.sin(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar), Math.cos(HOME.polar) * HOME.distance, Math.cos(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar)] }}>

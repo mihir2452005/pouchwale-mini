@@ -6,7 +6,7 @@ import { cutArtwork, readArtwork, type Artwork, type CutOptions } from "@/lib/ar
 import { useSearchParams } from "next/navigation";
 import { openCart } from "@/store/ui";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, FileUp, RotateCcw, ShoppingBag, Upload, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileUp, ShoppingBag, Upload, X } from "lucide-react";
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
@@ -17,7 +17,7 @@ import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 
-const STEPS = ["Pouch", "Finish", "Size", "Quantity", "Artwork", "Review"] as const;
+const STEPS = ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"] as const;
 
 type Side = "front" | "back";
 const SIDES: Side[] = ["front", "back"];
@@ -52,7 +52,6 @@ export default function Configurator() {
   const reading = useRef<Record<Side, number>>({ front: 0, back: 0 }); // newest file per side wins
   const sources = useRef(new Map<number, Artwork>()); // files already read, so they can be re-cut without reading again
   const sourceId = useRef(0);
-  const [draftCut, setDraftCut] = useState<{ id: number; cut: number } | null>(null);
 
   // Price always comes from the server.
   useEffect(() => {
@@ -60,7 +59,7 @@ export default function Configurator() {
   }, [config]);
 
   // Each step turns the pouch to show something different.
-  useEffect(() => { spin.current = [0.35, 0.7, -0.5, 0.35, 0, Math.PI][step]; }, [step]);
+  useEffect(() => { spin.current = [0.35, -0.5, 0.7, 0.35, 0, Math.PI][step]; }, [step]);
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
   const stepsTop = useRef<HTMLDivElement>(null);
@@ -143,28 +142,15 @@ export default function Configurator() {
     face(sides[sides.length - 1]);
   };
 
-  /** The customer corrects how the file is read: one side or front + back, which is which, where the split is. */
-  const relayout = (patch: Partial<CutOptions>) => {
-    const c = art[side];
-    if (!c?.src) return;
-    void apply(c.src.id, c.name.replace(/ \((front|back)\)$/, ""), side, { ...c.src.opts, ...patch });
-  };
   const remove = (s: Side) => {
     reading.current[s]++;
     if (art[s]?.url) URL.revokeObjectURL(art[s]!.url!);
     setArt(a => ({ ...a, [s]: null }));
   };
-  const place = (s: Side, p: Partial<typeof PLACED>) => setArt(a => (a[s] ? { ...a, [s]: { ...a[s]!, ...p } } : a));
   const hasArt = !!(art.front || art.back);
   const artworkName = hasArt
     ? SIDES.filter(s => art[s]).map(s => `${s === "front" ? "Front" : "Back"}: ${art[s]!.name}`).join(" · ")
     : undefined;
-  const current = art[side];
-  // the layout controls for the selected side's file
-  const layout = current?.src && !current.busy
-    ? { ...current.src, cut: draftCut?.id === current.src.id ? draftCut.cut : current.src.opts.cut }
-    : null;
-
   const addToCart = () => {
     add(config, artworkName);
     setAdded(true);
@@ -193,7 +179,7 @@ export default function Configurator() {
               ))}
             </dl>
           </div>
-          <figcaption className="meta mt-3 text-[13px] sm:mt-5"><span className="sm:hidden">Sizes in mm. </span>Illustrative 3D preview: drag to rotate. Printed colours and finish can differ from your screen.</figcaption>
+          <figcaption className="meta mt-3 text-[13px] sm:mt-5"><span className="sm:hidden">Sizes in mm. </span>Illustrative 3D preview: drag any way to turn it. Plain white bottom gusset. Printed colours and finish can differ from your screen.</figcaption>
         </figure>
 
         <div className="stamp mt-6 hidden items-end justify-between gap-4 p-5 sm:flex md:p-6">
@@ -238,29 +224,35 @@ export default function Configurator() {
               transition={{ type: "spring", stiffness: 380, damping: 34 }}
             >
               {step === 0 && (
-                <Step title="Pick your pouch" sub="Both stand on the shelf. The zipper keeps the product fresh after opening.">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {PRODUCTS.map(p => (
-                      <Choice key={p.id} on={config.product === p.id} onClick={() => set("product", p.id)} title={p.name} body={p.tagline} foot={p.bestFor} />
-                    ))}
+                <Step title="Pick your pouch" sub="A stand-up pouch that stands tall on any shelf. Add a zipper to keep the product fresh after opening.">
+                  <div className="grid gap-4 sm:max-w-[420px]">
+                    <Choice on onClick={() => {}} title={PRODUCTS[0].name} body={PRODUCTS[0].tagline} foot={PRODUCTS[0].bestFor} />
+                    <label className="flex cursor-pointer items-center gap-4 rounded-[20px] border-2 border-ink bg-white p-4 shadow-pw-md transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint sm:p-5">
+                      <input type="checkbox" className="h-6 w-6 shrink-0 accent-pink" checked={product.zipper}
+                        onChange={e => set("product", e.target.checked ? "standup-zipper" : "standup")} />
+                      <span>
+                        <span className="block text-[17px] font-extrabold">Add a zipper</span>
+                        <span className="meta mt-0.5 block">{PRODUCTS[1].tagline}</span>
+                      </span>
+                    </label>
                   </div>
                 </Step>
               )}
               {step === 1 && (
-                <Step title="Choose a finish" sub="Two different materials, each with its own price.">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {FINISHES.map(f => (
-                      <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={f.name} body={f.note} />
-                    ))}
-                  </div>
-                </Step>
-              )}
-              {step === 2 && (
                 <Step title="Choose a size" sub="Width × height × bottom gusset. An artwork template is available for every size.">
                   <div className="grid gap-4 sm:grid-cols-3">
                     {SIZES.map(s => (
                       <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={s.name}
                         body={`${s.dims.w} × ${s.dims.h} × ${s.dims.g} mm`} />
+                    ))}
+                  </div>
+                </Step>
+              )}
+              {step === 2 && (
+                <Step title="Choose a finish" sub="Two different materials, each with its own price.">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {FINISHES.map(f => (
+                      <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={f.name} body={f.note} />
                     ))}
                   </div>
                 </Step>
@@ -320,72 +312,14 @@ export default function Configurator() {
                     })}
                   </div>
 
-                  {current && (
-                    <div className="panel mt-4 p-4 sm:p-5">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-[13px] font-extrabold uppercase tracking-[0.04em]">Adjust {side} artwork</p>
-                        {current.exact && (
-                          <button type="button" className="link-action text-[13px]" onClick={() => place(side, PLACED)}>
-                            <RotateCcw size={14} strokeWidth={2.6} /> Reset
-                          </button>
-                        )}
-                      </div>
-                      {current.busy ? (
-                        <p className="meta mt-2">Reading the file…</p>
-                      ) : current.exact ? (
-                        <div className="mt-3 grid gap-3">
-                          {layout && (
-                              <div className="grid gap-3 border-b-2 border-ink pb-4">
-                                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="What this file shows">
-                                  <span className="mr-1 text-[14px] font-bold">This file shows</span>
-                                  {([["One side", false], ["Front + back", true]] as const).map(([label, v]) => (
-                                    <button key={label} type="button" aria-pressed={layout.opts.split === v} onClick={() => relayout({ split: v })}
-                                      className={`rounded-full border-2 border-ink px-3 py-1 text-[12px] font-extrabold uppercase transition-colors ${layout.opts.split === v ? "bg-ink text-white" : "bg-white hover:bg-yellow-tint"}`}>
-                                      {label}
-                                    </button>
-                                  ))}
-                                </div>
-                                {layout.opts.split && (
-                                  <>
-                                    <button type="button" className="link-action justify-self-start text-[13px]" onClick={() => relayout({ swap: !layout.opts.swap })}>
-                                      <ArrowLeftRight size={14} strokeWidth={2.6} /> Swap front and back
-                                    </button>
-                                    {!layout.twoPages && (
-                                      <label className="grid grid-cols-[96px_1fr] items-center gap-3 text-[14px] font-bold">
-                                        {layout.opts.axis === "x" ? "Split line" : "Split (top / bottom)"}
-                                        <input type="range" min={0.15} max={0.85} step={0.005} value={layout.cut} className="accent-pink"
-                                          onChange={e => { const v = Number(e.target.value); setDraftCut({ id: layout.id, cut: v }); relayout({ cut: v }); }} />
-                                      </label>
-                                    )}
-                                  </>
-                                )}
-                                <p className="meta">
-                                  {layout.opts.split
-                                    ? layout.twoPages ? "Page 1 is the front, page 2 the back." : "We split this file into a front and a back. Not right? Move the split line, swap them, or choose One side."
-                                    : "Is this a picture of both sides? Choose Front + back."}
-                                </p>
-                              </div>
-                          )}
-                          {([["Size", "scale", 0.3, 2.5], ["Left / right", "x", -0.5, 0.5], ["Up / down", "y", -0.5, 0.5]] as const).map(([label, k, min, max]) => (
-                            <label key={k} className="grid grid-cols-[96px_1fr] items-center gap-3 text-[14px] font-bold">
-                              {label}
-                              <input type="range" min={min} max={max} step={0.01} value={current[k]} className="accent-pink"
-                                onChange={e => place(side, { [k]: Number(e.target.value) })} />
-                            </label>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="meta mt-2">Browsers can&rsquo;t draw this file type, so the pouch shows a &ldquo;file received&rdquo; panel. Our artwork team will open it and send you a proof.</p>
-                      )}
-                    </div>
-                  )}
                 </Step>
               )}
               {step === 5 && (
                 <Step title="Review your pouch" sub="Prices are checked again on our server at checkout.">
                   <dl className="panel divide-y-2 divide-ink">
                     {[
-                      ["Pouch", product.name], ["Finish", FINISHES.find(f => f.id === config.finish)!.name], ["Size", SIZES.find(s => s.id === config.size)!.name],
+                      ["Pouch", product.name], ["Size", SIZES.find(s => s.id === config.size)!.name], ["Finish", FINISHES.find(f => f.id === config.finish)!.name],
+                      ["Bottom gusset", "Plain white"],
                       ["Quantity", `${config.qty.toLocaleString("en-IN")} pcs (±${QTY_TOLERANCE})`], ["Artwork", artworkName ?? "Upload after payment"],
                       ["Subtotal", quote ? inr(quote.subtotal) : "—"], [`GST (${quote ? quote.gstRate * 100 : 18}%)`, quote ? inr(quote.gst) : "—"],
                       ["Shipping", quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "—"],
@@ -399,6 +333,7 @@ export default function Configurator() {
                       <dd className="h-display text-[30px] tabular-nums">{quote ? inr(quote.total) : "—"}</dd>
                     </div>
                   </dl>
+                  <p className="meta mt-4">We give a plain white bottom gusset on every pouch — your artwork prints on the front and back.</p>
                   <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || !quote} className="btn btn-pink btn-pop mt-6 w-full">
                     {added ? <><Check size={18} strokeWidth={3} /> Added — opening cart</> : <><ShoppingBag size={18} strokeWidth={2.6} /> Add to cart</>}
                   </motion.button>

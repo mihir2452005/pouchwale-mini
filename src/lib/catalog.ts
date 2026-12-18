@@ -54,7 +54,7 @@ export const finishOf = (id: FinishId) => FINISHES.find(f => f.id === id)!;
 export const sizeOf = (id: SizeId) => SIZES.find(s => s.id === id)!;
 
 export const describe = (c: Config) =>
-  `${productOf(c.product).short} · ${finishOf(c.finish).name} · ${sizeOf(c.size).name} · ${c.qty.toLocaleString("en-IN")} pcs`;
+  `${productOf(c.product).short} · ${sizeOf(c.size).name} · ${finishOf(c.finish).name} · ${c.qty.toLocaleString("en-IN")} pcs`;
 
 export const inr = (paise: number) => {
   const whole = paise % 100 === 0;

@@ -8,7 +8,6 @@ import LegalDrawer from "@/components/legal/LegalDrawer";
 import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import PouchStage from "@/components/three/PouchStage";
-import Cursor from "@/components/ui/Cursor";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
 const mada = Mada({ variable: "--font-mada", subsets: ["latin"], weight: ["900"] });
@@ -46,7 +45,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <CartDrawer />
         <Suspense fallback={null}><LegalDrawer /></Suspense>
         <PouchStage />
-        <Cursor />
       </body>
     </html>
   );

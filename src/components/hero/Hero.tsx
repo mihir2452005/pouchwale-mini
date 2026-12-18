@@ -8,7 +8,6 @@ import DigitRoll from "@/components/pricing/DigitRoll";
 import { gsap, useGSAP } from "@/animations/gsap";
 import { DEFAULT_CONFIG, productOf } from "@/lib/catalog";
 import { scrollToId } from "@/components/layout/SmoothScroll";
-import WaveRibbon from "./WaveRibbon";
 
 /** Taglines that take turns under the headline (all of them stay readable to screen readers). */
 const TAGLINES = [
@@ -61,7 +60,7 @@ const FACTS = [
 
 /**
  * Slide 1, the intro, in the loud brand look: blue field, white capital headline, taglines that take turns,
- * the live 3D pouch on a pink blob, a ribbon of pouches riding a yellow wave, and the three facts on yellow.
+ * the three facts on a yellow strip across the top, and the live 3D pouch on a pink blob.
  */
 export default function Hero() {
   const root = useRef<HTMLElement>(null);
@@ -87,13 +86,25 @@ export default function Hero() {
         const cols = gsap.utils.toArray<HTMLElement>(".digit", row);
         tl.fromTo(cols, { "--d": 0 }, {
           "--d": (i: number) => Number(cols[i].dataset.d), duration: (i: number) => 1.1 + (cols.length - 1 - i) * 0.18, ease: "power3.out",
-        }, 0.9 + k * 0.08);
+        }, 0.15 + k * 0.08);
       });
     });
   }, { scope: root });
 
   return (
     <section id="intro" ref={root} className="loud relative flex min-h-[calc(100svh-78px)] flex-col overflow-hidden bg-blue text-ink">
+      {/* the three facts lead the page */}
+      <div className="border-b-2 border-ink bg-yellow">
+        <dl className="hero-facts container-pw grid grid-cols-3 gap-x-3 py-3 sm:gap-x-8 sm:py-4">
+          {FACTS.map(f => (
+            <div key={f.label} className="flex flex-col-reverse justify-end gap-1 sm:flex-row-reverse sm:items-center sm:justify-start sm:gap-4">
+              <dt className="loud-caps max-w-[190px] text-[11px] leading-[1.2] sm:text-[16px] sm:leading-[1.15] md:text-[18px]">{f.label}</dt>
+              <dd className="loud-display text-[34px] sm:text-[48px] md:text-[60px]"><DigitRoll value={f.value} /></dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
       <div className="container-pw grid flex-1 items-center gap-3 pb-4 pt-5 sm:gap-12 sm:pb-12 sm:pt-12 md:pb-14 md:pt-16 min-[961px]:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="min-w-0">
           <p className="hero-kicker loud-chip bg-yellow">Pouchwale Mini · Custom printed pouches</p>
@@ -131,18 +142,6 @@ export default function Hero() {
         </div>
       </div>
 
-      <div className="max-sm:hidden"><WaveRibbon /></div>
-
-      <div className="border-b-2 border-ink bg-yellow">
-        <dl className="hero-facts container-pw grid grid-cols-3 gap-x-3 py-4 sm:grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] sm:gap-x-8 sm:gap-y-6 sm:pb-[52px] sm:pt-2">
-          {FACTS.map(f => (
-            <div key={f.label} className="flex flex-col-reverse justify-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-4">
-              <dt className="loud-caps max-w-[190px] text-[11px] leading-[1.2] sm:text-[18px] sm:leading-[1.15] md:text-[20px]">{f.label}</dt>
-              <dd className="loud-display text-[38px] sm:text-[60px] md:text-[72px]"><DigitRoll value={f.value} /></dd>
-            </div>
-          ))}
-        </dl>
-      </div>
     </section>
   );
 }

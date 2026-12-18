@@ -5,7 +5,7 @@ import * as THREE from "three";
  *
  * Two film panels (front, back) that are welded flat along the side seals and the top seal,
  * bulge between them, and open into a boat-shaped base closed by a tucked bottom gusset.
- * Material groups: 0 = front panel + gusset, 1 = back panel.
+ * Material groups: 0 = front panel, 1 = back panel, 2 = bottom gusset (always plain white film).
  */
 export const BASE = { w: 160, h: 240, g: 90 }; // mm
 export const UNIT = 3.1 / BASE.h;               // medium pouch = 3.1 world units tall
@@ -82,7 +82,7 @@ function build(zipper: boolean) {
     const u = s * 2 - 1, k = t * 2 - 1;
     const tuck = 0.16 * (1 - k * k) * across(u, 0);
     return { p: [u * POUCH_W / 2, -POUCH_H / 2 + tuck, k * halfDepth(u, 0, false)], uv: [s, 0.004] };
-  }, false, 0);
+  }, false, 2);
 
   geo.setIndex(idx);
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

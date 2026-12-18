@@ -50,6 +50,7 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
   const body = useRef<THREE.Group>(null);
   const front = useRef<THREE.MeshPhysicalMaterial>(null);
   const back = useRef<THREE.MeshPhysicalMaterial>(null);
+  const gusset = useRef<THREE.MeshPhysicalMaterial>(null);
   const settled = useRef(false);
   const [sample, setSample] = useState<Maps | null>(null);
   const plain = useMemo(() => plainBack(), []);
@@ -85,7 +86,7 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
     }
     // finish change: the surface eases from one finish to the other instead of snapping
     const to = FINISH[finish], k = settled.current ? 1 - Math.exp(-dt * 5) : 1;
-    for (const m of [front.current, back.current]) {
+    for (const m of [front.current, back.current, gusset.current]) {
       if (!m) continue;
       m.roughness += (to.roughness - m.roughness) * k;
       m.clearcoat += (to.clearcoat - m.clearcoat) * k;
@@ -101,6 +102,8 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
           clearcoatRoughness={0.12} metalness={0} side={THREE.DoubleSide} />
         <meshPhysicalMaterial ref={back} attach="material-1" map={backMap} bumpMap={sample?.bump ?? null} bumpScale={1.2}
           clearcoatRoughness={0.12} metalness={0} side={THREE.DoubleSide} />
+        {/* bottom gusset: plain white film, never printed */}
+        <meshPhysicalMaterial ref={gusset} attach="material-2" color="#ffffff" emissive="#ffffff" emissiveIntensity={0.35} clearcoatRoughness={0.12} metalness={0} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );

@@ -23,6 +23,7 @@ const SCHEMAS = {
     address: z.string().trim().min(10, { error: "Add your full address" }).max(400),
     pincode: z.string().trim().regex(/^\d{6}$/, { error: "Enter a 6-digit pincode" }),
     product: z.string().trim().max(200).optional(),
+    phoneVerified: z.literal("1", { error: "Verify your mobile number with the OTP" }),
   }),
 };
 

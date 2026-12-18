@@ -10,7 +10,7 @@ const IN_KIT = [
 
 const FIELDS: LeadField[] = [
   { name: "name", label: "Your name", autoComplete: "name" },
-  { name: "phone", label: "Mobile number", type: "tel", autoComplete: "tel-national" },
+  { name: "phone", label: "Mobile number", type: "tel", autoComplete: "tel-national", otp: true },
   { name: "address", label: "Where should we send it?", type: "textarea", autoComplete: "street-address", wide: true },
   { name: "pincode", label: "Pincode", autoComplete: "postal-code" },
   { name: "email", label: "Email", type: "email", autoComplete: "email", optional: true },
@@ -26,7 +26,7 @@ export default function SampleKit() {
           <p className="loud-chip bg-yellow">Free sample kit</p>
           <h2 className="pw-mega mt-3.5 text-white max-sm:!text-[40px] sm:mt-5">Feel it <span className="text-yellow">before</span> you print it.</h2>
           <p className="mt-3 max-w-[48ch] text-[16px] font-bold leading-[1.45] text-white sm:mt-6 sm:text-[19px] md:text-[20px]">
-            Hold the real thing before you order. We post you a kit of our pouches — free.
+            Order your free sample kit now.
           </p>
 
           <ul className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-9 sm:grid-cols-1 sm:gap-4">
