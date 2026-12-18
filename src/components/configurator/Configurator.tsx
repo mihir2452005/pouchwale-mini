@@ -272,8 +272,7 @@ export default function Configurator() {
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
                   <div className="grid gap-4 sm:grid-cols-3">
                     {QUANTITIES.map(q => (
-                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`}
-                        body={`${(q - QTY_TOLERANCE).toLocaleString("en-IN")}–${(q + QTY_TOLERANCE).toLocaleString("en-IN")} delivered`} />
+                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`} />
                     ))}
                   </div>
                 </Step>
@@ -388,7 +387,7 @@ function Step({ title, sub, children }: { title: string; sub: string; children: 
   );
 }
 
-function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () => void; title: string; body: string; foot?: string }) {
+function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () => void; title: string; body?: string; foot?: string }) {
   return (
     <motion.button
       type="button" onClick={onClick} aria-pressed={on} whileHover={{ y: -2 }} whileTap={{ y: 2 }}
@@ -399,7 +398,7 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
       <span className="h-display block pr-8 text-[22px] sm:text-[26px]">{title}</span>
-      <span className="mt-2.5 block text-[16px] font-bold">{body}</span>
+      {body && <span className="mt-2.5 block text-[16px] font-bold">{body}</span>}
       {foot && <span className="meta mt-2 block">{foot}</span>}
     </motion.button>
   );
