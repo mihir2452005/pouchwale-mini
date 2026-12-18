@@ -200,7 +200,7 @@ export const CONTENT = {
         { title: "Dispatched", body: "Courier name and AWB number shared." },
       ], { fixedCount: true }),
       dispatchBy: text("“Dispatch by” label", "Dispatch by"),
-      demoNote: text("Note under the tracker", "Demo status: live stages and dates will come from the order system.", "Leave empty to hide."),
+      demoNote: text("Note under the tracker", "", "Leave empty to hide."),
     },
   },
   legal: {

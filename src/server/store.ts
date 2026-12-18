@@ -128,3 +128,19 @@ export async function trackStep(type: FunnelEvent, once = true) {
     log("warn", "trackStep failed", { type, err: String(err) });
   }
 }
+
+/**
+ * What the shop's order tracker shows. Both the order number and the mobile it was placed with must match,
+ * so a guessed order number reveals nothing. The dispatch clock starts at the first "artwork approved" event.
+ */
+export async function getOrderTracking(code: string, mobile: string) {
+  const db = getDb();
+  const o = schema.orders;
+  const [order] = await db.select({ id: o.id, status: o.status, courier: o.courier, awb: o.awb })
+    .from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
+  if (!order) return null;
+  const e = schema.orderEvents;
+  const [approved] = await db.select({ at: e.createdAt }).from(e)
+    .where(sql`${e.orderId} = ${order.id} and ${e.status} = 'artwork_approved'`).orderBy(e.createdAt).limit(1);
+  return { status: order.status, courier: order.courier, awb: order.awb, approvedAt: approved?.at.toISOString() ?? null };
+}
