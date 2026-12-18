@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight, Sparkle } from "lucide-react";
 import PouchAnchor from "@/components/three/PouchAnchor";
-import DigitRoll from "@/components/pricing/DigitRoll";
 import { gsap, useGSAP } from "@/animations/gsap";
 import { DEFAULT_CONFIG, productOf } from "@/lib/catalog";
 import { scrollToId } from "@/components/layout/SmoothScroll";
@@ -28,9 +27,9 @@ function Taglines() {
   }, [still, TAGLINES.length]);
   if (!TAGLINES.length) return null;
   return (
-    <div className="mt-4 max-w-[560px] sm:mt-7">
+    <div className="mt-[min(16px,2svh)] max-w-[560px] sm:mt-[min(28px,3svh)]">
       <ul className="sr-only">{TAGLINES.map(t => <li key={t}>{t}</li>)}</ul>
-      <div aria-hidden className="loud-card relative flex min-h-[68px] items-center overflow-hidden !bg-white px-4 pb-3.5 pt-2.5 sm:min-h-[64px] sm:pb-3 sm:px-5 sm:py-3">
+      <div aria-hidden className="loud-card relative flex min-h-[min(68px,9svh)] items-center overflow-hidden !bg-white px-4 pb-3.5 pt-2.5 sm:min-h-[64px] sm:pb-3 sm:px-5 sm:py-3">
         <AnimatePresence mode="wait" initial={false}>
           <motion.p key={i} initial={{ y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -26, opacity: 0 }}
             transition={{ duration: 0.32, ease: [0.34, 1.56, 0.64, 1] }}
@@ -53,8 +52,31 @@ const glide = (id: string) => (e: MouseEvent) => {
 };
 
 /**
+ * Black ticker that runs right to left forever, a yellow star between each fact (Admin → Website content → Slide 1).
+ * Two copies of the row slide by one copy's width, so the loop has no seam. Holds still when motion is reduced.
+ */
+function Ticker({ facts }: { facts: string[] }) {
+  if (!facts.length) return null;
+  const row = (copy: number) => (
+    <ul aria-hidden={copy > 0 || undefined} className="flex shrink-0 items-center">
+      {facts.map((f, k) => (
+        <li key={k} className="flex items-center whitespace-nowrap">
+          <span className="loud-caps px-5 text-[13px] text-white sm:px-7 sm:text-[16px]">{f}</span>
+          <Sparkle size={18} strokeWidth={0} fill="currentColor" aria-hidden className="shrink-0 text-yellow" />
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="hero-ticker relative shrink-0 overflow-hidden border-t-2 border-ink bg-ink py-2.5 sm:py-3.5">
+      <div className="pw-marquee flex w-max">{row(0)}{row(1)}</div>
+    </div>
+  );
+}
+
+/**
  * Slide 1, the intro, in the loud brand look: blue field, white capital headline, taglines that take turns,
- * the three facts on a yellow strip across the top, and the live 3D pouch on a pink blob.
+ * the live 3D pouch on an orange blob, and a black ticker of facts along the foot. It fits one screen.
  */
 export default function Hero() {
   const root = useRef<HTMLElement>(null);
@@ -64,7 +86,7 @@ export default function Hero() {
   const product = { ...productOf("standup-zipper"), ...useNames().product("standup-zipper") };
   const fill = useFill();
   const { hero } = useContent();
-  const FACTS = hero.facts.map(f => ({ value: f.value.replace(/\D/g, "") || "0", label: fill(f.label) }));
+  const FACTS = hero.ticker.map(s => fill(s)).filter(Boolean);
 
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
@@ -77,36 +99,20 @@ export default function Hero() {
         .from(".hero-blob", { scale: 0, duration: 0.6, ease: "back.out(1.6)" }, 0.2)
         .call(() => setPouchIn(true), undefined, 0.55)
         .from(".hero-seal", { scale: 0, rotate: -50, autoAlpha: 0, duration: 0.7, ease: "back.out(1.8)" }, 0.35)
-        .from(".hero-tag", { scale: 0, autoAlpha: 0, duration: 0.36, stagger: 0.1, ease: "back.out(2)" }, 0.7);
-
-      // each fact rolls in from 0; the left column travels longest, so the number settles right to left
-      gsap.utils.toArray<HTMLElement>(".hero-facts .digits-row", root.current).forEach((row, k) => {
-        const cols = gsap.utils.toArray<HTMLElement>(".digit", row);
-        tl.fromTo(cols, { "--d": 0 }, {
-          "--d": (i: number) => Number(cols[i].dataset.d), duration: (i: number) => 1.1 + (cols.length - 1 - i) * 0.18, ease: "power3.out",
-        }, 0.15 + k * 0.08);
-      });
+        .from(".hero-tag", { scale: 0, autoAlpha: 0, duration: 0.36, stagger: 0.1, ease: "back.out(2)" }, 0.7)
+        .from(".hero-ticker", { yPercent: 100, duration: 0.5, ease: "power3.out" }, 0.3);
     });
   }, { scope: root });
 
   return (
-    <section id="intro" ref={root} className="loud relative flex min-h-[calc(100svh-78px)] flex-col overflow-hidden bg-blue text-ink">
-      {/* the three facts lead the page */}
-      <div className="border-b-2 border-ink bg-yellow">
-        <dl className="hero-facts container-pw grid grid-cols-3 gap-x-3 py-3 sm:gap-x-8 sm:py-4">
-          {FACTS.map((f, k) => (
-            <div key={k} className="flex flex-col-reverse justify-end gap-1 sm:flex-row-reverse sm:items-center sm:justify-start sm:gap-4">
-              <dt className="loud-caps max-w-[190px] text-[11px] leading-[1.2] sm:text-[16px] sm:leading-[1.15] md:text-[18px]">{f.label}</dt>
-              <dd className="loud-display text-[34px] sm:text-[48px] md:text-[60px]"><DigitRoll value={f.value} /></dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+    // exactly one screen tall under the header; everything inside scales with the screen height
+    <section id="intro" ref={root} className="loud relative flex h-[calc(100svh-78px)] min-h-[520px] flex-col overflow-hidden bg-blue text-ink">
+      <ul className="sr-only">{FACTS.map((f, k) => <li key={k}>{f}</li>)}</ul>
 
-      <div className="container-pw grid flex-1 items-center gap-3 pb-4 pt-5 sm:gap-12 sm:pb-12 sm:pt-12 md:pb-14 md:pt-16 min-[961px]:grid-cols-[1.05fr_1fr] lg:gap-16">
+      <div className="container-pw grid min-h-0 flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-12 sm:py-[min(48px,4svh)] min-[961px]:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="min-w-0">
-          <p className="hero-kicker loud-chip bg-yellow">{fill(hero.kicker)}</p>
-          <h1 className="hero-title loud-display mt-3.5 text-[44px] text-white sm:mt-5 sm:text-[clamp(48px,6.67vw,96px)]">
+          <p className="hero-kicker loud-chip bg-yellow max-sm:[@media(max-height:740px)]:hidden">{fill(hero.kicker)}</p>
+          <h1 className="hero-title loud-display mt-[min(14px,1.8svh)] text-[clamp(30px,5.4svh,44px)] text-white max-sm:[@media(max-height:740px)]:mt-0 sm:mt-[min(20px,2svh)] sm:text-[clamp(40px,min(6.67vw,10svh),96px)]">
             <span className="block">{hero.line1}</span>
             <span className="max-sm:inline sm:block">{hero.line2} </span>
             <span className="max-sm:inline sm:block">
@@ -115,10 +121,10 @@ export default function Hero() {
           </h1>
           <div className="hero-copy">
             <Taglines />
-            <p className="mt-6 hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px]">
+            <p className="mt-[min(24px,2.6svh)] hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px] [@media(max-height:760px)]:hidden">
               {fill(hero.copy)}
             </p>
-            <div className="mt-4 grid gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
+            <div className="mt-[min(16px,2svh)] grid gap-2.5 sm:mt-[min(32px,3.5svh)] sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
               <a href="#order" onClick={glide("order")} className="loud-btn loud-btn-pop max-sm:justify-center">{hero.ctaPrimary} <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
               <a href="#sample-kit" onClick={glide("sample-kit")} className="loud-btn loud-btn-orange max-sm:justify-center">{hero.ctaSecondary} <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
             </div>
@@ -127,8 +133,8 @@ export default function Hero() {
 
         {/* on one-column screens the pouch and the guarantee sticker come first */}
         <div className="min-w-0 max-[960px]:order-first">
-          <figure className="relative h-[240px] sm:h-[430px]">
-            <div aria-hidden className="absolute left-1/2 top-2 h-[220px] w-[min(250px,100%)] -translate-x-1/2 sm:top-3.5 sm:h-[400px] sm:w-[min(430px,100%)]">
+          <figure className="relative h-[min(240px,27svh)] sm:h-[min(430px,52svh)]">
+            <div aria-hidden className="absolute left-1/2 top-[4%] aspect-[1.1] h-[92%] max-w-full -translate-x-1/2">
               <div className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.7} rotY={0.32} turn={0}
@@ -142,6 +148,7 @@ export default function Hero() {
         </div>
       </div>
 
+      <Ticker facts={FACTS} />
     </section>
   );
 }
