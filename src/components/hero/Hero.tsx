@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowDown, ArrowRight, Sparkle } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import PouchAnchor from "@/components/three/PouchAnchor";
 import DigitRoll from "@/components/pricing/DigitRoll";
 import { gsap, useGSAP } from "@/animations/gsap";
@@ -81,7 +81,7 @@ export default function Hero() {
         .from(".hero-blob", { scale: 0, duration: 0.6, ease: "back.out(1.6)" }, 0.2)
         .call(() => setPouchIn(true), undefined, 0.55)
         .from(".hero-seal", { scale: 0, rotate: -50, autoAlpha: 0, duration: 0.7, ease: "back.out(1.8)" }, 0.35)
-        .from(".hero-tag, .hero-spark", { scale: 0, autoAlpha: 0, duration: 0.36, stagger: 0.1, ease: "back.out(2)" }, 0.7);
+        .from(".hero-tag", { scale: 0, autoAlpha: 0, duration: 0.36, stagger: 0.1, ease: "back.out(2)" }, 0.7);
 
       // each fact rolls in from 0; the left column travels longest, so the number settles right to left
       gsap.utils.toArray<HTMLElement>(".hero-facts .digits-row", root.current).forEach((row, k) => {
@@ -138,13 +138,10 @@ export default function Hero() {
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.7} rotY={0.32} turn={0}
               label={`Illustrative 3D preview of the ${product.name}`} className="absolute inset-0" />
             <figcaption className="hero-tag loud-chip absolute left-0 top-0 bg-white max-sm:!px-2.5 max-sm:!py-1 max-sm:!text-[10px]">Illustrative 3D preview</figcaption>
-            {/* the guarantee, front and centre: stamped over the pouch, above the 3D stage */}
-            <div className="hero-seal absolute -bottom-3 -left-1 z-40 w-[64%] max-w-[250px] -rotate-[8deg] sm:-bottom-10 sm:-left-8 sm:w-[66%] sm:max-w-[380px] lg:-left-8 lg:max-w-[440px]">
+            {/* the guarantee: a seal in the top-right corner, clear of the pouch */}
+            <div className="hero-seal absolute right-0 top-0 z-40 w-[30%] max-w-[110px] rotate-[8deg] sm:-right-2 sm:-top-2 sm:w-[32%] sm:max-w-[170px] lg:-right-4 lg:max-w-[180px]">
               <GuaranteeSeal className="block h-auto w-full" />
             </div>
-            <span aria-hidden className="hero-spark absolute right-[8%] top-[30px] text-yellow sm:right-[22%] sm:top-[52px]">
-              <Sparkle size={34} strokeWidth={1.6} stroke="#111111" fill="currentColor" className="pw-twinkle" />
-            </span>
           </figure>
         </div>
       </div>
