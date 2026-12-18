@@ -6,7 +6,7 @@ import { json, route } from "@/server/http";
 
 /**
  * GET /api/v1/content — all website text (public: it is on the website already).
- * GET /api/v1/content?section=faq — one section. Image fields hold a media id: fetch it from /api/v1/media/:id.
+ * GET /api/v1/content?section=hero — one section. Image fields hold a media id: fetch it from /api/v1/media/:id.
  */
 export const GET = route(async req => {
   await connection();

@@ -55,6 +55,8 @@ const spec = {
   paths: {
     "/health": { get: { summary: "Is the service and its database up?", responses: { 200: { description: "Up" }, 503: { description: "Database down" } } } },
     "/catalog": { get: { summary: "Products, sizes, finishes, company details and the price list (public)", responses: { 200: { description: "OK" } } } },
+    "/content": { get: { summary: "All website text as edited in the admin (public). Add ?section=hero for one section", parameters: [{ name: "section", in: "query", schema: { type: "string" } }], responses: { 200: { description: "OK" }, 404: { description: "No such section" } } } },
+    "/media/{id}": { get: { summary: "An uploaded image, such as the logo (public)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "The image" }, 404: { description: "Not found" } } } },
     "/orders": secured("orders:read", "List orders", list("Order"), filters),
     "/orders/{code}": secured("orders:read", "One order with its status history", { type: "object", properties: { data: { $ref: "#/components/schemas/Order" } } }, [{ name: "code", in: "path", required: true, schema: { type: "string" } }]),
     "/customers": secured("customers:read", "List customers with order totals", list("Customer"), [...filters, { name: "sort", in: "query", schema: { type: "string", enum: ["recent", "spent", "orders"] } }]),

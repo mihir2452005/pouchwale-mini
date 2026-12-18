@@ -26,7 +26,6 @@ export const isPermission = (p: string): p is Permission => p in PERMISSIONS;
 /** Read-only scopes an API key can carry (for other apps and pages that show Pouchwale Mini data). */
 export const API_SCOPES = {
   "catalog:read": "Products, sizes, finishes and prices",
-  "content:read": "Website text",
   "orders:read": "Orders",
   "customers:read": "Customers",
   "leads:read": "Sample kit requests and call-backs",

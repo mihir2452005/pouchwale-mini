@@ -1,7 +1,8 @@
 # Pouchwale Mini — backend, admin panel and API
 
-The shop (the three slides, its text, look and behaviour) is the frontend and is **not changed** by the backend.
-The backend sits behind it: the shop's own server functions (`src/app/actions.ts`, `src/app/lead-actions.ts`,
+The shop (the three slides, their look and behaviour) is the frontend. The backend sits behind it, and its
+**words and logo are editable from Admin → Website content** (see below); until something is edited the shop looks
+exactly as the frontend wrote it. the shop's own server functions (`src/app/actions.ts`, `src/app/lead-actions.ts`,
 `src/lib/pricing.ts`) keep their names, inputs and replies, and now save to PostgreSQL. Everything else is new:
 `/admin`, `/api/v1`, `src/server/`, `src/proxy.ts` and `drizzle/`.
 
@@ -60,13 +61,24 @@ Never commit real values; `.env.local` is ignored by git.
 | Customers | `customers.view` / `customers.update` | Everyone who ordered or asked for a sample kit (matched by mobile), totals, their orders and requests |
 | Sample kits | `leads.view` / `leads.update` | Kit requests with the posting address; mark contacted or closed |
 | Excel | `export.download` | The Excel button on Orders, Customers and Sample kits downloads exactly what the filters show |
+| Website content | `content.edit`, `media.manage` | Every word on the shop, the logo, product names, company details and the three policies (see below) |
 | Prices | `catalog.edit` | The 36-price list, GST and shipping. Quotes, carts and orders use it at once |
 | Admins & roles | `users.manage` | Add admins (one-time password), roles with a permission checklist, disable, reset passwords |
 | API keys | `apikeys.manage` | Create read-only keys with chosen scopes, revoke them |
 | Audit log | `audit.view` | Every admin change, with the value before and after |
 
-Pouch types, finishes, sizes, quantities, company details and all wording come from the shop's own
-`src/lib/catalog.ts` and components, so they are changed in the frontend, not in the admin panel.
+### Website content
+
+- Sections: browser title, logo & company details, menu, slide 1 (intro and guarantee seal), slide 2 (sample kit),
+  slide 3 (designer), pouch/finish/size names, cart, checkout, order tracking, policies.
+- `src/content/registry.ts` holds every field and its default, which is the frontend's own wording. The database
+  (`content_sections`) stores only what an admin changed; "Original wording" deletes the change.
+- Text can use `{days}`, `{tolerance}`, `{quantities}`, `{company}`, `{address}`, `{email}`, `{phone}`; policies also
+  take blank lines for paragraphs, `- ` for bullets and `[words](link)`.
+- Uploaded logos are stored in the database (`media`) and served from `/api/v1/media/{id}`.
+- A save shows on the shop at once (the page cache is refreshed by tag).
+- Still set in code (`src/lib/catalog.ts`): which pouches, sizes and quantities exist, the 9 days and ±200 rules,
+  and the layout and colours. A new frontend component's text needs a field in the registry to become editable.
 
 ## API v1
 
@@ -74,6 +86,7 @@ Pouch types, finishes, sizes, quantities, company details and all wording come f
 |---|---|
 | `GET /api/v1/health` | public |
 | `GET /api/v1/catalog` | public: products, finishes, sizes, quantities, company, rules, prices |
+| `GET /api/v1/content`, `/media/{id}` | public: the website text and uploaded images |
 | `GET /api/v1/orders`, `/orders/{code}` | key scope `orders:read` |
 | `GET /api/v1/customers`, `/customers/{id}` | key scope `customers:read` |
 | `GET /api/v1/leads` | key scope `leads:read` |
