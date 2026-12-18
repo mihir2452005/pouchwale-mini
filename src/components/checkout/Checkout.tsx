@@ -17,6 +17,8 @@ const POINTS = [
   { id: "cancel", text: "No refund on cancellation." },
 ] as const;
 type Ack = (typeof POINTS)[number]["id"];
+/** 15-character Indian GSTIN: state code, PAN, entity number, Z, check character */
+const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, cancel: false };
 
 
@@ -33,14 +35,15 @@ export default function Checkout() {
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
   const [verified, setVerified] = useState(false);
-  const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "" });
+  const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "", gst: "" });
   const [acks, setAcks] = useState(NONE);
   const agreed = POINTS.every(p => acks[p.id]);
   const left = POINTS.filter(p => !acks[p.id]).length;
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
-  const addressOk = form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
+  const gstOk = form.gst === "" || GSTIN.test(form.gst);
+  const addressOk = gstOk && form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
   const canPay = verified && addressOk && agreed && items.length > 0;
   const missing = !verified ? "Verify your mobile number to continue." : !addressOk ? "Add your delivery address to continue." : !agreed ? "Tick all four boxes to continue." : "";
 
@@ -128,6 +131,12 @@ export default function Checkout() {
                 <input className="field" autoComplete="address-level2" value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} /></label>
               <label><span className="field-label">Pincode</span>
                 <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "") }))} /></label>
+              <label className="sm:col-span-2"><span className="field-label">GST number <span className="normal-case tracking-normal">(optional)</span></span>
+                <input className={`field uppercase ${gstOk ? "" : "!border-pink-shade"}`} maxLength={15} placeholder="e.g. 24ABCDE1234F1Z5" aria-invalid={!gstOk || undefined} aria-describedby="gst-note"
+                  value={form.gst} onChange={e => setForm(f => ({ ...f, gst: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") }))} />
+                <span id="gst-note" className={`mt-2 block text-[13px] font-semibold ${gstOk ? "text-fg2" : "font-bold text-pink-shade"}`}>
+                  {gstOk ? "Add it to get a GST invoice for your business." : "Check the GST number: it has 15 characters, like 24ABCDE1234F1Z5."}
+                </span></label>
             </div>
           </Panel>
 

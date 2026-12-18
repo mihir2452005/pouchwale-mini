@@ -23,6 +23,8 @@ const CheckoutSchema = z.object({
   address: z.string().min(10),
   city: z.string().trim().min(2, "Add your city"),
   pincode: z.string().regex(/^\d{6}$/),
+  // optional: only checked when given
+  gst: z.union([z.literal(""), z.string().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Check the GST number")]).optional(),
   // the customer ticked all four boxes: colour, ±quantity, extras billed after dispatch, no refund on cancellation
   acks: z.object({ colour: z.literal(true), qty: z.literal(true), extras: z.literal(true), cancel: z.literal(true) }),
 });

@@ -344,7 +344,7 @@ export default function Configurator() {
         </div>
 
         {/* Back / Next. On phones it sticks to the bottom of the screen with the live total, so the next step is always one tap away. */}
-        <div className="sticky bottom-0 z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
+        <div className="sticky bottom-[88px] z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
           <div className="mb-3 flex items-baseline justify-between gap-3 sm:hidden">
             <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">Total{pending ? " · updating" : ""}</span>
             <span className="text-right">
