@@ -1,0 +1,66 @@
+import { DISPATCH_WORKING_DAYS } from "@/lib/catalog";
+
+/**
+ * The guarantee sticker: a pink starburst seal with a yellow ribbon —
+ * "Dispatch in 9 days, or 100% refund. Guaranteed." Drawn in code so it stays sharp at any size.
+ * The burst turns slowly (stopped when motion is reduced); the words stay still.
+ */
+const C = { x: 300, y: 260 };
+const POINTS = 40, OUTER = 232, INNER = 212;
+
+const burst = Array.from({ length: POINTS * 2 }, (_, i) => {
+  const r = i % 2 ? INNER : OUTER, a = (i / (POINTS * 2)) * Math.PI * 2 - Math.PI / 2;
+  return `${(C.x + r * Math.cos(a)).toFixed(1)},${(C.y + r * Math.sin(a)).toFixed(1)}`;
+}).join(" ");
+
+const star = (cx: number, cy: number, r: number) =>
+  Array.from({ length: 10 }, (_, i) => {
+    const rr = i % 2 ? r * 0.45 : r, a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+
+const DISPLAY = { fontFamily: "var(--font-display)", fontWeight: 900 } as const;
+
+export default function GuaranteeSeal({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 10 600 500" role="img" className={className}
+      aria-label={`Dispatch in ${DISPATCH_WORKING_DAYS} working days or 100% refund — guaranteed`}>
+      <defs>
+        {/* top words run over the arc; bottom words run under it and read upright */}
+        <path id="seal-top" d={`M ${C.x - 152},${C.y} A 152,152 0 0 1 ${C.x + 152},${C.y}`} />
+        <path id="seal-bottom" d={`M ${C.x - 190},${C.y} A 190,190 0 0 0 ${C.x + 190},${C.y}`} />
+      </defs>
+
+      {/* hard ink shadow, then the turning burst with its white edge */}
+      <g transform="translate(9 9)">
+        <polygon points={burst} fill="var(--pw-ink)" className="seal-spin" />
+      </g>
+      <polygon points={burst} fill="var(--pw-pink)" stroke="#fff" strokeWidth="8" strokeLinejoin="round" className="seal-spin" />
+      <circle cx={C.x} cy={C.y} r="194" fill="none" stroke="#fff" strokeWidth="5" />
+
+      <text fill="#fff" fontSize="34" letterSpacing="7" style={DISPLAY}>
+        <textPath href="#seal-top" startOffset="50%" textAnchor="middle">DISPATCH IN</textPath>
+      </text>
+      <text x="246" y="302" fill="#fff" fontSize="176" textAnchor="middle" style={DISPLAY}>{DISPATCH_WORKING_DAYS}</text>
+      <text x="292" y="300" fill="#fff" fontSize="66" style={DISPLAY}>DAYS</text>
+
+      {/* ribbon: orange tails folding behind a yellow band */}
+      <polygon points="96,330 8,330 40,366 8,404 96,404" fill="var(--pw-orange)" stroke="var(--pw-ink)" strokeWidth="2" strokeLinejoin="round" />
+      <polygon points="64,386 96,404 96,386" fill="var(--pw-orange-shade)" />
+      <polygon points="504,330 592,330 560,366 592,404 504,404" fill="var(--pw-orange)" stroke="var(--pw-ink)" strokeWidth="2" strokeLinejoin="round" />
+      <polygon points="536,386 504,404 504,386" fill="var(--pw-orange-shade)" />
+      <rect x="64" y="312" width="472" height="74" fill="var(--pw-yellow)" stroke="var(--pw-ink)" strokeWidth="3" />
+      <polygon points={star(92, 350, 12)} fill="var(--pw-pink)" />
+      <polygon points={star(508, 350, 12)} fill="var(--pw-pink)" />
+      <text x="300" y="374" fill="var(--pw-ink)" textAnchor="middle" style={DISPLAY}>
+        <tspan fontSize="28" letterSpacing="2">OR </tspan>
+        <tspan fontSize="64">100%</tspan>
+        <tspan fontSize="28" letterSpacing="2"> REFUND</tspan>
+      </text>
+
+      <text fill="#fff" fontSize="27" letterSpacing="4" style={DISPLAY}>
+        <textPath href="#seal-bottom" startOffset="50%" textAnchor="middle">GUARANTEED</textPath>
+      </text>
+    </svg>
+  );
+}

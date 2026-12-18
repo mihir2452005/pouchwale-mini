@@ -291,3 +291,8 @@ html.motion-ok [data-reveal] { visibility: hidden; }
 .pw-ticket:focus-visible { outline: 3px solid var(--pw-pink); outline-offset: 2px; }
 @media (max-width: 400px) { .pw-ticket { height: 36px; padding: 0 22px 0 11px; font-size: 11px; } .pw-ticket::after { right: 9px; } }
 }
+
+/* guarantee sticker: the starburst turns slowly behind still words */
+.seal-spin { transform-box: fill-box; transform-origin: center; animation: seal-spin 60s linear infinite; }
+@keyframes seal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .seal-spin { animation: none; } }
