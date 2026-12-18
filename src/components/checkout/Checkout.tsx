@@ -8,6 +8,7 @@ import { useCart } from "@/store/cart";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import OrderCard from "@/components/account/OrderCard";
 import { QTY_TOLERANCE, describe } from "@/lib/catalog";
+import { isValidGstin } from "@/lib/gstin";
 
 /** The four things the customer must accept before paying: each has its own required tick box. */
 const POINTS = [
@@ -17,8 +18,6 @@ const POINTS = [
   { id: "cancel", text: "No refund on cancellation." },
 ] as const;
 type Ack = (typeof POINTS)[number]["id"];
-/** 15-character Indian GSTIN: state code, PAN, entity number, Z, check character */
-const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, cancel: false };
 
 
@@ -42,7 +41,9 @@ export default function Checkout() {
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
-  const gstOk = form.gst === "" || GSTIN.test(form.gst);
+  const gstOk = form.gst === "" || isValidGstin(form.gst);
+  // flag a wrong number only once all 15 characters are in
+  const gstBad = form.gst.length === 15 && !gstOk;
   const addressOk = gstOk && form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
   const canPay = verified && addressOk && agreed && items.length > 0;
   const missing = !verified ? "Verify your mobile number to continue." : !addressOk ? "Add your delivery address to continue." : !agreed ? "Tick all four boxes to continue." : "";
@@ -132,10 +133,12 @@ export default function Checkout() {
               <label><span className="field-label">Pincode</span>
                 <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "") }))} /></label>
               <label className="sm:col-span-2"><span className="field-label">GST number <span className="normal-case tracking-normal">(optional)</span></span>
-                <input className={`field uppercase ${gstOk ? "" : "!border-pink-shade"}`} maxLength={15} placeholder="e.g. 24ABCDE1234F1Z5" aria-invalid={!gstOk || undefined} aria-describedby="gst-note"
+                <input className={`field uppercase ${gstBad ? "!border-pink-shade" : ""}`} maxLength={15} placeholder="15 characters" aria-invalid={gstBad || undefined} aria-describedby="gst-note"
                   value={form.gst} onChange={e => setForm(f => ({ ...f, gst: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") }))} />
-                <span id="gst-note" className={`mt-2 block text-[13px] font-semibold ${gstOk ? "text-fg2" : "font-bold text-pink-shade"}`}>
-                  {gstOk ? "Add it to get a GST invoice for your business." : "Check the GST number: it has 15 characters, like 24ABCDE1234F1Z5."}
+                <span id="gst-note" className={`mt-2 block text-[13px] font-semibold ${gstBad ? "font-bold text-pink-shade" : "text-fg2"}`}>
+                  {gstBad ? "This GST number is not valid. Check each character."
+                    : !gstOk ? `Enter all 15 characters (${form.gst.length} so far).`
+                    : "Add it to get a GST invoice for your business."}
                 </span></label>
             </div>
           </Panel>

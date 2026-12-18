@@ -12,8 +12,9 @@ const FIELDS: LeadField[] = [
   { name: "name", label: "Your name", autoComplete: "name" },
   { name: "phone", label: "Mobile number", type: "tel", autoComplete: "tel-national", otp: true },
   { name: "address", label: "Delivery address", type: "textarea", autoComplete: "street-address", wide: true },
+  { name: "city", label: "City", autoComplete: "address-level2" },
   { name: "pincode", label: "Pincode", autoComplete: "postal-code" },
-  { name: "email", label: "Email", type: "email", autoComplete: "email", optional: true },
+  { name: "email", label: "Email", type: "email", autoComplete: "email", wide: true },
   { name: "product", label: "What will you pack?", optional: true, wide: true, hint: "Spices, coffee, snacks, pet treats — it helps us pick the right sizes." },
 ];
 

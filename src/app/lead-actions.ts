@@ -19,8 +19,9 @@ const SCHEMAS = {
   sampleKit: z.object({
     name: z.string().trim().min(2, { error: "Tell us your name" }).max(120),
     phone,
-    email: z.union([z.literal(""), z.email({ error: "Check your email address" })]).optional(),
+    email: z.email({ error: "Enter your email address" }),
     address: z.string().trim().min(10, { error: "Add your full address" }).max(400),
+    city: z.string().trim().min(2, { error: "Add your city" }).max(80),
     pincode: z.string().trim().regex(/^\d{6}$/, { error: "Enter a 6-digit pincode" }),
     product: z.string().trim().max(200).optional(),
     phoneVerified: z.literal("1", { error: "Verify your mobile number with the OTP" }),
