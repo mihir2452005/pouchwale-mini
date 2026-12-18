@@ -4,28 +4,69 @@ import { SEAL } from "./pouchGeometry";
 const W = 640, H = 960;
 /** the site's sans family, read from the CSS variable next/font sets */
 const sans = () => getComputedStyle(document.documentElement).getPropertyValue("--font-mulish").trim() || "sans-serif";
+/** the site's headline family (Mada 900) */
+const display = () => getComputedStyle(document.documentElement).getPropertyValue("--font-mada").trim() || sans();
 
 function canvas(draw: (x: CanvasRenderingContext2D) => void, colour = true) {
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
-  draw(c.getContext("2d")!);
+  const x = c.getContext("2d")!;
+  draw(x);
   const t = new THREE.CanvasTexture(c);
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  // the web fonts may still be loading on the first draw: draw again once they are in
+  document.fonts?.ready.then(() => { x.save(); draw(x); x.restore(); t.needsUpdate = true; });
   return t;
 }
 
-/** Sample artwork shown until the customer uploads their own. */
+/** Sample artwork shown until the customer uploads their own: a loud, sticker-style label in the brand colours. */
 export const sampleFront = () => canvas(x => {
-  x.fillStyle = "#F3E33F"; x.fillRect(0, 0, W, H);
-  x.fillStyle = "#FE4587"; x.fillRect(0, 560, W, 220);
-  x.fillStyle = "#111111"; x.textAlign = "center";
-  x.font = `800 108px ${sans()}`;
-  x.fillText("YOUR", 320, 300); x.fillText("BRAND", 320, 410);
-  x.fillStyle = "#FFFFFF"; x.font = `800 38px ${sans()}`;
-  x.fillText("YOUR ARTWORK HERE", 320, 685);
-  x.fillStyle = "#111111"; x.font = `800 24px ${sans()}`;
-  x.fillText("ILLUSTRATIVE PREVIEW", 320, 860);
+  const ink = "#111111", pink = "#FE4587", blue = "#149EDA", yellow = "#F3E33F", white = "#FFFFFF";
+  x.fillStyle = yellow; x.fillRect(0, 0, W, H);
+
+  // sunburst behind the name
+  x.save(); x.translate(W / 2, 410); x.fillStyle = "#F7EC6E";
+  for (let i = 0; i < 24; i++) { x.rotate(Math.PI / 12); x.beginPath(); x.moveTo(0, 0); x.lineTo(-38, -700); x.lineTo(38, -700); x.closePath(); x.fill(); }
+  x.restore();
+
+  // the name: ink "YOUR", then a big white "BRAND" with an ink outline and a pink drop
+  x.textAlign = "center"; x.textBaseline = "alphabetic"; x.lineJoin = "round";
+  x.fillStyle = ink; x.font = `900 92px ${display()}`;
+  x.fillText("YOUR", W / 2, 330);
+  x.font = `900 168px ${display()}`;
+  x.lineWidth = 16; x.strokeStyle = ink;
+  x.fillStyle = pink; x.strokeText("BRAND", W / 2 + 10, 488); x.fillText("BRAND", W / 2 + 10, 488);
+  x.strokeText("BRAND", W / 2, 478); x.fillStyle = white; x.fillText("BRAND", W / 2, 478);
+
+  // a tilted ribbon for the artwork line
+  x.save(); x.translate(W / 2, 620); x.rotate(-0.06);
+  x.fillStyle = ink; x.fillRect(-300 + 8, -46 + 8, 600, 92);
+  x.fillStyle = pink; x.fillRect(-300, -46, 600, 92);
+  x.lineWidth = 5; x.strokeStyle = ink; x.strokeRect(-300, -46, 600, 92);
+  x.fillStyle = white; x.font = `900 44px ${display()}`; x.textBaseline = "middle";
+  x.fillText("YOUR ARTWORK HERE", 0, 4);
+  x.restore();
+
+  // round "500 pcs" sticker
+  x.save(); x.translate(468, 790); x.rotate(0.22);
+  x.fillStyle = ink; x.beginPath(); x.arc(6, 6, 82, 0, Math.PI * 2); x.fill();
+  x.fillStyle = blue; x.beginPath(); x.arc(0, 0, 82, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 5; x.strokeStyle = ink; x.stroke();
+  x.fillStyle = white; x.textBaseline = "middle"; x.textAlign = "center";
+  x.font = `900 60px ${display()}`; x.fillText("500", 0, -8);
+  x.font = `800 22px ${sans()}`; x.fillText("PCS ONLY", 0, 36);
+  x.restore();
+
+  // sparkles and a small product line
+  const spark = (cx: number, cy: number, r: number, c: string) => {
+    x.fillStyle = c; x.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, d = i % 2 ? r * 0.32 : r; x.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); }
+    x.closePath(); x.fill();
+  };
+  spark(120, 220, 26, pink); spark(540, 250, 20, ink); spark(96, 520, 16, ink); spark(150, 760, 22, pink);
+  x.textAlign = "left"; x.textBaseline = "alphabetic"; x.fillStyle = ink;
+  x.font = `800 22px ${sans()}`; x.fillText("SMALL BATCH · BIG SHELF", 70, 880);
 });
 
 /** Back of the sample pouch: a plain colour field with the kind of blocks a real back panel carries. */
