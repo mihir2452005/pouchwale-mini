@@ -2,6 +2,7 @@
 
 import { createContext, use, type ReactNode } from "react";
 import { defaultContent, type Content } from "./registry";
+import { DEFAULT_DIMS, type Dims, type SizeDims, type SizeId } from "@/lib/catalog";
 import { fillTokens, namesFrom } from "./text";
 
 export { fillTokens, namesFrom, telHref } from "./text";
@@ -11,11 +12,18 @@ export { fillTokens, namesFrom, telHref } from "./text";
  * (cached, refreshed the moment an admin saves) and hands it down here.
  */
 const ContentContext = createContext<Content | null>(null);
+const DimsContext = createContext<SizeDims>(DEFAULT_DIMS);
 // Built-in wording, used if a component renders outside the provider (the admin panel's logo, for one).
 const FALLBACK = defaultContent();
 
-export function SiteProvider({ content, children }: { content: Content; children: ReactNode }) {
-  return <ContentContext value={content}>{children}</ContentContext>;
+export function SiteProvider({ content, dims = DEFAULT_DIMS, children }: { content: Content; dims?: SizeDims; children: ReactNode }) {
+  return <ContentContext value={content}><DimsContext value={dims}>{children}</DimsContext></ContentContext>;
+}
+
+/** Pouch sizes in mm as set in Admin → Prices: `useDims()("m")` → { w, h, g }. */
+export function useDims(): (size: SizeId) => Dims {
+  const all = use(DimsContext);
+  return size => all[size];
 }
 
 export const useContent = () => use(ContentContext) ?? FALLBACK;

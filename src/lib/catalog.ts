@@ -44,6 +44,11 @@ export type Quantity = (typeof QUANTITIES)[number];
 
 export type Config = { product: ProductId; finish: FinishId; size: SizeId; qty: Quantity };
 
+/** Width, height and bottom gusset in mm. The shop uses the ones set in Admin → Prices; these are the built-in ones. */
+export type Dims = { w: number; h: number; g: number };
+export type SizeDims = Record<SizeId, Dims>;
+export const DEFAULT_DIMS = Object.fromEntries(SIZES.map(s => [s.id, { ...s.dims }])) as SizeDims;
+
 export const DEFAULT_CONFIG: Config = { product: "standup", finish: "matte", size: "m", qty: 1000 };
 
 export const QTY_TOLERANCE = 200;
