@@ -6,6 +6,7 @@ import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import { submitLead, type LeadKind, type LeadState } from "@/app/lead-actions";
 import { ArrowGo, Roll } from "@/components/ui/Hover";
 import { scrollToY } from "@/components/layout/SmoothScroll";
+import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 
 export type LeadField = {
   name: string;
@@ -38,12 +39,10 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
   const [pending, start] = useTransition();
   const still = useReducedMotion();
   const errors = state.status === "error" ? state.errors : {};
-  // OTP check for the mobile field (STAGING: no SMS is sent; any 6 digits verify)
+  // OTP check for the mobile field: a real SMS once switched on in Admin → Payments & OTP, otherwise the demo
   const needsOtp = fields.some(f => f.otp);
-  const [mobile, setMobile] = useState("");
-  const [otp, setOtp] = useState<{ sent: boolean; code: string; ok: boolean }>({ sent: false, code: "", ok: false });
-  const mobileOk = /^[6-9]\d{9}$/.test(mobile);
-  const blocked = needsOtp && !otp.ok;
+  const otp = usePhoneOtp();
+  const blocked = needsOtp && !otp.verified;
 
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
@@ -108,24 +107,29 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
             ) : f.otp ? (
               <>
                 <div className="flex gap-2">
-                  <input {...common} type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={mobile} readOnly={otp.ok}
-                    onChange={e => { setMobile(e.target.value.replace(/\D/g, "")); setOtp({ sent: false, code: "", ok: false }); }} />
+                  <input {...common} type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={otp.mobile} readOnly={otp.verified}
+                    onChange={e => otp.setMobile(e.target.value)} />
                   {!otp.sent && (
-                    <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!mobileOk} onClick={() => setOtp({ sent: true, code: "", ok: false })}>Send OTP</button>
+                    <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? "Sending…" : "Send OTP"}</button>
                   )}
                 </div>
-                {otp.sent && !otp.ok && (
+                {otp.sent && !otp.verified && (
                   <div className="mt-3 flex gap-2">
-                    <input aria-label="6-digit OTP" className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="OTP"
-                      value={otp.code} onChange={e => setOtp(o => ({ ...o, code: e.target.value.replace(/\D/g, "") }))} />
-                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={otp.code.length !== 6} onClick={() => setOtp(o => ({ ...o, ok: true }))}>Verify</button>
+                    <input aria-label="OTP from the SMS" className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} placeholder="OTP"
+                      value={otp.code} onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (otp.canVerify) otp.verify(); } }} />
+                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? "Checking…" : "Verify"}</button>
                   </div>
                 )}
                 <p className="meta mt-2" aria-live="polite">
-                  {otp.ok ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> Verified · +91 {mobile}</span>
-                    : otp.sent ? `OTP sent to +91 ${mobile}.` : "We send an OTP to verify your number."}
+                  {otp.verified ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> Verified · +91 {otp.mobile}</span>
+                    : otp.error ? <span className="inline-flex items-center gap-1.5 font-bold text-ink"><CircleAlert size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink-shade" />{otp.error}</span>
+                    : otp.sent ? `OTP sent to +91 ${otp.mobile}.` : "We send an OTP to verify your number."}
+                  {otp.sent && !otp.verified && (otp.wait > 0
+                    ? <span> Resend in {otp.wait}s.</span>
+                    : <> <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>Resend OTP</button></>)}
                 </p>
-                <input type="hidden" name="phoneVerified" value={otp.ok ? "1" : ""} />
+                <input type="hidden" name="phoneVerified" value={otp.verified ? "1" : ""} />
+                <input type="hidden" name="otpProof" value={otp.proof ?? ""} />
               </>
             ) : (
               <input {...common} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />

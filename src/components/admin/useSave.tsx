@@ -19,7 +19,8 @@ export function useSave() {
     start(async () => {
       try {
         const r = await fn();
-        if (r.ok) { setMsg({ ok: true, text: okText }); after?.(r); router.refresh(); }
+        // okText "" = show the message the action returned (e.g. what a provider said)
+        if (r.ok) { setMsg({ ok: true, text: okText || ((r as { message?: string }).message ?? "Done.") }); after?.(r); router.refresh(); }
         else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Couldn’t reach the server. Check the connection and try again." });

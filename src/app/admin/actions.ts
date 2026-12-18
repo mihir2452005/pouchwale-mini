@@ -15,6 +15,7 @@ import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions"
 import { PricingSchema, TAGS } from "@/server/site";
 import { isContentKey, parseSection } from "@/content/validate";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
+import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getOtpConfig, getPaymentConfig, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -176,6 +177,53 @@ export async function savePricing(data: unknown): Promise<Result> {
     await saveSetting(admin, "pricing", PricingSchema.parse(data));
     updateTag(TAGS.pricing);
     return {};
+  });
+}
+
+/* ---------- Payments & OTP keys ---------- */
+
+export async function saveIntegrations(data: unknown): Promise<Result> {
+  return act("integrations.manage", async admin => {
+    const { value, auditBefore, auditAfter } = await buildIntegrations(IntegrationsInput.parse(data));
+    await getDb().insert(schema.settings).values({ key: "integrations", value, updatedBy: admin.id })
+      .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+    await audit(admin, "integrations.update", "integrations", auditBefore, auditAfter); // secrets only as "changed"/"saved"
+    return {};
+  });
+}
+
+/** Checks the saved Razorpay Key Id + Secret with a read-only call. */
+export async function testRazorpay(): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async () => {
+    const cfg = await getPaymentConfig({ requireEnabled: false });
+    if (!cfg) throw badRequest("Save the Razorpay Key Id and Key Secret first.");
+    const r = await checkRazorpayKeys(cfg);
+    if (!r.ok) throw badRequest(r.httpStatus === 401 ? "Razorpay rejected these keys. Check the Key Id and Key Secret (and that both are from the same mode)." : `Razorpay: ${r.message}`);
+    return { message: `Razorpay accepted the ${cfg.keyId.startsWith("rzp_live_") ? "live" : "test"} keys.` };
+  });
+}
+
+/** Sends a real SMS OTP with the saved miniOrange keys (uses one SMS credit). */
+export async function sendTestOtp(mobile: unknown): Promise<Result<{ txId: string; message: string }>> {
+  return act("integrations.manage", async admin => {
+    const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
+    await rateLimit(`otp-test:${admin.id}`, 5, 600);
+    const cfg = await getOtpConfig({ requireEnabled: false });
+    if (!cfg) throw badRequest("Save the miniOrange Customer Key and API Key first.");
+    const r = await sendOtp(cfg, m);
+    if (!r.ok || !r.txId) throw badRequest(`miniOrange didn't send it: ${r.message || `HTTP ${r.httpStatus}`}`);
+    return { txId: r.txId, message: `OTP sent to ${m}. Enter it below.` };
+  });
+}
+
+export async function checkTestOtp(txId: unknown, code: unknown): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async () => {
+    const v = z.object({ txId: z.string().min(5).max(100), code: z.string().regex(/^\d{4,8}$/, "Enter the code from the SMS.") }).parse({ txId, code });
+    const cfg = await getOtpConfig({ requireEnabled: false });
+    if (!cfg) throw badRequest("Save the miniOrange Customer Key and API Key first.");
+    const r = await checkOtp(cfg, v.txId, v.code);
+    if (!r.ok) throw badRequest(`miniOrange says the code is wrong or expired: ${r.message}`);
+    return { message: "Code verified. miniOrange is working." };
   });
 }
 

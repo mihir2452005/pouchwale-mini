@@ -1,0 +1,133 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { checkTestOtp, saveIntegrations, sendTestOtp, testRazorpay } from "@/app/admin/actions";
+import { useSave } from "./useSave";
+
+type View = {
+  secretReady: boolean;
+  otp: { enabled: boolean; customerKey: string; phoneFormat: string; apiKey: string | null };
+  payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
+};
+
+/** A secret field: never shows the saved value, only its last 4 characters; leaving it blank keeps it. */
+function Secret({ label, saved, value, onChange, help }: { label: string; saved: string | null; value: string; onChange: (v: string) => void; help?: ReactNode }) {
+  return (
+    <label className="grid gap-1">
+      <span className="field-label">{label}</span>
+      <input className="field font-mono" type="password" autoComplete="off" spellCheck={false} value={value} onChange={e => onChange(e.target.value)}
+        placeholder={saved ? `Saved (${saved}). Leave blank to keep it.` : "Not saved yet"} />
+      {help && <span className="meta">{help}</span>}
+    </label>
+  );
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="flex items-center gap-2 font-bold">
+      <input type="checkbox" className="size-5 accent-[var(--pw-pink)]" checked={checked} onChange={e => onChange(e.target.checked)} />{label}
+    </label>
+  );
+}
+
+export function IntegrationsForm({ initial, webhookUrl, formats }: { initial: View; webhookUrl: string; formats: Record<string, string> }) {
+  const [otp, setOtp] = useState({ enabled: initial.otp.enabled, customerKey: initial.otp.customerKey, phoneFormat: initial.otp.phoneFormat, apiKey: "" });
+  const [pay, setPay] = useState({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, keySecret: "", webhookSecret: "" });
+  const save = useSave();
+  const rzp = useSave();
+  const otpTest = useSave();
+  const [testMobile, setTestMobile] = useState("");
+  const [txId, setTxId] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const mode = pay.keyId.startsWith("rzp_live_") ? "live" : pay.keyId.startsWith("rzp_test_") ? "test" : null;
+
+  const submit = () => save.run(() => saveIntegrations({ otp, payments: pay }), "Saved. Secrets are stored encrypted.", () => {
+    setOtp(o => ({ ...o, apiKey: "" }));
+    setPay(p => ({ ...p, keySecret: "", webhookSecret: "" }));
+  });
+
+  return (
+    <div className="grid gap-6">
+      {!initial.secretReady && (
+        <p role="alert" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold">
+          The server has no SETTINGS_SECRET yet, so keys can&rsquo;t be saved. Add SETTINGS_SECRET (a random value of at least 32 characters)
+          to the server&rsquo;s environment, restart it, then come back here.
+        </p>
+      )}
+
+      <form className="grid gap-6" onSubmit={e => { e.preventDefault(); submit(); }}>
+        <section className="stamp grid gap-4 p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="pw-h4">Phone OTP · miniOrange</h2>
+            <Switch label="Use for the shop's OTP" checked={otp.enabled} onChange={v => setOtp(o => ({ ...o, enabled: v }))} />
+          </div>
+          <p className="meta">Checks the customer&rsquo;s mobile number at checkout and on the free sample kit form. Keys are in the miniOrange dashboard under Settings.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-1"><span className="field-label">Customer Key</span>
+              <input className="field font-mono" autoComplete="off" spellCheck={false} value={otp.customerKey} onChange={e => setOtp(o => ({ ...o, customerKey: e.target.value.trim() }))} /></label>
+            <Secret label="API Key" saved={initial.otp.apiKey} value={otp.apiKey} onChange={v => setOtp(o => ({ ...o, apiKey: v }))} />
+            <label className="grid gap-1"><span className="field-label">Send mobile numbers as</span>
+              <select className="field" value={otp.phoneFormat} onChange={e => setOtp(o => ({ ...o, phoneFormat: e.target.value }))}>
+                {Object.entries(formats).map(([k, ex]) => <option key={k} value={k}>{ex}</option>)}
+              </select>
+              <span className="meta">Use the test below to confirm which format your miniOrange account accepts.</span></label>
+          </div>
+        </section>
+
+        <section className="stamp grid gap-4 p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="pw-h4">Payments · Razorpay {mode && <span className="chip ml-2 !bg-yellow align-middle">{mode === "live" ? "Live keys" : "Test keys"}</span>}</h2>
+            <Switch label="Take payments at checkout" checked={pay.enabled} onChange={v => setPay(p => ({ ...p, enabled: v }))} />
+          </div>
+          <p className="meta">Razorpay dashboard → Account &amp; Settings → API Keys. Start with Test mode keys (rzp_test_…); switch to Live keys after Razorpay activates your account.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-1"><span className="field-label">Key Id</span>
+              <input className="field font-mono" autoComplete="off" spellCheck={false} placeholder="rzp_test_…" value={pay.keyId} onChange={e => setPay(p => ({ ...p, keyId: e.target.value.trim() }))} /></label>
+            <Secret label="Key Secret" saved={initial.payments.keySecret} value={pay.keySecret} onChange={v => setPay(p => ({ ...p, keySecret: v }))}
+              help="Razorpay shows it only once, when the key is made." />
+            <Secret label="Webhook Secret" saved={initial.payments.webhookSecret} value={pay.webhookSecret} onChange={v => setPay(p => ({ ...p, webhookSecret: v }))}
+              help="A password you choose when adding the webhook in Razorpay. Type the same one here." />
+            <div className="grid gap-1">
+              <span className="field-label">Webhook URL to add in Razorpay</span>
+              <code className="field select-all break-all !text-[13px]">{webhookUrl}</code>
+              <span className="meta">Account &amp; Settings → Webhooks → Add New Webhook. Events: payment.captured, payment.failed, order.paid. Must be your public https address (not localhost).</span>
+            </div>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn btn-pink btn-pop" disabled={save.pending || !initial.secretReady}>{save.pending ? "Saving…" : "Save"}</button>
+          <save.Notice />
+        </div>
+      </form>
+
+      <section className="stamp grid gap-4 p-5 md:p-6">
+        <h2 className="pw-h4">Check the saved keys</h2>
+        <div className="grid gap-2">
+          <p className="font-bold">Razorpay</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-outline" disabled={rzp.pending} onClick={() => rzp.run(testRazorpay, "")}>{rzp.pending ? "Checking…" : "Check Razorpay keys"}</button>
+            <rzp.Notice />
+          </div>
+          <span className="meta">A read-only call to Razorpay. No payment is made.</span>
+        </div>
+        <div className="grid gap-2 border-t-2 border-ink pt-4">
+          <p className="font-bold">miniOrange</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="grid gap-1"><span className="field-label">Your mobile</span>
+              <input className="field w-[200px]" inputMode="numeric" maxLength={10} value={testMobile} onChange={e => { setTestMobile(e.target.value.replace(/\D/g, "")); setTxId(null); }} /></label>
+            <button type="button" className="btn btn-outline" disabled={otpTest.pending || testMobile.length !== 10}
+              onClick={() => otpTest.run(() => sendTestOtp(testMobile), "", r => setTxId(r.txId))}>Send test OTP</button>
+            {txId && <>
+              <label className="grid gap-1"><span className="field-label">Code from the SMS</span>
+                <input className="field w-[140px]" inputMode="numeric" maxLength={8} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} /></label>
+              <button type="button" className="btn btn-ink" disabled={otpTest.pending || code.length < 4} onClick={() => otpTest.run(() => checkTestOtp(txId, code), "")}>Check code</button>
+            </>}
+          </div>
+          <otpTest.Notice />
+          <span className="meta">Sends a real SMS and uses one miniOrange SMS credit.</span>
+        </div>
+      </section>
+    </div>
+  );
+}

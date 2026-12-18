@@ -8,6 +8,7 @@ import { createOrder, getOrderTracking, trackStep } from "@/server/store";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
+import { isPhoneVerified } from "@/server/otp";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -38,6 +39,8 @@ const CheckoutSchema = z.object({
   gst: z.union([z.literal(""), z.string().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Check the GST number")]).optional(),
   // the customer ticked all four boxes: colour, ±quantity, extras paid before dispatch, no refund on cancellation
   acks: z.object({ colour: z.literal(true), qty: z.literal(true), extras: z.literal(true), cancel: z.literal(true) }),
+  // signed proof that this mobile passed the OTP (required once OTP is switched on in the admin)
+  otpProof: z.string().max(2000).optional(),
 });
 
 /**
@@ -49,9 +52,11 @@ export async function placeDemoOrder(input: unknown) {
   const result = CheckoutSchema.safeParse(input);
   if (!result.success) return { ok: false as const, error: result.error.issues[0]?.message ?? "Check your details" };
   try {
+    const { otpProof, ...data } = result.data;
+    if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: "Verify your mobile number with the OTP again." };
     const { ip } = await clientInfo();
     await rateLimit(`order:${ip}`, 10, 600);
-    const order = await createOrder(result.data);
+    const order = await createOrder(data);
     after(() => trackStep("order_placed", false));
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
   } catch (err) {

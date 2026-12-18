@@ -7,6 +7,7 @@ import { createLead, trackStep } from "@/server/store";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
+import { isPhoneVerified } from "@/server/otp";
 
 // accepts "+91 98765 43210", "098765-43210" or "9876543210"
 const phone = z.string()
@@ -50,6 +51,10 @@ export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadSt
   if (!parsed.success) return { status: "error", errors: z.flattenError(parsed.error).fieldErrors };
   const d = parsed.data as Record<string, string | undefined>;
   try {
+    // the sample kit needs a verified mobile: a signed proof from the OTP check (once OTP is switched on in the admin)
+    if (kind === "sampleKit" && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
+      return { status: "error", errors: { phone: ["Verify your mobile number with the OTP again."] } };
+    }
     const { ip } = await clientInfo();
     await rateLimit(`lead:${ip}`, 5, 600);
     const lead = await createLead({

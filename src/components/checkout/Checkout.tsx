@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Lock } from "lucide-react";
+import { Check, CircleAlert, Lock } from "lucide-react";
 import { placeDemoOrder } from "@/app/actions";
 import { useCart } from "@/store/cart";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import OrderCard from "@/components/account/OrderCard";
+import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 
 /** The four things the customer must accept before paying: each has its own required tick box (wording from Admin → Website content). */
@@ -30,10 +31,9 @@ export default function Checkout() {
   const POINTS = POINT_IDS.map((id, i) => ({ id, text: fill(t.points[i]?.text ?? "") }));
   const [placedId, setPlacedId] = useState<string | null>(null);
   const placed = orders.find(o => o.id === placedId);
-  const [mobile, setMobile] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [verified, setVerified] = useState(false);
+  // mobile + OTP: a real SMS once switched on in Admin → Payments & OTP, otherwise the demo
+  const otp = usePhoneOtp();
+  const { mobile, verified } = otp;
   const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "", gst: "" });
   const [acks, setAcks] = useState(NONE);
   const agreed = POINTS.every(p => acks[p.id]);
@@ -50,7 +50,7 @@ export default function Checkout() {
     setError("");
     const res = await placeDemoOrder({
       items: items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })),
-      mobile, ...form, acks,
+      mobile, ...form, acks, otpProof: otp.proof ?? undefined,
     });
     if (!res.ok) { setError(res.error); return; }
     saveOrder({ id: res.id, total: res.total, placedAt: res.placedAt, items, mobile });
@@ -96,25 +96,34 @@ export default function Checkout() {
                 <div className="flex flex-wrap items-end gap-4">
                   <label className="min-w-[220px] flex-1">
                     <span className="field-label">Mobile number</span>
-                    <input className="field" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={mobile}
-                      onChange={e => setMobile(e.target.value.replace(/\D/g, ""))} />
+                    <input className="field" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} placeholder="10-digit mobile" value={mobile}
+                      onChange={e => otp.setMobile(e.target.value)} />
                   </label>
-                  {!otpSent && <button className="btn btn-yellow" disabled={!/^[6-9]\d{9}$/.test(mobile)} onClick={() => setOtpSent(true)}>Send OTP</button>}
+                  {!otp.sent && <button type="button" className="btn btn-yellow" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? "Sending…" : "Send OTP"}</button>}
                 </div>
                 <AnimatePresence>
-                  {otpSent && (
+                  {otp.sent && (
                     <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                       <div className="flex flex-wrap items-end gap-4 pt-4">
                         <label className="w-[200px]">
-                          <span className="field-label">6-digit OTP</span>
-                          <input className="field tracking-[0.4em]" inputMode="numeric" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} />
+                          <span className="field-label">OTP from the SMS</span>
+                          <input className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otp.code}
+                            onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && otp.canVerify) otp.verify(); }} />
                         </label>
-                        <button className="btn btn-ink" disabled={otp.length !== 6} onClick={() => setVerified(true)}>Verify</button>
+                        <button type="button" className="btn btn-ink" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? "Checking…" : "Verify"}</button>
                       </div>
-                      <p className="meta mt-3">Sent to +91 {mobile}.</p>
+                      <p className="meta mt-3" aria-live="polite">
+                        Sent to +91 {mobile}.{" "}
+                        {otp.wait > 0 ? `Resend in ${otp.wait}s.` : <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>Resend OTP</button>}
+                      </p>
                     </motion.div>
                   )}
                 </AnimatePresence>
+                {otp.error && (
+                  <p role="alert" className="mt-3 flex items-center gap-2 text-[14px] font-bold">
+                    <CircleAlert aria-hidden size={16} strokeWidth={2.6} className="shrink-0 text-pink-shade" />{otp.error}
+                  </p>
+                )}
               </>
             )}
           </Panel>
