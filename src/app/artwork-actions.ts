@@ -74,11 +74,11 @@ async function tellTeam(done: Awaited<ReturnType<typeof finishUpload>>, link: st
     const cfg = await getEmailConfig();
     if (!cfg) return;
     const { order: o, replaced, files, slot, designs } = done;
-    const which = designs > 1 ? `design ${slot} of ${designs}` : "the artwork";
+    const which = designs > 1 ? `variant ${slot} of ${designs}` : "the artwork";
     const r = await sendEmail(cfg, {
       subject: `${replaced ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`,
       text: [
-        `${o.contactName} (${o.mobile}) sent ${replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} designs (${which})` : "the artwork"} for order ${o.code}:`,
+        `${o.contactName} (${o.mobile}) sent ${replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} variants (${which})` : "the artwork"} for order ${o.code}:`,
         "",
         ...files.map(f => `- ${f.name} (${mb(f.size)})`),
         "",

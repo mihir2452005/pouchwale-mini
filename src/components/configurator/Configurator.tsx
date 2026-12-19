@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { openCart } from "@/store/ui";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShoppingBag } from "lucide-react";
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
@@ -58,7 +58,6 @@ export default function Configurator() {
   // a smaller quantity allows fewer designs: keep the count within what the new quantity allows
   const setQty = (qty: number) => setConfig(c => ({ ...c, qty, variants: Math.min(variantsOf(c), maxVariants(qty, variantPcs)) }));
   const designs = variantsOf(config);
-  const maxDesigns = maxVariants(config.qty, variantPcs);
   const panel = useRef<HTMLDivElement>(null);
   const go = (n: number) => {
     setDir(n > step ? 1 : -1);
@@ -183,29 +182,37 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
+                  {/* each quantity with its variants (designs) under it: 1 by default, one more for every {variantPcs} pieces, same price */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
-                    {quantities.map(q => (
-                      <Choice key={q} on={config.qty === q} onClick={() => setQty(q)} title={names.pcs(q)} />
-                    ))}
+                    {quantities.map(q => {
+                      const on = config.qty === q;
+                      const max = maxVariants(q, variantPcs);
+                      const n = on ? designs : 1;
+                      // a + or − on another quantity picks that quantity too
+                      const change = (next: number) => setConfig(c => ({ ...c, qty: q, variants: Math.max(1, Math.min(max, next)) }));
+                      return (
+                        <div key={q} className="flex flex-col gap-2">
+                          <Choice on={on} onClick={() => setQty(q)} title={names.pcs(q)} />
+                          <div className={`flex items-center justify-between gap-1 rounded-full border-2 border-ink px-1 py-1 transition-colors ${on ? "bg-white shadow-[3px_3px_0_0_var(--pw-ink)]" : "bg-white/70 opacity-60"}`}
+                            role="group" aria-label={`${d.variantsLabel} · ${names.pcs(q)}`}>
+                            <button type="button" aria-label={d.fewerVariants} disabled={n <= 1} onClick={() => change(n - 1)}
+                              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40">
+                              <Minus size={16} strokeWidth={3} aria-hidden />
+                            </button>
+                            <span className="min-w-0 text-center leading-tight" aria-live="polite">
+                              <span className="block text-[17px] font-extrabold tabular-nums">{n}</span>
+                              <span className="block text-[10px] font-extrabold uppercase tracking-[0.04em] text-fg2 max-sm:hidden">{n === 1 ? d.variantOne : d.variantMany}</span>
+                            </span>
+                            <button type="button" aria-label={d.moreVariants} disabled={n >= max} onClick={() => change(n + 1)}
+                              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40">
+                              <Plus size={16} strokeWidth={3} aria-hidden />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  {/* several designs (flavours, products) in one order: one for every {variantPcs} pieces, same price */}
-                  <div className="mt-[min(16px,2svh)] rounded-[20px] border-2 border-ink bg-white px-4 py-[min(12px,1.4svh)] shadow-pw-md sm:px-5">
-                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                      <div className="min-w-0">
-                        <p className="h-display text-[16px] sm:text-[clamp(17px,2.6svh,21px)]">{t.designsTitle}</p>
-                        {maxDesigns > 1 && <p className="meta text-[12px] sm:text-[13px]">{fill(d.perDesign, { pcs: Math.floor(config.qty / designs).toLocaleString("en-IN") })}</p>}
-                      </div>
-                      <div role="radiogroup" aria-label={d.designsLabel} className="flex flex-wrap gap-2">
-                        {Array.from({ length: maxDesigns }, (_, i) => i + 1).map(n => (
-                          <button key={n} type="button" role="radio" aria-checked={designs === n} aria-label={names.designs(n)} onClick={() => set("variants", n)}
-                            className={`grid h-10 min-w-10 place-items-center rounded-full border-2 border-ink px-3 text-[15px] font-extrabold tabular-nums transition-colors ${designs === n ? "bg-pink text-white shadow-[3px_3px_0_0_var(--pw-ink)]" : "bg-white hover:bg-yellow-tint"}`}>
-                            {n}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <p className="meta mt-1.5 text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(maxDesigns > 1 ? t.designsSub : t.designsMore)}</p>
-                  </div>
+                  <p className="meta mt-[min(12px,1.4svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(t.variantsNote)}</p>
                 </Step>
               )}
               {step === 4 && (
