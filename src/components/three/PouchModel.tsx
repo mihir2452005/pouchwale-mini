@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { type FinishId, type SizeId } from "@/lib/catalog";
-import { useDims } from "@/content/SiteProvider";
+import { useContent, useDims, useFill } from "@/content/SiteProvider";
 import { BASE, POUCH_H, pouchGeometry } from "./pouchGeometry";
 import { artCanvas, drawArt, plainBack, sampleBack, sampleFront, sealBump, type ArtLayout } from "./pouchTextures";
 
@@ -55,6 +55,11 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
   const settled = useRef(false);
   const [sample, setSample] = useState<Maps | null>(null);
   const plain = useMemo(() => plainBack(), []);
+  // the sample design's words (Admin → Website content → 3D pouch words); redrawn when they change
+  const { pouch3d: p } = useContent();
+  const fill = useFill();
+  const words = JSON.stringify({ your: fill(p.your), brand: fill(p.brand), ribbon: fill(p.ribbon), stickerNumber: fill(p.stickerNumber),
+    stickerText: fill(p.stickerText), line: fill(p.line), back: fill(p.back) });
   const customFront = useArtTexture(artFront), customBack = useArtTexture(artBack);
 
   useEffect(() => {
@@ -62,11 +67,11 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
     // the sample design is drawn with the brand fonts, so wait for them
     (document.fonts?.ready ?? Promise.resolve()).then(() => {
       if (!alive) return;
-      made = { front: sampleFront(), back: sampleBack(), bump: sealBump() };
+      made = { front: sampleFront(JSON.parse(words)), back: sampleBack(JSON.parse(words)), bump: sealBump() };
       setSample(made);
     });
     return () => { alive = false; made?.front.dispose(); made?.back.dispose(); made?.bump.dispose(); plain.dispose(); };
-  }, [plain]);
+  }, [plain, words]);
 
   // once the customer has uploaded anything, a side without artwork shows plain white film instead of the sample
   const custom = !!(artFront || artBack);

@@ -75,7 +75,7 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
         <span className="grid h-16 w-16 place-items-center rounded-full border-2 border-ink bg-pink text-white"><Check size={30} strokeWidth={3} /></span>
         <p className="pw-h2 mt-6">{done.title}</p>
         <p className="mt-3 max-w-[48ch] text-[18px] font-semibold leading-[1.5]">{done.body}</p>
-        <p className="meta mt-6 !text-ink">Reference {state.ref}</p>
+        <p className="meta mt-6 !text-ink">{fill(fm.reference, { ref: state.ref })}</p>
         {done.note && <p className="meta mt-1 !text-ink">{done.note}</p>}
       </motion.div>
     );
@@ -120,7 +120,7 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
                   <div className="mt-3 flex gap-2">
                     <input aria-label={fm.otpLabel} className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} placeholder={fm.otpPlaceholder}
                       value={otp.code} onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (otp.canVerify) otp.verify(); } }} />
-                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? "Checking…" : fm.verify}</button>
+                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
                   </div>
                 )}
                 <p className="meta mt-2" aria-live="polite">
@@ -128,8 +128,8 @@ export default function LeadForm({ kind, fields, submit, done, note }: {
                     : otp.error ? <span className="inline-flex items-center gap-1.5 font-bold text-ink"><CircleAlert size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink-shade" />{otp.error}</span>
                     : otp.sent ? fill(fm.otpSent, { mobile: otp.mobile }) : fm.otpHint}
                   {otp.sent && !otp.verified && (otp.wait > 0
-                    ? <span> Resend in {otp.wait}s.</span>
-                    : <> <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>Resend OTP</button></>)}
+                    ? <span> {fill(fm.resendIn, { n: otp.wait })}</span>
+                    : <> <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button></>)}
                 </p>
                 <input type="hidden" name="phoneVerified" value={otp.verified ? "1" : ""} />
                 <input type="hidden" name="otpProof" value={otp.proof ?? ""} />

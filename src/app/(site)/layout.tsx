@@ -9,7 +9,8 @@ import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import PouchStage from "@/components/three/PouchStage";
 import { SiteProvider } from "@/content/SiteProvider";
-import { getContent, getPricing } from "@/server/site";
+import { getContent, getPricing, rulesOf } from "@/server/site";
+import { fillTokens } from "@/content/text";
 import PreviewBanner from "@/components/preview/PreviewBanner";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
@@ -18,10 +19,12 @@ const mulish = Mulish({ variable: "--font-mulish", subsets: ["latin"], weight: [
 
 // Title and description come from Admin → Website content → Browser title & search.
 export async function generateMetadata(): Promise<Metadata> {
-  const { site } = await getContent();
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
+  const fill = (s: string) => fillTokens(s, content, {}, rulesOf(pricing));
+  const { site } = content;
   return {
-    title: { default: site.title, template: `%s · ${site.titleTemplate}` },
-    description: site.description,
+    title: { default: fill(site.title), template: `%s · ${fill(site.titleTemplate)}` },
+    description: fill(site.description),
     // Staging preview: keep it out of search engines until launch.
     robots: { index: false, follow: false },
   };
@@ -33,14 +36,14 @@ const headScript = `try{if(!matchMedia('(prefers-reduced-motion: reduce)').match
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the shop's text and logo, as edited in Admin → Website content (cached; refreshed when an admin saves)
-  const [content, { dims }] = await Promise.all([getContent(), getPricing()]);
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   return (
     <html lang="en" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>
       <body className="min-h-screen">
-        <SiteProvider content={content} dims={dims}>
+        <SiteProvider content={content} dims={pricing.dims} rules={rulesOf(pricing)}>
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">

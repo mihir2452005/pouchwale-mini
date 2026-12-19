@@ -1,7 +1,6 @@
 "use client";
 
-import { DISPATCH_WORKING_DAYS } from "@/lib/catalog";
-import { useContent, useFill } from "@/content/SiteProvider";
+import { useContent, useFill, useRules } from "@/content/SiteProvider";
 
 /**
  * The guarantee sticker: a pink starburst seal with a yellow ribbon —
@@ -28,6 +27,7 @@ const DISPLAY = { fontFamily: "var(--font-display)", fontWeight: 900 } as const;
 export default function GuaranteeSeal({ className = "" }: { className?: string }) {
   const { hero } = useContent();
   const fill = useFill();
+  const { dispatchDays: days } = useRules();
   return (
     <svg viewBox="0 10 600 500" role="img" className={className}
       aria-label={fill(hero.sealLabel)}>
@@ -47,7 +47,8 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
       <text fill="#fff" fontSize="34" letterSpacing="7" style={DISPLAY}>
         <textPath href="#seal-top" startOffset="50%" textAnchor="middle">{hero.sealTop}</textPath>
       </text>
-      <text x="246" y="302" fill="#fff" fontSize="176" textAnchor="middle" style={DISPLAY}>{DISPATCH_WORKING_DAYS}</text>
+      {/* the number ends just before the unit; two digits are set smaller so they fit the seal */}
+      <text x="290" y="302" fill="#fff" fontSize={days > 9 ? 120 : 176} textAnchor="end" style={DISPLAY}>{days}</text>
       <text x="292" y="300" fill="#fff" fontSize="66" style={DISPLAY}>{hero.sealUnit}</text>
 
       {/* ribbon: orange tails folding behind a yellow band */}

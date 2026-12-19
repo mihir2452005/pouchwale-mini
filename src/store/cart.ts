@@ -43,6 +43,10 @@ const actions = {
   add: (c: Config, artworkName?: string) =>
     update(s => ({ items: [...s.items, { product: c.product, finish: c.finish, size: c.size, qty: c.qty, artworkName, key: newKey() }] })),
   remove: (key: string) => update(s => ({ items: s.items.filter(i => i.key !== key) })),
+  /** drop lines whose quantity is no longer offered (Admin → Prices & sizes), so the cart can still be priced */
+  keepQuantities: (quantities: number[]) => {
+    if (getSnapshot().items.some(i => !quantities.includes(i.qty))) update(s => ({ items: s.items.filter(i => quantities.includes(i.qty)) }));
+  },
   clear: () => update(() => ({ items: [] })),
   saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders] })),
 };

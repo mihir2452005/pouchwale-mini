@@ -30,7 +30,7 @@ export default function Hero() {
   const product = { ...productOf("standup-zipper"), ...useNames().product("standup-zipper") };
   const fill = useFill();
   const { hero } = useContent();
-  const FACTS = hero.facts.map(f => ({ value: f.value.replace(/\D/g, "") || "0", label: fill(f.label) }));
+  const FACTS = hero.facts.map(f => ({ value: fill(f.value).replace(/\D/g, "") || "0", label: fill(f.label) }));
 
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {

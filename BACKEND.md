@@ -62,7 +62,7 @@ Never commit real values; `.env.local` is ignored by git.
 | Sample kits | `leads.view` / `leads.update` | Kit requests with the posting address; mark contacted or closed |
 | Excel | `export.download` | The Excel button on Orders, Customers and Sample kits downloads exactly what the filters show |
 | Website content | `content.edit`, `media.manage` | Every word on the shop, the logo, product names, company details and the three policies (see below) |
-| Prices & sizes | `catalog.edit` | The 36-price list, GST, shipping and the pouch sizes (width × height × gusset in mm). Saved as a draft; the designer, 3D pouch, quotes, carts and orders use it once published. Each order line keeps the size it was ordered with |
+| Prices & sizes | `catalog.edit` | The quantities on offer (1–6 pack sizes, each with its own column of prices), the ± pieces allowance, the dispatch time in working days, the price list, GST, shipping and the pouch sizes (width × height × gusset in mm). Saved as a draft; the designer, 3D pouch, hero seal, order tracking, quotes, carts and orders use it once published. Each order line keeps the size it was ordered with; cart lines for a quantity no longer offered are taken out |
 | Admins & roles | `users.manage` | Add admins (one-time password), roles with a permission checklist, disable, reset passwords |
 | API keys | `apikeys.manage` | Create read-only keys with chosen scopes, revoke them |
 | Audit log | `audit.view` | Every admin change, with the value before and after |
@@ -71,10 +71,12 @@ Never commit real values; `.env.local` is ignored by git.
 
 - Sections: browser title, logo & company details, menu, slide 1 (intro and guarantee seal), slide 2 (sample kit),
   slide 3 (designer), designer buttons & labels (price box, steps, 3D viewer, artwork, review table), forms & mobile OTP,
-  pouch/finish/size names, cart, checkout, order tracking, policies. Screen-reader labels are fields too.
+  pouch/finish/size names, cart, checkout, order tracking, policies, error messages (also the server's: checkout, sample kit,
+  OTP), the words on the sample 3D pouch, and the page-not-found and error pages. Screen-reader labels are fields too.
+  Server code sends visitors only these messages (`src/server/messages.ts`); any other error becomes a general one.
 - `src/content/registry.ts` holds every field and its default, which is the frontend's own wording. The database
   (`content_sections`) stores what an admin published (`data`) and what is saved but not published (`draft`).
-- Text can use `{days}`, `{tolerance}`, `{quantities}`, `{company}`, `{address}`, `{email}`, `{phone}`; some fields
+- Text can use `{days}`, `{tolerance}`, `{quantities}`, `{minQty}`, `{maxQty}` (from Prices & sizes), `{company}`, `{address}`, `{email}`, `{phone}`; some fields
   have their own values, named in their help text (`{count}`, `{mobile}`, `{n}`, `{date}`, …). Policies also take
   blank lines for paragraphs, `- ` for bullets and `[words](link)`.
 - Uploaded logos are stored in the database (`media`) and served from `/api/v1/media/{id}`.
@@ -87,9 +89,9 @@ Never commit real values; `.env.local` is ignored by git.
   admin with `content.edit` or `catalog.edit` can turn it on, and logging out turns it off. Preview visits are not counted.
 - **Publish** (per section, or **Publish all** on Website content; **Publish** on Prices) makes the draft live at once.
   **Discard changes** throws the draft away. **Original wording** puts the built-in wording into the draft.
-- The price draft is the `pricing_draft` setting (prices, GST, shipping and pouch sizes together). Every publish and discard is in the audit log.
-- Still set in code (`src/lib/catalog.ts`): which pouches, sizes and quantities exist (their dimensions are edited under Prices & sizes), the 9 days and ±200 rules,
-  and the layout and colours. A new frontend component's text needs a field in the registry to become editable.
+- The price draft is the `pricing_draft` setting (prices, GST, shipping, quantities, allowance, dispatch days and pouch sizes together). Every publish and discard is in the audit log.
+- Still set in code (`src/lib/catalog.ts`): which pouches, finishes and sizes exist (their names, dimensions and prices are edited),
+  the working-days rule (Mon–Sat), and the layout and colours. A new frontend component's text needs a field in the registry to become editable.
 
 ## API v1
 

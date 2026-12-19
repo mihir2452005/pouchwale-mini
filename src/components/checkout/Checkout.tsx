@@ -67,19 +67,22 @@ export default function Checkout() {
     let order = started?.key === key ? started.order : null;
     if (!order) {
       const res = await placeOrder(input).catch(() => null);
-      if (!res) return setError("Couldn’t reach us. Check your connection and try again.");
+      if (!res) return setError(fm.offline);
       if (!res.ok) return setError(res.error);
       if (res.mode === "demo") return done(res); // payments switched off in the admin: demo order, no money taken
       order = res;
       setStarted({ key, order });
     }
     // Razorpay's own window; the order is marked paid only after our server checks the signature
-    const outcome = await payWithRazorpay({ ...order.razorpay, code: order.id, mobile, name: form.name }).catch(() => null);
-    if (!outcome) return setError("The payment window couldn’t load. Check your connection and tap Pay again.");
-    if ("closed" in outcome) return setError(`Payment not finished. Your order ${order.id} is saved: tap Pay to try again.`);
-    if ("failed" in outcome) return setError(`${outcome.failed} Tap Pay to try again (order ${order.id}).`);
+    const outcome = await payWithRazorpay({
+      ...order.razorpay, code: order.id, mobile, name: form.name,
+      shopName: t.payName, description: fill(t.payDescription, { id: order.id }), failedReason: t.payFailedReason,
+    }).catch(() => null);
+    if (!outcome) return setError(t.payWindowFailed);
+    if ("closed" in outcome) return setError(fill(t.payNotFinished, { id: order.id }));
+    if ("failed" in outcome) return setError(fill(t.payFailed, { reason: outcome.failed, id: order.id }));
     const confirmed = await confirmPayment({ code: order.id, mobile, ...outcome.paid }).catch(() => null);
-    if (!confirmed) return setError(`Your payment went through, but we couldn’t reach our server to confirm it. Don’t pay again: order ${order.id} will update shortly.`);
+    if (!confirmed) return setError(fill(t.payUnconfirmed, { id: order.id }));
     if (!confirmed.ok) return setError(confirmed.error);
     done(confirmed);
   });
@@ -135,11 +138,11 @@ export default function Checkout() {
                           <input className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otp.code}
                             onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && otp.canVerify) otp.verify(); }} />
                         </label>
-                        <button type="button" className="btn btn-ink" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? "Checking…" : fm.verify}</button>
+                        <button type="button" className="btn btn-ink" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
                       </div>
                       <p className="meta mt-3" aria-live="polite">
                         {fill(fm.otpSentCheckout, { mobile })}{" "}
-                        {otp.wait > 0 ? `Resend in ${otp.wait}s.` : <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>Resend OTP</button>}
+                        {otp.wait > 0 ? fill(fm.resendIn, { n: otp.wait }) : <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button>}
                       </p>
                     </motion.div>
                   )}
@@ -169,7 +172,7 @@ export default function Checkout() {
                   value={form.gst} onChange={e => setForm(f => ({ ...f, gst: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") }))} />
                 <span id="gst-note" className={`mt-2 block text-[13px] font-semibold ${gstBad ? "font-bold text-pink-shade" : "text-fg2"}`}>
                   {gstBad ? t.gstError
-                    : !gstOk ? `Enter all 15 characters (${form.gst.length} so far).`
+                    : !gstOk ? fill(t.gstCount, { n: form.gst.length })
                     : t.gstHint}
                 </span></label>
             </div>

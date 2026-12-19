@@ -5,8 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, RotateCcw } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
 import { openCart } from "@/store/ui";
-import { addWorkingDays, fmtDate, inr, DISPATCH_WORKING_DAYS } from "@/lib/catalog";
-import { useContent, useFill, useNames } from "@/content/SiteProvider";
+import { addWorkingDays, fmtDate, inr } from "@/lib/catalog";
+import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider";
 import { trackOrder } from "@/app/actions";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -17,9 +17,9 @@ const STAGE_OF: Record<string, number> = {
 };
 
 /** Working days (Mon–Sat) that have fully passed since a date, capped at the promise. */
-function workingDaysSince(from: Date, now: number) {
+function workingDaysSince(from: Date, now: number, days: number) {
   let n = 0;
-  for (let d = addWorkingDays(from, 1); d.getTime() <= now && n < DISPATCH_WORKING_DAYS; d = addWorkingDays(d, 1)) n++;
+  for (let d = addWorkingDays(from, 1); d.getTime() <= now && n < days; d = addWorkingDays(d, 1)) n++;
   return n;
 }
 
@@ -29,6 +29,7 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
   // stage names and notes from Admin → Website content → Order tracking
   const { tracking } = useContent();
   const fill = useFill();
+  const { dispatchDays: DISPATCH_WORKING_DAYS } = useRules();
   const { describe } = useNames();
   const STAGES = tracking.stages.map(s => ({ title: fill(s.title), body: fill(s.body) }));
   const [open, setOpen] = useState(defaultOpen);
@@ -46,7 +47,7 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
   // the dispatch clock only starts once the artwork is approved
   const approved = live?.approvedAt ? new Date(live.approvedAt) : null;
   const dueBy = approved && addWorkingDays(approved, DISPATCH_WORKING_DAYS);
-  const used = approved ? workingDaysSince(approved, now) : 0;
+  const used = approved ? workingDaysSince(approved, now, DISPATCH_WORKING_DAYS) : 0;
 
   const reorder = () => { order.items.forEach(it => add(it, it.artworkName)); openCart(); };
 

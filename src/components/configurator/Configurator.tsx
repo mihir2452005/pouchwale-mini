@@ -10,13 +10,13 @@ import { ArrowLeft, ArrowRight, Check, FileUp, ShoppingBag, Upload, X } from "lu
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, inr, productOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, productOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
-import { useContent, useDims, useFill, useNames } from "@/content/SiteProvider";
+import { useContent, useDims, useFill, useNames, useRules } from "@/content/SiteProvider";
 
 /** Step names, in order (the wording comes from Admin → Website content → Slide 3). */
 const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"] as const;
@@ -33,18 +33,19 @@ type Art = {
 const PLACED = { scale: 1, x: 0, y: 0 };
 
 export default function Configurator() {
-  const { order: t, designer: d } = useContent();
+  const { order: t, designer: d, pouch3d } = useContent();
   const fill = useFill();
   const names = useNames();
   const STEPS = STEP_DEFAULTS.map((s, i) => t.steps[i] || s);
   const params = useSearchParams();
   const { add } = useCart();
+  const { quantities } = useRules();
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
   const pick = <T extends { id: string }>(list: readonly T[], key: string, fallback: T["id"]) => (list.find(o => o.id === params.get(key))?.id ?? fallback) as T["id"];
   const [config, setConfig] = useState<Config>({
-    ...DEFAULT_CONFIG, product: initialProduct,
+    ...DEFAULT_CONFIG, product: initialProduct, qty: defaultQty(quantities),
     finish: pick(FINISHES, "finish", DEFAULT_CONFIG.finish), size: pick(SIZES, "size", DEFAULT_CONFIG.size),
   });
   const [step, setStep] = useState(0);
@@ -98,7 +99,7 @@ export default function Configurator() {
         if (next[to]?.url && next[to]!.url !== url) URL.revokeObjectURL(next[to]!.url!);
         next[to] = { name: label, url, exact: a.exact, kind: a.kind, busy: false, src, ...PLACED };
       };
-      if (back) { put("front", front, `${name} (front)`); put("back", back, `${name} (back)`); }
+      if (back) { put("front", front, fill(d.sideFile, { name, side: d.front.toLowerCase() })); put("back", back, fill(d.sideFile, { name, side: d.backSide.toLowerCase() })); }
       else {
         put(s, front, name);
         // this file no longer fills both sides
@@ -127,7 +128,7 @@ export default function Configurator() {
       next[s] = { name: f.name, url: null, exact: false, kind: "", busy: true, ...PLACED };
       const token = ++reading.current[s];
       // any file type, read in the browser
-      void readArtwork(f).then(async a => {
+      void readArtwork(f, pouch3d).then(async a => {
         if (token !== reading.current[s]) return;
         const id = ++sourceId.current;
         sources.current.set(id, a);
@@ -255,7 +256,7 @@ export default function Configurator() {
                   <div className="grid gap-4 sm:grid-cols-3">
                     {SIZES.map(s => (
                       <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={names.size(s.id)}
-                        body={`${dimsOf(s.id).w} × ${dimsOf(s.id).h} × ${dimsOf(s.id).g} mm`} />
+                        body={fill(d.sizeDims, dimsOf(s.id))} />
                     ))}
                   </div>
                 </Step>
@@ -272,8 +273,8 @@ export default function Configurator() {
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
                   <div className="grid gap-4 sm:grid-cols-3">
-                    {QUANTITIES.map(q => (
-                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`} />
+                    {quantities.map(q => (
+                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />
                     ))}
                   </div>
                 </Step>
@@ -313,7 +314,7 @@ export default function Configurator() {
                             </button>
                           ) : (
                             <label className="relative shrink-0 cursor-pointer rounded-full border-2 border-ink bg-white px-3 py-1 text-center text-[12px] font-extrabold uppercase hover:bg-pink hover:text-white max-sm:basis-full max-sm:py-1.5 max-sm:text-[13px]">
-                              Add
+                              {d.addFile}
                               <input type="file" className="sr-only"
                                 onChange={e => { onFiles(e.target.files, s); e.target.value = ""; }} />
                             </label>

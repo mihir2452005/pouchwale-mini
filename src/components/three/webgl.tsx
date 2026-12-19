@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useContent } from "@/content/SiteProvider";
 
 let cache: boolean | undefined;
 function detect() {
@@ -19,10 +20,11 @@ export const useWebGL = () => useSyncExternalStore<boolean | null>(never, detect
 
 /** Shown in place of the 3D pouch on devices that cannot run WebGL. */
 export function Pouch2D({ className = "" }: { className?: string }) {
+  const { pouch3d } = useContent();
   return (
     <div className={`grid place-items-center ${className}`}>
       <div className="grid aspect-[2/3] h-3/5 place-items-center border-2 border-ink bg-yellow p-4 text-center text-[12px] font-bold uppercase shadow-pw-lg">
-        2D preview<br />3D is not supported on this device
+        {pouch3d.no3dTitle}<br />{pouch3d.no3dBody}
       </div>
     </div>
   );

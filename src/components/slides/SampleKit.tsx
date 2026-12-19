@@ -1,6 +1,6 @@
 import { Layers, Package, Ruler, Sparkles } from "lucide-react";
 import LeadForm, { type LeadField } from "@/components/ui/LeadForm";
-import { getContent } from "@/server/site";
+import { getContent, getPricing, rulesOf } from "@/server/site";
 import { fillTokens } from "@/content/text";
 
 /** What the kit holds: both pouch styles, both finishes, all three sizes (the words come from Admin → Website content). */
@@ -12,9 +12,9 @@ const KIT_LOOK = [
 
 /** Slide 2: the free sample kit, what is in it, and a short form to ask for one. */
 export default async function SampleKit() {
-  const content = await getContent();
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.sampleKit;
-  const fill = (s: string) => fillTokens(s, content);
+  const fill = (s: string) => fillTokens(s, content, {}, rulesOf(pricing));
   const IN_KIT = t.kit.map((k, i) => ({ ...KIT_LOOK[i % KIT_LOOK.length], title: fill(k.title), body: fill(k.body) }));
   const FIELDS: LeadField[] = [
     { name: "name", label: t.nameLabel, autoComplete: "name" },
