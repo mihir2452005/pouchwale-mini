@@ -1,33 +1,83 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { savePricing } from "@/app/admin/actions";
-import { FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type SizeDims, type SizeId } from "@/lib/catalog";
+import { FINISHES, PRODUCTS, SIZES, type ShopRules, type SizeDims, type SizeId } from "@/lib/catalog";
 import { useSave } from "./useSave";
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
-const priceKey = (c: Config) => `${c.product}|${c.finish}|${c.size}|${c.qty}`;
+const MAX_QTYS = 6;
+/** one row of the price tables: a pouch × finish × size, without the quantity */
+const rowKey = (product: string, finish: string, size: string) => `${product}|${finish}|${size}`;
+const ROWS = PRODUCTS.flatMap(p => FINISHES.flatMap(f => SIZES.map(s => rowKey(p.id, f.id, s.id))));
+
+type Initial = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims } & ShopRules;
 
 /**
- * The price list: one price per piece for every pouch × finish × size × quantity the shop sells, plus GST and shipping.
- * The pouches, finishes, sizes and quantities themselves come from the shop's own catalogue (src/lib/catalog.ts).
+ * The price list: one price per piece for every pouch × finish × size × quantity the shop sells, plus GST and shipping,
+ * the quantities on offer, the ± pieces allowance, the dispatch time and the pouch sizes. The pouches, finishes and
+ * sizes themselves come from the shop's own catalogue (src/lib/catalog.ts).
  */
-export function PricingForm({ initial }: { initial: { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims } }) {
+export function PricingForm({ initial }: { initial: Initial }) {
   const [dims, setDims] = useState(() => Object.fromEntries(SIZES.map(s => [s.id, { w: String(initial.dims[s.id].w), h: String(initial.dims[s.id].h), g: String(initial.dims[s.id].g) }])) as Record<SizeId, { w: string; h: string; g: string }>);
-  const [prices, setPrices] = useState(() => Object.fromEntries(Object.entries(initial.perPiece).map(([k, v]) => [k, (v / 100).toFixed(2)])));
+  // the quantity columns: each has a stable id, so its prices stay with it when its number is changed
+  const nextId = useRef(initial.quantities.length);
+  const [cols, setCols] = useState(() => initial.quantities.map((q, i) => ({ id: i, qty: String(q) })));
+  const [prices, setPrices] = useState(() => Object.fromEntries(ROWS.map(r => [r, Object.fromEntries(initial.quantities.map((q, i) => {
+    const v = initial.perPiece[`${r}|${q}`];
+    return [i, v === undefined ? "" : (v / 100).toFixed(2)];
+  }))])) as Record<string, Record<number, string>>);
+  const [tolerance, setTolerance] = useState(String(initial.tolerance));
+  const [days, setDays] = useState(String(initial.dispatchDays));
   const [gst, setGst] = useState(String(Math.round(initial.gstRate * 10000) / 100));
   const [ship, setShip] = useState(String(initial.shippingPaise / 100));
   const { run, pending, Notice } = useSave();
 
+  const addCol = () => setCols(c => [...c, { id: nextId.current++, qty: "" }]);
+  const removeCol = (id: number) => setCols(c => c.filter(x => x.id !== id));
+  const setPrice = (row: string, col: number, v: string) => setPrices(x => ({ ...x, [row]: { ...x[row], [col]: v } }));
+  const colLabel = (qty: string) => (Number(qty) > 0 ? `${Number(qty).toLocaleString("en-IN")} pcs` : "New quantity");
+
   const submit = () => {
+    // saved smallest first, each quantity with its own column of prices
+    const sorted = [...cols].sort((a, b) => num(a.qty) - num(b.qty));
     const perPiece: Record<string, number> = {};
-    for (const [k, v] of Object.entries(prices)) perPiece[k] = Math.round(num(v) * 100);
+    for (const r of ROWS) for (const c of sorted) perPiece[`${r}|${num(c.qty)}`] = Math.round(num(prices[r]?.[c.id] ?? "") * 100);
     const sizes = Object.fromEntries(SIZES.map(s => [s.id, { w: num(dims[s.id].w), h: num(dims[s.id].h), g: num(dims[s.id].g) }]));
-    run(() => savePricing({ perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes }), "Draft saved. Preview the prices in the designer, then publish.");
+    run(() => savePricing({
+      perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes,
+      quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days),
+    }), "Draft saved. Preview the prices in the designer, then publish.");
   };
 
   return (
     <form className="grid gap-6" onSubmit={e => { e.preventDefault(); submit(); }}>
+      <section className="stamp p-5 md:p-6">
+        <h2 className="pw-h4">Quantities & dispatch</h2>
+        <p className="meta mt-1">The pack sizes customers can pick, smallest first. Each quantity gets its own column of prices below. A cart line for a quantity you remove is taken out of the customer&apos;s cart.</p>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          {cols.map((c, i) => (
+            <div key={c.id} className="flex items-end gap-1">
+              <label><span className="field-label">Quantity {i + 1} (pcs)</span>
+                <input className="field w-[140px] !px-3 !py-2 tabular-nums" type="number" step="1" min={1} max={1000000} required
+                  value={c.qty} onChange={e => setCols(x => x.map(y => (y.id === c.id ? { ...y, qty: e.target.value } : y)))} />
+              </label>
+              {cols.length > 1 && (
+                <button type="button" className="btn btn-outline !px-3 !py-2" aria-label={`Remove quantity ${i + 1}`} onClick={() => removeCol(c.id)}>Remove</button>
+              )}
+            </div>
+          ))}
+          {cols.length < MAX_QTYS && <button type="button" className="btn btn-outline !py-2" onClick={addCol}>Add a quantity</button>}
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label><span className="field-label">Quantity allowance (± pieces)</span>
+            <input className="field tabular-nums" type="number" step="1" min={0} max={100000} required value={tolerance} onChange={e => setTolerance(e.target.value)} />
+            <span className="meta mt-1 block">Shown as {"{tolerance}"} in the website text, e.g. &ldquo;±200 pcs&rdquo;.</span></label>
+          <label><span className="field-label">Dispatch time (working days)</span>
+            <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={days} onChange={e => setDays(e.target.value)} />
+            <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking.</span></label>
+        </div>
+      </section>
       {PRODUCTS.map(p => (
         <section key={p.id} className="stamp overflow-x-auto p-5 md:p-6">
           <h2 className="pw-h4">{p.name}</h2>
@@ -36,24 +86,24 @@ export function PricingForm({ initial }: { initial: { perPiece: Record<string, n
             <thead>
               <tr className="border-b-2 border-ink text-left">
                 <th scope="col" className="py-2 pr-3 text-[12px] font-extrabold uppercase">Finish · size</th>
-                {QUANTITIES.map(q => <th key={q} scope="col" className="px-2 py-2 text-[12px] font-extrabold uppercase">{q.toLocaleString("en-IN")} pcs</th>)}
+                {cols.map(c => <th key={c.id} scope="col" className="px-2 py-2 text-[12px] font-extrabold uppercase">{colLabel(c.qty)}</th>)}
               </tr>
             </thead>
             <tbody>
-              {FINISHES.flatMap(f => SIZES.map(s => (
-                <tr key={`${f.id}-${s.id}`} className="border-b border-ink/10">
-                  <th scope="row" className="py-2 pr-3 text-left font-bold">{f.name} · {s.name}</th>
-                  {QUANTITIES.map(q => {
-                    const k = priceKey({ product: p.id, finish: f.id, size: s.id, qty: q });
-                    return (
-                      <td key={q} className="px-2 py-1.5">
-                        <input aria-label={`${p.short}, ${f.name}, ${s.name}, ${q} pieces: price per piece in rupees`} className="field !py-2 !px-3 tabular-nums"
-                          type="number" step="0.01" min={0.01} required value={prices[k] ?? ""} onChange={e => setPrices(x => ({ ...x, [k]: e.target.value }))} />
+              {FINISHES.flatMap(f => SIZES.map(s => {
+                const r = rowKey(p.id, f.id, s.id);
+                return (
+                  <tr key={r} className="border-b border-ink/10">
+                    <th scope="row" className="py-2 pr-3 text-left font-bold">{f.name} · {s.name}</th>
+                    {cols.map(c => (
+                      <td key={c.id} className="px-2 py-1.5">
+                        <input aria-label={`${p.short}, ${f.name}, ${s.name}, ${colLabel(c.qty)}: price per piece in rupees`} className="field !py-2 !px-3 tabular-nums"
+                          type="number" step="0.01" min={0.01} required value={prices[r]?.[c.id] ?? ""} onChange={e => setPrice(r, c.id, e.target.value)} />
                       </td>
-                    );
-                  })}
-                </tr>
-              )))}
+                    ))}
+                  </tr>
+                );
+              }))}
             </tbody>
           </table>
         </section>

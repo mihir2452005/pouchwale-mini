@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
 import { fetchLiveSnapshot, isLiveMirror } from "./live";
-import { DEFAULT_DIMS, FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type SizeDims } from "@/lib/catalog";
+import { DEFAULT_DIMS, DEFAULT_RULES, FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type ShopRules, type SizeDims } from "@/lib/catalog";
 import { mergeContent } from "@/content/validate";
 import type { Content } from "@/content/registry";
 
@@ -17,26 +17,51 @@ import type { Content } from "@/content/registry";
  */
 
 export const priceKey = (c: Pick<Config, "product" | "finish" | "size" | "qty">) => `${c.product}|${c.finish}|${c.size}|${c.qty}`;
-export const ALL_PRICE_KEYS = PRODUCTS.flatMap(p => FINISHES.flatMap(f => SIZES.flatMap(s => QUANTITIES.map(q =>
+/** Every product × finish × size × quantity combination that needs a price, for the given quantities. */
+export const priceKeysFor = (quantities: readonly number[]) => PRODUCTS.flatMap(p => FINISHES.flatMap(f => SIZES.flatMap(s => quantities.map(q =>
   priceKey({ product: p.id, finish: f.id, size: s.id, qty: q })))));
+export const ALL_PRICE_KEYS = priceKeysFor(QUANTITIES);
 
-export type PricingData = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims; isSample: boolean };
+export type PricingData = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims; isSample: boolean } & ShopRules;
 
 const mm = (label: string, min: number, max: number) =>
   z.number({ error: `Enter the ${label} in mm.` }).int(`The ${label} is a whole number of mm.`).min(min, `The ${label} is at least ${min} mm.`).max(max, `The ${label} is at most ${max} mm.`);
 const DimsSchema = z.object({ w: mm("width", 40, 800), h: mm("height", 40, 1000), g: mm("gusset", 0, 400) });
 
+const QuantitiesSchema = z.array(
+  z.number({ error: "Enter each quantity in pieces." }).int("A quantity is a whole number of pieces.")
+    .min(1, "A quantity is at least 1 piece.").max(1_000_000, "A quantity is at most 10,00,000 pieces."),
+).min(1, "Offer at least one quantity.").max(6, "Offer at most 6 quantities.")
+  .refine(q => q.every((n, i) => i === 0 || n > q[i - 1]), "List the quantities from smallest to largest, each one different.");
+
 export const PricingSchema = z.object({
-  perPiece: z.record(z.string(), z.number().int().min(1).max(10_000_00))
-    .refine(m => ALL_PRICE_KEYS.every(k => k in m), "Every combination needs a price."),
+  perPiece: z.record(z.string(), z.number().int().min(1).max(10_000_00)),
   gstRate: z.number().min(0).max(0.5),
   shippingPaise: z.number().int().min(0).max(10_000_000),
   // pouch sizes; lists saved before sizes were editable have none and use the built-in ones
   dims: z.object({ s: DimsSchema, m: DimsSchema, l: DimsSchema }).optional(),
-});
+  // order rules; lists saved before these were editable have none and use the built-in ones
+  quantities: QuantitiesSchema.optional(),
+  tolerance: z.number({ error: "Enter the allowance in pieces." }).int("The allowance is a whole number of pieces.")
+    .min(0, "The allowance can't be below 0.").max(100_000, "The allowance is at most 1,00,000 pieces.").optional(),
+  dispatchDays: z.number({ error: "Enter the dispatch time in working days." }).int("The dispatch time is a whole number of days.")
+    .min(1, "The dispatch time is at least 1 working day.").max(90, "The dispatch time is at most 90 working days.").optional(),
+}).refine(p => priceKeysFor(p.quantities ?? QUANTITIES).every(k => k in p.perPiece),
+  { message: "Every combination needs a price.", path: ["perPiece"] });
 
-/** A stored price list as the shop uses it: built-in sizes where none were saved. */
-const toPricing = (p: z.infer<typeof PricingSchema>): PricingData => ({ ...p, dims: p.dims ?? DEFAULT_DIMS, isSample: false });
+/** A stored price list as the shop uses it: built-in sizes and rules where none were saved; prices for quantities no longer offered dropped. */
+const toPricing = (p: z.infer<typeof PricingSchema>): PricingData => {
+  const quantities = p.quantities ?? DEFAULT_RULES.quantities;
+  const keys = priceKeysFor(quantities);
+  return {
+    perPiece: Object.fromEntries(keys.map(k => [k, p.perPiece[k]])), gstRate: p.gstRate, shippingPaise: p.shippingPaise,
+    dims: p.dims ?? DEFAULT_DIMS, quantities, tolerance: p.tolerance ?? DEFAULT_RULES.tolerance,
+    dispatchDays: p.dispatchDays ?? DEFAULT_RULES.dispatchDays, isSample: false,
+  };
+};
+
+/** The order rules from a price list, for the shop's pages. */
+export const rulesOf = ({ quantities, tolerance, dispatchDays }: PricingData): ShopRules => ({ quantities, tolerance, dispatchDays });
 
 /** The sample price list the frontend shipped with (paise per piece). It stays in use until an admin saves real prices. */
 export const DEFAULT_PRICING: PricingData = (() => {
@@ -48,7 +73,7 @@ export const DEFAULT_PRICING: PricingData = (() => {
     const raw = (base[s.id] + (p.zipper ? 140 : 0)) * qtyFactor[q];
     perPiece[priceKey({ product: p.id, finish: f.id, size: s.id, qty: q })] = Math.round(raw);
   }
-  return { perPiece, gstRate: 0.18, shippingPaise: 0, dims: DEFAULT_DIMS, isSample: true };
+  return { perPiece, gstRate: 0.18, shippingPaise: 0, dims: DEFAULT_DIMS, ...DEFAULT_RULES, isSample: true };
 })();
 
 export const TAGS = { pricing: "site-pricing", content: "site-content" } as const;

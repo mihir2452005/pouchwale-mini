@@ -410,8 +410,18 @@ async function fromEps(file: File): Promise<Sheet[]> {
   return [sheet(await tiffCanvas(buf.slice(at, at + len)))];
 }
 
+/** Words drawn on artwork panels, from Admin → Website content → 3D pouch words. */
+export type ArtworkWords = {
+  received: string; receivedLine1: string; receivedLine2: string; fileWord: string;
+  kindImage: string; kindIllustrator: string; kindPdf: string; kindPhotoshop: string; kindTiff: string; kindEps: string; kindSvg: string;
+};
+const WORDS: ArtworkWords = {
+  received: "FILE RECEIVED", receivedLine1: "Our artwork team will open it", receivedLine2: "and send you a proof.", fileWord: "FILE",
+  kindImage: "Image", kindIllustrator: "Illustrator", kindPdf: "PDF", kindPhotoshop: "Photoshop", kindTiff: "TIFF", kindEps: "EPS", kindSvg: "SVG",
+};
+
 /** For files no browser can draw: a clear panel that says the file arrived and who will look at it. */
-async function receivedPanel(file: File) {
+async function receivedPanel(file: File, w: ArtworkWords) {
   const c = blank(W, H);
   const x = c.getContext("2d")!;
   const font = getComputedStyle(document.documentElement).getPropertyValue("--font-mulish").trim() || "sans-serif";
@@ -420,15 +430,15 @@ async function receivedPanel(file: File) {
   x.beginPath(); x.roundRect(170, 200, 300, 380, 24); x.fill(); x.stroke();
   x.fillStyle = "#FE4587"; x.beginPath(); x.roundRect(210, 420, 220, 90, 16); x.fill(); x.stroke();
   x.fillStyle = "#FFFFFF"; x.textAlign = "center"; x.font = `800 52px ${font}`;
-  x.fillText(`.${ext(file.name).slice(0, 5).toUpperCase() || "FILE"}`, 320, 482);
+  x.fillText(`.${ext(file.name).slice(0, 5).toUpperCase() || w.fileWord}`, 320, 482);
   x.fillStyle = "#111111"; x.font = `800 40px ${font}`;
-  x.fillText("FILE RECEIVED", 320, 680);
+  x.fillText(w.received, 320, 680);
   x.font = `700 26px ${font}`;
   const name = file.name.length > 30 ? `${file.name.slice(0, 27)}…` : file.name;
   x.fillText(name, 320, 730);
   x.font = `700 24px ${font}`;
-  x.fillText("Our artwork team will open it", 320, 800);
-  x.fillText("and send you a proof.", 320, 834);
+  x.fillText(w.receivedLine1, 320, 800);
+  x.fillText(w.receivedLine2, 320, 834);
   return c;
 }
 
@@ -437,19 +447,19 @@ async function receivedPanel(file: File) {
 const ONE_SIDE: CutOptions = { split: false, cut: 0.5, axis: "x", swap: false };
 
 /** Read and analyse any file. Never throws: files no browser can draw become the "file received" panel. */
-export async function readArtwork(file: File): Promise<Artwork> {
+export async function readArtwork(file: File, w: ArtworkWords = WORDS): Promise<Artwork> {
   const e = ext(file.name);
   const isImage = file.type.startsWith("image/") && !/tiff|photoshop|psd|postscript/.test(file.type);
-  let kind = "Image", read: () => Promise<Sheet[]> = () => fromImage(file); // some files are images without a telling name
-  if (e === "pdf" || e === "ai" || file.type === "application/pdf") { kind = e === "ai" ? "Illustrator" : "PDF"; read = () => fromPdf(file); }
-  else if (e === "psd" || e === "psb") { kind = "Photoshop"; read = () => fromPsd(file); }
-  else if (e === "tif" || e === "tiff") { kind = "TIFF"; read = () => fromTiff(file); }
-  else if (e === "eps" || e === "eps2" || e === "epsf") { kind = "EPS"; read = () => fromEps(file); }
-  else if (isImage || IMAGE_EXT.includes(e)) kind = e === "svg" ? "SVG" : "Image";
+  let kind = w.kindImage, read: () => Promise<Sheet[]> = () => fromImage(file); // some files are images without a telling name
+  if (e === "pdf" || e === "ai" || file.type === "application/pdf") { kind = e === "ai" ? w.kindIllustrator : w.kindPdf; read = () => fromPdf(file); }
+  else if (e === "psd" || e === "psb") { kind = w.kindPhotoshop; read = () => fromPsd(file); }
+  else if (e === "tif" || e === "tiff") { kind = w.kindTiff; read = () => fromTiff(file); }
+  else if (e === "eps" || e === "eps2" || e === "epsf") { kind = w.kindEps; read = () => fromEps(file); }
+  else if (isImage || IMAGE_EXT.includes(e)) kind = e === "svg" ? w.kindSvg : w.kindImage;
 
   let sheets: Sheet[];
   try { sheets = await read(); } catch {
-    return { canvas: await receivedPanel(file), page2: null, exact: false, kind: e ? e.toUpperCase() : "File", auto: ONE_SIDE, found: null };
+    return { canvas: await receivedPanel(file, w), page2: null, exact: false, kind: e ? e.toUpperCase() : w.fileWord, auto: ONE_SIDE, found: null };
   }
   const [first, second] = sheets;
   if (second) return { canvas: first.canvas, page2: second.canvas, exact: true, kind, auto: { ...ONE_SIDE, split: true }, found: null };

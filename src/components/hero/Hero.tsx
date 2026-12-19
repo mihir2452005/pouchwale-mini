@@ -97,7 +97,7 @@ export default function Hero() {
         {/* on one-column screens the pouch and the guarantee sticker come first */}
         <div className="min-w-0 max-[960px]:order-first min-[961px]:self-start">
           {/* the pouch is the hero of the slide: large, lifted towards the top-right corner; it grows with the screen height */}
-          <figure className="relative h-[min(330px,38svh)] sm:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:translate-x-[6%] lg:h-[min(620px,66svh)]">
+          <figure className="relative h-[min(330px,38svh)] sm:max-[960px]:h-[min(460px,46svh)] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:translate-x-[6%] lg:h-[min(620px,66svh)]">
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>

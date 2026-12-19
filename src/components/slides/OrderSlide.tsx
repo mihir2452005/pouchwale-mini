@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Configurator from "@/components/configurator/Configurator";
-import { getContent } from "@/server/site";
+import { getContent, getPricing, rulesOf } from "@/server/site";
 import { fillTokens } from "@/content/text";
 
 /**
@@ -8,7 +8,7 @@ import { fillTokens } from "@/content/text";
  * a short heading band, then the designer fills the rest. Checkout opens over the page from the cart.
  */
 export default async function OrderSlide() {
-  const content = await getContent();
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.order;
   return (
     <section id="order" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-white">
@@ -18,7 +18,7 @@ export default async function OrderSlide() {
             <p className="loud-chip bg-white max-sm:hidden">{t.chip}</p>
             <h2 className="pw-mega !text-[clamp(30px,min(5vw,6.5svh),72px)]">{t.title}</h2>
           </div>
-          <p className="hidden max-w-[52ch] pb-1 text-[16px] font-bold leading-[1.4] md:block lg:text-[17px] [@media(max-height:800px)]:hidden">{fillTokens(t.lead, content)}</p>
+          <p className="hidden max-w-[52ch] pb-1 text-[16px] font-bold leading-[1.4] md:block lg:text-[17px] [@media(max-height:800px)]:hidden">{fillTokens(t.lead, content, {}, rulesOf(pricing))}</p>
         </div>
       </div>
       <Suspense fallback={<div className="flex-1" />}>

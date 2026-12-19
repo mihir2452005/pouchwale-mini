@@ -3,27 +3,28 @@
 import { z } from "zod";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
+import { fieldMessage, visitorMessage } from "@/server/messages";
 import { finishPhoneCheck, startPhoneCheck } from "@/server/otp";
 
 export type OtpReply<T> = ({ ok: true } & T) | { ok: false; error: string };
 
-const Mobile = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.");
+const Mobile = z.string().regex(/^[6-9]\d{9}$/);
 
 async function reply<T extends object>(fn: () => Promise<T>): Promise<OtpReply<T>> {
   try {
     return { ok: true, ...(await fn()) };
   } catch (err) {
-    if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the number." };
-    if (err instanceof AppError) return { ok: false, error: err.message };
-    log("error", "otp action failed", { err: String(err) });
-    return { ok: false, error: "Something went wrong. Try again in a minute." };
+    // the wording of every message is in Admin → Website content → Error messages
+    if (err instanceof z.ZodError) return { ok: false, error: await fieldMessage(err.issues[0]?.path[0], { mobile: "badMobile", code: "otpEnter" }, "badMobile") };
+    if (!(err instanceof AppError)) log("error", "otp action failed", { err: String(err) });
+    return { ok: false, error: await visitorMessage(err, "somethingWrong") };
   }
 }
 
 /** Server Function: sends the OTP (a real SMS when Admin → Payments & OTP is on, otherwise the demo). */
 export async function requestOtp(mobile: unknown) {
   return reply(async () => {
-    const m = Mobile.parse(mobile);
+    const m = z.object({ mobile: Mobile }).parse({ mobile }).mobile;
     const { ip } = await clientInfo();
     return startPhoneCheck(m, ip);
   });
@@ -32,7 +33,7 @@ export async function requestOtp(mobile: unknown) {
 /** Server Function: checks the code; the returned proof goes with the order or the sample kit request. */
 export async function verifyOtp(ticket: unknown, code: unknown) {
   return reply(async () => {
-    const v = z.object({ ticket: z.string().min(1).max(2000), code: z.string().regex(/^\d{4,8}$/, "Enter the OTP from the SMS.") }).parse({ ticket, code });
+    const v = z.object({ ticket: z.string().min(1).max(2000), code: z.string().regex(/^\d{4,8}$/) }).parse({ ticket, code });
     return finishPhoneCheck(v.ticket, v.code);
   });
 }

@@ -20,8 +20,18 @@ function canvas(draw: (x: CanvasRenderingContext2D) => void, colour = true) {
   return t;
 }
 
+/** Words on the sample pouch, from Admin → Website content → 3D pouch words. */
+export type SampleWords = { your: string; brand: string; ribbon: string; stickerNumber: string; stickerText: string; line: string; back: string };
+
+/** Font size (px) at which `text` fits `max` px wide, no larger than `size`. */
+function fit(x: CanvasRenderingContext2D, text: string, weight: number, size: number, family: string, max: number) {
+  x.font = `${weight} ${size}px ${family}`;
+  const w = x.measureText(text).width;
+  return w > max ? Math.floor((size * max) / w) : size;
+}
+
 /** Sample artwork shown until the customer uploads their own: a loud, sticker-style label in the brand colours. */
-export const sampleFront = () => canvas(x => {
+export const sampleFront = (t: SampleWords) => canvas(x => {
   const ink = "#111111", pink = "#FE4587", blue = "#149EDA", yellow = "#F3E33F", white = "#FFFFFF";
   x.fillStyle = yellow; x.fillRect(0, 0, W, H);
 
@@ -32,30 +42,30 @@ export const sampleFront = () => canvas(x => {
 
   // the name: ink "YOUR", then a big white "BRAND" with an ink outline and a pink drop
   x.textAlign = "center"; x.textBaseline = "alphabetic"; x.lineJoin = "round";
-  x.fillStyle = ink; x.font = `900 92px ${display()}`;
-  x.fillText("YOUR", W / 2, 330);
-  x.font = `900 168px ${display()}`;
+  x.fillStyle = ink; x.font = `900 ${fit(x, t.your, 900, 92, display(), 540)}px ${display()}`;
+  x.fillText(t.your, W / 2, 330);
+  x.font = `900 ${fit(x, t.brand, 900, 168, display(), 560)}px ${display()}`;
   x.lineWidth = 16; x.strokeStyle = ink;
-  x.fillStyle = pink; x.strokeText("BRAND", W / 2 + 10, 488); x.fillText("BRAND", W / 2 + 10, 488);
-  x.strokeText("BRAND", W / 2, 478); x.fillStyle = white; x.fillText("BRAND", W / 2, 478);
+  x.fillStyle = pink; x.strokeText(t.brand, W / 2 + 10, 488); x.fillText(t.brand, W / 2 + 10, 488);
+  x.strokeText(t.brand, W / 2, 478); x.fillStyle = white; x.fillText(t.brand, W / 2, 478);
 
   // a tilted ribbon for the artwork line
   x.save(); x.translate(W / 2, 620); x.rotate(-0.06);
   x.fillStyle = ink; x.fillRect(-300 + 8, -46 + 8, 600, 92);
   x.fillStyle = pink; x.fillRect(-300, -46, 600, 92);
   x.lineWidth = 5; x.strokeStyle = ink; x.strokeRect(-300, -46, 600, 92);
-  x.fillStyle = white; x.font = `900 44px ${display()}`; x.textBaseline = "middle";
-  x.fillText("YOUR ARTWORK HERE", 0, 4);
+  x.fillStyle = white; x.font = `900 ${fit(x, t.ribbon, 900, 44, display(), 560)}px ${display()}`; x.textBaseline = "middle";
+  x.fillText(t.ribbon, 0, 4);
   x.restore();
 
-  // round "500 pcs" sticker
+  // round "500 pcs" sticker (the smallest quantity on offer)
   x.save(); x.translate(468, 790); x.rotate(0.22);
   x.fillStyle = ink; x.beginPath(); x.arc(6, 6, 82, 0, Math.PI * 2); x.fill();
   x.fillStyle = blue; x.beginPath(); x.arc(0, 0, 82, 0, Math.PI * 2); x.fill();
   x.lineWidth = 5; x.strokeStyle = ink; x.stroke();
   x.fillStyle = white; x.textBaseline = "middle"; x.textAlign = "center";
-  x.font = `900 60px ${display()}`; x.fillText("500", 0, -8);
-  x.font = `800 22px ${sans()}`; x.fillText("PCS ONLY", 0, 36);
+  x.font = `900 ${fit(x, t.stickerNumber, 900, 60, display(), 140)}px ${display()}`; x.fillText(t.stickerNumber, 0, -8);
+  x.font = `800 ${fit(x, t.stickerText, 800, 22, sans(), 140)}px ${sans()}`; x.fillText(t.stickerText, 0, 36);
   x.restore();
 
   // sparkles and a small product line
@@ -66,16 +76,16 @@ export const sampleFront = () => canvas(x => {
   };
   spark(120, 220, 26, pink); spark(540, 250, 20, ink); spark(96, 520, 16, ink); spark(150, 760, 22, pink);
   x.textAlign = "left"; x.textBaseline = "alphabetic"; x.fillStyle = ink;
-  x.font = `800 22px ${sans()}`; x.fillText("SMALL BATCH · BIG SHELF", 70, 880);
+  x.font = `800 ${fit(x, t.line, 800, 22, sans(), 500)}px ${sans()}`; x.fillText(t.line, 70, 880);
 });
 
 /** Back of the sample pouch: a plain colour field with the kind of blocks a real back panel carries. */
-export const sampleBack = () => canvas(x => {
+export const sampleBack = (t: SampleWords) => canvas(x => {
   x.fillStyle = "#FE4587"; x.fillRect(0, 0, W, H);
   x.fillStyle = "#FFFFFF"; x.fillRect(110, 250, 420, 330);
   x.fillStyle = "#111111"; x.textAlign = "left";
-  x.font = `800 32px ${sans()}`;
-  x.fillText("YOUR DETAILS", 140, 310);
+  x.font = `800 ${fit(x, t.back, 800, 32, sans(), 360)}px ${sans()}`;
+  x.fillText(t.back, 140, 310);
   for (let i = 0; i < 6; i++) x.fillRect(140, 340 + i * 34, i % 3 === 2 ? 240 : 360, 10);
   x.fillStyle = "#F3E33F"; x.fillRect(110, 640, 190, 110);
   x.fillStyle = "#111111";

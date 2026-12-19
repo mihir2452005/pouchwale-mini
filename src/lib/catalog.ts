@@ -35,12 +35,14 @@ export const SIZES = [
   { id: "l", name: "Large", dims: { w: 210, h: 300, g: 110 } },
 ] as const;
 
+/** The built-in pack sizes (pieces). The shop uses the ones set in Admin → Prices & sizes. */
 export const QUANTITIES = [500, 1000, 2000] as const;
 
 export type ProductId = (typeof PRODUCTS)[number]["id"];
 export type FinishId = (typeof FINISHES)[number]["id"];
 export type SizeId = (typeof SIZES)[number]["id"];
-export type Quantity = (typeof QUANTITIES)[number];
+/** Pieces in one order line: one of the quantities on offer (Admin → Prices & sizes). */
+export type Quantity = number;
 
 export type Config = { product: ProductId; finish: FinishId; size: SizeId; qty: Quantity };
 
@@ -53,6 +55,14 @@ export const DEFAULT_CONFIG: Config = { product: "standup", finish: "matte", siz
 
 export const QTY_TOLERANCE = 200;
 export const DISPATCH_WORKING_DAYS = 9;
+
+/** Order rules set in Admin → Prices & sizes: the quantities on offer, the ± pieces allowance and the dispatch time. */
+export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number };
+export const DEFAULT_RULES: ShopRules = { quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS };
+
+/** The quantity a new design starts on: 1,000 when offered, else the middle one. */
+export const defaultQty = (quantities: number[]) =>
+  quantities.includes(DEFAULT_CONFIG.qty) ? DEFAULT_CONFIG.qty : quantities[Math.floor((quantities.length - 1) / 2)] ?? DEFAULT_CONFIG.qty;
 
 export const productOf = (id: ProductId) => PRODUCTS.find(p => p.id === id)!;
 export const finishOf = (id: FinishId) => FINISHES.find(f => f.id === id)!;

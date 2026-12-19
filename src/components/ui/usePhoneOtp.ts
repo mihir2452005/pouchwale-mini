@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { requestOtp, verifyOtp } from "@/app/otp-actions";
+import { useContent } from "@/content/SiteProvider";
 
 const RESEND_AFTER = 30; // seconds
 
@@ -10,6 +11,7 @@ const RESEND_AFTER = 30; // seconds
  * switched on in the admin) and the demo; `proof` goes with the order or kit request so the server can check it.
  */
 export function usePhoneOtp() {
+  const { forms } = useContent();
   const [mobile, setMobileRaw] = useState("");
   const [code, setCode] = useState("");
   const [ticket, setTicket] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function usePhoneOtp() {
   const send = () => start(async () => {
     setError(""); setCode("");
     const r = await requestOtp(mobile).catch(() => null);
-    if (!r) return setError("Couldn’t reach us. Check your connection and try again.");
+    if (!r) return setError(forms.offline);
     if (!r.ok) return setError(r.error);
     setTicket(r.ticket); setWait(RESEND_AFTER);
   });
@@ -43,7 +45,7 @@ export function usePhoneOtp() {
     if (!ticket) return;
     setError("");
     const r = await verifyOtp(ticket, code).catch(() => null);
-    if (!r) return setError("Couldn’t reach us. Check your connection and try again.");
+    if (!r) return setError(forms.offline);
     if (!r.ok) return setError(r.error);
     setProof(r.proof);
   });

@@ -11,7 +11,7 @@ import { closeCart, useCartOpen } from "@/store/ui";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { inr } from "@/lib/catalog";
-import { useContent, useFill, useNames } from "@/content/SiteProvider";
+import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider";
 
 type CartQuote = Awaited<ReturnType<typeof quoteCart>>;
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -27,7 +27,8 @@ export default function CartDrawer() {
   const open = useCartOpen();
   const path = usePathname();
   const still = useReducedMotion();
-  const { items, remove, ready } = useCart();
+  const { items, remove, ready, keepQuantities } = useCart();
+  const { quantities } = useRules();
   const [fetched, setFetched] = useState<{ for: string; quote: CartQuote } | null>(null);
   const [failed, setFailed] = useState(false);
   const [, start] = useTransition();
@@ -37,6 +38,9 @@ export default function CartDrawer() {
   const sig = items.map(i => i.key).join(",");
   const quote = fetched?.for === sig ? fetched.quote : null;
   const count = ready ? items.length : 0;
+
+  // lines for a quantity no longer offered can't be priced: take them out (this panel is on every page)
+  useEffect(() => { if (ready) keepQuantities(quantities); }, [ready, sig, quantities, keepQuantities]);
 
   useEffect(() => {
     if (!open || !ready || !items.length) return;

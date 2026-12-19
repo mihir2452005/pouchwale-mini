@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { PRODUCTS, FINISHES, SIZES, QUANTITIES, type Config } from "./catalog";
+import { PRODUCTS, FINISHES, SIZES, type Config } from "./catalog";
 import { getPricing, priceKey } from "@/server/site";
+import { ShopError } from "@/server/messages";
 
 /**
  * SERVER-ONLY pricing. The browser never computes a price (roadmap §05).
@@ -13,7 +14,8 @@ export const ConfigSchema = z.object({
   product: z.enum(PRODUCTS.map(p => p.id) as [string, ...string[]]),
   finish: z.enum(FINISHES.map(f => f.id) as [string, ...string[]]),
   size: z.enum(SIZES.map(s => s.id) as [string, ...string[]]),
-  qty: z.union(QUANTITIES.map(q => z.literal(q)) as unknown as [z.ZodLiteral<500>, z.ZodLiteral<1000>, z.ZodLiteral<2000>]),
+  // one of the quantities on offer (Admin → Prices & sizes); checked against the live list in priceFor
+  qty: z.number().int().min(1).max(1_000_000),
 });
 
 export type Quote = {
@@ -25,6 +27,7 @@ export async function priceFor(input: unknown): Promise<Quote> {
   const c = ConfigSchema.parse(input) as Config;
   const p = await getPricing();
   const perPiece = p.perPiece[priceKey(c)];
+  if (!p.quantities.includes(c.qty) || !perPiece) throw new ShopError("qtyGone");
   const subtotal = perPiece * c.qty;
   const gst = Math.round((subtotal * p.gstRate) / 100) * 100; // rounded to whole rupees (to confirm with accountant)
   const total = subtotal + gst + p.shippingPaise;
