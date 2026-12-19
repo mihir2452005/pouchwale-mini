@@ -263,7 +263,7 @@ export const CONTENT = {
       shipping: text("Shipping label", "Shipping"),
       free: text("Free shipping", "Free"),
       total: text("Total label", "Total"),
-      sampleNote: text("Note beside the total while prices are samples", "· sample pricing"),
+      sampleNote: text("Note beside the total while prices are samples", "· price"),
       checkout: text("Checkout button", "Checkout"),
       another: text("Add another design link", "Add another design"),
     },
