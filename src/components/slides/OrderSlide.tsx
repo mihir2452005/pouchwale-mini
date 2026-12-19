@@ -1,26 +1,29 @@
 import { Suspense } from "react";
 import Configurator from "@/components/configurator/Configurator";
-import Checkout from "@/components/checkout/Checkout";
 import { getContent, getPricing, rulesOf } from "@/server/site";
 import { fillTokens } from "@/content/text";
 
-/** Slide 3, the last one: design the pouch with the live price, then check out right underneath. */
+/**
+ * Slide 3, the last one: design the pouch with the live price. Exactly one screen tall under the top bar;
+ * a short heading band, then the designer fills the rest. Checkout opens over the page from the cart.
+ */
 export default async function OrderSlide() {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.order;
   return (
-    <section id="order" className="min-h-[calc(100svh-78px)] border-t-2 border-ink bg-white">
-      <div className="border-b-2 border-ink bg-yellow">
-        <div className="container-pw pb-7 pt-8 md:pb-12 md:pt-16">
-          <p className="loud-chip bg-white">{t.chip}</p>
-          <h2 className="pw-mega mt-4 max-sm:!text-[40px] md:mt-5">{t.title}</h2>
-          <p className="lead mt-3 max-w-[60ch] max-sm:!text-[16px] md:mt-5">{fillTokens(t.lead, content, {}, rulesOf(pricing))}</p>
+    <section id="order" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-white">
+      <div className="shrink-0 border-b-2 border-ink bg-yellow">
+        <div className="container-pw flex flex-wrap items-end justify-between gap-x-10 gap-y-1 py-[min(22px,2.4svh)]">
+          <div className="flex min-w-0 items-center gap-x-4 gap-y-2 max-sm:flex-wrap">
+            <p className="loud-chip bg-white max-sm:hidden">{t.chip}</p>
+            <h2 className="pw-mega !text-[clamp(30px,min(5vw,6.5svh),72px)]">{t.title}</h2>
+          </div>
+          <p className="hidden max-w-[52ch] pb-1 text-[16px] font-bold leading-[1.4] md:block lg:text-[17px] [@media(max-height:800px)]:hidden">{fillTokens(t.lead, content, {}, rulesOf(pricing))}</p>
         </div>
       </div>
-      <Suspense fallback={<div className="min-h-[80vh]" />}>
+      <Suspense fallback={<div className="flex-1" />}>
         <Configurator />
       </Suspense>
-      <Checkout />
     </section>
   );
 }

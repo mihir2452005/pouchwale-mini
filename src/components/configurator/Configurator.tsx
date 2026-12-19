@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { scrollToY } from "@/components/layout/SmoothScroll";
 import { useSearchParams } from "next/navigation";
 import { openCart } from "@/store/ui";
 import { AnimatePresence, motion } from "framer-motion";
@@ -56,13 +55,12 @@ export default function Configurator() {
   useEffect(() => { spin.current = [0.35, -0.5, 0.7, 0.35, Math.PI][step]; }, [step]);
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
-  const stepsTop = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const go = (n: number) => {
     setDir(n > step ? 1 : -1);
     setStep(Math.max(0, Math.min(STEPS.length - 1, n)));
-    // phones stack the steps under the preview: if the step's title has scrolled away, glide back up to it
-    const top = stepsTop.current?.getBoundingClientRect().top;
-    if (top !== undefined && top < 90) scrollToY(window.scrollY + top - 100);
+    // each step starts at its own top (the step box scrolls on its own when a screen is short)
+    panel.current?.scrollTo(0, 0);
   };
 
   const addToCart = () => {
@@ -76,31 +74,32 @@ export default function Configurator() {
   const dims = dimsOf(config.size);
 
   return (
-    <div className="container-pw grid grid-cols-[minmax(0,1fr)] gap-6 pb-10 pt-6 md:gap-8 md:pb-24 md:pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
+    // fills what is left of slide 3: preview and price on the left, the steps on the right (stacked on phones and tablets)
+    <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]">
       {/* Preview + live price */}
-      <div className="min-w-0 lg:sticky lg:top-[104px] lg:self-start">
-        <figure>
-          <div className="relative overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[8px_8px_0_0_var(--pw-ink)]">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <figure className="flex min-h-0 flex-1 flex-col">
+          <div className="relative h-[min(300px,25svh)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[min(380px,32svh)] lg:h-auto lg:min-h-0 lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
               key={config.finish}
               initial={{ clipPath: "circle(0% at 50% 50%)" }} animate={{ clipPath: "circle(75% at 50% 50%)" }}
               transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
-              className={`pw-blob absolute left-1/2 top-1/2 border-2 border-ink h-[180px] w-[180px] -translate-x-1/2 sm:h-[280px] sm:w-[280px] -translate-y-1/2 md:h-[360px] md:w-[360px] ${config.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}
+              className={`pw-blob absolute left-1/2 top-1/2 aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink ${config.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}
             />
-            <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="relative h-[300px] sm:h-[400px] md:h-[500px]" />
+            <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="relative h-full" />
             <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">
               {([["w", dims.w], ["h", dims.h], ["g", dims.g]] as const).map(([k, v]) => (
                 <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? <><span className="sm:hidden">{d.dimGShort}</span><span className="max-sm:hidden">{d.dimG}</span></> : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden"> {d.mm}</span></dd></div>
               ))}
             </dl>
           </div>
-          <figcaption className="meta mt-3 text-[13px] sm:mt-5">{d.sizesInMm && <span className="sm:hidden">{d.sizesInMm} </span>}{fill(t.previewCaption)}</figcaption>
+          <figcaption className="meta mt-2 shrink-0 text-[12px] leading-[1.35] max-lg:line-clamp-1 lg:mt-3 lg:line-clamp-2 lg:text-[13px]">{d.sizesInMm && <span className="sm:hidden">{d.sizesInMm} </span>}{fill(t.previewCaption)}</figcaption>
         </figure>
 
-        <div className="stamp mt-6 hidden items-end justify-between gap-4 p-5 sm:flex md:p-6">
+        <div className="stamp mt-[min(20px,2.2svh)] hidden shrink-0 items-end justify-between gap-4 px-5 py-[min(16px,1.8svh)] lg:flex">
           <div>
             <p className="eyebrow">{d.total} {pending && <span className="normal-case tracking-normal">{d.updating}</span>}</p>
-            <AnimatedPrice paise={quote?.total ?? null} className="h-display mt-1 block text-[48px] leading-none tabular-nums" />
+            <AnimatedPrice paise={quote?.total ?? null} className="h-display mt-1 block text-[clamp(32px,5svh,48px)] leading-none tabular-nums" />
           </div>
           <p className="meta text-right">
             {quote ? fill(d.perPouch, { price: inr(quote.perPiece) }) : " "}<br />{d.inclGst} · {quote && quote.shipping ? fill(d.paidShipping, { price: inr(quote.shipping) }) : d.freeShipping}
@@ -109,12 +108,12 @@ export default function Configurator() {
       </div>
 
       {/* Steps */}
-      <div ref={stepsTop} className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}<span className="sm:hidden"> · {STEPS[step]}</span></p>
-          <p className="meta min-w-0 text-[13px] sm:truncate sm:text-[14px]">{names.describe(config)}</p>
+          <p className="meta min-w-0 text-[13px] max-sm:hidden sm:truncate sm:text-[14px]">{names.describe(config)}</p>
         </div>
-        <ol className="mt-3 grid grid-cols-5 gap-1" aria-label={d.stepsLabel}>
+        <ol className="mt-2 grid shrink-0 grid-cols-5 gap-1 sm:mt-3" aria-label={d.stepsLabel}>
           {STEPS.map((s, i) => (
             <li key={s}>
               <button onClick={() => go(i)} aria-current={i === step ? "step" : undefined} aria-label={fill(d.stepLabel, { n: i + 1, name: s })}
@@ -126,7 +125,8 @@ export default function Configurator() {
           ))}
         </ol>
 
-        <div className="relative mt-7 min-h-[300px] overflow-hidden sm:mt-12 sm:min-h-[420px]">
+        {/* the step's options: when a screen is too short for them, this box scrolls on its own and the slide stays put */}
+        <div ref={panel} data-lenis-prevent className="relative -mx-2 mt-[min(20px,2.4svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden [@media(pointer:fine)]:overscroll-contain px-2 pb-3 lg:mt-[min(36px,3.6svh)]">
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
               key={step} custom={dir}
@@ -216,19 +216,18 @@ export default function Configurator() {
           </AnimatePresence>
         </div>
 
-        {/* Back / Next. On phones it sticks to the bottom of the screen with the live total, so the next step is always one tap away. */}
-        <div className="sticky bottom-0 z-20 -mx-5 mt-6 border-t-2 border-ink bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:mt-8 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-6">
-          <div className="mb-3 flex items-baseline justify-between gap-3 sm:hidden">
-            <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
-            <span className="text-right">
-              <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[28px] leading-none tabular-nums" />
-              <span className="meta ml-2 text-[12px]">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <button className="link-action disabled:invisible" onClick={() => go(step - 1)} disabled={step === 0}><ArrowLeft size={18} strokeWidth={2.6} /> {d.back}</button>
+        {/* Back / Next, always at the foot of the slide; below laptop width it carries the live total too */}
+        <div className="shrink-0 border-t-2 border-ink pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,1.6svh)] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 lg:pb-0">
+          <div className="flex items-center justify-between gap-3 sm:gap-4">
+            {/* the live total, on one row with Back and Next */}
+            <p className="mr-auto min-w-0 lg:hidden">
+              <span className="block text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
+              <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums sm:text-[28px]" />
+              <span className="meta block text-[11px] leading-[1.3] max-sm:hidden">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
+            </p>
+            <button className="link-action disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> <span className="max-sm:sr-only">{d.back}</span></button>
             {step < STEPS.length - 1 && (
-              <button className="btn btn-yellow" onClick={() => go(step + 1)}>
+              <button className="btn btn-yellow max-sm:!px-4" onClick={() => go(step + 1)}>
                 {fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
               </button>
             )}
@@ -242,9 +241,9 @@ export default function Configurator() {
 function Step({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
     <div>
-      <h2 className="pw-h2">{title}</h2>
-      <p className="mt-3 max-w-[52ch] text-[15px] font-medium leading-[1.55] text-fg2 sm:text-[16px] sm:leading-[1.6]">{sub}</p>
-      <div className="mt-6 sm:mt-8">{children}</div>
+      <h3 className="pw-h2 !text-[clamp(24px,min(3.4vw,4.6svh),44px)]">{title}</h3>
+      <p className="mt-2 max-w-[52ch] text-[14px] font-medium leading-[1.5] text-fg2 sm:text-[15px] lg:mt-3 lg:text-[16px] max-lg:[@media(max-height:760px)]:hidden">{sub}</p>
+      <div className="mt-4 lg:mt-[min(28px,3svh)]">{children}</div>
     </div>
   );
 }
