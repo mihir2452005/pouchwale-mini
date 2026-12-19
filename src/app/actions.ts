@@ -11,6 +11,7 @@ import { checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/serve
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
+import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
 import { isPhoneVerified } from "@/server/otp";
 
@@ -34,18 +35,23 @@ export async function quoteCart(items: unknown) {
 
 const CheckoutSchema = z.object({
   items: z.array(ConfigSchema).min(1).max(20),
-  mobile: z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
+  mobile: z.string().regex(/^[6-9]\d{9}$/),
   name: z.string().trim().min(2).max(160),
   address: z.string().trim().min(10).max(600),
-  city: z.string().trim().min(2, "Add your city").max(120),
+  city: z.string().trim().min(2).max(120),
   pincode: z.string().regex(/^\d{6}$/),
   // optional: only checked when given
-  gst: z.union([z.literal(""), z.string().refine(isValidGstin, "Check the GST number")]).optional(),
+  gst: z.union([z.literal(""), z.string().refine(isValidGstin)]).optional(),
   // the customer ticked all four boxes: colour, ±quantity, extras paid before dispatch, no refund on cancellation
   acks: z.object({ colour: z.literal(true), qty: z.literal(true), extras: z.literal(true), cancel: z.literal(true) }),
   // signed proof that this mobile passed the OTP (required once OTP is switched on in the admin)
   otpProof: z.string().max(2000).optional(),
 });
+
+/** Which message each checkout field shows when it is not right. */
+const CHECKOUT_FIELDS = {
+  mobile: "badMobile", name: "needName", address: "badAddress", city: "badCity", pincode: "badPincode", gst: "badGst", acks: "tickAll", items: "checkDetails",
+} as const;
 
 /**
  * Server Function behind "Pay". The order is validated and re-priced on the server, then:
@@ -55,7 +61,8 @@ const CheckoutSchema = z.object({
  */
 export async function placeOrder(input: unknown) {
   const result = CheckoutSchema.safeParse(input);
-  if (!result.success) return { ok: false as const, error: result.error.issues[0]?.message ?? "Check your details" };
+  // the wording of every message is in Admin → Website content → Error messages
+  if (!result.success) return { ok: false as const, error: await fieldMessage(result.error.issues[0]?.path[0], CHECKOUT_FIELDS) };
   try {
     const { otpProof, ...data } = result.data;
     if (!hasDatabase()) {
@@ -64,7 +71,7 @@ export async function placeOrder(input: unknown) {
       const id = "PWM-" + Math.floor(100000 + Math.random() * 900000);
       return { ok: true as const, mode: "demo" as const, id, total: quote.total, placedAt: new Date().toISOString() };
     }
-    if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: "Verify your mobile number with the OTP again." };
+    if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: await message("verifyAgain") };
     const { ip } = await clientInfo();
     await rateLimit(`order:${ip}`, 10, 600);
     const pay = await getPaymentConfig();
@@ -77,7 +84,7 @@ export async function placeOrder(input: unknown) {
     const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } });
     if (!rzpOrderId) {
       await setRazorpayOrder(order.id, null);
-      return { ok: false as const, error: "We couldn't start the payment just now. Please try again in a minute." };
+      return { ok: false as const, error: await message("payStartFailed") };
     }
     await setRazorpayOrder(order.id, rzpOrderId);
     return {
@@ -85,9 +92,8 @@ export async function placeOrder(input: unknown) {
       razorpay: { keyId: pay.keyId, orderId: rzpOrderId, amount: order.total, currency: "INR" },
     };
   } catch (err) {
-    if (err instanceof AppError) return { ok: false as const, error: err.message };
-    log("error", "placeOrder failed", { err: String(err) });
-    return { ok: false as const, error: "We couldn't place your order just now. Please try again in a minute." };
+    if (!(err instanceof AppError)) log("error", "placeOrder failed", { err: String(err) });
+    return { ok: false as const, error: await visitorMessage(err, "orderFailed") };
   }
 }
 
@@ -105,7 +111,7 @@ const ConfirmSchema = z.object({
  */
 export async function confirmPayment(input: unknown) {
   const parsed = ConfirmSchema.safeParse(input);
-  if (!parsed.success) return { ok: false as const, error: "We couldn't confirm the payment. If money was taken, it is safe: contact us with your order number." };
+  if (!parsed.success) return { ok: false as const, error: await message("payCheckFailed") };
   const v = parsed.data;
   try {
     const { ip } = await clientInfo();
@@ -114,14 +120,14 @@ export async function confirmPayment(input: unknown) {
     if (!pay || !order?.razorpayOrderId || order.razorpayOrderId !== v.razorpay_order_id
       || !checkoutSignatureOk(pay.keySecret, order.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
       log("warn", "payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
-      return { ok: false as const, error: "We couldn't confirm this payment. If money was taken, it is safe: contact us with your order number " + v.code + "." };
+      return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
     const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");
     if (changed) after(() => trackStep("order_placed", false));
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
   } catch (err) {
     log("error", "confirmPayment failed", { err: String(err), code: v.code });
-    return { ok: false as const, error: "Your payment went through, but we couldn't update the order just now. Don't pay again: we'll confirm it shortly. Order " + v.code + "." };
+    return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
   }
 }
 

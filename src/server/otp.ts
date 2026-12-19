@@ -3,7 +3,8 @@ import { checkOtp, getOtpConfig, sendOtp } from "./integrations";
 import { openToken, signToken } from "./secrets";
 import { rateLimit } from "./rate-limit";
 import { sha256 } from "./crypto";
-import { AppError, log } from "./errors";
+import { log } from "./errors";
+import { ShopError, type MessageKey } from "./messages";
 
 /**
  * Mobile number checks for the shop (checkout and the free sample kit form).
@@ -18,8 +19,9 @@ import { AppError, log } from "./errors";
 const TICKET = "otp-ticket", PROOF = "otp-proof";
 const DEMO = "demo";
 
-export class OtpError extends AppError {
-  constructor(message: string) { super(400, "otp", message); }
+/** An OTP problem for the visitor; the wording is in Admin → Website content → Error messages. */
+export class OtpError extends ShopError {
+  constructor(key: MessageKey) { super(key); }
 }
 
 export async function startPhoneCheck(mobile: string, ip: string) {
@@ -30,7 +32,7 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   const r = await sendOtp(cfg, mobile).catch(err => { log("error", "miniOrange send failed", { err: String(err) }); return null; });
   if (!r?.ok || !r.txId) {
     if (r) log("warn", "miniOrange refused to send", { httpStatus: r.httpStatus, message: r.message });
-    throw new OtpError("We couldn't send the OTP just now. Check the number and try again in a minute.");
+    throw new OtpError("otpSendFailed");
   }
   return { ticket: signToken(TICKET, { m: mobile, tx: r.txId }, 600), demo: false };
 }
@@ -39,16 +41,16 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   const cfg = await getOtpConfig();
   if (ticket === DEMO) {
     // a demo ticket only works while OTP is switched off
-    if (cfg) throw new OtpError("Please send the OTP again.");
-    if (!/^\d{6}$/.test(code)) throw new OtpError("Enter the 6-digit OTP.");
+    if (cfg) throw new OtpError("otpSendAgain");
+    if (!/^\d{6}$/.test(code)) throw new OtpError("otpSixDigits");
     return { proof: DEMO };
   }
   const t = openToken<{ m: string; tx: string }>(TICKET, ticket);
-  if (!t || !cfg) throw new OtpError("This OTP has expired. Send a new one.");
+  if (!t || !cfg) throw new OtpError("otpExpired");
   await rateLimit(`otp-check:${t.tx}`, 5, 600);
   const r = await checkOtp(cfg, t.tx, code).catch(err => { log("error", "miniOrange validate failed", { err: String(err) }); return null; });
-  if (!r) throw new OtpError("We couldn't check the OTP just now. Try again in a minute.");
-  if (!r.ok) throw new OtpError("That OTP isn't right. Check the SMS and try again.");
+  if (!r) throw new OtpError("otpCheckFailed");
+  if (!r.ok) throw new OtpError("otpWrong");
   return { proof: signToken(PROOF, { m: t.m }, 2 * 3600) };
 }
 

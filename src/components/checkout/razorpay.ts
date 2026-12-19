@@ -28,13 +28,15 @@ function loadCheckout(): Promise<Ctor> {
  */
 export async function payWithRazorpay(o: {
   keyId: string; orderId: string; amount: number; currency: string; code: string; mobile: string; name: string;
+  /** words for the window, from Admin → Website content → Checkout */
+  shopName: string; description: string; failedReason: string;
 }): Promise<{ paid: RazorpaySuccess } | { closed: true } | { failed: string }> {
   const Razorpay = await loadCheckout();
   return new Promise(resolve => {
     let failed: string | null = null;
     const rzp = new Razorpay({
       key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency,
-      name: "Pouchwale Mini", description: `Order ${o.code}`,
+      name: o.shopName, description: o.description,
       prefill: { contact: `+91${o.mobile}`, name: o.name },
       notes: { order: o.code },
       theme: { color: "#FE4587" },
@@ -43,7 +45,7 @@ export async function payWithRazorpay(o: {
       modal: { ondismiss: () => resolve(failed ? { failed } : { closed: true }), confirm_close: true },
     });
     // Razorpay keeps the window open after a failure so the customer can retry; remember why for when they close it
-    rzp.on("payment.failed", r => { failed = r.error?.description ?? "The payment didn't go through."; });
+    rzp.on("payment.failed", r => { failed = r.error?.description ?? o.failedReason; });
     rzp.open();
   });
 }

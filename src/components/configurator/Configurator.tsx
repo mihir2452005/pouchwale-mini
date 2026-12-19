@@ -9,13 +9,13 @@ import { ArrowLeft, ArrowRight, Check, ShoppingBag } from "lucide-react";
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, QUANTITIES, SIZES, inr, productOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, productOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
-import { useContent, useDims, useFill, useNames } from "@/content/SiteProvider";
+import { useContent, useDims, useFill, useNames, useRules } from "@/content/SiteProvider";
 
 /** Step names, in order (the wording comes from Admin → Website content → Slide 3).
  *  Artwork is uploaded after payment, so there is no artwork step. */
@@ -31,12 +31,13 @@ export default function Configurator() {
   const STEPS = STEP_DEFAULTS.map((s, i) => stepNames[i] || s);
   const params = useSearchParams();
   const { add } = useCart();
+  const { quantities } = useRules();
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
   const pick = <T extends { id: string }>(list: readonly T[], key: string, fallback: T["id"]) => (list.find(o => o.id === params.get(key))?.id ?? fallback) as T["id"];
   const [config, setConfig] = useState<Config>({
-    ...DEFAULT_CONFIG, product: initialProduct,
+    ...DEFAULT_CONFIG, product: initialProduct, qty: defaultQty(quantities),
     finish: pick(FINISHES, "finish", DEFAULT_CONFIG.finish), size: pick(SIZES, "size", DEFAULT_CONFIG.size),
   });
   const [step, setStep] = useState(0);
@@ -162,7 +163,7 @@ export default function Configurator() {
                   <div className="grid gap-4 sm:grid-cols-3">
                     {SIZES.map(s => (
                       <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={names.size(s.id)}
-                        body={`${dimsOf(s.id).w} × ${dimsOf(s.id).h} × ${dimsOf(s.id).g} mm`} />
+                        body={fill(d.sizeDims, dimsOf(s.id))} />
                     ))}
                   </div>
                 </Step>
@@ -179,8 +180,8 @@ export default function Configurator() {
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
                   <div className="grid gap-4 sm:grid-cols-3">
-                    {QUANTITIES.map(q => (
-                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={`${q.toLocaleString("en-IN")} pcs`} />
+                    {quantities.map(q => (
+                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />
                     ))}
                   </div>
                 </Step>

@@ -112,7 +112,7 @@ export default function Header() {
             <Logo onColor className="h-10" tag="text-[11px] px-2 py-[3px]" preload />
           </Link>
 
-          <nav className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label="Sections">
+          <nav className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label={nav.sectionsLabel}>
             {/* the free sample kit has its own ticket button, so it is not repeated here */}
             {SECTIONS.filter(([id]) => id !== "sample-kit").map(([id]) => {
               const label = sectionLabel(id);
@@ -151,7 +151,7 @@ export default function Header() {
 
             <AnimatePresence>
               {open && (
-                <motion.nav id="site-menu" aria-label="Site" data-lenis-prevent
+                <motion.nav id="site-menu" aria-label={nav.siteLabel} data-lenis-prevent
                   initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }}
                   transition={{ duration: 0.3, ease: EASE }}
                   className="loud-card absolute inset-x-0 top-[calc(100%+12px)] max-h-[calc(100dvh-112px)] origin-top overflow-y-auto overscroll-contain p-6">

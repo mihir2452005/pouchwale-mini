@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // one "page not found" for every unknown address (the shop and the admin have separate root layouts)
+  experimental: { globalNotFound: true },
   partialPrefetching: true,
   // server-only packages used by the backend (database, Excel downloads)
   serverExternalPackages: ["exceljs", "pg"],
