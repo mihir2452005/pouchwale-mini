@@ -67,11 +67,25 @@ function step(dir: number) {
   const to = Math.max(0, Math.min(s.length - 1, from + dir));
   if (s[to] !== y) glideTo(s[to]);
 }
+/** true when this box can still scroll further in the wheel's direction */
+const canScroll = (el: HTMLElement, dy: number) =>
+  el.scrollHeight > el.clientHeight + 1 && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+
 /** Lenis hands every wheel gesture here first. Returning false keeps Lenis out of it. */
 function slideWheel({ deltaY, event }: { deltaY: number; event: WheelEvent | TouchEvent }) {
   if (event.type !== "wheel" || (event as WheelEvent).ctrlKey) return true;
-  // a box that scrolls on its own (the order steps, a drawer) keeps its wheel
-  if (event.composedPath().some(n => n instanceof HTMLElement && n.hasAttribute("data-lenis-prevent"))) return true;
+  const boxes = event.composedPath().filter((n): n is HTMLElement => n instanceof HTMLElement && n.hasAttribute("data-lenis-prevent"));
+  // a box that scrolls on its own (a drawer, the menu) keeps its wheel while it has room to move that way.
+  // An open dialog never passes the wheel on; any other box that is at its end (or has nothing to scroll) lets the page move.
+  if (boxes.length) {
+    if (boxes.some(b => canScroll(b, deltaY)) || boxes.some(b => b.getAttribute("role") === "dialog" || b.closest("[role=dialog]"))) return true;
+    if (!loco?.lenisInstance || loco.lenisInstance.isStopped) return true;
+    if (!snapOn()) { // not snapping: Lenis would ignore a marked box, so glide the page here
+      if (event.cancelable) event.preventDefault();
+      loco.lenisInstance.scrollTo(loco.lenisInstance.targetScroll + deltaY);
+      return false;
+    }
+  }
   if (!loco?.lenisInstance || loco.lenisInstance.isStopped || !snapOn()) return true;
   if (event.cancelable) event.preventDefault();
   const now = performance.now();
@@ -80,6 +94,18 @@ function slideWheel({ deltaY, event }: { deltaY: number; event: WheelEvent | Tou
   if (gliding || !fresh || Math.abs(deltaY) < 3) return false;
   step(Math.sign(deltaY));
   return false;
+}
+
+/**
+ * For a box that must keep the wheel away from its own children (the 3D preview stops it reaching the camera):
+ * moves the page exactly as a wheel anywhere else would, one slide or a smooth glide.
+ */
+export function pageWheel(e: WheelEvent) {
+  const lenis = loco?.lenisInstance;
+  if (!lenis || lenis.isStopped) return; // no smooth scroll: the browser scrolls the page itself
+  if (slideWheel({ deltaY: e.deltaY, event: e }) === false) return;
+  if (e.cancelable) e.preventDefault();
+  lenis.scrollTo(lenis.targetScroll + e.deltaY);
 }
 
 /**
