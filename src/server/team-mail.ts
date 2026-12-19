@@ -59,7 +59,7 @@ export function orderMail(o: Order, link: string | null): Mail {
       ...(o.gstin ? [`GSTIN:    ${o.gstin}`] : []),
       "",
       "Designs:",
-      ...o.items.map((it, i) => `${i + 1}. ${it.description}${it.artworkName ? ` (artwork: ${it.artworkName})` : ""}: ${inr(it.total)}`),
+      ...o.items.map((it, i) => `${i + 1}. ${it.description}${(it.variants ?? 1) > 1 ? `, split into ${it.variants} designs` : ""}${it.artworkName ? ` (artwork: ${it.artworkName})` : ""}: ${inr(it.total)}`),
       "",
       `Subtotal ${inr(o.subtotal)} + GST ${inr(o.gst)} + shipping ${inr(o.shipping)} = ${inr(o.total)}`,
       `Payment:  ${PAYMENT[o.paymentStatus] ?? o.paymentStatus}${paid && o.razorpayPaymentId ? ` (Razorpay ${o.razorpayPaymentId})` : ""}`,

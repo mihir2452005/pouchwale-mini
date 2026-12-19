@@ -6,50 +6,63 @@ import { approveArtwork, askArtworkChanges } from "@/app/admin/actions";
 import { fmtDateTime } from "./ui";
 import { useSave } from "./useSave";
 
-type File = { id: string; submission: number | null; name: string; size: number; createdAt: Date | string };
+type File = { id: string; submission: number | null; slot: number; name: string; size: number; createdAt: Date | string };
+type Design = { slot: number; label: string };
 const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 /**
- * The customer's artwork on an order: every version they sent (newest first) with downloads, and the two decisions.
- * Approve starts the dispatch clock; Ask for changes shows the note to the customer in Your orders and lets them upload again.
+ * The customer's artwork on an order, design by design: the current files (newest version) with downloads, older
+ * versions under them, and the two decisions. Approve starts the dispatch clock (only once every design has a file);
+ * Ask for changes shows the note to the customer in Your orders and lets them upload again.
  */
-export function ArtworkReview({ orderId, status, feedback, files, canEdit }: {
-  orderId: string; status: string; feedback: string | null; files: File[]; canEdit: boolean;
+export function ArtworkReview({ orderId, status, feedback, files, designs, canEdit }: {
+  orderId: string; status: string; feedback: string | null; files: File[]; designs: Design[]; canEdit: boolean;
 }) {
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
   const { run, pending, Notice } = useSave();
-  const versions = [...new Set(files.map(f => f.submission ?? 0))];
-  const latest = versions[0];
   const waiting = status === "artwork_pending";
+  const many = designs.length > 1;
+  const missing = designs.filter(d => !files.some(f => f.slot === d.slot)).length;
 
   return (
     <div className="grid gap-4">
       {feedback && (
         <p className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px]"><span className="font-extrabold">Asked the customer for a new file:</span> {feedback}</p>
       )}
+      {many && <p className="meta">{designs.length} designs on this order{missing ? `, ${missing} still to come` : ", all uploaded"}. You can approve once every design has a file.</p>}
       {!files.length ? (
         <p className="meta">No artwork uploaded yet. The customer can upload it in Your orders (or right after paying), and you&apos;ll see it here.</p>
-      ) : versions.map(v => (
-        <div key={v} className={v === latest ? "" : "opacity-70"}>
-          <p className="eyebrow">{v === latest ? `Latest${versions.length > 1 ? ` (version ${v})` : ""}` : `Version ${v} (replaced)`} · {fmtDateTime(files.find(f => f.submission === v)!.createdAt)}</p>
-          <ul className="mt-2 grid gap-2">
-            {files.filter(f => (f.submission ?? 0) === v).map(f => (
-              <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-ink px-4 py-3">
-                <span className="min-w-0 flex-1 break-all font-bold">{f.name}</span>
-                <span className="meta tabular-nums">{fmtSize(f.size)}</span>
-                <a href={`/api/v1/admin/artwork/${f.id}`} className="btn btn-outline !px-3 !py-1.5 text-[13px]" download>
-                  <Download size={15} strokeWidth={2.4} aria-hidden /> Download
-                </a>
-              </li>
+      ) : designs.map(d => {
+        const mine = files.filter(f => f.slot === d.slot);
+        const versions = [...new Set(mine.map(f => f.submission ?? 0))].sort((a, b) => b - a);
+        return (
+          <div key={d.slot} className={many ? "rounded-xl border-2 border-ink p-4" : ""}>
+            {many && <p className="font-extrabold">Design {d.slot} of {designs.length} <span className="meta font-semibold">· {d.label}</span></p>}
+            {!mine.length && <p className="meta mt-1">Not uploaded yet.</p>}
+            {versions.map((v, i) => (
+              <div key={v} className={`${many ? "mt-3" : ""} ${i === 0 ? "" : "opacity-70"}`}>
+                <p className="eyebrow">{i === 0 ? `Latest${versions.length > 1 ? ` (version ${versions.length})` : ""}` : `Version ${versions.length - i} (replaced)`} · {fmtDateTime(mine.find(f => (f.submission ?? 0) === v)!.createdAt)}</p>
+                <ul className="mt-2 grid gap-2">
+                  {mine.filter(f => (f.submission ?? 0) === v).map(f => (
+                    <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-ink px-4 py-3">
+                      <span className="min-w-0 flex-1 break-all font-bold">{f.name}</span>
+                      <span className="meta tabular-nums">{fmtSize(f.size)}</span>
+                      <a href={`/api/v1/admin/artwork/${f.id}`} className="btn btn-outline !px-3 !py-1.5 text-[13px]" download>
+                        <Download size={15} strokeWidth={2.4} aria-hidden /> Download
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
-        </div>
-      ))}
+          </div>
+        );
+      })}
 
       {canEdit && waiting && !asking && (
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn btn-pink" disabled={pending} onClick={() => run(() => approveArtwork(orderId, ""), "Artwork approved. The dispatch clock has started.")}>
+          <button type="button" className="btn btn-pink" disabled={pending} onClick={() => run(() => approveArtwork(orderId, ""), "")}>
             <Check size={17} strokeWidth={2.6} aria-hidden /> Approve artwork
           </button>
           <button type="button" className="btn btn-outline" disabled={pending} onClick={() => setAsking(true)}>

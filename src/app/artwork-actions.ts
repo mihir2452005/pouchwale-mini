@@ -32,6 +32,8 @@ async function getArtworkStateHere(code: unknown, pass: unknown) {
 
 const StartSchema = z.object({
   code: Code, pass: Pass,
+  // which design of the order these files are for (1 = the first)
+  slot: z.number().int().min(1).max(500).default(1),
   files: z.array(z.object({ name: z.string().trim().min(1).max(300), size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), mime: z.string().max(200) })).min(1).max(2),
 });
 
@@ -40,7 +42,7 @@ async function startArtworkUploadHere(input: unknown) {
     const v = StartSchema.parse(input);
     const { ip } = await clientInfo();
     await rateLimit(`artwork-start:${ip}`, 30, 3600);
-    return { ok: true as const, ...(await startUpload(v.code, v.pass, v.files)) };
+    return { ok: true as const, ...(await startUpload(v.code, v.pass, v.files, v.slot)) };
   } catch (err) {
     if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "startArtworkUpload failed", { err: String(err) });
     return { ok: false as const, error: await visitorMessage(err, "artworkFailed") };
@@ -65,13 +67,15 @@ async function finishArtworkUploadHere(input: unknown) {
   }
 }
 
-/** Emails the team (Admin → Payments, OTP & email) that artwork arrived. Never fails the upload. */
-function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, link: string | null) {
-  const { order: o, submission, files } = done;
-  return tellTeam("artwork", {
-    subject: `${submission > 1 ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`,
+/** Emails the team (Admin → Payments, OTP & email) once every design of the order has artwork. Never fails the upload. */
+async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, link: string | null) {
+  if (!done.complete) return; // more designs to come: one email when they're all in
+  const { order: o, replaced, files, slot, designs } = done;
+  const which = designs > 1 ? `design ${slot} of ${designs}` : "the artwork";
+  await tellTeam("artwork", {
+    subject: `${replaced ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`,
     text: [
-      `${o.contactName} (${o.mobile}) sent ${submission > 1 ? `version ${submission} of the` : "the"} artwork for order ${o.code}:`,
+      `${o.contactName} (${o.mobile}) sent ${replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} designs (${which})` : "the artwork"} for order ${o.code}:`,
       "",
       ...files.map(f => `- ${f.name} (${mb(f.size)})`),
       "",

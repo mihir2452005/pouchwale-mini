@@ -44,23 +44,43 @@ export type SizeId = (typeof SIZES)[number]["id"];
 /** Pieces in one order line: one of the quantities on offer (Admin → Prices & sizes). */
 export type Quantity = number;
 
-export type Config = { product: ProductId; finish: FinishId; size: SizeId; qty: Quantity };
+/** `variants`: how many different designs (artworks) the pieces are split into; 1 when not given. */
+export type Config = { product: ProductId; finish: FinishId; size: SizeId; qty: Quantity; variants?: number };
 
 /** Width, height and bottom gusset in mm. The shop uses the ones set in Admin → Prices; these are the built-in ones. */
 export type Dims = { w: number; h: number; g: number };
 export type SizeDims = Record<SizeId, Dims>;
 export const DEFAULT_DIMS = Object.fromEntries(SIZES.map(s => [s.id, { ...s.dims }])) as SizeDims;
 
-export const DEFAULT_CONFIG: Config = { product: "standup", finish: "matte", size: "m", qty: 1000 };
+export const DEFAULT_CONFIG: Config = { product: "standup", finish: "matte", size: "m", qty: 1000, variants: 1 };
 
 export const QTY_TOLERANCE = 200;
 export const DISPATCH_WORKING_DAYS = 9;
 /** The largest artwork file a customer may upload, in MB, until an admin sets another. */
 export const ARTWORK_MAX_MB = 50;
 
-/** Order rules set in Admin → Prices & sizes: the quantities on offer, the ± pieces allowance, the dispatch time and the largest artwork file. */
-export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number; artworkMaxMb: number };
-export const DEFAULT_RULES: ShopRules = { quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS, artworkMaxMb: ARTWORK_MAX_MB };
+/** Pieces for each design: 500 pieces may have 1 design, 1,000 pieces 2, 2,000 pieces 4. */
+export const VARIANT_PCS = 500;
+/** Days (calendar) from the order to the artwork approval within which the dispatch time is guaranteed. */
+export const APPROVAL_DAYS = 5;
+/** The most designs one order line can have, whatever the quantity. */
+export const MAX_VARIANTS = 20;
+
+/**
+ * Order rules set in Admin → Prices & sizes: the quantities on offer, the ± pieces allowance, the dispatch time,
+ * the largest artwork file, the pieces each design needs, and the days the artwork must be approved within for the
+ * dispatch time to be guaranteed.
+ */
+export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number; artworkMaxMb: number; variantPcs: number; approvalDays: number };
+export const DEFAULT_RULES: ShopRules = {
+  quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS, artworkMaxMb: ARTWORK_MAX_MB,
+  variantPcs: VARIANT_PCS, approvalDays: APPROVAL_DAYS,
+};
+
+/** The most designs a quantity can be split into: one for every `variantPcs` pieces (at least 1). */
+export const maxVariants = (qty: number, variantPcs: number) => Math.max(1, Math.min(MAX_VARIANTS, Math.floor(qty / Math.max(1, variantPcs))));
+/** The designs of an order line: 1 when not given. */
+export const variantsOf = (c: { variants?: number | null }) => Math.max(1, Math.floor(c.variants ?? 1));
 
 /** The quantity a new design starts on: 1,000 when offered, else the middle one. */
 export const defaultQty = (quantities: number[]) =>
@@ -71,7 +91,7 @@ export const finishOf = (id: FinishId) => FINISHES.find(f => f.id === id)!;
 export const sizeOf = (id: SizeId) => SIZES.find(s => s.id === id)!;
 
 export const describe = (c: Config) =>
-  `${productOf(c.product).short} · ${sizeOf(c.size).name} · ${finishOf(c.finish).name} · ${c.qty.toLocaleString("en-IN")} pcs`;
+  `${productOf(c.product).short} · ${sizeOf(c.size).name} · ${finishOf(c.finish).name} · ${c.qty.toLocaleString("en-IN")} pcs${variantsOf(c) > 1 ? ` · ${variantsOf(c)} designs` : ""}`;
 
 export const inr = (paise: number) => {
   const whole = paise % 100 === 0;
@@ -87,6 +107,24 @@ export function addWorkingDays(from: Date, days: number) {
     if (d.getDay() !== 0) left--;
   }
   return d;
+}
+
+/** The last moment of that day in India (23:59:59 IST), so a "dispatch by" date counts the whole day. */
+export function endOfDayIndia(d: Date) {
+  const ist = new Date(d.getTime() + 330 * 60000);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 23, 59, 59, 999) - 330 * 60000);
+}
+
+/** The last moment to approve the artwork for a guaranteed dispatch time: the end of the `approvalDays`-th day after the order. */
+export const approvalDeadline = (placedAt: Date, approvalDays: number) => endOfDayIndia(new Date(placedAt.getTime() + approvalDays * 86400000));
+
+/** What approving the artwork now promises: dispatch by the end of the `dispatchDays`-th working day, guaranteed when
+ *  approved by the deadline above. */
+export function dispatchPromise(placedAt: Date, approvedAt: Date, r: Pick<ShopRules, "dispatchDays" | "approvalDays">) {
+  return {
+    dueAt: endOfDayIndia(addWorkingDays(approvedAt, r.dispatchDays)),
+    guaranteed: approvedAt.getTime() <= approvalDeadline(placedAt, r.approvalDays).getTime(),
+  };
 }
 
 export const fmtDate = (d: Date) => d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });

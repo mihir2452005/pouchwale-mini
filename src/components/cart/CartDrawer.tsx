@@ -29,26 +29,26 @@ export default function CartDrawer() {
   const path = usePathname();
   const still = useReducedMotion();
   const { items, remove, ready, keepQuantities } = useCart();
-  const { quantities } = useRules();
+  const { quantities, variantPcs } = useRules();
   const [fetched, setFetched] = useState<{ for: string; quote: CartQuote } | null>(null);
   const [failed, setFailed] = useState(false);
   const [, start] = useTransition();
   const panel = useRef<HTMLDivElement>(null);
 
   // a quote only counts for the exact set of items it was asked for
-  const sig = items.map(i => i.key).join(",");
+  const sig = items.map(i => `${i.key}:${i.variants ?? 1}`).join(",");
   const quote = fetched?.for === sig ? fetched.quote : null;
   const count = ready ? items.length : 0;
 
   // lines for a quantity no longer offered can't be priced: take them out (this panel is on every page)
-  useEffect(() => { if (ready) keepQuantities(quantities); }, [ready, sig, quantities, keepQuantities]);
+  useEffect(() => { if (ready) keepQuantities(quantities, variantPcs); }, [ready, sig, quantities, variantPcs, keepQuantities]);
 
   useEffect(() => {
     if (!open || !ready || !items.length) return;
     let stale = false;
     start(async () => {
       try {
-        const q = await quoteCart(items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })));
+        const q = await quoteCart(items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })));
         if (!stale) { setFetched({ for: sig, quote: q }); setFailed(false); }
       } catch { if (!stale) setFailed(true); }
     });

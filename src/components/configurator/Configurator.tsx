@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Check, ShoppingBag } from "lucide-react";
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, productOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, maxVariants, productOf, variantsOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
@@ -30,7 +30,7 @@ export default function Configurator() {
   const STEPS = STEP_DEFAULTS.map((s, i) => stepNames[i] || s);
   const params = useSearchParams();
   const { add } = useCart();
-  const { quantities } = useRules();
+  const { quantities, variantPcs } = useRules();
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
@@ -55,6 +55,10 @@ export default function Configurator() {
   useEffect(() => { spin.current = [0.35, -0.5, 0.7, 0.35, Math.PI][step]; }, [step]);
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
+  // a smaller quantity allows fewer designs: keep the count within what the new quantity allows
+  const setQty = (qty: number) => setConfig(c => ({ ...c, qty, variants: Math.min(variantsOf(c), maxVariants(qty, variantPcs)) }));
+  const designs = variantsOf(config);
+  const maxDesigns = maxVariants(config.qty, variantPcs);
   const panel = useRef<HTMLDivElement>(null);
   const go = (n: number) => {
     setDir(n > step ? 1 : -1);
@@ -181,8 +185,26 @@ export default function Configurator() {
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {quantities.map(q => (
-                      <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />
+                      <Choice key={q} on={config.qty === q} onClick={() => setQty(q)} title={names.pcs(q)} />
                     ))}
+                  </div>
+                  {/* several designs (flavours, products) in one order: one for every {variantPcs} pieces, same price */}
+                  <div className="mt-[min(16px,2svh)] rounded-[20px] border-2 border-ink bg-white px-4 py-[min(12px,1.4svh)] shadow-pw-md sm:px-5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                      <div className="min-w-0">
+                        <p className="h-display text-[16px] sm:text-[clamp(17px,2.6svh,21px)]">{t.designsTitle}</p>
+                        {maxDesigns > 1 && <p className="meta text-[12px] sm:text-[13px]">{fill(d.perDesign, { pcs: Math.floor(config.qty / designs).toLocaleString("en-IN") })}</p>}
+                      </div>
+                      <div role="radiogroup" aria-label={d.designsLabel} className="flex flex-wrap gap-2">
+                        {Array.from({ length: maxDesigns }, (_, i) => i + 1).map(n => (
+                          <button key={n} type="button" role="radio" aria-checked={designs === n} aria-label={names.designs(n)} onClick={() => set("variants", n)}
+                            className={`grid h-10 min-w-10 place-items-center rounded-full border-2 border-ink px-3 text-[15px] font-extrabold tabular-nums transition-colors ${designs === n ? "bg-pink text-white shadow-[3px_3px_0_0_var(--pw-ink)]" : "bg-white hover:bg-yellow-tint"}`}>
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="meta mt-1.5 text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(maxDesigns > 1 ? t.designsSub : t.designsMore)}</p>
                   </div>
                 </Step>
               )}
@@ -193,7 +215,7 @@ export default function Configurator() {
                       [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
                       [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
                       [d.rowGusset, t.gusset],
-                      [d.rowQty, fill(d.qtyValue, { qty: config.qty.toLocaleString("en-IN") })], [d.rowArtwork, d.artLater],
+                      [d.rowQty, fill(d.qtyValue, { qty: config.qty.toLocaleString("en-IN") })], [d.rowArtwork, designs > 1 ? fill(d.artDesigns, { n: designs }) : d.artLater],
                       [d.rowSubtotal, quote ? inr(quote.subtotal) : "—"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "—"],
                     ].map(([k, v], row) => (
                       <div key={row} className="min-w-0 bg-white px-2 py-[min(8px,0.9svh)] sm:px-3">

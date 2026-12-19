@@ -30,6 +30,8 @@ export function PricingForm({ initial }: { initial: Initial }) {
   const [tolerance, setTolerance] = useState(String(initial.tolerance));
   const [days, setDays] = useState(String(initial.dispatchDays));
   const [maxMb, setMaxMb] = useState(String(initial.artworkMaxMb));
+  const [variantPcs, setVariantPcs] = useState(String(initial.variantPcs));
+  const [approvalDays, setApprovalDays] = useState(String(initial.approvalDays));
   const [gst, setGst] = useState(String(Math.round(initial.gstRate * 10000) / 100));
   const [ship, setShip] = useState(String(initial.shippingPaise / 100));
   const { run, pending, Notice } = useSave();
@@ -48,6 +50,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
     run(() => savePricing({
       perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes,
       quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days), artworkMaxMb: num(maxMb),
+      variantPcs: num(variantPcs), approvalDays: num(approvalDays),
     }), "Draft saved. Preview the prices in the designer, then publish.");
   };
 
@@ -76,7 +79,13 @@ export function PricingForm({ initial }: { initial: Initial }) {
             <span className="meta mt-1 block">Shown as {"{tolerance}"} in the website text, e.g. &ldquo;±200 pcs&rdquo;.</span></label>
           <label><span className="field-label">Dispatch time (working days)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={days} onChange={e => setDays(e.target.value)} />
-            <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking.</span></label>
+            <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking. Counted from the artwork approval.</span></label>
+          <label><span className="field-label">Approve artwork within (days of the order)</span>
+            <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={approvalDays} onChange={e => setApprovalDays(e.target.value)} />
+            <span className="meta mt-1 block">When the artwork is approved within this many days of the order, the dispatch time above is guaranteed and the customer sees a countdown marked &ldquo;Guaranteed&rdquo;. Approved later, the countdown is marked &ldquo;Estimated&rdquo;. Orders already approved keep their date. Shown as {"{approvalDays}"} in the website text.</span></label>
+          <label><span className="field-label">Pieces for each design</span>
+            <input className="field tabular-nums" type="number" step="1" min={1} max={1000000} required value={variantPcs} onChange={e => setVariantPcs(e.target.value)} />
+            <span className="meta mt-1 block">Customers can split an order into one design for every this many pieces (500: 500 pcs = 1 design, 1,000 pcs = 2, 2,000 pcs = 4), at the same price. They upload one artwork for each design after paying. Shown as {"{variantPcs}"} in the website text.</span></label>
           <label><span className="field-label">Largest artwork file (MB)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={2000} required value={maxMb} onChange={e => setMaxMb(e.target.value)} />
             <span className="meta mt-1 block">The biggest file a customer can upload after paying. Files are kept in the website&apos;s database, so large files fill it quickly. Shown as {"{maxMb}"} in the website text.</span></label>

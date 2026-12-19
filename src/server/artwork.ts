@@ -4,7 +4,9 @@ import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerMobile } from "./customer";
 import { openToken, signToken } from "./secrets";
 import { ShopError } from "./messages";
-import { getPricing } from "./site";
+import { getContent, getPricing } from "./site";
+import { variantsOf } from "@/lib/catalog";
+import { namesFrom } from "@/content/text";
 import { log } from "./errors";
 
 /**
@@ -17,6 +19,10 @@ import { log } from "./errors";
  * How: the browser announces the files (startUpload), sends each one in pieces of PART_BYTES (savePart, an API
  * route), then closes the submission (finishUpload). Files live in this database, so the size limit set in
  * Admin → Prices & sizes and a ceiling on the database's total size keep it from filling up.
+ *
+ * Designs: each order line can be split into several designs (its `variants`), and every design gets its own artwork,
+ * sent one design at a time (1 or 2 files each, its "slot"). A design's current files are those of the newest
+ * submission for that slot. The order moves to "artwork pending" once every design has files.
  */
 
 export const PART_BYTES = 4 * 1024 * 1024;
@@ -24,7 +30,26 @@ const PASS = "artwork-pass";
 const PASS_DAYS = 60;
 /** Refuse new files once the database would pass this size (Render's free database holds 1 GB). */
 const DB_CEILING_MB = Number(process.env.ARTWORK_DB_LIMIT_MB) || 950;
+/** files per design: one with front and back, or front and back apart */
 const MAX_FILES = 2;
+
+/** The designs of an order, in order: every line's variants one after the other (slot 1, 2, …). */
+export function designsOf(items: Order["items"]) {
+  const out: { slot: number; line: number; variant: number; of: number; product: string; finish: string; size: string; qty: number }[] = [];
+  items.forEach((it, line) => {
+    const of = variantsOf(it);
+    for (let v = 1; v <= of; v++) out.push({ slot: out.length + 1, line, variant: v, of, product: it.product, finish: it.finish, size: it.size, qty: it.qty });
+  });
+  return out.length ? out : [{ slot: 1, line: 0, variant: 1, of: 1, product: "standup", finish: "matte", size: "m", qty: 0 }];
+}
+
+type FileRow = { slot: number; submission: number | null };
+/** Of a list of complete files, the current ones of each design: the newest submission for that slot. */
+function currentBySlot<T extends FileRow>(files: T[]) {
+  const latest = new Map<number, number>();
+  for (const f of files) if ((f.submission ?? 0) > (latest.get(f.slot) ?? 0)) latest.set(f.slot, f.submission ?? 0);
+  return (slot: number) => files.filter(f => f.slot === slot && (f.submission ?? 0) > 0 && f.submission === latest.get(slot));
+}
 
 /** A pass for the browser that placed this order, so it can upload without signing in. */
 export const artworkPass = (code: string) => signToken(PASS, { c: code.toUpperCase() }, PASS_DAYS * 86400);
@@ -51,8 +76,21 @@ function checkOpen(o: Order) {
 }
 
 export type ArtworkFile = { id: string; name: string; size: number; at: string };
+export type ArtworkDesign = {
+  slot: number;
+  /** e.g. "Stand-Up · Medium · Matte · 1,000 pcs", and which of that line's designs this is */
+  label: string; variant: number; of: number;
+  product: string; finish: string; size: string;
+  /** the current files for this design, oldest first; empty until sent */
+  files: ArtworkFile[];
+  receivedAt: string | null;
+};
 export type ArtworkState = {
-  /** files of the latest submission, oldest first; empty when nothing has been sent */
+  /** every design of the order, each with its current files */
+  designs: ArtworkDesign[];
+  /** every design has files */
+  complete: boolean;
+  /** the current files of every design, oldest first; empty when nothing has been sent */
   files: ArtworkFile[];
   receivedAt: string | null;
   /** what the team asked to change, when they did */
@@ -71,20 +109,30 @@ export async function artworkStates(orders: Order[]): Promise<Map<string, Artwor
   const db = getDb();
   const ids = orders.map(o => o.id);
   const f = schema.artworkFiles, e = schema.orderEvents;
-  const [files, approvals] = await Promise.all([
-    db.select({ id: f.id, orderId: f.orderId, submission: f.submission, name: f.name, size: f.size, at: f.createdAt }).from(f)
+  const [files, approvals, content] = await Promise.all([
+    db.select({ id: f.id, orderId: f.orderId, submission: f.submission, slot: f.slot, name: f.name, size: f.size, at: f.createdAt }).from(f)
       .where(and(inArray(f.orderId, ids), eq(f.complete, true))).orderBy(asc(f.createdAt)),
     db.select({ orderId: e.orderId, at: sql<Date>`min(${e.createdAt})` }).from(e)
       .where(and(inArray(e.orderId, ids), eq(e.status, "artwork_approved"))).groupBy(e.orderId),
+    getContent(),
   ]);
+  const { describe } = namesFrom(content);
+  const toFile = (x: (typeof files)[number]): ArtworkFile => ({ id: x.id, name: x.name, size: x.size, at: x.at.toISOString() });
   for (const o of orders) {
-    const mine = files.filter(x => x.orderId === o.id);
-    const latest = Math.max(0, ...mine.map(x => x.submission ?? 0));
-    const current = mine.filter(x => (x.submission ?? 0) === latest && latest > 0);
+    const of = currentBySlot(files.filter(x => x.orderId === o.id));
+    const designs: ArtworkDesign[] = designsOf(o.items).map(d => {
+      const cur = of(d.slot);
+      return {
+        slot: d.slot, label: describe({ ...d, variants: 1 } as never), variant: d.variant, of: d.of,
+        product: d.product, finish: d.finish, size: d.size, files: cur.map(toFile), receivedAt: cur.at(-1)?.at.toISOString() ?? null,
+      };
+    });
+    const current = designs.flatMap(d => d.files).sort((a, b) => a.at.localeCompare(b.at));
     const approved = approvals.find(a => a.orderId === o.id)?.at;
     out.set(o.id, {
-      files: current.map(x => ({ id: x.id, name: x.name, size: x.size, at: x.at.toISOString() })),
-      receivedAt: current.at(-1)?.at.toISOString() ?? null,
+      designs, complete: designs.every(d => d.files.length > 0),
+      files: current,
+      receivedAt: current.at(-1)?.at ?? null,
       feedback: o.artworkFeedback,
       approvedAt: approved ? new Date(approved).toISOString() : null,
       canUpload: openForArtwork(o),
@@ -101,10 +149,11 @@ export async function artworkStateFor(code: string, pass: string | null | undefi
 }
 
 /** Announces the files about to be sent; returns where each one goes. */
-export async function startUpload(code: string, pass: string | null | undefined, files: { name: string; size: number; mime: string }[]) {
+export async function startUpload(code: string, pass: string | null | undefined, files: { name: string; size: number; mime: string }[], slot = 1) {
   const order = await orderFor(code, pass);
   checkOpen(order);
   if (files.length < 1 || files.length > MAX_FILES) throw new ShopError("artworkCount");
+  if (!designsOf(order.items).some(d => d.slot === slot)) throw new ShopError("artworkDesign");
   const { artworkMaxMb } = await getPricing();
   const limit = artworkMaxMb * 1024 * 1024;
   for (const f of files) {
@@ -122,7 +171,7 @@ export async function startUpload(code: string, pass: string | null | undefined,
     throw new ShopError("artworkFull", { id: order.code }, 507);
   }
   const rows = await db.insert(af).values(files.map(f => ({
-    orderId: order.id, name: f.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200) || "artwork",
+    orderId: order.id, slot, name: f.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200) || "artwork",
     mime: (f.mime || "application/octet-stream").slice(0, 120), size: f.size, parts: Math.ceil(f.size / PART_BYTES),
   }))).returning({ id: af.id, parts: af.parts });
   return { files: rows, partBytes: PART_BYTES };
@@ -153,21 +202,33 @@ export async function finishUpload(code: string, pass: string | null | undefined
     // one submission at a time per order
     await tx.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.id, order.id)).for("update");
     const files = await tx.select({
-      id: af.id, name: af.name, size: af.size, parts: af.parts,
+      id: af.id, name: af.name, size: af.size, parts: af.parts, slot: af.slot,
       got: sql<number>`(select count(*)::int from artwork_chunks c where c.file_id = ${af.id})`,
       bytes: sql<string>`(select coalesce(sum(octet_length(c.data)), 0)::bigint from artwork_chunks c where c.file_id = ${af.id})`,
     }).from(af).where(and(inArray(af.id, fileIds), eq(af.orderId, order.id), eq(af.complete, false), isNull(af.submission)));
     if (files.length !== fileIds.length || files.some(f => f.got !== f.parts || Number(f.bytes) !== f.size)) throw new ShopError("artworkFailed");
-    const [{ last }] = await tx.select({ last: sql<number>`coalesce(max(${af.submission}), 0)::int` }).from(af).where(eq(af.orderId, order.id));
+    const slot = files[0].slot;
+    if (files.some(f => f.slot !== slot)) throw new ShopError("artworkFailed");
+    const [{ last, before }] = await tx.select({
+      last: sql<number>`coalesce(max(${af.submission}), 0)::int`,
+      before: sql<number>`count(*) filter (where ${af.slot} = ${slot} and ${af.complete})::int`,
+    }).from(af).where(eq(af.orderId, order.id));
     const submission = last + 1;
     await tx.update(af).set({ complete: true, submission }).where(inArray(af.id, fileIds));
-    await tx.update(schema.orders).set({ status: "artwork_pending", artworkFeedback: null, updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
+    // every design has files now? then the team can check them all
+    const designs = designsOf(order.items);
+    const sent = await tx.selectDistinct({ slot: af.slot }).from(af).where(and(eq(af.orderId, order.id), eq(af.complete, true)));
+    const complete = designs.every(d => sent.some(x => x.slot === d.slot));
+    const status = complete ? "artwork_pending" : order.status;
+    await tx.update(schema.orders).set({ status, ...(complete ? { artworkFeedback: null } : {}), updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
     const list = files.map(f => `${f.name} (${mb(f.size)})`).join(", ");
+    const which = designs.length > 1 ? ` for design ${slot} of ${designs.length}` : "";
+    const left = designs.length - designs.filter(d => sent.some(x => x.slot === d.slot)).length;
     await tx.insert(schema.orderEvents).values({
-      orderId: order.id, status: "artwork_pending",
-      note: `${submission > 1 ? `New artwork (version ${submission})` : "Artwork"} uploaded by the customer: ${list}`,
+      orderId: order.id, status,
+      note: `${before > 0 ? "New version of the artwork" : "Artwork"}${which} uploaded by the customer: ${list}${complete ? "" : ` (${left} design${left === 1 ? "" : "s"} still to come)`}`,
     });
-    return { submission, files };
+    return { submission, files, slot, designs: designs.length, complete, replaced: before > 0 };
   });
   return { order, ...done };
 }
@@ -179,7 +240,7 @@ export const mb = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).to
 /** Every complete file of an order, newest submission first. */
 export async function artworkForAdmin(orderId: string) {
   const af = schema.artworkFiles;
-  return getDb().select({ id: af.id, submission: af.submission, name: af.name, mime: af.mime, size: af.size, createdAt: af.createdAt })
+  return getDb().select({ id: af.id, submission: af.submission, slot: af.slot, name: af.name, mime: af.mime, size: af.size, createdAt: af.createdAt })
     .from(af).where(and(eq(af.orderId, orderId), eq(af.complete, true))).orderBy(desc(af.submission), asc(af.createdAt));
 }
 
