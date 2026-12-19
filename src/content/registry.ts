@@ -56,11 +56,15 @@ export const CONTENT = {
   hero: {
     label: "Slide 1: intro",
     fields: {
-      facts: items("Facts on the yellow strip", "Fact", { value: text("Number", ""), label: text("Label", "") }, [
-        { value: "{minQty}", label: "Pieces minimum" },
-        { value: "{days}", label: "Working days to dispatch" },
-        { value: "2", label: "Finishes: matte or gloss" },
-      ], { help: "The numbers roll in when the page opens, so keep them to digits. {minQty} and {days} follow Admin → Prices & sizes.", fixedCount: true }),
+      ticker: lines("Facts on the black ticker", [
+        "{minQty} pieces minimum",
+        "Dispatched in {days} working days",
+        "Matte or gloss finish",
+        "Zipper or no zipper",
+        "100% refund if we dispatch late",
+        "Any artwork file works",
+        "Free sample kit",
+      ], "One per line. They run along the bottom of slide 1 with a star between each. {minQty} and {days} follow Admin → Prices & sizes."),
       kicker: text("Small label above the headline", "Pouchwale Mini · Custom printed pouches"),
       line1: text("Headline line 1", "Mini runs."),
       line2: text("Headline line 2", "Mighty"),
