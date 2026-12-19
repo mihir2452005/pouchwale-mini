@@ -19,12 +19,16 @@ export async function lookupPincode(pin: unknown): Promise<PincodeReply> {
   try {
     const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error(`India Post answered ${res.status}`);
-    const [body] = await res.json() as [{ Status?: string; PostOffice?: { District?: string; State?: string; DeliveryStatus?: string }[] | null }];
+    const [body] = await res.json() as [{ Status?: string; PostOffice?: { District?: string; State?: string }[] | null }];
     const offices = body?.PostOffice ?? [];
-    // prefer a post office that delivers; its district is the city people write on a parcel
-    const po = offices.find(o => o.DeliveryStatus === "Delivery") ?? offices[0];
-    const reply: PincodeReply = body?.Status === "Success" && po?.District
-      ? { ok: true, city: po.District.trim(), state: (po.State ?? "").trim() }
+    // one pincode covers several post offices, and an odd one can sit in the next district
+    // (400001 lists Elephanta Caves under Raigarh): take the district most of them share
+    const count = new Map<string, number>();
+    for (const o of offices) if (o.District?.trim()) count.set(o.District.trim(), (count.get(o.District.trim()) ?? 0) + 1);
+    const city = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const po = offices.find(o => o.District?.trim() === city);
+    const reply: PincodeReply = body?.Status === "Success" && city
+      ? { ok: true, city, state: (po?.State ?? "").trim() }
       : { ok: false, reason: "notFound" };
     if (memo.size > 5000) memo.clear();
     memo.set(pin, { at: Date.now(), reply });
