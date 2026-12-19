@@ -44,8 +44,9 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
               <div key={v} className={`${many ? "mt-3" : ""} ${i === 0 ? "" : "opacity-70"}`}>
                 <p className="eyebrow">{i === 0 ? `Latest${versions.length > 1 ? ` (version ${versions.length})` : ""}` : `Version ${versions.length - i} (replaced)`} · {fmtDateTime(mine.find(f => (f.submission ?? 0) === v)!.createdAt)}</p>
                 <ul className="mt-2 grid gap-2">
-                  {mine.filter(f => (f.submission ?? 0) === v).map(f => (
+                  {mine.filter(f => (f.submission ?? 0) === v).map((f, k, all) => (
                     <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-ink px-4 py-3">
+                      <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{all.length === 2 ? (k === 0 ? "Front" : "Back") : "One file"}</span>
                       <span className="min-w-0 flex-1 break-all font-bold">{f.name}</span>
                       <span className="meta tabular-nums">{fmtSize(f.size)}</span>
                       <a href={`/api/v1/admin/artwork/${f.id}`} className="btn btn-outline !px-3 !py-1.5 text-[13px]" download>
