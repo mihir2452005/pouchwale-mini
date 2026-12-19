@@ -56,7 +56,10 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
     return () => { gone = true; };
   }, [order.id, order.mobile, open, given]);
   const cancelled = live?.status === "cancelled";
-  const CURRENT = STAGE_OF[live?.status ?? "placed"] ?? 0;
+  // "Payment received" is ticked only once the payment is verified; an unpaid order that hasn't moved on ticks nothing yet
+  const unpaid = !!live?.paymentStatus && live.paymentStatus !== "paid";
+  const reached = STAGE_OF[live?.status ?? "placed"] ?? 0;
+  const CURRENT = unpaid && reached === 0 ? -1 : reached;
   const placedAt = new Date(order.placedAt);
   // the dispatch clock only starts once the artwork is approved
   const approved = live?.approvedAt ? new Date(live.approvedAt) : null;
@@ -71,12 +74,12 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-3">
             <span className="h-display text-[30px]">{order.id}</span>
-            <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : stageLabel ?? STAGES[CURRENT].title}</span>
+            <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : stageLabel ?? (CURRENT < 0 ? tracking.notPaid : STAGES[CURRENT].title)}</span>
             {badge}
           </p>
           <p className="mt-3 text-[16px] font-bold">{order.items.map(describe).join(" + ")}</p>
           <p className="meta mt-1">
-            {placedLine ?? fill(tracking.placed, { date: placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), total: inr(order.total) })}
+            {placedLine ?? fill(unpaid ? tracking.placedUnpaid : tracking.placed, { date: placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), total: inr(order.total) })}
             {!cancelled && (dueBy ? fill(tracking.dueBy, { date: fmtDate(dueBy) }) : fill(tracking.dueAfter))}
           </p>
         </div>
@@ -97,7 +100,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
               <ol className={`relative space-y-6 ${cancelled ? "opacity-40" : ""}`}>
                 <span aria-hidden className="absolute bottom-4 left-[14px] top-4 w-[3px] bg-ink/20" />
                 <motion.span aria-hidden className="absolute bottom-4 left-[14px] top-4 w-[3px] origin-top bg-pink"
-                  initial={{ scaleY: 0 }} animate={{ scaleY: CURRENT / (STAGES.length - 1) }} transition={{ duration: 0.9, delay: 0.2, ease: EASE }} />
+                  initial={{ scaleY: 0 }} animate={{ scaleY: Math.max(CURRENT, 0) / (STAGES.length - 1) }} transition={{ duration: 0.9, delay: 0.2, ease: EASE }} />
                 {STAGES.map((s, i) => {
                   const done = i <= CURRENT;
                   return (

@@ -12,11 +12,11 @@ import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 type Source = "order" | "callback" | "sample_kit";
 
 /** Finds the customer by mobile or creates them; keeps the newest name/email and bumps their last activity. */
-async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null) {
+export async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null) {
   const [row] = await tx.insert(schema.customers)
     .values({ mobile, name, source, email: email || null })
     .onConflictDoUpdate({
@@ -140,13 +140,13 @@ export async function getOrderTracking(code: string, mobile: string) {
   if (!hasDatabase()) return null; // the live site keeps no orders: the tracker shows what the browser saved
   const db = getDb();
   const o = schema.orders;
-  const [order] = await db.select({ id: o.id, status: o.status, courier: o.courier, awb: o.awb })
+  const [order] = await db.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb })
     .from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
   if (!order) return null;
   const e = schema.orderEvents;
   const [approved] = await db.select({ at: e.createdAt }).from(e)
     .where(sql`${e.orderId} = ${order.id} and ${e.status} = 'artwork_approved'`).orderBy(e.createdAt).limit(1);
-  return { status: order.status, courier: order.courier, awb: order.awb, approvedAt: (approved?.at.toISOString() ?? null) as string | null };
+  return { status: order.status, paymentStatus: order.paymentStatus as string, courier: order.courier, awb: order.awb, approvedAt: (approved?.at.toISOString() ?? null) as string | null };
 }
 
 /** Links an order to its Razorpay order; null = Razorpay could not create one, so the order is closed as failed. */
