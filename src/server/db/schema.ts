@@ -121,6 +121,8 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export type OrderItem = {
   product: string; finish: string; size: string; qty: number;
+  /** how many different designs (artworks) the pieces are split into; older orders have none = 1 */
+  variants?: number;
   artworkName?: string | null; description: string; perPiece: number; subtotal: number; gst: number; shipping: number; total: number;
   /** Width, height and gusset in mm when ordered (sizes can change later in Admin → Prices). Older orders have none. */
   dims?: { w: number; h: number; g: number };
@@ -155,6 +157,11 @@ export const orders = pgTable("orders", {
   internalNotes: text("internal_notes").notNull().default(""),
   /** What the team asked the customer to change in their artwork (shown in Your orders); cleared by the next upload. */
   artworkFeedback: text("artwork_feedback"),
+  /** Set when the artwork is approved: the dispatch date promised then (end of that day in India), and whether it is
+   *  guaranteed (approved within Admin → Prices & sizes → approval days of the order). Kept as promised even if the
+   *  rules change later. Orders approved before these existed have none. */
+  dispatchDueAt: timestamp("dispatch_due_at", { withTimezone: true }),
+  dispatchGuaranteed: boolean("dispatch_guaranteed"),
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: created(),
   updatedAt: updated(),
@@ -212,6 +219,8 @@ export const artworkFiles = pgTable("artwork_files", {
   id: uuid("id").primaryKey().defaultRandom(),
   orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
   submission: integer("submission"),
+  /** which design of the order the file is for (1 = the first); an order has one design per variant of each line */
+  slot: integer("slot").notNull().default(1),
   name: text("name").notNull(),
   mime: text("mime").notNull(),
   size: bigint("size", { mode: "number" }).notNull(),

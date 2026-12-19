@@ -66,7 +66,7 @@ export default function Checkout() {
 
   const pay = () => start(async () => {
     setError("");
-    const input = { items: items.map(({ product, finish, size, qty }) => ({ product, finish, size, qty })), mobile, ...form, acks, otpProof: otp.proof ?? undefined };
+    const input = { items: items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })), mobile, ...form, acks, otpProof: otp.proof ?? undefined };
     const key = JSON.stringify([input.items, mobile, form]);
     let order = started?.key === key ? started.order : null;
     if (!order) {

@@ -48,6 +48,10 @@ export const PricingSchema = z.object({
     .min(1, "The dispatch time is at least 1 working day.").max(90, "The dispatch time is at most 90 working days.").optional(),
   artworkMaxMb: z.number({ error: "Enter the largest artwork file in MB." }).int("The artwork file size is a whole number of MB.")
     .min(1, "The artwork file size is at least 1 MB.").max(2000, "The artwork file size is at most 2,000 MB.").optional(),
+  variantPcs: z.number({ error: "Enter the pieces needed for each design." }).int("The pieces for each design is a whole number.")
+    .min(1, "Each design needs at least 1 piece.").max(1_000_000, "Each design needs at most 10,00,000 pieces.").optional(),
+  approvalDays: z.number({ error: "Enter the days to approve the artwork in." }).int("The approval time is a whole number of days.")
+    .min(1, "The approval time is at least 1 day.").max(90, "The approval time is at most 90 days.").optional(),
 }).refine(p => priceKeysFor(p.quantities ?? QUANTITIES).every(k => k in p.perPiece),
   { message: "Every combination needs a price.", path: ["perPiece"] });
 
@@ -58,12 +62,14 @@ const toPricing = (p: z.infer<typeof PricingSchema>): PricingData => {
   return {
     perPiece: Object.fromEntries(keys.map(k => [k, p.perPiece[k]])), gstRate: p.gstRate, shippingPaise: p.shippingPaise,
     dims: p.dims ?? DEFAULT_DIMS, quantities, tolerance: p.tolerance ?? DEFAULT_RULES.tolerance,
-    dispatchDays: p.dispatchDays ?? DEFAULT_RULES.dispatchDays, artworkMaxMb: p.artworkMaxMb ?? DEFAULT_RULES.artworkMaxMb, isSample: false,
+    dispatchDays: p.dispatchDays ?? DEFAULT_RULES.dispatchDays, artworkMaxMb: p.artworkMaxMb ?? DEFAULT_RULES.artworkMaxMb,
+    variantPcs: p.variantPcs ?? DEFAULT_RULES.variantPcs, approvalDays: p.approvalDays ?? DEFAULT_RULES.approvalDays, isSample: false,
   };
 };
 
 /** The order rules from a price list, for the shop's pages. */
-export const rulesOf = ({ quantities, tolerance, dispatchDays, artworkMaxMb }: PricingData): ShopRules => ({ quantities, tolerance, dispatchDays, artworkMaxMb });
+export const rulesOf = ({ quantities, tolerance, dispatchDays, artworkMaxMb, variantPcs, approvalDays }: PricingData): ShopRules =>
+  ({ quantities, tolerance, dispatchDays, artworkMaxMb, variantPcs, approvalDays });
 
 /** The sample price list the frontend shipped with (paise per piece). It stays in use until an admin saves real prices. */
 export const DEFAULT_PRICING: PricingData = (() => {
