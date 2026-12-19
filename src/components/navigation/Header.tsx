@@ -109,7 +109,7 @@ export default function Header() {
       <div className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
         <div className="container-pw flex h-[76px] items-center gap-6">
           <Link href="/" aria-label={nav.homeLabel} className="hidden shrink-0 min-[860px]:block">
-            <Logo onColor className="h-10" tag="text-[11px] px-2 py-[3px]" preload />
+            <Logo onColor className="h-10" tag="text-[14px] px-2.5 py-[4px]" preload />
           </Link>
 
           <nav className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label={nav.sectionsLabel}>
@@ -142,7 +142,7 @@ export default function Header() {
                 aria-label={open ? nav.menuClose : nav.menuOpen} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
                 {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}
               </button>
-              <Link href="/" aria-label={nav.homeLabel}><Logo className="h-8 min-[380px]:h-9" tag="text-[10px] px-1.5 py-[2px]" pull="-ml-3" preload /></Link>
+              <Link href="/" aria-label={nav.homeLabel}><Logo className="h-8 min-[380px]:h-9" tag="text-[13px] px-2 py-[3px]" pull="-ml-3" preload /></Link>
               <div className="flex items-center gap-1 justify-self-end">
                 {orders("text-ink hover:bg-yellow-shade")}
                 {cart}
