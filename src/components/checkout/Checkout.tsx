@@ -10,6 +10,7 @@ import { useCart } from "@/store/cart";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { closeCheckout, useCheckoutOpen } from "@/store/ui";
 import OrderCard from "@/components/account/OrderCard";
+import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import { isValidGstin } from "@/lib/gstin";
@@ -55,8 +56,8 @@ export default function Checkout() {
   // an order waiting for its Razorpay payment: paying again reuses it, unless the cart or details changed
   const [started, setStarted] = useState<{ key: string; order: Started } | null>(null);
 
-  const done = (r: { id: string; total: number; placedAt: string }) => {
-    saveOrder({ id: r.id, total: r.total, placedAt: r.placedAt, items, mobile });
+  const done = (r: { id: string; total: number; placedAt: string; artworkPass?: string }) => {
+    saveOrder({ id: r.id, total: r.total, placedAt: r.placedAt, items, mobile, artworkPass: r.artworkPass });
     clear();
     setStarted(null);
     setPlacedId(r.id);
@@ -133,6 +134,7 @@ export default function Checkout() {
         <div className="container-pw pb-24 pt-10 md:pt-14">
           <p className="pw-h2">{t.thanksTitle}</p>
           <p className="lead mt-3 max-w-[60ch]">{fill(t.thanksBody)}</p>
+          <div className="mt-8"><ArtworkUpload code={placed.id} pass={placed.artworkPass} look={placed.items[0]} /></div>
           <div className="mt-8"><OrderCard order={placed} defaultOpen /></div>
           <Link href="/account" onClick={closeCheckout} className="link-action mt-6 inline-flex">{t.allOrders} <ArrowRight size={18} strokeWidth={2.6} aria-hidden /></Link>
         </div>

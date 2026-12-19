@@ -43,6 +43,13 @@
       "when": 1797660000000,
       "tag": "0005_payment_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797750000000,
+      "tag": "0006_artwork_files",
+      "breakpoints": true
     }
   ]
 }

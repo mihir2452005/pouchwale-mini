@@ -10,6 +10,8 @@ import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
+import { ArtworkReview } from "@/components/admin/ArtworkReview";
+import { artworkForAdmin } from "@/server/artwork";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -24,6 +26,7 @@ async function load(code: string) {
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load((await params).code);
+  const artwork = await artworkForAdmin(o.id);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
@@ -43,7 +46,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                 <li key={i} className="rounded-xl border-2 border-ink p-4">
                   <div className="flex flex-wrap justify-between gap-3"><p className="font-extrabold">{it.description}</p><p className="font-extrabold tabular-nums">{inr(it.total)}</p></div>
                   {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
-                  <p className="meta mt-1">{it.qty.toLocaleString("en-IN")} pcs at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : " · Artwork not uploaded"}</p>
+                  <p className="meta mt-1">{it.qty.toLocaleString("en-IN")} pcs at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
                 </li>
               ))}
             </ul>
@@ -57,6 +60,15 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {o.razorpayPaymentId && row("Razorpay payment", <code>{o.razorpayPaymentId}</code>)}
               {o.razorpayOrderId && row("Razorpay order", <code>{o.razorpayOrderId}</code>)}
             </dl>
+          </Card>
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="pw-h4">Artwork</h2>
+              {o.status === "artwork_pending" && <Status value="artwork_pending" />}
+            </div>
+            <div className="mt-4">
+              <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={artwork} canEdit={can(admin, "orders.update")} />
+            </div>
           </Card>
           <Card>
             <h2 className="pw-h4">History</h2>

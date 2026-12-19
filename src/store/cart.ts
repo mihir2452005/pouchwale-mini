@@ -4,7 +4,11 @@ import { useSyncExternalStore } from "react";
 import type { Config } from "@/lib/catalog";
 
 export type CartItem = Config & { key: string; artworkName?: string };
-export type DemoOrder = { id: string; total: number; placedAt: string; items: CartItem[]; mobile: string };
+export type DemoOrder = {
+  id: string; total: number; placedAt: string; items: CartItem[]; mobile: string;
+  /** lets this browser send the order's artwork without signing in (none on the live site, which keeps no orders) */
+  artworkPass?: string;
+};
 
 /**
  * Cart + demo orders kept in localStorage (staging prototype).

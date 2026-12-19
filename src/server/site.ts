@@ -46,6 +46,8 @@ export const PricingSchema = z.object({
     .min(0, "The allowance can't be below 0.").max(100_000, "The allowance is at most 1,00,000 pieces.").optional(),
   dispatchDays: z.number({ error: "Enter the dispatch time in working days." }).int("The dispatch time is a whole number of days.")
     .min(1, "The dispatch time is at least 1 working day.").max(90, "The dispatch time is at most 90 working days.").optional(),
+  artworkMaxMb: z.number({ error: "Enter the largest artwork file in MB." }).int("The artwork file size is a whole number of MB.")
+    .min(1, "The artwork file size is at least 1 MB.").max(2000, "The artwork file size is at most 2,000 MB.").optional(),
 }).refine(p => priceKeysFor(p.quantities ?? QUANTITIES).every(k => k in p.perPiece),
   { message: "Every combination needs a price.", path: ["perPiece"] });
 
@@ -56,12 +58,12 @@ const toPricing = (p: z.infer<typeof PricingSchema>): PricingData => {
   return {
     perPiece: Object.fromEntries(keys.map(k => [k, p.perPiece[k]])), gstRate: p.gstRate, shippingPaise: p.shippingPaise,
     dims: p.dims ?? DEFAULT_DIMS, quantities, tolerance: p.tolerance ?? DEFAULT_RULES.tolerance,
-    dispatchDays: p.dispatchDays ?? DEFAULT_RULES.dispatchDays, isSample: false,
+    dispatchDays: p.dispatchDays ?? DEFAULT_RULES.dispatchDays, artworkMaxMb: p.artworkMaxMb ?? DEFAULT_RULES.artworkMaxMb, isSample: false,
   };
 };
 
 /** The order rules from a price list, for the shop's pages. */
-export const rulesOf = ({ quantities, tolerance, dispatchDays }: PricingData): ShopRules => ({ quantities, tolerance, dispatchDays });
+export const rulesOf = ({ quantities, tolerance, dispatchDays, artworkMaxMb }: PricingData): ShopRules => ({ quantities, tolerance, dispatchDays, artworkMaxMb });
 
 /** The sample price list the frontend shipped with (paise per piece). It stays in use until an admin saves real prices. */
 export const DEFAULT_PRICING: PricingData = (() => {

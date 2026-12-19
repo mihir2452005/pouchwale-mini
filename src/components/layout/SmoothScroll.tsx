@@ -25,11 +25,12 @@ function stops() {
   const end = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   return [...top, end].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
 }
-/** Snapping is on only while every slide fits its screen (a phone held sideways is shorter than a slide's minimum height). */
-const snapOn = () => SECTIONS.every(([id]) => {
-  const el = document.getElementById(id);
-  return !el || el.offsetHeight <= window.innerHeight - HEADER_H + 2;
-});
+/** Snapping is on only on a page with the slides (not Your orders), and while every slide fits its screen
+ *  (a phone held sideways is shorter than a slide's minimum height). */
+const snapOn = () => {
+  const els = SECTIONS.map(([id]) => document.getElementById(id));
+  return els.some(Boolean) && els.every(el => !el || el.offsetHeight <= window.innerHeight - HEADER_H + 2);
+};
 const nearest = (list: number[], y: number) => list.reduce((best, v, i) => (Math.abs(v - y) < Math.abs(list[best] - y) ? i : best), 0);
 
 /** glide to an element by id, right under the top bar. "checkout" opens the checkout panel. Returns false when there is no such element. */

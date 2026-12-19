@@ -6,8 +6,8 @@ import { image, items, lines, text, textarea, type Section, type SectionValues }
  * To make another piece of text editable: add a field here, then read it in the component with useContent().
  * Admins only ever override fields; a field added here later simply starts at its default.
  *
- * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {company} {address} {email} {phone} fill in the live values
- * (days, allowance and quantities as set in Admin → Prices & sizes).
+ * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {company} {address} {email} {phone} fill in the live values
+ * (days, allowance, quantities and the largest artwork file as set in Admin → Prices & sizes).
  * Some fields have their own values too, named in their help text (for example {mobile} or {count}).
  */
 export const CONTENT = {
@@ -385,6 +385,40 @@ export const CONTENT = {
       help: textarea("Help line at the bottom", "Questions about an order? Call {phone} or email {email}."),
       localTitle: text("Live website without login: title", "Orders on this device"),
       localBody: textarea("Live website without login: text", "These are the orders placed from this browser."),
+      artworkBadge: text("Order badge: artwork needed", "Artwork needed"),
+    },
+  },
+  artwork: {
+    label: "Artwork upload (after payment)",
+    description: "The box where customers send their print file: on the thank-you screen after paying, and on each order in Your orders until the team approves it.",
+    fields: {
+      title: text("Title", "Send your artwork"),
+      lead: textarea("Text under the title", "Upload the print file for this order. Our artwork team checks every file, and the {days}-day clock starts the day we approve it."),
+      types: textarea("File types and size", "Any file works — PDF, AI, PSD, CDR, EPS, TIFF, PNG, JPG or ZIP — up to {maxMb} MB each. Send one file with the front and back, or two files.", "{maxMb} is the limit set in Prices & sizes."),
+      choose: text("Choose button", "Choose files"),
+      chooseAgain: text("Choose button when files are picked", "Choose different files"),
+      drop: text("Drop hint", "or drop them here"),
+      front: text("Front", "Front"),
+      back: text("Back", "Back"),
+      reading: text("While a file is read", "Reading your file…"),
+      onPouch: text("File shown on the pouch", "On the 3D pouch · {kind}", "{kind} is the file type."),
+      teamOpens: text("File the browser can't show", "Our artwork team will open this file"),
+      swap: text("Swap button", "Swap front and back"),
+      split: text("Split button", "Front and back in one file"),
+      single: text("One-side button", "Front only"),
+      previewNote: textarea("Note under the preview", "The 3D preview is a guide only. Our team checks the real file before anything is printed."),
+      send: text("Send button", "Send artwork"),
+      sending: text("Send button while uploading", "Uploading… {percent}%", "{percent} is how much has been sent."),
+      sentTitle: text("Received: title", "Artwork received — thank you."),
+      sentBody: textarea("Received: text", "Our artwork team will check it and contact you if anything needs changing."),
+      received: text("Received: line", "Received {date}", "{date} is when it arrived."),
+      changesTitle: text("Changes asked: title", "Please send a new file"),
+      changesBody: textarea("Changes asked: text", "Our team asked for a change: {note}", "{note} is what the team wrote."),
+      approvedTitle: text("Approved: title", "Artwork approved"),
+      approvedBody: textarea("Approved: text", "Approved on {date}. Your pouches are being made.", "{date} is the approval date."),
+      replace: text("Replace button", "Upload a new version"),
+      cancel: text("Cancel button", "Cancel"),
+      noUpload: textarea("Live website (orders not saved): text", "Email your artwork to {email} with your order number {id}.", "{id} is the order number."),
     },
   },
   messages: {
@@ -424,6 +458,14 @@ export const CONTENT = {
       loginAgain: text("Your orders: signed out meanwhile", "Please sign in again."),
       requestGone: text("Your orders: payment no longer due", "This payment is no longer due."),
       payOff: textarea("Your orders: online payment off", "Online payment isn't switched on yet. We'll call you to arrange this payment."),
+      artworkTooBig: textarea("Artwork: file too large", "{name} is larger than {maxMb} MB. Email it to {email} or share a Google Drive / WeTransfer link, with your order number.", "{name} is the file name; {maxMb} the limit."),
+      artworkCount: text("Artwork: too many files", "Choose one or two files."),
+      artworkEmpty: text("Artwork: empty file", "{name} is empty. Choose the file again.", "{name} is the file name."),
+      artworkNotYet: textarea("Artwork: order not ready for artwork", "Artwork for this order can be uploaded once the payment has gone through. Questions? Call {phone}."),
+      artworkClosed: text("Artwork: already approved or order closed", "Artwork for this order is already approved, so it can't be changed here. Call {phone}."),
+      artworkNoAccess: text("Artwork: not this customer's order", "Sign in with the mobile you ordered with to upload artwork."),
+      artworkFull: textarea("Artwork: no space left", "We can't take files just now. Email your artwork to {email} with your order number {id}.", "{id} is the order number."),
+      artworkFailed: textarea("Artwork: upload stopped", "The upload stopped before it finished. Check your connection and press Send again."),
     },
   },
   pouch3d: {
@@ -491,7 +533,7 @@ export const CONTENT = {
         { title: "Who you are buying from", body: "Pouchwale Mini is run by {company}, {address}. Questions: {email} or {phone}." },
         { title: "Orders and quantities", body: "You can order {quantities} pieces of any pouch, finish and size.\n\nEvery print run varies a little, so orders are ±{tolerance} pieces. If we make fewer, the missing pieces are refunded automatically. If we make more, we send you a payment link for the extra pieces, and the order is dispatched once it is paid." },
         { title: "Prices and payment", body: "Your price, GST and shipping are shown before you pay. Payment is taken online through Razorpay, and an order counts as paid only after our server verifies the payment." },
-        { title: "Your artwork", body: "You can upload artwork before or after payment. Uploading is not approval: our artwork team checks every file before printing.\n\nThe words on your pouch are yours to check — spelling, claims and any information your product is required to carry.\n\nThe 3D preview is illustrative. Screens cannot promise an exact colour match, and printed shades can differ slightly." },
+        { title: "Your artwork", body: "You upload your artwork after payment: right after paying, or later in Your orders. Uploading is not approval: our artwork team checks every file before printing.\n\nThe words on your pouch are yours to check — spelling, claims and any information your product is required to carry.\n\nThe 3D preview is illustrative. Screens cannot promise an exact colour match, and printed shades can differ slightly." },
         { title: "The {days}-day dispatch promise", body: "We dispatch within {days} working days. The clock starts when our team approves your artwork and stops when your order is handed to the courier with an AWB number.\n\nIf we miss it, you get a full refund of everything you paid — and you still receive your pouches. This does not apply if a delay is caused on your side (the clock restarts) or by events outside our control." },
         { title: "Cancellations", body: "There is no refund on cancellation. Once you have paid, cancelling the order does not return the payment." },
         { title: "Still to confirm before launch", body: "Claims windows for print defects and transit damage, the governing courts, and the grievance contact." },

@@ -14,6 +14,7 @@ import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
 import { isPhoneVerified } from "@/server/otp";
+import { artworkPass } from "@/server/artwork";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -78,7 +79,7 @@ export async function placeOrder(input: unknown) {
     if (!pay) {
       const order = await createOrder(data, "demo_unpaid");
       after(() => trackStep("order_placed", false));
-      return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
+      return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
     }
     const order = await createOrder(data, "pending");
     const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } });
@@ -124,7 +125,8 @@ export async function confirmPayment(input: unknown) {
     }
     const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");
     if (changed) after(() => trackStep("order_placed", false));
-    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString() };
+    // a pass for this browser to send the artwork from the thank-you screen without signing in
+    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
   } catch (err) {
     log("error", "confirmPayment failed", { err: String(err), code: v.code });
     return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };

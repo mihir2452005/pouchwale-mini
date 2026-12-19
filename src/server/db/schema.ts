@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -153,6 +153,8 @@ export const orders = pgTable("orders", {
   courier: text("courier"),
   awb: text("awb"),
   internalNotes: text("internal_notes").notNull().default(""),
+  /** What the team asked the customer to change in their artwork (shown in Your orders); cleared by the next upload. */
+  artworkFeedback: text("artwork_feedback"),
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: created(),
   updatedAt: updated(),
@@ -201,7 +203,30 @@ export const paymentRequests = pgTable("payment_requests", {
   uniqueIndex("payment_requests_razorpay_order_uq").on(t.razorpayOrderId),
 ]);
 
-export const LEAD_STATUSES = ["new", "contacted", "closed"] as const;
+/**
+ * Artwork the customer uploads after paying. Files are kept in this database in pieces (artwork_chunks), so a large
+ * print file never has to sit in memory whole. Files sent together share a submission number; a later submission
+ * replaces the earlier one, which stays here for the team. `complete` turns true once every piece has arrived.
+ */
+export const artworkFiles = pgTable("artwork_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  submission: integer("submission"),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: bigint("size", { mode: "number" }).notNull(),
+  parts: integer("parts").notNull(),
+  complete: boolean("complete").notNull().default(false),
+  createdAt: created(),
+}, t => [index("artwork_files_order_idx").on(t.orderId), index("artwork_files_created_idx").on(t.createdAt)]);
+
+export const artworkChunks = pgTable("artwork_chunks", {
+  fileId: uuid("file_id").notNull().references(() => artworkFiles.id, { onDelete: "cascade" }),
+  part: integer("part").notNull(),
+  data: bytea("data").notNull(),
+}, t => [primaryKey({ columns: [t.fileId, t.part] })]);
+
+export const LEAD_STATUSES =["new", "contacted", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 export const leads = pgTable("leads", {

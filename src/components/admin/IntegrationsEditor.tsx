@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { checkTestOtp, saveIntegrations, sendTestOtp, testRazorpay } from "@/app/admin/actions";
+import { checkTestOtp, saveIntegrations, sendTestOtp, testEmail, testRazorpay } from "@/app/admin/actions";
 import { useSave } from "./useSave";
 
 type View = {
   secretReady: boolean;
   otp: { enabled: boolean; customerKey: string; phonePrefix: string; apiKey: string | null };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
+  email: { enabled: boolean; from: string; to: string; apiKey: string | null };
 };
 
 /** A secret field: never shows the saved value, only its last 4 characters; leaving it blank keeps it. */
@@ -33,17 +34,20 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webhookUrl: string }) {
   const [otp, setOtp] = useState({ enabled: initial.otp.enabled, customerKey: initial.otp.customerKey, phonePrefix: initial.otp.phonePrefix, apiKey: "" });
   const [pay, setPay] = useState({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, keySecret: "", webhookSecret: "" });
+  const [mail, setMail] = useState({ enabled: initial.email.enabled, from: initial.email.from, to: initial.email.to, apiKey: "" });
   const save = useSave();
   const rzp = useSave();
+  const mailTest = useSave();
   const otpTest = useSave();
   const [testMobile, setTestMobile] = useState("");
   const [txId, setTxId] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const mode = pay.keyId.startsWith("rzp_live_") ? "live" : pay.keyId.startsWith("rzp_test_") ? "test" : null;
 
-  const submit = () => save.run(() => saveIntegrations({ otp, payments: pay }), "Saved. Secrets are stored encrypted.", () => {
+  const submit = () => save.run(() => saveIntegrations({ otp, payments: pay, email: mail }), "Saved. Secrets are stored encrypted.", () => {
     setOtp(o => ({ ...o, apiKey: "" }));
     setPay(p => ({ ...p, keySecret: "", webhookSecret: "" }));
+    setMail(m => ({ ...m, apiKey: "" }));
   });
 
   return (
@@ -96,6 +100,26 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           </div>
         </section>
 
+        <section className="stamp grid gap-4 p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="pw-h4">Team email · Resend</h2>
+            <Switch label="Email the team when artwork arrives" checked={mail.enabled} onChange={v => setMail(m => ({ ...m, enabled: v }))} />
+          </div>
+          <p className="meta">
+            Create a free account at resend.com, add and verify your domain (Domains → Add domain, then the DNS records it shows), and make an API key
+            (API Keys → Create, &ldquo;Sending access&rdquo;). Until a domain is verified, Resend only sends from onboarding@resend.dev to the email you signed up with.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Secret label="API key" saved={initial.email.apiKey} value={mail.apiKey} onChange={v => setMail(m => ({ ...m, apiKey: v }))} help="Starts with re_." />
+            <label className="grid gap-1"><span className="field-label">Sender</span>
+              <input className="field" autoComplete="off" spellCheck={false} placeholder="Pouchwale Mini <orders@yourdomain.com>" value={mail.from} onChange={e => setMail(m => ({ ...m, from: e.target.value }))} />
+              <span className="meta">An address on the domain you verified in Resend.</span></label>
+            <label className="grid gap-1 sm:col-span-2"><span className="field-label">Team email addresses</span>
+              <input className="field" autoComplete="off" spellCheck={false} placeholder="artwork@yourdomain.com, owner@yourdomain.com" value={mail.to} onChange={e => setMail(m => ({ ...m, to: e.target.value }))} />
+              <span className="meta">Who hears about new artwork. Separate several with commas.</span></label>
+          </div>
+        </section>
+
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn btn-pink btn-pop" disabled={save.pending || !initial.secretReady}>{save.pending ? "Saving…" : "Save"}</button>
           <save.Notice />
@@ -127,6 +151,14 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           </div>
           <otpTest.Notice />
           <span className="meta">Sends a real SMS and uses one miniOrange SMS credit.</span>
+        </div>
+        <div className="grid gap-2 border-t-2 border-ink pt-4">
+          <p className="font-bold">Resend</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-outline" disabled={mailTest.pending} onClick={() => mailTest.run(testEmail, "")}>{mailTest.pending ? "Sending…" : "Send a test email"}</button>
+            <mailTest.Notice />
+          </div>
+          <span className="meta">Sends one email to the team addresses saved above.</span>
         </div>
       </section>
     </div>

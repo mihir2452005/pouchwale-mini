@@ -7,6 +7,7 @@ import { CircleAlert, CircleCheck, CreditCard, LogOut, PackageOpen } from "lucid
 import { inr } from "@/lib/catalog";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import OrderCard from "./OrderCard";
+import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
 import { confirmExtraPayment, customerLogout, startExtraPayment } from "@/app/account-actions";
 import type { CustomerOrder, CustomerRequest } from "@/server/customer";
@@ -65,13 +66,23 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
           <div className="mt-6 grid gap-6">
             {orders.map((o, i) => {
               const owes = o.requests.some(r => r.status === "open");
+              // paid, still open for artwork, and nothing sent yet (or the team asked for a change)
+              const needsArt = o.artwork.canUpload && (!o.artwork.files.length || !!o.artwork.feedback);
               return (
-                <OrderCard key={o.code} defaultOpen={i === 0 && orders.length === 1}
+                <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt}
                   order={{ id: o.code, total: o.total, placedAt: o.placedAt, mobile, items: o.items.map((it, k) => ({ ...it, key: `${o.code}-${k}`, artworkName: it.artworkName ?? undefined })) as never }}
                   tracking={{ status: o.status, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt }}
                   placedLine={fill(t.placedLine, { date: fmtDay(o.placedAt), total: inr(o.total), payment: PAYMENT[o.paymentStatus] ?? o.paymentStatus })}
                   stageLabel={o.status === "placed" && o.paymentStatus !== "paid" ? PAYMENT[o.paymentStatus] : undefined}
-                  badge={owes ? <span className="chip !bg-pink text-white">{t.dueBadge}</span> : null}>
+                  badge={<>
+                    {owes && <span className="chip !bg-pink text-white">{t.dueBadge}</span>}
+                    {needsArt && <span className="chip !bg-orange-tint">{t.artworkBadge}</span>}
+                  </>}>
+                  {o.status !== "cancelled" && (
+                    <div className="mb-8">
+                      <ArtworkUpload code={o.code} initial={o.artwork} look={o.items[0] ? { product: o.items[0].product as never, finish: o.items[0].finish as never, size: o.items[0].size as never } : undefined} />
+                    </div>
+                  )}
                   <Details o={o} />
                 </OrderCard>
               );

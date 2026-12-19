@@ -35,9 +35,10 @@ const TONES: Record<string, string> = {
   dispatched: "bg-pink-tint", delivered: "bg-ink text-white", cancelled: "bg-white line-through",
   new: "bg-pink text-white", contacted: "bg-yellow", closed: "bg-white",
 };
-export const statusLabel = (s: string) => s.replace(/_/g, " ");
+const LABELS: Record<string, string> = { artwork_pending: "artwork to check" };
+export const statusLabel = (s: string) => LABELS[s] ?? s.replace(/_/g, " ");
 export function Status({ value }: { value: string }) {
-  return <span className={`inline-block whitespace-nowrap rounded-full border-2 border-ink px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em] ${TONES[value] ?? "bg-white"}`}>{statusLabel(value)}</span>;
+  return <span className={`inline-block shrink-0 self-start whitespace-nowrap rounded-full border-2 border-ink px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em] ${TONES[value] ?? "bg-white"}`}>{statusLabel(value)}</span>;
 }
 
 /** A table that scrolls sideways on small screens instead of squashing. */

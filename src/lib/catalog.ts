@@ -55,10 +55,12 @@ export const DEFAULT_CONFIG: Config = { product: "standup", finish: "matte", siz
 
 export const QTY_TOLERANCE = 200;
 export const DISPATCH_WORKING_DAYS = 9;
+/** The largest artwork file a customer may upload, in MB, until an admin sets another. */
+export const ARTWORK_MAX_MB = 50;
 
-/** Order rules set in Admin → Prices & sizes: the quantities on offer, the ± pieces allowance and the dispatch time. */
-export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number };
-export const DEFAULT_RULES: ShopRules = { quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS };
+/** Order rules set in Admin → Prices & sizes: the quantities on offer, the ± pieces allowance, the dispatch time and the largest artwork file. */
+export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number; artworkMaxMb: number };
+export const DEFAULT_RULES: ShopRules = { quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS, artworkMaxMb: ARTWORK_MAX_MB };
 
 /** The quantity a new design starts on: 1,000 when offered, else the middle one. */
 export const defaultQty = (quantities: number[]) =>

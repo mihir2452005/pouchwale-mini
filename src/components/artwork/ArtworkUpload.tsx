@@ -1,0 +1,295 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeftRight, CircleAlert, CircleCheck, FileUp, Upload, X } from "lucide-react";
+import PouchView from "@/components/three/PouchView";
+import { cutArtwork, readArtwork, type Artwork, type CutOptions } from "@/lib/artwork";
+import { PRODUCTS, type Config } from "@/lib/catalog";
+import { useContent, useFill, useRules } from "@/content/SiteProvider";
+import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
+import type { ArtworkState } from "@/server/artwork";
+
+type Side = "front" | "back";
+/** A file the customer picked: read in the browser for the 3D preview (nothing is sent until they press Send). */
+type Picked = { file: File; art: Artwork | null };
+type Look = Partial<Pick<Config, "product" | "finish" | "size">>;
+
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const PLACED = { scale: 1, x: 0, y: 0 };
+
+/**
+ * The artwork box for one paid order: on the thank-you screen right after checkout, and on the order in Your orders.
+ * The customer picks one file (front and back together) or two (front, then back), sees them on the 3D pouch, and
+ * sends them. Files go up in 4 MB pieces with a progress bar. After that it shows what was received, what the team
+ * asked to change, or that the artwork is approved. Wording: Admin → Website content → Artwork upload.
+ *
+ * `pass` comes with an order placed from this browser; a signed-in customer's orders come with `initial` instead.
+ */
+export default function ArtworkUpload({ code, pass, initial, look }: { code: string; pass?: string; initial?: ArtworkState; look?: Look }) {
+  const { artwork: t, messages: m } = useContent();
+  const fill = useFill();
+  const { artworkMaxMb } = useRules();
+  const [state, setState] = useState<ArtworkState | null>(initial ?? null);
+  const [loadError, setLoadError] = useState("");
+  const [replacing, setReplacing] = useState(false);
+
+  // an order placed from this browser: ask the server how its artwork stands
+  useEffect(() => {
+    if (initial || !pass) return;
+    let gone = false;
+    getArtworkState(code, pass).then(r => { if (!gone) { if (r.ok) setState(r.state); else setLoadError(r.error); } }).catch(() => {});
+    return () => { gone = true; };
+  }, [code, pass, initial]);
+
+  const box = (children: React.ReactNode, tone = "bg-white") => (
+    <section aria-labelledby={`art-${code}`} className={`rounded-[20px] border-[3px] border-ink ${tone} p-5 shadow-pw-lg md:p-8`}>{children}</section>
+  );
+  const heading = <h2 id={`art-${code}`} className="pw-h3">{t.title}</h2>;
+
+  // the live website keeps no orders, so there is nothing to attach a file to: say where to send it
+  if (!pass && !initial) return box(<>{heading}<p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.noUpload, { id: code })}</p></>, "bg-yellow-tint");
+  if (!state) return box(<>{heading}<p className="meta mt-3" role="status">{loadError || t.reading}</p></>);
+
+  if (state.approvedAt) {
+    return box(<>
+      <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.approvedTitle}</p>
+      <p className="mt-3 text-[16px] font-semibold">{fill(t.approvedBody, { date: fmtDay(state.approvedAt) })}</p>
+      <FileList state={state} />
+    </>);
+  }
+  if (state.waitingForPayment) return box(<>{heading}<p className="mt-3 max-w-[60ch] text-[16px] font-semibold">{fill(m.artworkNotYet)}</p></>);
+
+  const sent = state.files.length > 0;
+  if (sent && !state.feedback && !replacing) {
+    return box(<>
+      <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.sentTitle}</p>
+      <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.sentBody)}</p>
+      <FileList state={state} />
+      {state.canUpload && <button type="button" className="btn btn-outline mt-5" onClick={() => setReplacing(true)}><Upload size={16} strokeWidth={2.4} aria-hidden /> {t.replace}</button>}
+    </>, "bg-yellow-tint");
+  }
+
+  return box(<>
+    {state.feedback ? (
+      <div role="alert" className="mb-6 rounded-xl border-2 border-ink bg-pink-tint p-4">
+        <p className="text-[18px] font-extrabold">{t.changesTitle}</p>
+        <p className="mt-1 whitespace-pre-line font-semibold">{fill(t.changesBody, { note: state.feedback })}</p>
+      </div>
+    ) : null}
+    {heading}
+    <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.lead)}</p>
+    <Picker code={code} pass={pass} maxMb={artworkMaxMb} look={look}
+      onCancel={sent ? () => setReplacing(false) : undefined}
+      onDone={s => { setState(s); setReplacing(false); }} />
+  </>);
+
+  function FileList({ state: s }: { state: ArtworkState }) {
+    if (!s.files.length) return null;
+    return (
+      <div className="mt-5">
+        {s.receivedAt && <p className="eyebrow">{fill(t.received, { date: fmtDay(s.receivedAt) })}</p>}
+        <ul className="mt-2 grid gap-2">
+          {s.files.map(f => (
+            <li key={f.id} className="flex items-center gap-3 rounded-xl border-2 border-ink bg-white px-4 py-3">
+              <FileUp size={18} strokeWidth={2.4} aria-hidden className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate font-bold">{f.name}</span>
+              <span className="meta shrink-0 tabular-nums">{fmtSize(f.size)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+}
+
+/** Choosing the files, the 3D preview, and sending them. */
+function Picker({ code, pass, maxMb, look, onDone, onCancel }: {
+  code: string; pass?: string; maxMb: number; look?: Look;
+  onDone: (s: ArtworkState) => void; onCancel?: () => void;
+}) {
+  const { artwork: t, messages: m, forms: fm } = useContent();
+  const fill = useFill();
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const [opts, setOpts] = useState<CutOptions | null>(null);
+  const [art, setArt] = useState<Record<Side, string | null>>({ front: null, back: null });
+  const [swap2, setSwap2] = useState(false); // two files: back first
+  const [error, setError] = useState("");
+  const [percent, setPercent] = useState<number | null>(null);
+  const [over, setOver] = useState(false);
+  const spin = useRef(0);
+  const urls = useRef<string[]>([]);
+  const product = PRODUCTS.find(p => p.id === look?.product) ?? PRODUCTS[0];
+
+  // object URLs are freed when replaced and when the box goes away
+  useEffect(() => () => urls.current.forEach(u => URL.revokeObjectURL(u)), []);
+  const keep = (...u: (string | null)[]) => { urls.current.forEach(x => URL.revokeObjectURL(x)); urls.current = u.filter((x): x is string => !!x); };
+
+  // draw the picked files onto the pouch whenever the files or the layout change
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      if (!picked.length || picked.some(p => !p.art)) return;
+      if (picked.length === 1) {
+        const a = picked[0].art!;
+        const { front, back } = await cutArtwork(a, opts ?? a.auto);
+        if (!alive) { [front, back].forEach(u => u && URL.revokeObjectURL(u)); return; }
+        keep(front, back); setArt({ front, back });
+      } else {
+        const [one, two] = await Promise.all(picked.map(p => cutArtwork(p.art!, { ...p.art!.auto, split: false })));
+        if (!alive) { [one.front, two.front].forEach(u => URL.revokeObjectURL(u)); return; }
+        keep(one.front, two.front);
+        setArt(swap2 ? { front: two.front, back: one.front } : { front: one.front, back: two.front });
+      }
+    })().catch(() => {});
+    return () => { alive = false; };
+  }, [picked, opts, swap2]);
+
+  const choose = (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    if (!files.length) return;
+    setError("");
+    if (files.length > 2) return setError(fill(m.artworkCount));
+    const big = files.find(f => f.size > maxMb * 1024 * 1024);
+    if (big) return setError(fill(m.artworkTooBig, { name: big.name }));
+    const empty = files.find(f => f.size === 0);
+    if (empty) return setError(fill(m.artworkEmpty, { name: empty.name }));
+    keep(); setArt({ front: null, back: null }); setOpts(null); setSwap2(false); spin.current = 0;
+    const next = files.map(file => ({ file, art: null }));
+    setPicked(next);
+    files.forEach((file, i) => {
+      void readArtwork(file).then(a => setPicked(cur => (cur[i]?.file === file ? cur.map((p, k) => (k === i ? { ...p, art: a } : p)) : cur)));
+    });
+  };
+
+  const single = picked.length === 1 ? picked[0].art : null;
+  const canSplit = !!single?.exact && (!!single.page2 || !!single.found);
+  const cur = single ? opts ?? single.auto : null;
+  const showBack = (s: Side) => { spin.current = s === "back" ? Math.PI : 0; };
+
+  const send = async () => {
+    setError("");
+    setPercent(0);
+    const fail = (msg: string) => { setPercent(null); setError(msg); };
+    const files = swap2 ? [...picked].reverse() : picked; // front first
+    const started = await startArtworkUpload({ code, pass, files: files.map(p => ({ name: p.file.name, size: p.file.size, mime: p.file.type })) }).catch(() => null);
+    if (!started) return fail(fm.offline);
+    if (!started.ok) return fail(started.error);
+    const total = files.reduce((a, p) => a + p.file.size, 0);
+    let done = 0;
+    for (let i = 0; i < files.length; i++) {
+      const { id, parts } = started.files[i];
+      for (let part = 0; part < parts; part++) {
+        const blob = files[i].file.slice(part * started.partBytes, (part + 1) * started.partBytes);
+        let ok = false;
+        for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+          const r = await fetch(`/api/v1/artwork/${id}/${part}`, {
+            method: "PUT", body: blob,
+            headers: { "content-type": "application/octet-stream", "x-order": code, ...(pass ? { "x-artwork-pass": pass } : {}) },
+          }).catch(() => null);
+          ok = !!r?.ok;
+          if (r && r.status >= 400 && r.status < 500 && r.status !== 429) break; // refused: retrying won't help
+          if (!ok) await new Promise(res => setTimeout(res, 800 * (attempt + 1)));
+        }
+        if (!ok) return fail(fill(m.artworkFailed));
+        done += blob.size;
+        setPercent(Math.min(99, Math.round((done / total) * 100)));
+      }
+    }
+    const finished = await finishArtworkUpload({ code, pass, fileIds: started.files.map(f => f.id) }).catch(() => null);
+    if (!finished) return fail(fm.offline);
+    if (!finished.ok) return fail(finished.error);
+    setPercent(100);
+    onDone(finished.state);
+  };
+
+  const sending = percent !== null;
+  const sides: [Side, string][] = [["front", t.front], ["back", t.back]];
+  const nameFor = (s: Side) => {
+    if (picked.length === 2) return (swap2 ? (s === "front" ? picked[1] : picked[0]) : (s === "front" ? picked[0] : picked[1])).file.name;
+    if (picked.length === 1) return s === "front" || art.back ? picked[0].file.name : null;
+    return null;
+  };
+  const kindOf = (s: Side) => {
+    const p = picked.length === 2 ? (swap2 === (s === "front") ? picked[1] : picked[0]) : picked[0];
+    return p?.art;
+  };
+
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1fr] lg:items-start">
+      <div className="grid content-start gap-4">
+        <label
+          onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+          onDrop={e => { e.preventDefault(); setOver(false); if (!sending) choose(e.dataTransfer.files); }}
+          className={`flex cursor-pointer flex-col items-center gap-3 rounded-[20px] border-[3px] border-dashed border-ink px-6 py-7 text-center transition-colors ${over ? "bg-yellow" : "bg-yellow-tint hover:bg-yellow"} ${sending ? "pointer-events-none opacity-60" : ""}`}>
+          <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-pink text-white"><Upload size={22} strokeWidth={2.4} aria-hidden /></span>
+          <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{picked.length ? t.chooseAgain : t.choose}</span>
+          <span className="meta">{t.drop}</span>
+          <span className="meta max-w-[46ch]">{fill(t.types)}</span>
+          <input type="file" multiple className="sr-only" disabled={sending} onChange={e => { choose(e.target.files); e.target.value = ""; }} />
+        </label>
+
+        {picked.length > 0 && (
+          <ul className="grid grid-cols-2 gap-3">
+            {sides.map(([s, label]) => {
+              const name = nameFor(s), a = kindOf(s);
+              return (
+                <li key={s}>
+                  <button type="button" onClick={() => showBack(s)} className="flex w-full items-center gap-3 rounded-[16px] border-2 border-ink bg-white p-3 text-left hover:bg-yellow-tint">
+                    <span className="grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-2 border-ink bg-white">
+                      {art[s]
+                        // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
+                        ? <img src={art[s]!} alt="" className="h-full w-full object-cover" />
+                        : <FileUp size={16} strokeWidth={2.4} aria-hidden className={name && !a ? "animate-pulse" : ""} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-extrabold uppercase tracking-[0.04em]">{label}</span>
+                      <span className="block truncate text-[14px] font-bold">{name ?? "—"}</span>
+                      {name && <span className="block truncate text-[12px] font-semibold text-fg2">{!a ? t.reading : a.exact ? fill(t.onPouch, { kind: a.kind }) : t.teamOpens}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {(canSplit || picked.length === 2 || cur?.split) && (
+          <div className="flex flex-wrap gap-2">
+            {canSplit && cur && (
+              <button type="button" className="btn btn-outline !py-2" aria-pressed={cur.split}
+                onClick={() => setOpts({ ...cur, split: !cur.split })}>{cur.split ? t.single : t.split}</button>
+            )}
+            {(picked.length === 2 || cur?.split) && (
+              <button type="button" className="btn btn-outline !py-2"
+                onClick={() => (picked.length === 2 ? setSwap2(x => !x) : cur && setOpts({ ...cur, swap: !cur.swap }))}>
+                <ArrowLeftRight size={16} strokeWidth={2.4} aria-hidden /> {t.swap}
+              </button>
+            )}
+          </div>
+        )}
+
+        {error && <p role="alert" className="flex items-start gap-2 text-[15px] font-bold"><CircleAlert aria-hidden size={18} strokeWidth={2.6} className="mt-0.5 shrink-0 text-pink-shade" />{error}</p>}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-pink btn-pop" disabled={!picked.length || picked.some(p => !p.art) || sending} onClick={send}>
+            <Upload size={17} strokeWidth={2.4} aria-hidden /> {sending ? fill(t.sending, { percent: percent ?? 0 }) : t.send}
+          </button>
+          {onCancel && !sending && <button type="button" className="btn btn-outline" onClick={onCancel}><X size={16} strokeWidth={2.4} aria-hidden /> {t.cancel}</button>}
+        </div>
+        {sending && (
+          <div className="h-3 overflow-hidden rounded-full border-2 border-ink bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? 0}>
+            <div className="h-full bg-pink transition-[width] duration-300" style={{ width: `${percent ?? 0}%` }} />
+          </div>
+        )}
+      </div>
+
+      <div>
+        <PouchView zipper={product.zipper} finish={look?.finish} size={look?.size} spin={spin}
+          artFront={art.front ? { url: art.front, ...PLACED } : null} artBack={art.back ? { url: art.back, ...PLACED } : null}
+          className="relative h-[320px] rounded-[20px] border-2 border-ink bg-white md:h-[400px]" />
+        <p className="meta mt-2">{fill(t.previewNote)}</p>
+      </div>
+    </div>
+  );
+}

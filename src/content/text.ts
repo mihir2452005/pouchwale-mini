@@ -7,6 +7,7 @@ import type { Content } from "./registry";
 export function fillTokens(text: string, c: Content, vars: Record<string, string | number> = {}, rules: ShopRules = DEFAULT_RULES) {
   const values: Record<string, string> = {
     days: String(rules.dispatchDays),
+    maxMb: rules.artworkMaxMb.toLocaleString("en-IN"),
     tolerance: rules.tolerance.toLocaleString("en-IN"),
     quantities: rules.quantities.map(q => q.toLocaleString("en-IN")).join(", "),
     minQty: (rules.quantities[0] ?? 0).toLocaleString("en-IN"),

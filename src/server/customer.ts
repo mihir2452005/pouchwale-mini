@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { openToken, signToken } from "./secrets";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
+import { artworkStates, type ArtworkState } from "./artwork";
 
 /**
  * Customer login for "Your orders" (the person button on the shop). The customer proves their mobile with an OTP;
@@ -44,6 +45,7 @@ export type CustomerOrder = {
   contactName: string; address: string; city: string; pincode: string; gstin: string | null;
   courier: string | null; awb: string | null; approvedAt: string | null; paidAt: string | null;
   requests: CustomerRequest[];
+  artwork: ArtworkState;
 };
 
 /** Every order placed with this mobile, newest first, with tracking and any extra payments asked for. */
@@ -57,10 +59,11 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
   }
   const ids = rows.map(r => r.id);
   const e = schema.orderEvents, r = schema.paymentRequests;
-  const [approvals, requests] = await Promise.all([
+  const [approvals, requests, artwork] = await Promise.all([
     db.select({ orderId: e.orderId, at: sql<Date>`min(${e.createdAt})` }).from(e)
       .where(and(inArray(e.orderId, ids), eq(e.status, "artwork_approved"))).groupBy(e.orderId),
     db.select().from(r).where(and(inArray(r.orderId, ids), inArray(r.status, ["open", "paid"]))).orderBy(r.createdAt),
+    artworkStates(rows),
   ]);
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
   return {
@@ -75,6 +78,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
         code: q.code, amount: q.amount, reason: q.reason, extraPieces: q.extraPieces, status: q.status,
         paidAt: iso(q.paidAt), createdAt: q.createdAt.toISOString(),
       })),
+      artwork: artwork.get(x.id)!,
     })),
   };
 }

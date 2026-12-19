@@ -16,22 +16,27 @@ export const NAV = [
   { href: "/admin/live", label: "Live website", icon: Globe, perm: "live.publish" },
   { href: "/admin/users", label: "Admins & roles", icon: UserCog, perm: "users.manage" },
   { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },
-  { href: "/admin/integrations", label: "Payments & OTP", icon: Plug, perm: "integrations.manage" },
+  { href: "/admin/integrations", label: "Payments, OTP & email", icon: Plug, perm: "integrations.manage" },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText, perm: "audit.view" },
 ] as const;
 
 /** Side menu: only the screens this admin is allowed to open (the server checks again on every page and action). */
-export default function Nav({ permissions }: { permissions: string[] }) {
+export default function Nav({ permissions, counts = {} }: { permissions: string[]; counts?: Record<string, number> }) {
   const path = usePathname();
   const items = NAV.filter(i => permissions.includes(i.perm));
   return (
     <nav aria-label="Admin" className="grid gap-1">
       {items.map(({ href, label, icon: Icon }) => {
         const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
+        const n = counts[href] ?? 0;
         return (
           <Link key={href} href={href} aria-current={on ? "page" : undefined}
             className={`flex items-center gap-3 rounded-full border-2 px-4 py-2.5 text-[14px] font-extrabold uppercase tracking-[0.03em] transition-colors duration-200 ${on ? "border-ink bg-ink text-white" : "border-transparent hover:border-ink hover:bg-white"}`}>
             <Icon size={18} strokeWidth={2.4} aria-hidden />{label}
+            {n > 0 && (
+              <span className="ml-auto grid min-w-6 place-items-center rounded-full border-2 border-ink bg-pink px-1.5 text-[12px] text-white"
+                title={`${n} with artwork to check`}>{n}<span className="sr-only"> with artwork to check</span></span>
+            )}
           </Link>
         );
       })}

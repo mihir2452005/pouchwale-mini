@@ -5,7 +5,7 @@ import { getIntegrationsView } from "@/server/integrations";
 import { PageHeader } from "@/components/admin/ui";
 import { IntegrationsForm } from "@/components/admin/IntegrationsEditor";
 
-export const metadata: Metadata = { title: "Payments & OTP" };
+export const metadata: Metadata = { title: "Payments, OTP & email" };
 
 export default async function IntegrationsPage() {
   await requireAdminPage("integrations.manage");
@@ -14,8 +14,8 @@ export default async function IntegrationsPage() {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   return (
     <>
-      <PageHeader eyebrow="Connections" title="Payments & OTP"
-        intro="Keys for Razorpay (payments) and miniOrange (mobile OTP). Secrets are stored encrypted and never shown again. For now the shop still uses the demo OTP and demo checkout: the switches take effect once the checkout and the sample kit form are connected to these keys." />
+      <PageHeader eyebrow="Connections" title="Payments, OTP & email"
+        intro="Keys for Razorpay (payments), miniOrange (mobile OTP) and Resend (emails to the team when artwork arrives). Secrets are stored encrypted and never shown again." />
       <IntegrationsForm initial={view} webhookUrl={`${proto}://${host}/api/v1/payments/razorpay/webhook`} />
     </>
   );

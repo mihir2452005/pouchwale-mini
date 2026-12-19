@@ -1,6 +1,6 @@
 import "server-only";
 import { AppError } from "./errors";
-import { getContent } from "./site";
+import { getContent, getPricing, rulesOf } from "./site";
 import { fillTokens } from "@/content/text";
 import type { Content } from "@/content/registry";
 
@@ -19,8 +19,8 @@ export class ShopError extends AppError {
 
 /** The wording of one message, with its {values} filled in. */
 export async function message(key: MessageKey, vars: Record<string, string | number> = {}) {
-  const c = await getContent();
-  return fillTokens(c.messages[key], c, vars);
+  const [c, pricing] = await Promise.all([getContent(), getPricing()]);
+  return fillTokens(c.messages[key], c, vars, rulesOf(pricing));
 }
 
 /**

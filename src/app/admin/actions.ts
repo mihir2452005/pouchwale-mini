@@ -19,7 +19,7 @@ import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
 import { newRequestCode } from "@/server/customer";
-import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getOtpConfig, getPaymentConfig, sendOtp } from "@/server/integrations";
+import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -293,7 +293,51 @@ export async function checkTestOtp(txId: unknown, code: unknown): Promise<Result
   });
 }
 
+/** Sends a test email to the team's addresses with the saved Resend key. */
+export async function testEmail(): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async admin => {
+    await rateLimit(`email-test:${admin.id}`, 5, 600);
+    const cfg = await getEmailConfig({ requireEnabled: false });
+    if (!cfg) throw badRequest("Save the Resend API key, the sender and the team's email first.");
+    const r = await sendEmail(cfg, { subject: "Test email from Pouchwale Mini", text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email. New artwork emails will look like this.` });
+    if (!r.ok) throw badRequest(r.httpStatus === 401 || r.httpStatus === 403 ? `Resend refused: ${r.message}. Check the API key, and that the sender's domain is verified in Resend.` : `Resend: ${r.message}`);
+    return { message: `Sent to ${cfg.to.join(", ")}. Check the inbox (and spam).` };
+  });
+}
+
 /* ---------- Orders, enquiries and customers ---------- */
+
+/** Approves the customer's artwork: the order moves to "artwork approved", which starts the dispatch clock. */
+export async function approveArtwork(orderId: string, note: unknown): Promise<Result> {
+  return act("orders.update", async admin => {
+    const n = z.string().trim().max(500).parse(note ?? "");
+    await getDb().transaction(async tx => {
+      const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
+      if (!o) throw notFound("No such order.");
+      if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
+      await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
+      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: n || "Artwork approved", actorId: admin.id });
+      await audit(admin, "order.artwork_approve", o.code, { status: o.status }, { status: "artwork_approved", note: n });
+    });
+    return {};
+  });
+}
+
+/** Asks the customer for a new file: they see the note in Your orders and can upload again. */
+export async function askArtworkChanges(orderId: string, note: unknown): Promise<Result> {
+  return act("orders.update", async admin => {
+    const n = z.string().trim().min(5, "Tell the customer what to change.").max(1000, "Keep it under 1,000 characters.").parse(note);
+    await getDb().transaction(async tx => {
+      const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
+      if (!o) throw notFound("No such order.");
+      if (!["placed", "artwork_pending"].includes(o.status)) throw badRequest("This order is past the artwork stage.");
+      await tx.update(schema.orders).set({ status: "placed", artworkFeedback: n, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
+      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "placed", note: `Asked the customer for new artwork: ${n}`, actorId: admin.id });
+      await audit(admin, "order.artwork_changes", o.code, { status: o.status }, { status: "placed", feedback: n });
+    });
+    return {};
+  });
+}
 
 export async function updateOrder(id: string, data: unknown): Promise<Result> {
   return act("orders.update", async admin => {
