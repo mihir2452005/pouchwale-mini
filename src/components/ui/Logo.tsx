@@ -12,7 +12,7 @@ import { useContent } from "@/content/SiteProvider";
  * `alt` is empty by default because the logo usually sits inside a link that already names itself.
  * An uploaded logo (Admin → Website content → Logo) replaces the built-in file; the stamp text is editable there too.
  */
-export default function Logo({ onColor = false, className = "h-11", tag = "text-[11px] px-2 py-[3px]", pull = "-ml-4", alt = "", preload = false }: {
+export default function Logo({ onColor = false, className = "h-11", tag = "text-[14px] px-2.5 py-[4px]", pull = "-ml-4", alt = "", preload = false }: {
   onColor?: boolean; className?: string; tag?: string; pull?: string; alt?: string; preload?: boolean;
 }) {
   const { brand } = useContent();
