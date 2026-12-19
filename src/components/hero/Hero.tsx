@@ -80,7 +80,7 @@ export default function Hero() {
             <span className="block">{hero.line1}</span>
             <span className="max-sm:inline sm:block">{hero.line2} </span>
             <span className="max-sm:inline sm:block">
-              {hero.stamp && <span className="pw-stamp mr-[0.24em] inline-block rounded-lg bg-yellow px-[0.22em] pt-[0.04em] align-[0.24em] text-[0.56em] leading-[1.2] text-ink">{hero.stamp}</span>}{hero.line3}
+              {hero.stamp && <span className="pw-stamp mr-[0.18em] inline-block rounded-[0.14em] bg-yellow px-[0.16em] pt-[0.03em] align-[0.05em] text-[0.84em] leading-[1.12] text-ink">{hero.stamp}</span>}{hero.line3}
             </span>
           </h1>
           <div className="hero-copy">

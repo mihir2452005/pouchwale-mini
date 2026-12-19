@@ -76,10 +76,10 @@ export default function Configurator() {
   return (
     // fills what is left of slide 3: preview and price on the left, the steps on the right (stacked on phones and tablets)
     <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]">
-      {/* Preview + live price */}
-      <div className="flex min-h-0 min-w-0 flex-col">
+      {/* Preview + live price; on phones and tablets the review step hides the preview so the whole summary fits */}
+      <div className={`flex min-h-0 min-w-0 flex-col ${step === STEPS.length - 1 ? "max-lg:hidden" : ""}`}>
         <figure className="flex min-h-0 flex-1 flex-col">
-          <div className="relative h-[min(300px,25svh)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[min(380px,32svh)] lg:h-auto lg:min-h-0 lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
+          <div className="relative h-[min(260px,22svh)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[min(380px,32svh)] lg:h-auto lg:min-h-0 lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
               key={config.finish}
               initial={{ clipPath: "circle(0% at 50% 50%)" }} animate={{ clipPath: "circle(75% at 50% 50%)" }}
@@ -125,8 +125,8 @@ export default function Configurator() {
           ))}
         </ol>
 
-        {/* the step's options: when a screen is too short for them, this box scrolls on its own and the slide stays put */}
-        <div ref={panel} data-lenis-prevent className="relative -mx-2 mt-[min(20px,2.4svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden [@media(pointer:fine)]:overscroll-contain px-2 pb-3 lg:mt-[min(36px,3.6svh)]">
+        {/* the step's options are sized to the screen height so every step fits without scrolling; on a very short screen the box can still be swiped */}
+        <div ref={panel} data-lenis-prevent className="relative -mx-2 mt-[min(16px,2svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden [@media(pointer:fine)]:overscroll-contain px-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mt-[min(26px,2.8svh)]">
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
               key={step} custom={dir}
@@ -140,19 +140,19 @@ export default function Configurator() {
             >
               {step === 0 && (
                 <Step title={t.pouchTitle} sub={fill(t.pouchSub)}>
-                  <div className="grid gap-4 sm:max-w-[420px]">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {/* the only pouch we sell, so it is shown, not picked */}
-                    <div className="rounded-[20px] border-2 border-ink bg-yellow p-5 shadow-[6px_6px_0_0_var(--pw-ink)] sm:p-6">
-                      <span className="h-display block text-[22px] sm:text-[26px]">{names.product(PRODUCTS[0].id).name}</span>
-                      <span className="mt-2.5 block text-[16px] font-bold">{names.product(PRODUCTS[0].id).tagline}</span>
-                      <span className="meta mt-2 block">{names.product(PRODUCTS[0].id).bestFor}</span>
+                    <div className="rounded-[20px] border-2 border-ink bg-yellow px-3 py-3 shadow-[4px_4px_0_0_var(--pw-ink)] sm:px-5 sm:py-[min(20px,2.2svh)] sm:shadow-[6px_6px_0_0_var(--pw-ink)]">
+                      <span className="h-display block text-[15px] sm:text-[clamp(18px,2.8svh,24px)]">{names.product(PRODUCTS[0].id).name}</span>
+                      <span className="mt-1 block text-[12px] font-bold sm:mt-[min(8px,1svh)] sm:text-[15px]">{names.product(PRODUCTS[0].id).tagline}</span>
+                      <span className="meta mt-1.5 block text-[11px] leading-[1.35] sm:text-[13px]">{names.product(PRODUCTS[0].id).bestFor}</span>
                     </div>
-                    <label className="flex cursor-pointer items-center gap-4 rounded-[20px] border-2 border-ink bg-white p-4 shadow-pw-md transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint sm:p-5">
-                      <input type="checkbox" className="h-6 w-6 shrink-0 accent-pink" checked={product.zipper}
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-[20px] border-2 border-ink bg-white px-3 py-3 shadow-pw-md sm:gap-4 sm:px-5 sm:py-[min(18px,2svh)] transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint">
+                      <input type="checkbox" className="h-5 w-5 shrink-0 accent-pink sm:h-6 sm:w-6" checked={product.zipper}
                         onChange={e => set("product", e.target.checked ? "standup-zipper" : "standup")} />
                       <span>
-                        <span className="block text-[17px] font-extrabold">{t.zipperLabel}</span>
-                        <span className="meta mt-0.5 block">{names.product(PRODUCTS[1].id).tagline}</span>
+                        <span className="block text-[14px] font-extrabold sm:text-[17px]">{t.zipperLabel}</span>
+                        <span className="meta mt-0.5 block text-[12px] sm:text-[14px]">{names.product(PRODUCTS[1].id).tagline}</span>
                       </span>
                     </label>
                   </div>
@@ -160,7 +160,7 @@ export default function Configurator() {
               )}
               {step === 1 && (
                 <Step title={t.sizeTitle} sub={fill(t.sizeSub)}>
-                  <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {SIZES.map(s => (
                       <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={names.size(s.id)}
                         body={fill(d.sizeDims, dimsOf(s.id))} />
@@ -170,7 +170,7 @@ export default function Configurator() {
               )}
               {step === 2 && (
                 <Step title={t.finishTitle} sub={fill(t.finishSub)}>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {FINISHES.map(f => (
                       <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={names.finish(f.id).name} body={names.finish(f.id).note} />
                     ))}
@@ -179,7 +179,7 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
-                  <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {quantities.map(q => (
                       <Choice key={q} on={config.qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />
                     ))}
@@ -188,28 +188,24 @@ export default function Configurator() {
               )}
               {step === 4 && (
                 <Step title={t.reviewTitle} sub={fill(t.reviewSub)}>
-                  <dl className="panel divide-y-2 divide-ink">
+                  <dl className="panel grid grid-cols-3 gap-[2px] overflow-hidden bg-ink">
                     {[
                       [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
-                      [d.rowDims, `${d.dimW} ${dims.w} ${d.mm} × ${d.dimH} ${dims.h} ${d.mm} × ${d.dimG} ${dims.g} ${d.mm}`], [d.rowFinish, names.finish(config.finish).name],
+                      [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
                       [d.rowGusset, t.gusset],
                       [d.rowQty, fill(d.qtyValue, { qty: config.qty.toLocaleString("en-IN") })], [d.rowArtwork, d.artLater],
                       [d.rowSubtotal, quote ? inr(quote.subtotal) : "—"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "—"],
-                      [d.rowShipping, quote ? (quote.shipping ? inr(quote.shipping) : d.free) : "—"],
                     ].map(([k, v], row) => (
-                      <div key={row} className="flex items-baseline justify-between gap-4 px-6 py-3">
-                        <dt className="meta shrink-0">{k}</dt><dd className="min-w-0 break-words text-right text-[16px] font-bold">{v}</dd>
+                      <div key={row} className="min-w-0 bg-white px-2 py-[min(8px,0.9svh)] sm:px-3">
+                        <dt className="meta text-[10px] font-extrabold uppercase leading-[1.3] tracking-[0.04em] sm:text-[11px]">{k}</dt><dd className="break-words text-[12px] font-bold leading-[1.3] sm:text-[14px]">{v}</dd>
                       </div>
                     ))}
-                    <div className="flex items-baseline justify-between gap-4 px-6 py-4">
-                      <dt className="text-[16px] font-semibold">{d.rowTotal}</dt>
-                      <dd className="h-display text-[30px] tabular-nums">{quote ? inr(quote.total) : "—"}</dd>
+                    <div className="col-span-full flex items-baseline justify-between gap-4 bg-yellow px-4 py-[min(10px,1.2svh)]">
+                      <dt className="text-[16px] font-semibold">{d.rowTotal} <span className="meta text-[12px]">· {d.rowShipping} {quote ? (quote.shipping ? inr(quote.shipping) : d.free) : "—"}</span></dt>
+                      <dd className="h-display text-[clamp(22px,3.4svh,30px)] tabular-nums">{quote ? inr(quote.total) : "—"}</dd>
                     </div>
                   </dl>
-                  <p className="meta mt-4">{fill(t.reviewNote)}</p>
-                  <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || !quote} className="btn btn-pink btn-pop mt-6 w-full">
-                    {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
-                  </motion.button>
+                  <p className="meta mt-[min(10px,1.2svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:700px)]:hidden">{fill(t.reviewNote)}</p>
                 </Step>
               )}
             </motion.div>
@@ -226,10 +222,15 @@ export default function Configurator() {
               <span className="meta block text-[11px] leading-[1.3] max-sm:hidden">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
             </p>
             <button className="link-action disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> <span className="max-sm:sr-only">{d.back}</span></button>
-            {step < STEPS.length - 1 && (
+            {step < STEPS.length - 1 ? (
               <button className="btn btn-yellow max-sm:!px-4" onClick={() => go(step + 1)}>
                 {fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
               </button>
+            ) : (
+              /* on the review step, Add to cart takes Next's place so the summary fits the screen */
+              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || !quote} className="btn btn-pink btn-pop max-sm:!px-4">
+                {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
+              </motion.button>
             )}
           </div>
         </div>
@@ -241,9 +242,9 @@ export default function Configurator() {
 function Step({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="pw-h2 !text-[clamp(24px,min(3.4vw,4.6svh),44px)]">{title}</h3>
-      <p className="mt-2 max-w-[52ch] text-[14px] font-medium leading-[1.5] text-fg2 sm:text-[15px] lg:mt-3 lg:text-[16px] max-lg:[@media(max-height:760px)]:hidden">{sub}</p>
-      <div className="mt-4 lg:mt-[min(28px,3svh)]">{children}</div>
+      <h3 className="pw-h2 !text-[clamp(22px,min(3vw,4.2svh),40px)]">{title}</h3>
+      <p className="mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,1.2svh)] lg:text-[clamp(14px,2svh,16px)] max-lg:[@media(max-height:760px)]:hidden">{sub}</p>
+      <div className="mt-[min(16px,1.8svh)] lg:mt-[min(22px,2.4svh)]">{children}</div>
     </div>
   );
 }
@@ -253,13 +254,13 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
     <motion.button
       type="button" onClick={onClick} aria-pressed={on} whileHover={{ y: -2 }} whileTap={{ y: 2 }}
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
-      className={`relative h-full rounded-[20px] border-2 border-ink p-5 text-left sm:p-6 transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
+      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,2.2svh)] transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
     >
-      <span aria-hidden className={`absolute right-4 top-4 grid h-6 w-6 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
+      <span aria-hidden className={`absolute right-2 top-2 grid h-5 w-5 sm:right-4 sm:top-4 sm:h-6 sm:w-6 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
-      <span className="h-display block pr-8 text-[22px] sm:text-[26px]">{title}</span>
-      {body && <span className="mt-2.5 block text-[16px] font-bold">{body}</span>}
+      <span className="h-display block pr-5 text-[15px] sm:pr-8 sm:text-[clamp(18px,2.8svh,24px)]">{title}</span>
+      {body && <span className="mt-1 block text-[12px] font-bold leading-[1.35] sm:mt-[min(8px,1svh)] sm:text-[15px]">{body}</span>}
       {foot && <span className="meta mt-2 block">{foot}</span>}
     </motion.button>
   );

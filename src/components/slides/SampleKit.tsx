@@ -38,15 +38,15 @@ export default async function SampleKit() {
             {fill(t.lead)}
           </p>
 
-          <ul className="mt-[min(28px,2.6svh)] grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-1 max-sm:[@media(max-height:700px)]:hidden">
+          <ul className="mt-[min(28px,2.6svh)] grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-1 lg:gap-[min(14px,1.6svh)] max-sm:[@media(max-height:700px)]:hidden">
             {IN_KIT.map(({ icon: Icon, title, body, tint }) => (
-              <li key={title} className="stamp flex flex-col items-center gap-2 p-2.5 text-center sm:flex-row sm:gap-3 sm:p-3 sm:text-left lg:items-start lg:gap-4 lg:p-[min(18px,1.8svh)]">
+              <li key={title} className="stamp flex flex-col items-center gap-2 p-2.5 text-center sm:flex-row sm:gap-3 sm:p-3 sm:text-left lg:items-center lg:gap-4 lg:px-[min(18px,1.8svh)] lg:py-[min(14px,1.5svh)]">
                 <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-ink sm:h-12 sm:w-12 ${tint}`}>
                   <Icon size={20} strokeWidth={2.4} aria-hidden />
                 </span>
                 <span>
                   <span className="pw-h4 block max-sm:!text-[13px] max-sm:!leading-[1.1] lg:!text-[22px]">{title}</span>
-                  <span className="mt-1 hidden text-[15px] font-semibold leading-[1.4] text-fg2 lg:block [@media(max-height:900px)]:hidden">{body}</span>
+                  <span className="mt-0.5 block text-[11px] font-semibold leading-[1.3] text-fg2 sm:mt-1 sm:text-[13px] lg:text-[clamp(13px,1.9svh,16px)] lg:leading-[1.35] max-sm:[@media(max-height:740px)]:hidden">{body}</span>
                 </span>
               </li>
             ))}
