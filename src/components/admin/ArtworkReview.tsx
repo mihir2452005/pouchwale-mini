@@ -30,7 +30,7 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
       {feedback && (
         <p className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px]"><span className="font-extrabold">Asked the customer for a new file:</span> {feedback}</p>
       )}
-      {many && <p className="meta">{designs.length} designs on this order{missing ? `, ${missing} still to come` : ", all uploaded"}. You can approve once every design has a file.</p>}
+      {many && <p className="meta">{designs.length} variants on this order{missing ? `, ${missing} still to come` : ", all uploaded"}. You can approve once every variant has a file.</p>}
       {!files.length ? (
         <p className="meta">No artwork uploaded yet. The customer can upload it in Your orders (or right after paying), and you&apos;ll see it here.</p>
       ) : designs.map(d => {
@@ -38,7 +38,7 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
         const versions = [...new Set(mine.map(f => f.submission ?? 0))].sort((a, b) => b - a);
         return (
           <div key={d.slot} className={many ? "rounded-xl border-2 border-ink p-4" : ""}>
-            {many && <p className="font-extrabold">Design {d.slot} of {designs.length} <span className="meta font-semibold">· {d.label}</span></p>}
+            {many && <p className="font-extrabold">Variant {d.slot} of {designs.length} <span className="meta font-semibold">· {d.label}</span></p>}
             {!mine.length && <p className="meta mt-1">Not uploaded yet.</p>}
             {versions.map((v, i) => (
               <div key={v} className={`${many ? "mt-3" : ""} ${i === 0 ? "" : "opacity-70"}`}>

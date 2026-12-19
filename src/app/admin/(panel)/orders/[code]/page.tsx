@@ -33,7 +33,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load((await params).code);
   const [artwork, { live: rules }] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin()]);
-  const designs = designsOf(o.items).map(d => ({ slot: d.slot, label: `${o.items[d.line]?.description.replace(/ · \d+ designs?$/, "") ?? ""}${d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}` }));
+  const designs = designsOf(o.items).map(d => ({ slot: d.slot, label: `${o.items[d.line]?.description.replace(/ · \d+ (designs?|variants?)$/, "") ?? ""}${d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}` }));
   const deadline = approvalDeadline(o.placedAt, rules.approvalDays);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
@@ -55,7 +55,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                   <div className="flex flex-wrap justify-between gap-3"><p className="font-extrabold">{it.description}</p><p className="font-extrabold tabular-nums">{inr(it.total)}</p></div>
                   {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
                   <p className="meta mt-1">{it.qty.toLocaleString("en-IN")} pcs at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
-                  {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} designs, about {Math.floor(it.qty / variantsOf(it)).toLocaleString("en-IN")} pcs each</p>}
+                  {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} variants, about {Math.floor(it.qty / variantsOf(it)).toLocaleString("en-IN")} pcs each</p>}
                 </li>
               ))}
             </ul>
