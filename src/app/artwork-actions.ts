@@ -11,7 +11,7 @@ import { AppError, log } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, finishUpload, mb, startUpload } from "@/server/artwork";
-import { getEmailConfig, sendEmail } from "@/server/integrations";
+import { tellTeam } from "@/server/team-mail";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -56,7 +56,7 @@ async function finishArtworkUploadHere(input: unknown) {
     const h = await headers();
     const host = h.get("x-forwarded-host") ?? h.get("host");
     const proto = h.get("x-forwarded-proto") ?? "https";
-    after(() => tellTeam(done, host ? `${proto}://${host}/admin/orders/${done.order.code}` : null));
+    after(() => tellTeamArtwork(done, host ? `${proto}://${host}/admin/orders/${done.order.code}` : null));
     revalidatePath("/account");
     return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
   } catch (err) {
@@ -66,25 +66,18 @@ async function finishArtworkUploadHere(input: unknown) {
 }
 
 /** Emails the team (Admin → Payments, OTP & email) that artwork arrived. Never fails the upload. */
-async function tellTeam(done: Awaited<ReturnType<typeof finishUpload>>, link: string | null) {
-  try {
-    const cfg = await getEmailConfig();
-    if (!cfg) return;
-    const { order: o, submission, files } = done;
-    const r = await sendEmail(cfg, {
-      subject: `${submission > 1 ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`,
-      text: [
-        `${o.contactName} (${o.mobile}) sent ${submission > 1 ? `version ${submission} of the` : "the"} artwork for order ${o.code}:`,
-        "",
-        ...files.map(f => `- ${f.name} (${mb(f.size)})`),
-        "",
-        link ? `Check it and approve it here: ${link}` : "Check it in the admin panel under Orders.",
-      ].join("\n"),
-    });
-    if (!r.ok) log("warn", "artwork email not sent", { order: o.code, httpStatus: r.httpStatus, message: r.message });
-  } catch (err) {
-    log("warn", "artwork email failed", { err: String(err) });
-  }
+function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, link: string | null) {
+  const { order: o, submission, files } = done;
+  return tellTeam("artwork", {
+    subject: `${submission > 1 ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`,
+    text: [
+      `${o.contactName} (${o.mobile}) sent ${submission > 1 ? `version ${submission} of the` : "the"} artwork for order ${o.code}:`,
+      "",
+      ...files.map(f => `- ${f.name} (${mb(f.size)})`),
+      "",
+      link ? `Check it and approve it here: ${link}` : "Check it in the admin panel under Orders.",
+    ].join("\n"),
+  });
 }
 
 export async function getArtworkState(code: unknown, pass: unknown) {

@@ -1,9 +1,10 @@
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { getPaymentConfig } from "@/server/integrations";
 import { markOrderFailed, markOrderPaid, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
+import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
 
 type PaymentEntity = { id?: string; order_id?: string; error_description?: string };
 type Event = { event?: string; payload?: { payment?: { entity?: PaymentEntity } } };
@@ -31,6 +32,10 @@ export const POST = route(async req => {
     if (evt.event === "payment.captured" || evt.event === "order.paid") {
       // an order's own payment, or an extra payment an admin asked for (Your orders → Pay)
       const order = await markOrderPaid(p.order_id, p.id, "webhook");
+      if (order) {
+        const link = await adminLink(`/admin/orders/${order.code}`);
+        after(() => tellTeam("orders", orderMail(order, link)));
+      }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
       log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? request?.code ?? "already paid or not ours", payment: p.id });
     } else if (evt.event === "payment.failed") {

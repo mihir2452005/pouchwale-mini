@@ -295,14 +295,21 @@ export async function checkTestOtp(txId: unknown, code: unknown): Promise<Result
   });
 }
 
-/** Sends a test email to the team's addresses with the saved Resend key. */
+/** Sends a test email to the team's addresses from the saved Google mailbox or Resend key. */
 export async function testEmail(): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
     await rateLimit(`email-test:${admin.id}`, 5, 600);
     const cfg = await getEmailConfig({ requireEnabled: false });
-    if (!cfg) throw badRequest("Save the Resend API key, the sender and the team's email first.");
-    const r = await sendEmail(cfg, { subject: "Test email from Pouchwale Mini", text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email. New artwork emails will look like this.` });
-    if (!r.ok) throw badRequest(r.httpStatus === 401 || r.httpStatus === 403 ? `Resend refused: ${r.message}. Check the API key, and that the sender's domain is verified in Resend.` : `Resend: ${r.message}`);
+    const via = cfg?.provider === "google" ? "Google Workspace" : "Resend";
+    if (!cfg) throw badRequest("Save the app password or API key, the sender and the team's email first.");
+    const r = await sendEmail(cfg, {
+      subject: "Test email from Pouchwale Mini",
+      text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email, through ${via}. New orders, sample kit and call-back requests, and artwork will be emailed like this.`,
+    });
+    if (!r.ok) {
+      if (cfg.provider === "resend" && (r.httpStatus === 401 || r.httpStatus === 403)) throw badRequest(`Resend refused: ${r.message}. Check the API key, and that the sender's domain is verified in Resend.`);
+      throw badRequest(cfg.provider === "google" ? r.message : `Resend: ${r.message}`);
+    }
     return { message: `Sent to ${cfg.to.join(", ")}. Check the inbox (and spam).` };
   });
 }

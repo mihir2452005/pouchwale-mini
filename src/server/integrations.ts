@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { createTransport } from "nodemailer";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
@@ -7,7 +8,7 @@ import { badRequest } from "./errors";
 import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
 
 /**
- * Payment (Razorpay), phone OTP (miniOrange) and team email (Resend) settings, entered in Admin → Payments, OTP & email.
+ * Payment (Razorpay), phone OTP (miniOrange) and team email (Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
  * Stored in `settings` under "integrations"; every secret is encrypted (see secrets.ts) and never sent back to the browser.
  */
 
@@ -19,14 +20,24 @@ const OLD_FORMATS: Record<string, string> = { plus91: "+91", cc91: "91", plain: 
 type Stored = {
   otp: { enabled: boolean; customerKey: string; apiKey: string | null; phonePrefix: string };
   payments: { enabled: boolean; keyId: string; keySecret: string | null; webhookSecret: string | null };
-  /** emails to the team (new artwork) sent with Resend */
-  email: { enabled: boolean; apiKey: string | null; from: string; to: string };
+  /**
+   * Emails to the team, sent from a Google Workspace mailbox (app password) or with Resend (API key).
+   * `notify` says which events send one; artwork emails existed first, so a missing value means on.
+   */
+  email: {
+    enabled: boolean; provider: MailProvider; apiKey: string | null; appPassword: string | null; from: string; to: string;
+    notify: Record<MailEvent, boolean>;
+  };
 };
+
+export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork"] as const;
+export type MailEvent = (typeof MAIL_EVENTS)[number];
+export type MailProvider = "google" | "resend";
 
 const EMPTY: Stored = {
   otp: { enabled: false, customerKey: "", apiKey: null, phonePrefix: "+91" },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, apiKey: null, from: "", to: "" },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true } },
 };
 
 async function readStored(): Promise<Stored> {
@@ -36,7 +47,7 @@ async function readStored(): Promise<Stored> {
   const v = (row?.value ?? {}) as { otp?: Partial<Stored["otp"]> & { phoneFormat?: string }; payments?: Partial<Stored["payments"]>; email?: Partial<Stored["email"]> };
   const { phoneFormat, ...otp } = v.otp ?? {};
   const phonePrefix = otp.phonePrefix ?? (phoneFormat !== undefined ? OLD_FORMATS[phoneFormat] : undefined) ?? EMPTY.otp.phonePrefix;
-  return { otp: { ...EMPTY.otp, ...otp, phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email } };
+  return { otp: { ...EMPTY.otp, ...otp, phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify } } };
 }
 
 /** Last 4 characters only, so an admin can tell which key is saved. */
@@ -57,7 +68,10 @@ export async function getIntegrationsView() {
       enabled: s.payments.enabled, keyId: s.payments.keyId, mode: keyMode(s.payments.keyId),
       keySecret: hint(s.payments.keySecret), webhookSecret: hint(s.payments.webhookSecret),
     },
-    email: { enabled: s.email.enabled, from: s.email.from, to: s.email.to, apiKey: hint(s.email.apiKey) },
+    email: {
+      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify,
+      apiKey: hint(s.email.apiKey), appPassword: hint(s.email.appPassword),
+    },
   };
 }
 export type IntegrationsView = Awaited<ReturnType<typeof getIntegrationsView>>;
@@ -79,7 +93,11 @@ export const IntegrationsInput = z.object({
   }),
   email: z.object({
     enabled: z.boolean(),
+    provider: z.enum(["google", "resend"]),
     apiKey: secretInput,
+    // Google shows the app password as "abcd efgh ijkl mnop": the spaces are not part of it
+    appPassword: secretInput.transform(v => v?.replace(/\s+/g, "")),
+    notify: z.object({ orders: z.boolean(), sampleKit: z.boolean(), callback: z.boolean(), artwork: z.boolean() }),
     // "Pouchwale Mini <orders@yourdomain.com>" or a bare address
     from: z.string().trim().max(200).refine(v => v === "" || EMAIL_RE.test(v.replace(/^.*<([^>]+)>\s*$/, "$1")), "Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
     to: z.string().trim().max(500).refine(v => v === "" || v.split(",").every(a => EMAIL_RE.test(a.trim())), "Enter the team's email addresses, separated by commas."),
@@ -100,14 +118,19 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       keySecret: seal(input.payments.keySecret, before.payments.keySecret),
       webhookSecret: seal(input.payments.webhookSecret, before.payments.webhookSecret),
     },
-    email: { enabled: input.email.enabled, from: input.email.from, to: input.email.to, apiKey: seal(input.email.apiKey, before.email.apiKey) },
+    email: {
+      enabled: input.email.enabled, provider: input.email.provider, from: input.email.from, to: input.email.to, notify: input.email.notify,
+      apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
+    },
   };
   if (next.otp.enabled && (!next.otp.customerKey || !next.otp.apiKey)) throw badRequest("Add the miniOrange Customer Key and API Key before switching OTP on.");
   if (next.payments.enabled && (!next.payments.keyId || !next.payments.keySecret || !next.payments.webhookSecret)) {
     throw badRequest("Add the Razorpay Key Id, Key Secret and Webhook Secret before switching payments on.");
   }
-  if (next.email.enabled && (!next.email.apiKey || !next.email.from || !next.email.to)) {
-    throw badRequest("Add the Resend API key, the sender and the team's email before switching emails on.");
+  if (next.email.enabled) {
+    if (next.email.provider === "google" && !next.email.appPassword) throw badRequest("Add the Google app password before switching emails on.");
+    if (next.email.provider === "resend" && !next.email.apiKey) throw badRequest("Add the Resend API key before switching emails on.");
+    if (!next.email.from || !next.email.to) throw badRequest("Add the sender and the team's email addresses before switching emails on.");
   }
   const summary = (s: Stored, changed?: Record<string, boolean>) => ({
     otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none" },
@@ -116,12 +139,16 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       keySecret: s.payments.keySecret ? (changed?.keySecret ? "changed" : "saved") : "none",
       webhookSecret: s.payments.webhookSecret ? (changed?.webhook ? "changed" : "saved") : "none",
     },
-    email: { enabled: s.email.enabled, from: s.email.from, to: s.email.to, apiKey: s.email.apiKey ? (changed?.emailKey ? "changed" : "saved") : "none" },
+    email: {
+      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify,
+      apiKey: s.email.apiKey ? (changed?.emailKey ? "changed" : "saved") : "none",
+      appPassword: s.email.appPassword ? (changed?.appPassword ? "changed" : "saved") : "none",
+    },
   });
   return {
     value: next,
     auditBefore: summary(before),
-    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey }),
+    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword }),
   };
 }
 
@@ -140,24 +167,57 @@ export async function getPaymentConfig({ requireEnabled = true } = {}) {
   return { keyId: p.keyId, keySecret: decryptSecret(p.keySecret), webhookSecret: p.webhookSecret ? decryptSecret(p.webhookSecret) : null };
 }
 
-/** Decrypted Resend settings, or null when team emails are not set up. */
-export async function getEmailConfig({ requireEnabled = true } = {}) {
+/** The bare address in "Pouchwale Mini <orders@pouchwale.com>" (or the value itself when it is just an address). */
+const addressOf = (from: string) => from.replace(/^.*<([^>]+)>\s*$/, "$1").trim();
+
+/**
+ * Decrypted email settings, or null when team emails are not set up. With `event`, also null when the admin switched
+ * that kind of email off.
+ */
+export async function getEmailConfig({ requireEnabled = true, event }: { requireEnabled?: boolean; event?: MailEvent } = {}) {
   const { email: e } = await readStored();
-  if ((requireEnabled && !e.enabled) || !e.apiKey || !e.from || !e.to) return null;
-  return { apiKey: decryptSecret(e.apiKey), from: e.from, to: e.to.split(",").map(a => a.trim()).filter(Boolean) };
+  if ((requireEnabled && !e.enabled) || (event && !e.notify[event]) || !e.from || !e.to) return null;
+  const secret = e.provider === "google" ? e.appPassword : e.apiKey;
+  if (!secret) return null;
+  return { provider: e.provider, secret: decryptSecret(secret), from: e.from, to: e.to.split(",").map(a => a.trim()).filter(Boolean) };
 }
 
-/** Sends one plain-text email with Resend (https://resend.com/docs/api-reference/emails/send-email). */
-export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, mail: { subject: string; text: string }) {
+type MailResult = { ok: true } | { ok: false; httpStatus?: number; message: string };
+
+/** Sends one plain-text email to the team, from the Google Workspace mailbox or with Resend. */
+export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, mail: { subject: string; text: string; replyTo?: string }): Promise<MailResult> {
+  if (cfg.provider === "google") return sendWithGoogle(cfg, mail);
+  // https://resend.com/docs/api-reference/emails/send-email
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: mail.subject, text: mail.text }),
+    headers: { Authorization: `Bearer ${cfg.secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: mail.subject, text: mail.text, ...(mail.replyTo && { reply_to: mail.replyTo }) }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (res.ok) return { ok: true as const };
+  if (res.ok) return { ok: true };
   const body = await res.json().catch(() => null) as { message?: string } | null;
-  return { ok: false as const, httpStatus: res.status, message: body?.message ?? `Resend answered ${res.status}` };
+  return { ok: false, httpStatus: res.status, message: body?.message ?? `Resend answered ${res.status}` };
+}
+
+/** Google Workspace / Gmail over SMTP (smtp.gmail.com, TLS), signed in as the sender's mailbox with an app password. */
+async function sendWithGoogle(cfg: { secret: string; from: string; to: string[] }, mail: { subject: string; text: string; replyTo?: string }): Promise<MailResult> {
+  const transport = createTransport({
+    host: "smtp.gmail.com", port: 465, secure: true,
+    auth: { user: addressOf(cfg.from), pass: cfg.secret },
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
+  });
+  try {
+    await transport.sendMail({ from: cfg.from, to: cfg.to, subject: mail.subject, text: mail.text, replyTo: mail.replyTo });
+    return { ok: true };
+  } catch (err) {
+    const e = err as { code?: string; responseCode?: number; message?: string };
+    if (e.code === "EAUTH") {
+      return { ok: false, httpStatus: e.responseCode, message: "Google refused the sign-in. Check that the sender is the Google mailbox the app password was made for, and that the app password is right." };
+    }
+    return { ok: false, httpStatus: e.responseCode, message: `Google did not take the email: ${String(e.message ?? err).slice(0, 200)}` };
+  } finally {
+    transport.close();
+  }
 }
 
 const MO_BASE = "https://login.xecurify.com/moas/api/auth";
