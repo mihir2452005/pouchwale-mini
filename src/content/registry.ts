@@ -6,7 +6,7 @@ import { image, items, lines, text, textarea, type Section, type SectionValues }
  * To make another piece of text editable: add a field here, then read it in the component with useContent().
  * Admins only ever override fields; a field added here later simply starts at its default.
  *
- * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {company} {address} {email} {phone} fill in the live values
+ * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {variantPcs} {approvalDays} {company} {address} {email} {phone} fill in the live values
  * (days, allowance, quantities and the largest artwork file as set in Admin → Prices & sizes).
  * Some fields have their own values too, named in their help text (for example {mobile} or {count}).
  */
@@ -129,6 +129,9 @@ export const CONTENT = {
       finishSub: textarea("Step 3 text", "Matte or gloss — both are the same price."),
       qtyTitle: text("Step 4 title", "How many pouches?"),
       qtySub: textarea("Step 4 text", "Each order is ±{tolerance} pieces. Fewer made: the difference is refunded. More made: you pay for the extra pieces before we dispatch."),
+      designsTitle: text("Step 4: designs title", "How many designs?"),
+      designsSub: textarea("Step 4: designs text", "Different flavours or products in one order? Have up to one design for every {variantPcs} pieces, at the same price. You upload one artwork for each design after paying."),
+      designsMore: textarea("Step 4: when only one design fits", "Need more than one design? Choose a bigger quantity: each design needs {variantPcs} pieces."),
       reviewTitle: text("Step 5 title", "Review your pouch"),
       reviewSub: textarea("Step 5 text", "Prices are checked again on our server at checkout."),
       gusset: text("Review: bottom gusset", "Plain white"),
@@ -177,6 +180,9 @@ export const CONTENT = {
       qtyValue: text("Review: quantity value", "{qty} pcs (±{tolerance})"),
       rowArtwork: text("Review: artwork", "Artwork"),
       artLater: text("Review: no artwork yet", "Upload after payment"),
+      artDesigns: text("Review: several designs", "{n} designs · upload after payment", "{n} is the number of designs."),
+      perDesign: text("Step 4: pieces for each design", "About {pcs} pcs for each design", "{pcs} is the pieces for each design."),
+      designsLabel: text("Step 4: designs buttons (screen readers)", "Number of designs"),
       rowSubtotal: text("Review: subtotal", "Subtotal"),
       rowGst: text("Review: GST", "GST ({rate}%)", "{rate} is the GST rate."),
       rowShipping: text("Review: shipping", "Shipping"),
@@ -232,6 +238,8 @@ export const CONTENT = {
       sizeM: text("Medium size: name", "Medium"),
       sizeL: text("Large size: name", "Large"),
       pcs: text("Quantity (designer, cart, orders)", "{qty} pcs", "{qty} is the number of pieces."),
+      designOne: text("Designs: one (designer)", "{n} design", "{n} is the number of designs."),
+      designMany: text("Designs: several (designer, cart, orders)", "{n} designs", "{n} is the number of designs."),
     },
   },
   cart: {
@@ -341,6 +349,16 @@ export const CONTENT = {
       clockNote: textarea("Clock: note", "{days} working days (Monday to Saturday) from artwork approval on {date}. If we miss it, you get a full refund — and you keep the pouches.", "{date} is the approval date."),
       waitingTitle: text("Before approval: title", "{days} working days after your artwork is approved"),
       waitingNote: textarea("Before approval: note", "The clock starts the day our team approves your artwork. If we miss it, you get a full refund — and you keep the pouches."),
+      countdown: text("Countdown: label", "Time left to dispatch"),
+      guaranteed: text("Countdown: guaranteed badge", "Guaranteed"),
+      estimated: text("Countdown: not guaranteed badge", "Estimated"),
+      lateApproval: textarea("Countdown: artwork approved after the window", "Your artwork was approved more than {approvalDays} days after the order, so this date is our best estimate rather than a guarantee."),
+      overdue: text("Countdown: time is up", "Due now. Our team will update you shortly."),
+      units: lines("Countdown: unit names", ["days", "hrs", "min", "sec"], "Exactly four: days, hours, minutes, seconds."),
+      leftBadge: text("Order badge: time left", "{time} to dispatch", "{time} is the time left, e.g. 6d 4h."),
+      approveBy: text("Before approval: deadline", "Get your artwork approved by {date}", "{date} is the deadline."),
+      approveByNote: textarea("Before approval: deadline note", "When your artwork is approved within {approvalDays} days of ordering, dispatch within {days} working days of approval is guaranteed. Send your files early so our team has time to check them."),
+      windowPassed: textarea("Before approval: deadline passed", "The {approvalDays}-day window has passed. We still dispatch within {days} working days of approval wherever we can."),
       demoNote: text("Note under the tracker", "", "Leave empty to hide."),
     },
   },
@@ -423,6 +441,11 @@ export const CONTENT = {
       approvedTitle: text("Approved: title", "Artwork approved"),
       approvedBody: textarea("Approved: text", "Approved on {date}. Your pouches are being made.", "{date} is the approval date."),
       replace: text("Replace button", "Upload a new version"),
+      leadMany: textarea("Text under the title: several designs", "This order has {n} designs. Upload the print file for each one. Our artwork team checks every file, and the {days}-day clock starts the day we approve them.", "{n} is the number of designs."),
+      design: text("Design label", "Design {n} of {total}", "{n} and {total} are filled in."),
+      notYet: text("Design not uploaded yet", "Not uploaded yet"),
+      upload: text("Upload button for one design", "Upload this design"),
+      left: text("Designs still to upload", "{left} of {total} designs still to upload", "{left} and {total} are filled in."),
       cancel: text("Cancel button", "Cancel"),
       noUpload: textarea("Live website (orders not saved): text", "Email your artwork to {email} with your order number {id}.", "{id} is the order number."),
     },
@@ -445,6 +468,8 @@ export const CONTENT = {
       verifyAgain: text("OTP check expired", "Verify your mobile number with the OTP again."),
       tooMany: text("Too many tries", "Too many attempts. Wait a minute and try again."),
       qtyGone: text("Quantity no longer offered", "That quantity is no longer offered. Pick one of the quantities shown."),
+      tooManyDesigns: text("Too many designs for the quantity", "This quantity can have at most {max} designs. Pick fewer designs or a bigger quantity.", "{max} is filled in."),
+      artworkDesign: text("Artwork: design not found", "That design isn't on this order. Reload the page and try again."),
       payStartFailed: text("Payment could not start", "We couldn't start the payment just now. Please try again in a minute."),
       orderFailed: text("Order could not be placed", "We couldn't place your order just now. Please try again in a minute."),
       payCheckFailed: textarea("Payment could not be checked", "We couldn't confirm the payment. If money was taken, it is safe: contact us with your order number."),

@@ -55,6 +55,8 @@ export type CustomerOrder = {
   subtotal: number; gst: number; shipping: number; total: number; pieces: number;
   contactName: string; address: string; city: string; pincode: string; gstin: string | null;
   courier: string | null; awb: string | null; approvedAt: string | null; paidAt: string | null;
+  /** set at artwork approval: dispatch by this moment, and whether it is guaranteed */
+  dispatchDueAt: string | null; guaranteed: boolean | null;
   requests: CustomerRequest[];
   artwork: ArtworkState;
 };
@@ -85,6 +87,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
       contactName: x.contactName, address: x.address, city: x.city, pincode: x.pincode, gstin: x.gstin,
       courier: x.courier, awb: x.awb, paidAt: iso(x.paidAt),
       approvedAt: iso(approvals.find(a => a.orderId === x.id)?.at),
+      dispatchDueAt: iso(x.dispatchDueAt), guaranteed: x.dispatchGuaranteed,
       requests: requests.filter(q => q.orderId === x.id).map(q => ({
         code: q.code, amount: q.amount, reason: q.reason, extraPieces: q.extraPieces, status: q.status,
         paidAt: iso(q.paidAt), createdAt: q.createdAt.toISOString(),

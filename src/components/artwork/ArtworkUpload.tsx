@@ -7,7 +7,7 @@ import { cutArtwork, readArtwork, type Artwork, type CutOptions } from "@/lib/ar
 import { PRODUCTS, type Config } from "@/lib/catalog";
 import { useContent, useFill, useRules } from "@/content/SiteProvider";
 import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
-import type { ArtworkState } from "@/server/artwork";
+import type { ArtworkDesign, ArtworkState } from "@/server/artwork";
 
 type Side = "front" | "back";
 /** A file the customer picked: read in the browser for the 3D preview (nothing is sent until they press Send). */
@@ -32,7 +32,8 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
   const { artworkMaxMb } = useRules();
   const [state, setState] = useState<ArtworkState | null>(initial ?? null);
   const [loadError, setLoadError] = useState("");
-  const [replacing, setReplacing] = useState(false);
+  // the design whose files are being picked (null = none open)
+  const [active, setActive] = useState<number | null>(null);
 
   // an order placed from this browser: ask the server how its artwork stands
   useEffect(() => {
@@ -51,22 +52,33 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
   if (!pass && !initial) return box(<>{heading}<p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.noUpload, { id: code })}</p></>, "bg-yellow-tint");
   if (!state) return box(<>{heading}<p className="meta mt-3" role="status">{loadError || t.reading}</p></>);
 
+  // orders saved before designs existed come without them: one design with every file
+  const designs: ArtworkDesign[] = state.designs?.length ? state.designs : [{
+    slot: 1, label: "", variant: 1, of: 1, product: look?.product ?? "standup", finish: look?.finish ?? "matte", size: look?.size ?? "m",
+    files: state.files, receivedAt: state.receivedAt,
+  }];
+  const many = designs.length > 1;
+  const complete = state.complete ?? state.files.length > 0;
+  // the design to pick files for: the one chosen, else the first still missing, else (one design, changes asked) that one
+  const firstMissing = designs.find(d => !d.files.length)?.slot ?? null;
+  const open = state.canUpload && !state.approvedAt ? active ?? firstMissing ?? (state.feedback && !many ? 1 : null) : null;
+  const left = designs.filter(d => !d.files.length).length;
+
   if (state.approvedAt) {
     return box(<>
       <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.approvedTitle}</p>
       <p className="mt-3 text-[16px] font-semibold">{fill(t.approvedBody, { date: fmtDay(state.approvedAt) })}</p>
-      <FileList state={state} />
+      <DesignList />
     </>);
   }
   if (state.waitingForPayment) return box(<>{heading}<p className="mt-3 max-w-[60ch] text-[16px] font-semibold">{fill(m.artworkNotYet)}</p></>);
 
-  const sent = state.files.length > 0;
-  if (sent && !state.feedback && !replacing) {
+
+  if (complete && !state.feedback && open === null) {
     return box(<>
       <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.sentTitle}</p>
       <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.sentBody)}</p>
-      <FileList state={state} />
-      {state.canUpload && <button type="button" className="btn btn-outline mt-5" onClick={() => setReplacing(true)}><Upload size={16} strokeWidth={2.4} aria-hidden /> {t.replace}</button>}
+      <DesignList />
     </>, "bg-yellow-tint");
   }
 
@@ -78,19 +90,56 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
       </div>
     ) : null}
     {heading}
-    <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.lead)}</p>
-    <Picker code={code} pass={pass} maxMb={artworkMaxMb} look={look}
-      onCancel={sent ? () => setReplacing(false) : undefined}
-      onDone={s => { setState(s); setReplacing(false); }} />
+    <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{many ? fill(t.leadMany, { n: designs.length }) : fill(t.lead)}</p>
+    {many && left > 0 && <p className="chip mt-4 !bg-orange-tint">{fill(t.left, { left, total: designs.length })}</p>}
+    <DesignList />
   </>);
 
-  function FileList({ state: s }: { state: ArtworkState }) {
-    if (!s.files.length) return null;
+  /** Every design: its files (or that none came yet), with the picker opened under the one being uploaded. */
+  function DesignList() {
     return (
-      <div className="mt-5">
-        {s.receivedAt && <p className="eyebrow">{fill(t.received, { date: fmtDay(s.receivedAt) })}</p>}
+      <ol className="mt-5 grid gap-4">
+        {designs.map(d => {
+          const picking = open === d.slot;
+          return (
+            <li key={d.slot} className={many ? "rounded-[16px] border-2 border-ink bg-white p-4 md:p-5" : ""}>
+              {many && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{fill(t.design, { n: d.slot, total: designs.length })}</p>
+                    <p className="meta text-[13px]">{d.label}{d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}</p>
+                  </div>
+                  {!d.files.length && !picking && <span className="chip !bg-orange-tint">{t.notYet}</span>}
+                  {state!.canUpload && !state!.approvedAt && !picking && (
+                    <button type="button" className="btn btn-outline !py-2 text-[14px]" onClick={() => setActive(d.slot)}>
+                      <Upload size={15} strokeWidth={2.4} aria-hidden /> {d.files.length ? t.replace : t.upload}
+                    </button>
+                  )}
+                </div>
+              )}
+              {d.files.length > 0 && !picking && <Files d={d} />}
+              {!many && complete && !picking && state!.canUpload && !state!.approvedAt && (
+                <button type="button" className="btn btn-outline mt-5" onClick={() => setActive(d.slot)}><Upload size={16} strokeWidth={2.4} aria-hidden /> {t.replace}</button>
+              )}
+              {picking && (
+                <Picker code={code} pass={pass} maxMb={artworkMaxMb} slot={d.slot}
+                  look={{ product: d.product as never, finish: d.finish as never, size: d.size as never }}
+                  onCancel={d.files.length ? () => setActive(null) : undefined}
+                  onDone={s => { setState(s); setActive(null); }} />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
+
+  function Files({ d }: { d: ArtworkDesign }) {
+    return (
+      <div className={many ? "mt-3" : "mt-5"}>
+        {d.receivedAt && <p className="eyebrow">{fill(t.received, { date: fmtDay(d.receivedAt) })}</p>}
         <ul className="mt-2 grid gap-2">
-          {s.files.map(f => (
+          {d.files.map(f => (
             <li key={f.id} className="flex items-center gap-3 rounded-xl border-2 border-ink bg-white px-4 py-3">
               <FileUp size={18} strokeWidth={2.4} aria-hidden className="shrink-0" />
               <span className="min-w-0 flex-1 truncate font-bold">{f.name}</span>
@@ -104,8 +153,8 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
 }
 
 /** Choosing the files, the 3D preview, and sending them. */
-function Picker({ code, pass, maxMb, look, onDone, onCancel }: {
-  code: string; pass?: string; maxMb: number; look?: Look;
+function Picker({ code, pass, maxMb, slot, look, onDone, onCancel }: {
+  code: string; pass?: string; maxMb: number; slot: number; look?: Look;
   onDone: (s: ArtworkState) => void; onCancel?: () => void;
 }) {
   const { artwork: t, messages: m, forms: fm } = useContent();
@@ -172,7 +221,7 @@ function Picker({ code, pass, maxMb, look, onDone, onCancel }: {
     setPercent(0);
     const fail = (msg: string) => { setPercent(null); setError(msg); };
     const files = swap2 ? [...picked].reverse() : picked; // front first
-    const started = await startArtworkUpload({ code, pass, files: files.map(p => ({ name: p.file.name, size: p.file.size, mime: p.file.type })) }).catch(() => null);
+    const started = await startArtworkUpload({ code, pass, slot, files: files.map(p => ({ name: p.file.name, size: p.file.size, mime: p.file.type })) }).catch(() => null);
     if (!started) return fail(fm.offline);
     if (!started.ok) return fail(started.error);
     const total = files.reduce((a, p) => a + p.file.size, 0);

@@ -5,7 +5,7 @@ import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
 import { log } from "./errors";
 import { priceFor } from "@/lib/pricing";
-import type { Config } from "@/lib/catalog";
+import { variantsOf, type Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
 import { getContent, getPricing } from "./site";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
@@ -32,7 +32,7 @@ export async function upsertCustomer(tx: Tx, mobile: string, name: string | null
 }
 
 export type OrderInput = {
-  items: { product: string; finish: string; size: string; qty: number; artworkName?: string }[];
+  items: { product: string; finish: string; size: string; qty: number; variants?: number; artworkName?: string }[];
   mobile: string; name: string; address: string; city: string; pincode: string; gst?: string;
   acks: Record<string, boolean>;
 };
@@ -46,7 +46,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
   for (const it of input.items) {
     const q = await priceFor(it);
     lines.push({
-      product: it.product, finish: it.finish, size: it.size, qty: it.qty, artworkName: it.artworkName ?? null,
+      product: it.product, finish: it.finish, size: it.size, qty: it.qty, variants: variantsOf(it), artworkName: it.artworkName ?? null,
       description: describe(it as Config), dims: dims[it.size as Config["size"]], perPiece: q.perPiece, subtotal: q.subtotal, gst: q.gst, shipping: q.shipping, total: q.total,
     });
   }
@@ -140,13 +140,18 @@ export async function getOrderTracking(code: string, mobile: string) {
   if (!hasDatabase()) return null; // the live site keeps no orders: the tracker shows what the browser saved
   const db = getDb();
   const o = schema.orders;
-  const [order] = await db.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb })
+  const [order] = await db.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, placedAt: o.placedAt, dueAt: o.dispatchDueAt, guaranteed: o.dispatchGuaranteed })
     .from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
   if (!order) return null;
   const e = schema.orderEvents;
   const [approved] = await db.select({ at: e.createdAt }).from(e)
     .where(sql`${e.orderId} = ${order.id} and ${e.status} = 'artwork_approved'`).orderBy(e.createdAt).limit(1);
-  return { status: order.status, paymentStatus: order.paymentStatus as string, courier: order.courier, awb: order.awb, approvedAt: (approved?.at.toISOString() ?? null) as string | null };
+  return {
+    status: order.status, paymentStatus: order.paymentStatus as string, courier: order.courier, awb: order.awb,
+    approvedAt: (approved?.at.toISOString() ?? null) as string | null,
+    // the dispatch date promised at approval and whether it is guaranteed (none on orders approved before these were saved)
+    placedAt: order.placedAt.toISOString() as string | null, dispatchDueAt: (order.dueAt?.toISOString() ?? null) as string | null, guaranteed: order.guaranteed as boolean | null,
+  };
 }
 
 /** Links an order to its Razorpay order; null = Razorpay could not create one, so the order is closed as failed. */

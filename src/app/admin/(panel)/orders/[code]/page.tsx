@@ -11,10 +11,15 @@ import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
 import { ArtworkReview } from "@/components/admin/ArtworkReview";
-import { artworkForAdmin } from "@/server/artwork";
+import { artworkForAdmin, designsOf } from "@/server/artwork";
+import { getPricingForAdmin } from "@/server/site";
+import { approvalDeadline, fmtDate, variantsOf } from "@/lib/catalog";
 import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
 
 export const metadata: Metadata = { title: "Order" };
+
+/** Read when the page is built for the admin (a dynamic page, never cached). */
+const hasPassed = (d: Date) => Date.now() > d.getTime();
 
 const PAYMENT_LABEL: Record<string, string> = {
   paid: "Paid (verified with Razorpay)", pending: "Waiting for payment", failed: "Payment failed", demo_unpaid: "Demo order, no payment taken",
@@ -27,7 +32,9 @@ async function load(code: string) {
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load((await params).code);
-  const artwork = await artworkForAdmin(o.id);
+  const [artwork, { live: rules }] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin()]);
+  const designs = designsOf(o.items).map(d => ({ slot: d.slot, label: `${o.items[d.line]?.description.replace(/ · \d+ designs?$/, "") ?? ""}${d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}` }));
+  const deadline = approvalDeadline(o.placedAt, rules.approvalDays);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
@@ -48,6 +55,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                   <div className="flex flex-wrap justify-between gap-3"><p className="font-extrabold">{it.description}</p><p className="font-extrabold tabular-nums">{inr(it.total)}</p></div>
                   {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
                   <p className="meta mt-1">{it.qty.toLocaleString("en-IN")} pcs at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
+                  {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} designs, about {Math.floor(it.qty / variantsOf(it)).toLocaleString("en-IN")} pcs each</p>}
                 </li>
               ))}
             </ul>
@@ -68,7 +76,16 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {o.status === "artwork_pending" && <Status value="artwork_pending" />}
             </div>
             <div className="mt-4">
-              <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={artwork} canEdit={can(admin, "orders.update")} />
+              <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={artwork} designs={designs} canEdit={can(admin, "orders.update")} />
+            </div>
+            <div className="mt-5 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
+              {o.dispatchDueAt ? (
+                <p><span className="font-extrabold">Dispatch by {fmtDate(o.dispatchDueAt)}</span>{" "}
+                  {o.dispatchGuaranteed ? "· guaranteed (artwork approved in time)" : o.dispatchGuaranteed === false ? `· not guaranteed (approved more than ${rules.approvalDays} days after the order)` : ""}</p>
+              ) : o.status === "cancelled" ? <p>Cancelled.</p> : ["placed", "artwork_pending"].includes(o.status) ? (
+                <p><span className="font-extrabold">Approve by {fmtDate(deadline)}</span> to guarantee dispatch within {rules.dispatchDays} working days of approval
+                  {hasPassed(deadline) ? " (this has passed: the date will show as estimated)" : ""}. Change these days in Prices &amp; sizes.</p>
+              ) : <p className="meta">Approved before dispatch dates were saved on orders.</p>}
             </div>
           </Card>
           <Card>

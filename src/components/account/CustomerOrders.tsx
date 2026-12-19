@@ -67,11 +67,11 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
             {orders.map((o, i) => {
               const owes = o.requests.some(r => r.status === "open");
               // paid, still open for artwork, and nothing sent yet (or the team asked for a change)
-              const needsArt = o.artwork.canUpload && (!o.artwork.files.length || !!o.artwork.feedback);
+              const needsArt = o.artwork.canUpload && (!(o.artwork.complete ?? o.artwork.files.length > 0) || !!o.artwork.feedback);
               return (
                 <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt}
                   order={{ id: o.code, total: o.total, placedAt: o.placedAt, mobile, items: o.items.map((it, k) => ({ ...it, key: `${o.code}-${k}`, artworkName: it.artworkName ?? undefined })) as never }}
-                  tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt }}
+                  tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt ?? null, guaranteed: o.guaranteed ?? null }}
                   placedLine={fill(t.placedLine, { date: fmtDay(o.placedAt), total: inr(o.total), payment: PAYMENT[o.paymentStatus] ?? o.paymentStatus })}
                   stageLabel={o.status === "placed" && o.paymentStatus !== "paid" ? PAYMENT[o.paymentStatus] : undefined}
                   badge={<>
@@ -80,7 +80,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
                   </>}>
                   {o.status !== "cancelled" && (
                     <div className="mb-8">
-                      <ArtworkUpload code={o.code} initial={o.artwork} look={o.items[0] ? { product: o.items[0].product as never, finish: o.items[0].finish as never, size: o.items[0].size as never } : undefined} />
+                      <ArtworkUpload key={JSON.stringify(o.artwork)} code={o.code} initial={o.artwork} look={o.items[0] ? { product: o.items[0].product as never, finish: o.items[0].finish as never, size: o.items[0].size as never } : undefined} />
                     </div>
                   )}
                   <Details o={o} />

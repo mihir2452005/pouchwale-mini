@@ -2,10 +2,11 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, RotateCcw, Timer } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
 import { openCart } from "@/store/ui";
-import { addWorkingDays, fmtDate, inr } from "@/lib/catalog";
+import { addWorkingDays, approvalDeadline, endOfDayIndia, fmtDate, inr } from "@/lib/catalog";
+import Countdown, { shortLeft, useNow } from "./Countdown";
 import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider";
 import { trackOrder } from "@/app/actions";
 
@@ -41,7 +42,8 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   // stage names and notes from Admin → Website content → Order tracking
   const { tracking } = useContent();
   const fill = useFill();
-  const { dispatchDays: DISPATCH_WORKING_DAYS } = useRules();
+  const { dispatchDays: DISPATCH_WORKING_DAYS, approvalDays } = useRules();
+  const tick = useNow();
   const { describe } = useNames();
   const STAGES = tracking.stages.map(s => ({ title: fill(s.title), body: fill(s.body) }));
   const [open, setOpen] = useState(defaultOpen);
@@ -63,7 +65,13 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   const placedAt = new Date(order.placedAt);
   // the dispatch clock only starts once the artwork is approved
   const approved = live?.approvedAt ? new Date(live.approvedAt) : null;
-  const dueBy = approved && addWorkingDays(approved, DISPATCH_WORKING_DAYS);
+  // the date promised at approval; orders approved before it was saved count from the approval day
+  const dueBy = live?.dispatchDueAt ? new Date(live.dispatchDueAt) : approved && endOfDayIndia(addWorkingDays(approved, DISPATCH_WORKING_DAYS));
+  const guaranteed = live?.guaranteed ?? null;
+  const shipped = !!live?.awb || live?.status === "dispatched" || live?.status === "delivered";
+  // before approval: the last day to approve for the guaranteed dispatch time
+  const deadline = approvalDeadline(placedAt, approvalDays);
+  const counting = !!dueBy && !cancelled && !shipped;
   const used = approved ? workingDaysSince(approved, now, DISPATCH_WORKING_DAYS) : 0;
 
   const reorder = () => { order.items.forEach(it => add(it, it.artworkName)); openCart(); };
@@ -76,6 +84,11 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
             <span className="h-display text-[30px]">{order.id}</span>
             <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : stageLabel ?? (CURRENT < 0 ? tracking.notPaid : STAGES[CURRENT].title)}</span>
             {badge}
+            {counting && tick > 0 && (
+              <span className={`chip gap-1.5 ${guaranteed === false ? "!bg-white" : "!bg-pink text-white"}`}>
+                <Timer size={14} strokeWidth={2.6} aria-hidden />{fill(tracking.leftBadge, { time: shortLeft(dueBy!.getTime(), tick) })}
+              </span>
+            )}
           </p>
           <p className="mt-3 text-[16px] font-bold">{order.items.map(describe).join(" + ")}</p>
           <p className="meta mt-1">
@@ -129,8 +142,14 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                   </>
                 ) : dueBy && approved ? (
                   <>
-                    <p className="eyebrow">{tracking.dispatchBy}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="eyebrow">{tracking.dispatchBy}</p>
+                      {guaranteed !== null && <span className={`chip ${guaranteed ? "!bg-pink text-white" : "!bg-white"}`}>{guaranteed ? tracking.guaranteed : tracking.estimated}</span>}
+                    </div>
                     <p className="pw-h2 mt-2">{fmtDate(dueBy)}</p>
+                    <p className="eyebrow mt-5">{tracking.countdown}</p>
+                    <div className="mt-2"><Countdown to={dueBy} units={tracking.units} overText={tracking.overdue} label={tracking.countdown} /></div>
+                    {guaranteed === false && <p className="meta mt-3">{fill(tracking.lateApproval)}</p>}
                     <div className="mt-6 flex gap-1" role="img" aria-label={fill(tracking.workingDay, { n: Math.min(used + 1, DISPATCH_WORKING_DAYS) })}>
                       {Array.from({ length: DISPATCH_WORKING_DAYS }, (_, i) => (
                         <motion.span key={i} className={`h-3 flex-1 rounded-full border-2 border-ink ${i < used ? "bg-ink" : i === used ? "bg-pink" : "bg-white"}`}
@@ -149,6 +168,15 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
                       {fill(tracking.waitingNote)}
                     </p>
+                    {!cancelled && live && !["pending", "failed"].includes(live.paymentStatus) && tick > 0 && (tick < deadline.getTime() ? (
+                      <div className="mt-5 border-t-2 border-ink pt-5">
+                        <p className="text-[16px] font-extrabold">{fill(tracking.approveBy, { date: fmtDate(deadline) })}</p>
+                        <div className="mt-3"><Countdown to={deadline} units={tracking.units} overText="" label={fill(tracking.approveBy, { date: fmtDate(deadline) })} /></div>
+                        <p className="meta mt-3">{fill(tracking.approveByNote)}</p>
+                      </div>
+                    ) : (
+                      <p className="meta mt-5 border-t-2 border-ink pt-5">{fill(tracking.windowPassed)}</p>
+                    ))}
                   </>
                 )}
                 {tracking.demoNote && <p className="meta mt-3">{tracking.demoNote}</p>}

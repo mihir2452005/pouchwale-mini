@@ -13,7 +13,8 @@ import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/serv
 import { rateLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
-import { PricingSchema, TAGS } from "@/server/site";
+import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
+import { dispatchPromise, fmtDate } from "@/lib/catalog";
 import { isContentKey, parseSection } from "@/content/validate";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
@@ -309,19 +310,27 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
 
 /* ---------- Orders, enquiries and customers ---------- */
 
-/** Approves the customer's artwork: the order moves to "artwork approved", which starts the dispatch clock. */
+/**
+ * Approves the customer's artwork: the order moves to "artwork approved", which starts the dispatch clock. The date
+ * promised is saved on the order, guaranteed when approved within the approval days of the order (Prices & sizes).
+ */
 export async function approveArtwork(orderId: string, note: unknown): Promise<Result> {
   return act("orders.update", async admin => {
     const n = z.string().trim().max(500).parse(note ?? "");
+    const { live: rules } = await getPricingForAdmin();
+    let message = "";
     await getDb().transaction(async tx => {
       const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
       if (!o) throw notFound("No such order.");
       if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
-      await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
-      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: n || "Artwork approved", actorId: admin.id });
-      await audit(admin, "order.artwork_approve", o.code, { status: o.status }, { status: "artwork_approved", note: n });
-    });
-    return {};
+      const { dueAt, guaranteed } = dispatchPromise(o.placedAt, new Date(), rules);
+      const promise = `Dispatch by ${fmtDate(dueAt)} (${rules.dispatchDays} working days, ${guaranteed ? "guaranteed" : `not guaranteed: approved more than ${rules.approvalDays} days after the order`})`;
+      await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
+      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${n || "Artwork approved"}. ${promise}.`, actorId: admin.id });
+      message = `Artwork approved. ${promise}. The customer now sees the countdown.`;
+      return { code: o.code, before: o.status, dueAt, guaranteed };
+    }).then(r => audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", note: n, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed }));
+    return { message };
   });
 }
 
