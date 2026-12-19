@@ -5,6 +5,8 @@ import { useContent, useFill, useRules } from "@/content/SiteProvider";
 /**
  * The guarantee sticker: a pink starburst seal with a yellow ribbon —
  * "Dispatch in 9 days, or 100% refund. Guaranteed." Drawn in code so it stays sharp at any size.
+ * The 8° tilt is drawn inside the picture, not applied to the element: the seal sits over the 3D canvas,
+ * and a CSS-rotated layer there is turned as a bitmap and looks soft.
  * The burst turns slowly (stopped when motion is reduced); the words stay still.
  * The words come from Admin → Website content → Slide 1.
  */
@@ -29,7 +31,8 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
   const fill = useFill();
   const { dispatchDays: days } = useRules();
   return (
-    <svg viewBox="0 10 600 500" role="img" className={className}
+    <svg viewBox="0 10 600 500" role="img" className={className} overflow="visible"
+      shapeRendering="geometricPrecision" textRendering="geometricPrecision"
       aria-label={fill(hero.sealLabel)}>
       <defs>
         {/* top words run over the arc; bottom words run under it and read upright */}
@@ -37,6 +40,7 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
         <path id="seal-bottom" d={`M ${C.x - 190},${C.y} A 190,190 0 0 0 ${C.x + 190},${C.y}`} />
       </defs>
 
+      <g transform="rotate(-8 300 260)">
       {/* hard ink shadow, then the turning burst with its white edge */}
       <g transform="translate(9 9)">
         <polygon points={burst} fill="var(--pw-ink)" className="seal-spin" />
@@ -44,12 +48,12 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
       <polygon points={burst} fill="var(--pw-pink)" stroke="#fff" strokeWidth="8" strokeLinejoin="round" className="seal-spin" />
       <circle cx={C.x} cy={C.y} r="194" fill="none" stroke="#fff" strokeWidth="5" />
 
-      <text fill="#fff" fontSize="34" letterSpacing="7" style={DISPLAY}>
+      <text fill="#fff" fontSize="42" letterSpacing="5" stroke="var(--pw-pink-shade)" strokeWidth="2.5" paintOrder="stroke" style={DISPLAY}>
         <textPath href="#seal-top" startOffset="50%" textAnchor="middle">{hero.sealTop}</textPath>
       </text>
       {/* the number ends just before the unit; two digits are set smaller so they fit the seal */}
-      <text x="290" y="302" fill="#fff" fontSize={days > 9 ? 120 : 176} textAnchor="end" style={DISPLAY}>{days}</text>
-      <text x="292" y="300" fill="#fff" fontSize="66" style={DISPLAY}>{hero.sealUnit}</text>
+      <text x="290" y="302" fill="#fff" fontSize={days > 9 ? 120 : 176} textAnchor="end" stroke="var(--pw-pink-shade)" strokeWidth="3" paintOrder="stroke" style={DISPLAY}>{days}</text>
+      <text x="292" y="300" fill="#fff" fontSize="70" stroke="var(--pw-pink-shade)" strokeWidth="3" paintOrder="stroke" style={DISPLAY}>{hero.sealUnit}</text>
 
       {/* ribbon: orange tails folding behind a yellow band */}
       <polygon points="96,330 8,330 40,366 8,404 96,404" fill="var(--pw-orange)" stroke="var(--pw-ink)" strokeWidth="2" strokeLinejoin="round" />
@@ -60,14 +64,15 @@ export default function GuaranteeSeal({ className = "" }: { className?: string }
       <polygon points={star(92, 350, 12)} fill="var(--pw-pink)" />
       <polygon points={star(508, 350, 12)} fill="var(--pw-pink)" />
       <text x="300" y="374" fill="var(--pw-ink)" textAnchor="middle" style={DISPLAY}>
-        <tspan fontSize="28" letterSpacing="2">{hero.sealOr} </tspan>
+        <tspan fontSize="32" letterSpacing="1">{hero.sealOr} </tspan>
         <tspan fontSize="64">{hero.sealBig}</tspan>
-        <tspan fontSize="28" letterSpacing="2"> {hero.sealRefund}</tspan>
+        <tspan fontSize="32" letterSpacing="1"> {hero.sealRefund}</tspan>
       </text>
 
-      <text fill="#fff" fontSize="27" letterSpacing="4" style={DISPLAY}>
+      <text fill="#fff" fontSize="33" letterSpacing="3" stroke="var(--pw-pink-shade)" strokeWidth="2" paintOrder="stroke" style={DISPLAY}>
         <textPath href="#seal-bottom" startOffset="50%" textAnchor="middle">{hero.sealBottom}</textPath>
       </text>
+      </g>
     </svg>
   );
 }
