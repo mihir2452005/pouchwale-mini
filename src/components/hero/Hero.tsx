@@ -59,7 +59,7 @@ export default function Hero() {
       const tl = gsap.timeline();
       tl
         .from(".hero-kicker", { y: 16, autoAlpha: 0, duration: 0.36, ease: "back.out(1.7)" })
-        .from(".hero-title > span", { y: 44, autoAlpha: 0, duration: 0.5, stagger: 0.07, ease: "back.out(1.5)" }, 0.08)
+        .from(".hero-title > span:not(.hero-kicker)", { y: 44, autoAlpha: 0, duration: 0.5, stagger: 0.07, ease: "back.out(1.5)" }, 0.08)
         .from(".hero-copy > *", { y: 20, autoAlpha: 0, duration: 0.45, stagger: 0.08, ease: "power3.out" }, 0.45)
         .from(".hero-blob", { scale: 0, duration: 0.6, ease: "back.out(1.6)" }, 0.2)
         .call(() => setPouchIn(true), undefined, 0.55)
@@ -75,8 +75,10 @@ export default function Hero() {
 
       <div className="container-pw grid min-h-0 flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-12 sm:py-[min(48px,4svh)] min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
         <div className="min-w-0">
-          <p className="hero-kicker loud-chip bg-yellow max-sm:[@media(max-height:740px)]:hidden">{fill(hero.kicker)}</p>
-          <h1 className="hero-title loud-display mt-[min(14px,1.8svh)] text-[clamp(30px,5.4svh,44px)] text-white max-sm:[@media(max-height:740px)]:mt-0 sm:mt-[min(20px,2svh)] sm:text-[clamp(40px,min(6.67vw,10svh),96px)]">
+          {/* the small label is part of the headline, so search engines read "Custom printed pouches" in the H1;
+              on short phones it is kept for them and screen readers but not shown */}
+          <h1 className="hero-title loud-display text-[clamp(30px,5.4svh,44px)] text-white sm:text-[clamp(40px,min(6.67vw,10svh),96px)]">
+            <span className="hero-kicker loud-chip mb-[min(14px,1.8svh)] block bg-yellow [font-family:var(--font-mulish),system-ui,sans-serif] max-sm:[@media(max-height:740px)]:sr-only sm:mb-[min(20px,2svh)]">{fill(hero.kicker)}</span>
             <span className="block">{hero.line1}</span>
             <span className="max-sm:inline sm:block">{hero.line2} </span>
             <span className="max-sm:inline sm:block">

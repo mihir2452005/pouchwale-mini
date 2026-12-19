@@ -12,6 +12,7 @@ import { SiteProvider } from "@/content/SiteProvider";
 import { getContent, getPricing, rulesOf } from "@/server/site";
 import { fillTokens } from "@/content/text";
 import PreviewBanner from "@/components/preview/PreviewBanner";
+import { INDEXABLE, SHARE_IMAGE, SITE_URL } from "@/lib/seo";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
 const mada = Mada({ variable: "--font-mada", subsets: ["latin"], weight: ["900"] });
@@ -22,11 +23,16 @@ export async function generateMetadata(): Promise<Metadata> {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const fill = (s: string) => fillTokens(s, content, {}, rulesOf(pricing));
   const { site } = content;
+  const title = fill(site.title), description = fill(site.description), name = fill(site.titleTemplate);
   return {
-    title: { default: fill(site.title), template: `%s · ${fill(site.titleTemplate)}` },
-    description: fill(site.description),
-    // Staging preview: keep it out of search engines until launch.
-    robots: { index: false, follow: false },
+    metadataBase: new URL(SITE_URL),
+    title: { default: title, template: `%s · ${name}` },
+    description,
+    // Search engines may list the shop only where SITE_INDEXABLE=true (the live shop after launch), never the test copy.
+    robots: INDEXABLE ? { index: true, follow: true } : { index: false, follow: false },
+    // the preview shown when the link is shared (WhatsApp, LinkedIn, X…); the picture is drawn by share.png/route.tsx
+    openGraph: { type: "website", siteName: name, title, description, url: "/", locale: "en_IN", images: [SHARE_IMAGE] },
+    twitter: { card: "summary_large_image", title, description, images: [SHARE_IMAGE] },
   };
 }
 

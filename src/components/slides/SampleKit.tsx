@@ -63,7 +63,7 @@ export default async function SampleKit() {
               </div>
               <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden">{fill(t.formNote)}</p>
             </div>
-            <div data-lenis-prevent className="min-h-0 overflow-y-auto [@media(pointer:fine)]:overscroll-contain px-5 pb-[min(22px,2.4svh)] pt-[min(16px,1.8svh)] sm:px-6 lg:px-7">
+            <div data-scroll-box className="min-h-0 overflow-y-auto px-5 pb-[min(22px,2.4svh)] pt-[min(16px,1.8svh)] sm:px-6 lg:px-7">
               <LeadForm kind="sampleKit" fields={FIELDS} submit={t.submit} compact
                 done={{ title: fill(t.doneTitle), body: fill(t.doneBody), note: fill(t.doneNote) }} />
             </div>

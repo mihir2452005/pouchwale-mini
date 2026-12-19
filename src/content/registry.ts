@@ -65,7 +65,7 @@ export const CONTENT = {
         "Any artwork file works",
         "Free sample kit",
       ], "One per line. They run along the bottom of slide 1 with a star between each. {minQty} and {days} follow Admin → Prices & sizes."),
-      kicker: text("Small label above the headline", "Pouchwale Mini · Custom printed pouches"),
+      kicker: text("Small label above the headline (part of the main heading search engines read)", "Pouchwale Mini · Custom printed pouches"),
       line1: text("Headline line 1", "Mini runs."),
       line2: text("Headline line 2", "Mighty"),
       stamp: text("Headline line 3: word in the yellow stamp", "Shelf"),

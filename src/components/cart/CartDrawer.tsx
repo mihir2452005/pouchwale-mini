@@ -93,7 +93,7 @@ export default function CartDrawer() {
         <div className="fixed inset-0 z-[70]">
           <motion.div aria-hidden onClick={closeCart} className="absolute inset-0 bg-ink/45"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />
-          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label={t.title} data-lenis-prevent
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label={t.title} data-scroll-box
             initial={still ? { opacity: 0 } : { x: "100%" }} animate={still ? { opacity: 1 } : { x: 0 }} exit={still ? { opacity: 0 } : { x: "100%" }}
             transition={{ duration: 0.45, ease: EASE }}
             className="absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col overflow-hidden border-l-[3px] border-ink bg-white sm:inset-y-3 sm:right-3 sm:rounded-[20px] sm:border-[3px] sm:shadow-[8px_8px_0_0_var(--pw-ink)]">

@@ -13,7 +13,7 @@ import LocalOrders from "@/components/account/LocalOrders";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { account } = await getContent();
-  return { title: account.title, robots: { index: false, follow: false } };
+  return { title: account.title, robots: { index: false, follow: false }, alternates: { canonical: "/account" } };
 }
 
 /**

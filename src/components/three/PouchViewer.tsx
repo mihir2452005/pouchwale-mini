@@ -10,7 +10,6 @@ import Studio from "./Studio";
 import { POUCH_H } from "./pouchGeometry";
 import { Pouch2D, useWebGL } from "./webgl";
 import { useContent } from "@/content/SiteProvider";
-import { pageWheel } from "@/components/layout/SmoothScroll";
 
 export type PouchViewerProps = PouchModelProps & {
   /** turn the pouch to this angle (radians) whenever the value changes, e.g. per configurator step */
@@ -86,12 +85,12 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
   const rig = useRef<RigHandle>(null);
   const wrap = useRef<HTMLDivElement>(null);
 
-  // Wheel scrolls the page (the same smooth, slide-by-slide way as anywhere else), not the camera: zoom is on the buttons, on pinch, and on Ctrl + wheel.
+  // The wheel scrolls the page as usual, not the camera: zoom is on the buttons, on pinch, and on Ctrl + wheel.
   // Swipes on the preview turn the pouch every way, up and down too (the page scrolls from outside the preview).
   useEffect(() => {
     const el = wrap.current;
     if (!el || !webgl) return;
-    const onWheel = (e: WheelEvent) => { if (!e.ctrlKey) { e.stopPropagation(); pageWheel(e); } };
+    const onWheel = (e: WheelEvent) => { if (!e.ctrlKey) e.stopPropagation(); }; // never reaches the camera; the browser scrolls the page
     el.addEventListener("wheel", onWheel, { capture: true });
     const canvas = el.querySelector("canvas");
     const id = requestAnimationFrame(() => { if (canvas) canvas.style.touchAction = "none"; });
@@ -102,7 +101,7 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
 
   return (
     <div ref={wrap} className={`relative ${className}`}>
-      <div className="h-full w-full cursor-grab active:cursor-grabbing" data-cursor="drag" data-lenis-prevent-touch
+      <div className="h-full w-full cursor-grab active:cursor-grabbing" data-cursor="drag"
         role="img" aria-label={d.viewerLabel}>
         {webgl && (
           <Canvas flat dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}
