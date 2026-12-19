@@ -146,7 +146,7 @@ export async function getOrderTracking(code: string, mobile: string) {
   const e = schema.orderEvents;
   const [approved] = await db.select({ at: e.createdAt }).from(e)
     .where(sql`${e.orderId} = ${order.id} and ${e.status} = 'artwork_approved'`).orderBy(e.createdAt).limit(1);
-  return { status: order.status, courier: order.courier, awb: order.awb, approvedAt: approved?.at.toISOString() ?? null };
+  return { status: order.status, courier: order.courier, awb: order.awb, approvedAt: (approved?.at.toISOString() ?? null) as string | null };
 }
 
 /** Links an order to its Razorpay order; null = Razorpay could not create one, so the order is closed as failed. */

@@ -93,6 +93,21 @@ Never commit real values; `.env.local` is ignored by git.
 - Still set in code (`src/lib/catalog.ts`): which pouches, finishes and sizes exist (their names, dimensions and prices are edited),
   the working-days rule (Mon–Sat), and the layout and colours. A new frontend component's text needs a field in the registry to become editable.
 
+## Your orders (customer login)
+
+The person button in the shop's header opens `/account`.
+
+- Customers sign in with their mobile number and an OTP, never a password. The session is a signed, httpOnly cookie that lasts 30 days.
+- Sign-in on the internet works only when SMS OTP (miniOrange) is switched on in Admin → Payments & OTP. On a developer's computer the demo OTP works. `ALLOW_DEMO_LOGIN=1` would also allow it, but don't set it on a public site.
+- The page shows every order placed with that mobile: tracking, items, sizes, totals, address and extra payments.
+- **Asking for more money:** open the order in Admin → Orders → Ask the customer to pay. Enter the extra pieces (the amount is suggested from the order's price with GST) or any amount and reason.
+  - The customer sees it at the top of Your orders and pays with Razorpay.
+  - Copy message and WhatsApp send them the link.
+  - It counts as paid only after our server checks Razorpay's signature, or the webhook confirms it.
+  - An unpaid request can be withdrawn.
+- Every word on the page is in Website content → Your orders.
+- The live website, which has no database, lists only the orders placed from that browser.
+
 ## API v1
 
 | Endpoint | Access |

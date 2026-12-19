@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, CircleAlert, Lock, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Lock, X } from "lucide-react";
 import { confirmPayment, placeOrder } from "@/app/actions";
 import { payWithRazorpay } from "./razorpay";
 import { useCart } from "@/store/cart";
@@ -133,6 +134,7 @@ export default function Checkout() {
           <p className="pw-h2">{t.thanksTitle}</p>
           <p className="lead mt-3 max-w-[60ch]">{fill(t.thanksBody)}</p>
           <div className="mt-8"><OrderCard order={placed} defaultOpen /></div>
+          <Link href="/account" onClick={closeCheckout} className="link-action mt-6 inline-flex">{t.allOrders} <ArrowRight size={18} strokeWidth={2.6} aria-hidden /></Link>
         </div>
       ) : ready && !items.length ? (
         <div className="container-pw pb-16 pt-8 md:pb-24 md:pt-14">

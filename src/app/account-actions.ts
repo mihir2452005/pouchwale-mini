@@ -1,0 +1,104 @@
+"use server";
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { clientInfo } from "@/server/auth";
+import { AppError, log } from "@/server/errors";
+import { rateLimit } from "@/server/rate-limit";
+import { hasDatabase, getDb, schema } from "@/server/db";
+import { eq } from "drizzle-orm";
+import { getOtpConfig, getPaymentConfig } from "@/server/integrations";
+import { mobileFromLoginProof } from "@/server/otp";
+import { checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
+import { endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
+import { message, visitorMessage } from "@/server/messages";
+
+/**
+ * Server Functions behind "Your orders" (the person button). Sign-in is by mobile number and OTP only; every other
+ * call works only for the signed-in mobile and only on that mobile's own orders.
+ */
+
+const Mobile = z.string().regex(/^[6-9]\d{9}$/);
+
+/** Signs in with a mobile the customer just verified by OTP. */
+export async function customerLogin(mobile: unknown, proof: unknown) {
+  try {
+    if (!hasDatabase()) return { ok: false as const, error: await message("loginOff") };
+    const m = Mobile.parse(mobile);
+    const { ip } = await clientInfo();
+    await rateLimit(`customer-login:${ip}`, 20, 600);
+    if (!(await getOtpConfig()) && !(await mobileFromLoginProof(m, "demo"))) return { ok: false as const, error: await message("loginOff") };
+    const verified = await mobileFromLoginProof(m, typeof proof === "string" ? proof : null);
+    if (!verified) return { ok: false as const, error: await message("loginFailed") };
+    await startCustomerSession(verified);
+    revalidatePath("/account");
+    return { ok: true as const };
+  } catch (err) {
+    if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "customer login failed", { err: String(err) });
+    return { ok: false as const, error: err instanceof z.ZodError ? await message("badMobile") : await visitorMessage(err, "somethingWrong") };
+  }
+}
+
+export async function customerLogout() {
+  await endCustomerSession();
+  revalidatePath("/account");
+}
+
+/** Opens Razorpay for an extra payment the admin asked for (Your orders → Pay). */
+export async function startExtraPayment(code: unknown) {
+  try {
+    const mobile = await getCustomerMobile();
+    if (!mobile) return { ok: false as const, error: await message("loginAgain") };
+    const found = await findRequestForCustomer(z.string().max(20).parse(code), mobile);
+    if (!found || found.request.status !== "open") return { ok: false as const, error: await message("requestGone") };
+    const pay = await getPaymentConfig();
+    if (!pay) return { ok: false as const, error: await message("payOff") };
+    const { ip } = await clientInfo();
+    await rateLimit(`extra-pay:${ip}`, 20, 600);
+    const { request: r, order } = found;
+    let rzp = r.razorpayOrderId;
+    if (!rzp) {
+      rzp = await createRazorpayOrder(pay, { amountPaise: r.amount, receipt: r.code, notes: { order: order.code, request: r.code } });
+      if (!rzp) return { ok: false as const, error: await message("payStartFailed") };
+      await getDb().update(schema.paymentRequests).set({ razorpayOrderId: rzp, updatedAt: new Date() }).where(eq(schema.paymentRequests.id, r.id));
+    }
+    return {
+      ok: true as const,
+      razorpay: { keyId: pay.keyId, orderId: rzp, amount: r.amount, currency: "INR" },
+      code: r.code, orderCode: order.code, mobile, name: order.contactName,
+    };
+  } catch (err) {
+    if (!(err instanceof AppError)) log("error", "startExtraPayment failed", { err: String(err) });
+    return { ok: false as const, error: await visitorMessage(err, "payStartFailed") };
+  }
+}
+
+const ConfirmSchema = z.object({
+  code: z.string().max(20),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
+  razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/** Razorpay's window said the extra payment went through: checked with our Key Secret before it counts. */
+export async function confirmExtraPayment(input: unknown) {
+  const parsed = ConfirmSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: await message("payCheckFailed") };
+  const v = parsed.data;
+  try {
+    const mobile = await getCustomerMobile();
+    const found = mobile ? await findRequestForCustomer(v.code, mobile) : null;
+    const pay = await getPaymentConfig({ requireEnabled: false });
+    if (!found || !pay || found.request.razorpayOrderId !== v.razorpay_order_id
+      || !checkoutSignatureOk(pay.keySecret, v.razorpay_order_id, v.razorpay_payment_id, v.razorpay_signature)) {
+      log("warn", "extra payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
+      return { ok: false as const, error: await message("payRejected", { id: v.code }) };
+    }
+    await markRequestPaid(v.razorpay_order_id, v.razorpay_payment_id, "checkout");
+    revalidatePath("/account");
+    return { ok: true as const };
+  } catch (err) {
+    log("error", "confirmExtraPayment failed", { err: String(err), code: v.code });
+    return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
+  }
+}

@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { getPaymentConfig } from "@/server/integrations";
 import { markOrderFailed, markOrderPaid, webhookSignatureOk } from "@/server/payments";
+import { markRequestPaid } from "@/server/customer";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
 
@@ -28,8 +29,10 @@ export const POST = route(async req => {
   const p = evt.payload?.payment?.entity;
   if (p?.id && p.order_id) {
     if (evt.event === "payment.captured" || evt.event === "order.paid") {
+      // an order's own payment, or an extra payment an admin asked for (Your orders → Pay)
       const order = await markOrderPaid(p.order_id, p.id, "webhook");
-      log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? "already paid or not ours", payment: p.id });
+      const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
+      log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? request?.code ?? "already paid or not ours", payment: p.id });
     } else if (evt.event === "payment.failed") {
       await markOrderFailed(p.order_id, p.id, p.error_description ?? "");
     }

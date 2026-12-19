@@ -60,3 +60,16 @@ export async function isPhoneVerified(mobile: string, proof: string | null | und
   if (!cfg) return true;
   return openToken<{ m: string }>(PROOF, proof)?.m === mobile;
 }
+
+/**
+ * Customer login ("Your orders"): only a real OTP proves the number. While OTP is switched off (demo, any 6 digits
+ * pass) login is refused on the internet, because anyone could type any number; on a developer's computer, or with
+ * ALLOW_DEMO_LOGIN=1, the demo still signs in so the page can be tried.
+ */
+export async function mobileFromLoginProof(mobile: string, proof: string | null | undefined) {
+  const cfg = await getOtpConfig();
+  if (cfg) return openToken<{ m: string }>(PROOF, proof)?.m === mobile ? mobile : null;
+  return proof === DEMO && demoLoginAllowed() ? mobile : null;
+}
+
+export const demoLoginAllowed = () => process.env.NODE_ENV !== "production" || process.env.ALLOW_DEMO_LOGIN === "1";

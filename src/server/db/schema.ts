@@ -173,6 +173,34 @@ export const orderEvents = pgTable("order_events", {
   createdAt: created(),
 }, t => [index("order_events_order_idx").on(t.orderId)]);
 
+/**
+ * Extra amounts an admin asks a customer to pay after the order, for example the extra pieces made (±tolerance).
+ * The customer sees and pays them in "Your orders" on the shop; paid only after our server checks Razorpay's signature.
+ */
+export const PAYMENT_REQUEST_STATUSES = ["open", "paid", "cancelled"] as const;
+export type PaymentRequestStatus = (typeof PAYMENT_REQUEST_STATUSES)[number];
+
+export const paymentRequests = pgTable("payment_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  /** paise, GST included */
+  amount: integer("amount").notNull(),
+  reason: text("reason").notNull(),
+  extraPieces: integer("extra_pieces"),
+  status: text("status").$type<PaymentRequestStatus>().notNull().default("open"),
+  razorpayOrderId: text("razorpay_order_id"),
+  razorpayPaymentId: text("razorpay_payment_id"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [
+  index("payment_requests_order_idx").on(t.orderId),
+  index("payment_requests_status_idx").on(t.status),
+  uniqueIndex("payment_requests_razorpay_order_uq").on(t.razorpayOrderId),
+]);
+
 export const LEAD_STATUSES = ["new", "contacted", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 

@@ -37,11 +37,12 @@ export async function getOrder(codeOrId: string) {
   const [order] = await db.select().from(schema.orders)
     .where(isUuid ? eq(schema.orders.id, codeOrId) : eq(schema.orders.code, codeOrId.toUpperCase())).limit(1);
   if (!order) throw notFound("No order with that number.");
-  const [events, [customer]] = await Promise.all([
+  const [events, [customer], requests] = await Promise.all([
     db.select().from(schema.orderEvents).where(eq(schema.orderEvents.orderId, order.id)).orderBy(desc(schema.orderEvents.createdAt)),
     db.select().from(schema.customers).where(eq(schema.customers.id, order.customerId)).limit(1),
+    db.select().from(schema.paymentRequests).where(eq(schema.paymentRequests.orderId, order.id)).orderBy(desc(schema.paymentRequests.createdAt)),
   ]);
-  return { order, events, customer };
+  return { order, events, customer, requests };
 }
 
 /* ---------- Customers (with their order totals) ---------- */
