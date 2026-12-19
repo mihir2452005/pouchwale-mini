@@ -7,6 +7,7 @@ import { submitLead, type LeadKind, type LeadState } from "@/app/lead-actions";
 import { ArrowGo, Roll } from "@/components/ui/Hover";
 import { scrollToY } from "@/components/layout/SmoothScroll";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
+import { usePincodeCity } from "@/components/ui/usePincodeCity";
 import { useContent, useFill } from "@/content/SiteProvider";
 
 export type LeadField = {
@@ -23,6 +24,8 @@ export type LeadField = {
   otp?: boolean;
   /** sits side by side with the next `pair` field even on phones (short fields such as city and pincode) */
   pair?: boolean;
+  /** "pincode": 6 digits only; "city": filled in from the pincode once it is complete (still editable) */
+  role?: "pincode" | "city";
 };
 
 /**
@@ -50,6 +53,10 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
   const needsOtp = fields.some(f => f.otp);
   const otp = usePhoneOtp();
   const blocked = needsOtp && !otp.verified;
+  // pincode first, then the city fills itself in
+  const [pincode, setPincode] = useState("");
+  const [city, setCity] = useState("");
+  const pin = usePincodeCity(fields.some(f => f.role === "pincode") ? pincode : "", setCity);
 
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
@@ -143,10 +150,20 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
                 <input type="hidden" name="phoneVerified" value={otp.verified ? "1" : ""} />
                 <input type="hidden" name="otpProof" value={otp.proof ?? ""} />
               </>
+            ) : f.role === "pincode" ? (
+              <input {...common} defaultValue={undefined} inputMode="numeric" maxLength={6} value={pincode} onChange={e => setPincode(e.target.value.replace(/\D/g, ""))} />
+            ) : f.role === "city" ? (
+              <>
+                <input {...common} defaultValue={undefined} aria-describedby={[described, `${fid}-pin`].filter(Boolean).join(" ")} aria-busy={pin.finding || undefined}
+                  value={city} onChange={e => setCity(e.target.value)} />
+                {pin.note && !err && (
+                  <p id={`${fid}-pin`} aria-live="polite" className={`meta ${compact ? "mt-1.5 text-[12px] leading-[1.35]" : "mt-2"} ${pin.status === "notFound" || pin.status === "offline" ? "font-bold !text-ink" : ""}`}>{pin.note}</p>
+                )}
+              </>
             ) : (
               <input {...common} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />
             )}
-            {f.hint && <p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[12px] leading-[1.35] [@media(max-height:720px)]:sr-only" : "meta mt-2"}>{f.hint}</p>}
+            {f.hint &&<p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[12px] leading-[1.35] [@media(max-height:720px)]:sr-only" : "meta mt-2"}>{f.hint}</p>}
             {err && (
               <p id={`${fid}-err`} className="mt-2 flex items-center gap-2 text-[14px] font-bold">
                 <CircleAlert aria-hidden size={16} strokeWidth={2.6} className="shrink-0 text-pink-shade" />{err}
