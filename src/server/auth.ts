@@ -1,4 +1,5 @@
 import "server-only";
+import { bridgeContext } from "./bridge";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -17,6 +18,9 @@ export type Admin = {
 };
 
 export async function clientInfo() {
+  // a call bridged from the live website: the visitor's details came with it (see bridge.ts)
+  const bridge = bridgeContext();
+  if (bridge) return { ip: bridge.ip, userAgent: bridge.userAgent };
   const h = await headers();
   const ip = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "unknown").trim();
   return { ip, userAgent: h.get("user-agent")?.slice(0, 300) ?? null };

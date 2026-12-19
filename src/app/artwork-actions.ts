@@ -1,13 +1,15 @@
 "use server";
 
 import { z } from "zod";
+import { bridged } from "@/server/bridge";
+import { fromV1 } from "@/server/v1-client";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
-import { visitorMessage } from "@/server/messages";
+import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, finishUpload, mb, startUpload } from "@/server/artwork";
 import { getEmailConfig, sendEmail } from "@/server/integrations";
 
@@ -20,7 +22,7 @@ import { getEmailConfig, sendEmail } from "@/server/integrations";
 const Code = z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i);
 const Pass = z.string().max(2000).nullish();
 
-export async function getArtworkState(code: unknown, pass: unknown) {
+async function getArtworkStateHere(code: unknown, pass: unknown) {
   try {
     return { ok: true as const, state: await artworkStateFor(Code.parse(code), Pass.parse(pass)) };
   } catch (err) {
@@ -33,7 +35,7 @@ const StartSchema = z.object({
   files: z.array(z.object({ name: z.string().trim().min(1).max(300), size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), mime: z.string().max(200) })).min(1).max(2),
 });
 
-export async function startArtworkUpload(input: unknown) {
+async function startArtworkUploadHere(input: unknown) {
   try {
     const v = StartSchema.parse(input);
     const { ip } = await clientInfo();
@@ -47,7 +49,7 @@ export async function startArtworkUpload(input: unknown) {
 
 const FinishSchema = z.object({ code: Code, pass: Pass, fileIds: z.array(z.uuid()).min(1).max(2) });
 
-export async function finishArtworkUpload(input: unknown) {
+async function finishArtworkUploadHere(input: unknown) {
   try {
     const v = FinishSchema.parse(input);
     const done = await finishUpload(v.code, v.pass, v.fileIds);
@@ -83,4 +85,16 @@ async function tellTeam(done: Awaited<ReturnType<typeof finishUpload>>, link: st
   } catch (err) {
     log("warn", "artwork email failed", { err: String(err) });
   }
+}
+
+export async function getArtworkState(code: unknown, pass: unknown) {
+  return bridged() ? fromV1("getArtworkState", [code, pass], getArtworkStateHere, async () => ({ ok: false as const, error: await message("artworkFailed") })) : getArtworkStateHere(code, pass);
+}
+
+export async function startArtworkUpload(input: unknown) {
+  return bridged() ? fromV1("startArtworkUpload", [input], startArtworkUploadHere, async () => ({ ok: false as const, error: await message("artworkFailed") })) : startArtworkUploadHere(input);
+}
+
+export async function finishArtworkUpload(input: unknown) {
+  return bridged() ? fromV1("finishArtworkUpload", [input], finishArtworkUploadHere, async () => ({ ok: false as const, error: await message("artworkFailed") })) : finishArtworkUploadHere(input);
 }

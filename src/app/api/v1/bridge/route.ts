@@ -1,0 +1,46 @@
+import { connection } from "next/server";
+import { z } from "zod";
+import { bridgeAuthOk, runBridged } from "@/server/bridge";
+import { json, route } from "@/server/http";
+import { badRequest, notFound } from "@/server/errors";
+import { accountView } from "@/server/customer";
+import type { BridgeAction } from "@/server/v1-client";
+import { confirmPayment, placeOrder, trackOrder } from "@/app/actions";
+import { requestOtp, verifyOtp } from "@/app/otp-actions";
+import { confirmExtraPayment, customerLogin, startExtraPayment } from "@/app/account-actions";
+import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
+import { submitLead, type LeadKind } from "@/app/lead-actions";
+
+/**
+ * POST /api/v1/bridge — for the live website only (see src/server/bridge.ts). It has no database, so it sends its
+ * visitors' shop actions here, signed with the shared LIVE_REFRESH_SECRET. Not part of the public API: without the
+ * secret it answers 404.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const ACTIONS: Record<BridgeAction, (...args: any[]) => Promise<unknown>> = {
+  placeOrder, confirmPayment, trackOrder,
+  requestOtp, verifyOtp,
+  customerLogin, startExtraPayment, confirmExtraPayment, accountView,
+  getArtworkState, startArtworkUpload, finishArtworkUpload,
+  // the form arrives as plain fields; the action reads FormData
+  submitLead: (kind: LeadKind, fields: unknown) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(z.record(z.string(), z.string().max(5000)).parse(fields))) form.set(k, v);
+    return submitLead(kind, form);
+  },
+};
+
+const Body = z.object({ action: z.string(), args: z.array(z.unknown()).max(4) });
+
+export const POST = route(async req => {
+  await connection();
+  if (!bridgeAuthOk(req.headers)) throw notFound();
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success || !Object.hasOwn(ACTIONS, parsed.data.action)) throw badRequest("Unknown action.");
+  const { action, args } = parsed.data;
+  return runBridged(req.headers, async ctx => {
+    const result = await ACTIONS[action as BridgeAction](...args);
+    return json({ result, customer: ctx.setCustomer });
+  });
+});

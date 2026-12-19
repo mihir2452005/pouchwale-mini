@@ -5,6 +5,9 @@ import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { openToken, signToken } from "./secrets";
+import { bridgeContext } from "./bridge";
+import { getOtpConfig, getPaymentConfig } from "./integrations";
+import { demoLoginAllowed } from "./otp";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
 import { artworkStates, type ArtworkState } from "./artwork";
 
@@ -20,19 +23,27 @@ const DAYS = 30;
 
 export async function startCustomerSession(mobile: string) {
   const token = signToken(PURPOSE, { m: mobile }, DAYS * 86400);
-  (await cookies()).set(CUSTOMER_COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: DAYS * 86400,
-  });
+  const bridge = bridgeContext();
+  if (bridge) { bridge.setCustomer = token; return; } // the live website stores it as its own cookie
+  (await cookies()).set(CUSTOMER_COOKIE, token, CUSTOMER_COOKIE_OPTIONS);
 }
 
+export const CUSTOMER_COOKIE_OPTIONS = {
+  httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: DAYS * 86400,
+} as const;
+
 export async function endCustomerSession() {
+  const bridge = bridgeContext();
+  if (bridge) { bridge.setCustomer = ""; return; }
   (await cookies()).delete(CUSTOMER_COOKIE);
 }
 
 /** The signed-in customer's mobile, or null. */
 export const getCustomerMobile = cache(async () => {
   if (!hasDatabase()) return null;
-  const m = openToken<{ m: string }>(PURPOSE, (await cookies()).get(CUSTOMER_COOKIE)?.value)?.m;
+  const bridge = bridgeContext();
+  const token = bridge ? bridge.customer : (await cookies()).get(CUSTOMER_COOKIE)?.value;
+  const m = openToken<{ m: string }>(PURPOSE, token)?.m;
   return m && /^[6-9]\d{9}$/.test(m) ? m : null;
 });
 
@@ -111,4 +122,15 @@ export async function markRequestPaid(razorpayOrderId: string, paymentId: string
     });
     return req;
   });
+}
+
+/** Everything the Your orders page needs: the sign-in box, or the signed-in customer's orders. */
+export async function accountView(): Promise<
+  | { signedIn: false; open: boolean }
+  | { signedIn: true; mobile: string; name: string | null; orders: CustomerOrder[]; payOn: boolean }
+> {
+  const mobile = await getCustomerMobile();
+  if (!mobile) return { signedIn: false, open: Boolean(await getOtpConfig()) || demoLoginAllowed() };
+  const [{ name, orders }, pay] = await Promise.all([getCustomerOrders(mobile), getPaymentConfig()]);
+  return { signedIn: true, mobile, name, orders, payOn: Boolean(pay) };
 }

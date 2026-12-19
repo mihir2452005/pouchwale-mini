@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { bridged } from "@/server/bridge";
+import { fromV1 } from "@/server/v1-client";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
@@ -21,7 +23,7 @@ import { message, visitorMessage } from "@/server/messages";
 const Mobile = z.string().regex(/^[6-9]\d{9}$/);
 
 /** Signs in with a mobile the customer just verified by OTP. */
-export async function customerLogin(mobile: unknown, proof: unknown) {
+async function customerLoginHere(mobile: unknown, proof: unknown) {
   try {
     if (!hasDatabase()) return { ok: false as const, error: await message("loginOff") };
     const m = Mobile.parse(mobile);
@@ -45,7 +47,7 @@ export async function customerLogout() {
 }
 
 /** Opens Razorpay for an extra payment the admin asked for (Your orders → Pay). */
-export async function startExtraPayment(code: unknown) {
+async function startExtraPaymentHere(code: unknown) {
   try {
     const mobile = await getCustomerMobile();
     if (!mobile) return { ok: false as const, error: await message("loginAgain") };
@@ -81,7 +83,7 @@ const ConfirmSchema = z.object({
 });
 
 /** Razorpay's window said the extra payment went through: checked with our Key Secret before it counts. */
-export async function confirmExtraPayment(input: unknown) {
+async function confirmExtraPaymentHere(input: unknown) {
   const parsed = ConfirmSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: await message("payCheckFailed") };
   const v = parsed.data;
@@ -101,4 +103,16 @@ export async function confirmExtraPayment(input: unknown) {
     log("error", "confirmExtraPayment failed", { err: String(err), code: v.code });
     return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
   }
+}
+
+export async function customerLogin(mobile: unknown, proof: unknown) {
+  return bridged() ? fromV1("customerLogin", [mobile, proof], customerLoginHere, async () => ({ ok: false as const, error: await message("somethingWrong") })) : customerLoginHere(mobile, proof);
+}
+
+export async function startExtraPayment(code: unknown) {
+  return bridged() ? fromV1("startExtraPayment", [code], startExtraPaymentHere, async () => ({ ok: false as const, error: await message("payStartFailed") })) : startExtraPaymentHere(code);
+}
+
+export async function confirmExtraPayment(input: unknown) {
+  return bridged() ? fromV1("confirmExtraPayment", [input], confirmExtraPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }) })) : confirmExtraPaymentHere(input);
 }

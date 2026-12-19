@@ -1,9 +1,11 @@
 "use server";
 
 import { z } from "zod";
+import { bridged } from "@/server/bridge";
+import { fromV1 } from "@/server/v1-client";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
-import { fieldMessage, visitorMessage } from "@/server/messages";
+import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { finishPhoneCheck, startPhoneCheck } from "@/server/otp";
 
 export type OtpReply<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -22,7 +24,7 @@ async function reply<T extends object>(fn: () => Promise<T>): Promise<OtpReply<T
 }
 
 /** Server Function: sends the OTP (a real SMS when Admin → Payments & OTP is on, otherwise the demo). */
-export async function requestOtp(mobile: unknown) {
+async function requestOtpHere(mobile: unknown) {
   return reply(async () => {
     const m = z.object({ mobile: Mobile }).parse({ mobile }).mobile;
     const { ip } = await clientInfo();
@@ -31,9 +33,17 @@ export async function requestOtp(mobile: unknown) {
 }
 
 /** Server Function: checks the code; the returned proof goes with the order or the sample kit request. */
-export async function verifyOtp(ticket: unknown, code: unknown) {
+async function verifyOtpHere(ticket: unknown, code: unknown) {
   return reply(async () => {
     const v = z.object({ ticket: z.string().min(1).max(2000), code: z.string().regex(/^\d{4,8}$/) }).parse({ ticket, code });
     return finishPhoneCheck(v.ticket, v.code);
   });
+}
+
+export async function requestOtp(mobile: unknown) {
+  return bridged() ? fromV1("requestOtp", [mobile], requestOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") })) : requestOtpHere(mobile);
+}
+
+export async function verifyOtp(ticket: unknown, code: unknown) {
+  return bridged() ? fromV1("verifyOtp", [ticket, code], verifyOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") })) : verifyOtpHere(ticket, code);
 }

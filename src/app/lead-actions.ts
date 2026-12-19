@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { bridged } from "@/server/bridge";
+import { viaV1 } from "@/server/v1-client";
 import { after } from "next/server";
 import { CALLBACK_TOPICS } from "@/lib/forms";
 import { createLead, trackStep } from "@/server/store";
@@ -53,7 +55,7 @@ export type LeadState =
  * validated, rate limited, then saved as an enquiry (Admin → Enquiries) and linked to the customer with that mobile.
  * Problems are reported on the mobile-number field, because the form shows its messages under each field.
  */
-export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadState> {
+async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState> {
   if (!Object.hasOwn(SCHEMAS, kind)) return { status: "error", errors: { form: [await message("checkDetails")] } };
   const schema: z.ZodType = SCHEMAS[kind]; // the forms differ, the handling does not
   const parsed = schema.safeParse(Object.fromEntries(data));
@@ -82,5 +84,17 @@ export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadSt
     if (!(err instanceof AppError)) log("error", "submitLead failed", { kind, err: String(err) });
     const text = await visitorMessage(err, "leadFailed");
     return { status: "error", errors: { form: [text], phone: [text] } };
+  }
+}
+
+export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadState> {
+  if (!bridged()) return submitLeadHere(kind, data);
+  // the live website: the form goes to v1 as plain fields
+  const fields = Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === "string"));
+  try {
+    return await viaV1<LeadState>("submitLead", [kind, fields]);
+  } catch (err) {
+    log("error", "bridge unavailable", { action: "submitLead", err: String(err) });
+    return { status: "error", errors: { form: [await message("somethingWrong")] } };
   }
 }
