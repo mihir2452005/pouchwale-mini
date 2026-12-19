@@ -96,10 +96,10 @@ export default function CartDrawer() {
             initial={still ? { opacity: 0 } : { x: "100%" }} animate={still ? { opacity: 1 } : { x: 0 }} exit={still ? { opacity: 0 } : { x: "100%" }}
             transition={{ duration: 0.45, ease: EASE }}
             className="absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col overflow-hidden border-l-[3px] border-ink bg-white sm:inset-y-3 sm:right-3 sm:rounded-[20px] sm:border-[3px] sm:shadow-[8px_8px_0_0_var(--pw-ink)]">
-            <header className="flex items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-5">
+            <header className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-[min(20px,2.4svh)]">
               <div>
                 <h2 className="pw-h3">{t.title}</h2>
-                <p className="mt-1 text-[14px] font-semibold">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
+                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px]">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
               </div>
               <button type="button" data-autofocus onClick={closeCart} aria-label={t.close}
                 className="loud-round hover:!bg-ink hover:text-white">
@@ -115,23 +115,24 @@ export default function CartDrawer() {
               </div>
             ) : (
               <>
-                <ul className="flex-1 overflow-y-auto overscroll-contain px-6">
+                {/* the designs; only a long cart scrolls, and then inside this list while the totals stay put */}
+                <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 [scrollbar-width:thin]">
                   <AnimatePresence initial={false}>
                     {items.map((it, i) => (
                       <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink">
-                        <div className="flex gap-4 py-5">
-                          <span aria-hidden className={`h-[72px] w-14 shrink-0 rounded-xl border-2 border-ink shadow-[3px_3px_0_0_var(--pw-ink)] ${it.finish === "gloss" ? "bg-pink" : "bg-yellow"}`} />
+                        transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink last:border-b-0">
+                        <div className="flex items-center gap-4 py-[min(16px,2svh)]">
+                          <span aria-hidden className={`h-[60px] w-12 shrink-0 rounded-xl border-2 border-ink shadow-[3px_3px_0_0_var(--pw-ink)] ${it.finish === "gloss" ? "bg-pink" : "bg-yellow"}`} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-3">
-                              <p className="text-[16px] font-extrabold uppercase leading-tight tracking-[0.02em]">{productOf(it.product).name}</p>
-                              <p className="shrink-0 text-[16px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : "—"}</p>
+                              <p className="text-[15px] font-extrabold uppercase leading-tight tracking-[0.02em]">{productOf(it.product).name}</p>
+                              <p className="shrink-0 text-[15px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : "—"}</p>
                             </div>
-                            <p className="mt-1 text-[14px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
-                            <div className="mt-2 flex items-center justify-between gap-3">
-                              <p className="meta truncate">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
+                            <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
+                            <div className="mt-1 flex items-center justify-between gap-3">
+                              <p className="meta truncate text-[12px]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
                               <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
-                                className="flex shrink-0 items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
+                                className="flex shrink-0 items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
                                 <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
                               </button>
                             </div>
@@ -142,19 +143,20 @@ export default function CartDrawer() {
                   </AnimatePresence>
                 </ul>
 
-                <footer className="border-t-2 border-ink bg-yellow-tint px-6 py-5">
+                <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(18px,2.2svh)]">
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
-                  <dl className="space-y-2 text-[15px]">
-                    <div className="flex justify-between"><dt className="text-fg2">{t.subtotal}</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.subtotal) : "—"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-fg2">{t.gst}</dt><dd className="font-semibold tabular-nums">{quote ? inr(quote.gst) : "—"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-fg2">{t.shipping}</dt><dd className="font-semibold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "—"}</dd></div>
+                  {/* subtotal, GST and shipping side by side, so the total and Checkout always fit */}
+                  <dl className="grid grid-cols-3 gap-3 text-[14px]">
+                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "—"}</dd></div>
+                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "—"}</dd></div>
+                    <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "—"}</dd></div>
                   </dl>
-                  <div className="mt-4 flex items-baseline justify-between border-t-2 border-ink pt-4">
+                  <div className="mt-[min(14px,1.6svh)] flex items-baseline justify-between gap-3 border-t-2 border-ink pt-[min(12px,1.4svh)]">
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}</span>
-                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[36px] tabular-nums" />
+                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] tabular-nums" />
                   </div>
-                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-5 w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
-                  <Link href="/#order" onClick={goTo("order")} className="link-action mt-4 w-full justify-center">{t.another}</Link>
+                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,1.8svh)] w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  <Link href="/#order" onClick={goTo("order")} className="link-action mt-[min(14px,1.6svh)] w-full justify-center">{t.another}</Link>
                 </footer>
               </>
             )}
