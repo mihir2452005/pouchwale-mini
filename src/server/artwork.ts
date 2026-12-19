@@ -170,8 +170,10 @@ export async function startUpload(code: string, pass: string | null | undefined,
     log("error", "artwork refused: the database is nearly full", { usedMb: Math.round(Number(used) / 1048576), incomingMb: Math.round(incoming / 1048576), ceilingMb: DB_CEILING_MB });
     throw new ShopError("artworkFull", { id: order.code }, 507);
   }
-  const rows = await db.insert(af).values(files.map(f => ({
-    orderId: order.id, slot, name: f.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200) || "artwork",
+  // the files are front first, then back: a millisecond apart so they always list in that order
+  const at = Date.now();
+  const rows = await db.insert(af).values(files.map((f, i) => ({
+    orderId: order.id, slot, createdAt: new Date(at + i), name: f.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200) || "artwork",
     mime: (f.mime || "application/octet-stream").slice(0, 120), size: f.size, parts: Math.ceil(f.size / PART_BYTES),
   }))).returning({ id: af.id, parts: af.parts });
   return { files: rows, partBytes: PART_BYTES };
