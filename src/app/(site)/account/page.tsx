@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { hasDatabase } from "@/server/db";
-import { getCustomerMobile, getCustomerOrders } from "@/server/customer";
-import { getOtpConfig, getPaymentConfig } from "@/server/integrations";
-import { demoLoginAllowed } from "@/server/otp";
+import { accountView } from "@/server/customer";
+import { bridged } from "@/server/bridge";
+import { viaV1 } from "@/server/v1-client";
+import { log } from "@/server/errors";
 import { getContent } from "@/server/site";
 import CustomerLogin from "@/components/account/CustomerLogin";
 import CustomerOrders from "@/components/account/CustomerOrders";
@@ -43,13 +44,17 @@ export default async function AccountPage() {
 
 async function Account() {
   await connection(); // who is signed in is known only per request
-  // the live website keeps no orders: it lists the ones placed from this browser
-  if (!hasDatabase()) return <LocalOrders />;
-  const mobile = await getCustomerMobile();
-  if (!mobile) {
-    const open = Boolean(await getOtpConfig()) || demoLoginAllowed();
-    return <CustomerLogin open={open} />;
+  let view: Awaited<ReturnType<typeof accountView>> | null = null;
+  if (hasDatabase()) view = await accountView();
+  else if (bridged()) {
+    // the live website: the orders are on v1 (see src/server/bridge.ts)
+    view = await viaV1<Awaited<ReturnType<typeof accountView>>>("accountView", [], { setCookie: false }).catch(err => {
+      log("error", "bridge unavailable", { action: "accountView", err: String(err) });
+      return null;
+    });
   }
-  const [{ name, orders }, pay] = await Promise.all([getCustomerOrders(mobile), getPaymentConfig()]);
-  return <CustomerOrders mobile={mobile} name={name} orders={orders} payOn={Boolean(pay)} />;
+  // no backend to ask: the orders placed from this browser
+  if (!view) return <LocalOrders />;
+  if (!view.signedIn) return <CustomerLogin open={view.open} />;
+  return <CustomerOrders mobile={view.mobile} name={view.name} orders={view.orders} payOn={view.payOn} />;
 }

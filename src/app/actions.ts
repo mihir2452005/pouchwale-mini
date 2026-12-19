@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { bridged } from "@/server/bridge";
+import { fromV1 } from "@/server/v1-client";
 import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
 import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
@@ -60,7 +62,7 @@ const CHECKOUT_FIELDS = {
  *  - payments on: saved with payment "pending", and a Razorpay order is created for its total. The browser then
  *    opens Razorpay's checkout and sends the result to confirmPayment. Nothing is marked paid here.
  */
-export async function placeOrder(input: unknown) {
+async function placeOrderHere(input: unknown) {
   const result = CheckoutSchema.safeParse(input);
   // the wording of every message is in Admin → Website content → Error messages
   if (!result.success) return { ok: false as const, error: await fieldMessage(result.error.issues[0]?.path[0], CHECKOUT_FIELDS) };
@@ -110,7 +112,7 @@ const ConfirmSchema = z.object({
  * Server Function: Razorpay's checkout said the payment went through. Checked against OUR saved Razorpay order id
  * with the Key Secret; only then is the order marked paid. (The webhook does the same if the browser never gets here.)
  */
-export async function confirmPayment(input: unknown) {
+async function confirmPaymentHere(input: unknown) {
   const parsed = ConfirmSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: await message("payCheckFailed") };
   const v = parsed.data;
@@ -136,7 +138,7 @@ export async function confirmPayment(input: unknown) {
 const TrackSchema = z.object({ code: z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i), mobile: z.string().regex(/^[6-9]\d{9}$/) });
 
 /** Server Function: live status of one order for the shop's tracker (order number + the mobile it was placed with). */
-export async function trackOrder(input: unknown) {
+async function trackOrderHere(input: unknown) {
   const parsed = TrackSchema.safeParse(input);
   if (!parsed.success) return null;
   try {
@@ -147,4 +149,16 @@ export async function trackOrder(input: unknown) {
     if (!(err instanceof AppError)) log("error", "trackOrder failed", { err: String(err) });
     return null; // the card keeps showing what it knows; tracking is not worth an error screen
   }
+}
+
+export async function placeOrder(input: unknown) {
+  return bridged() ? fromV1("placeOrder", [input], placeOrderHere, async () => ({ ok: false as const, error: await message("orderFailed") })) : placeOrderHere(input);
+}
+
+export async function confirmPayment(input: unknown) {
+  return bridged() ? fromV1("confirmPayment", [input], confirmPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }) })) : confirmPaymentHere(input);
+}
+
+export async function trackOrder(input: unknown) {
+  return bridged() ? fromV1("trackOrder", [input], trackOrderHere, async () => (null)) : trackOrderHere(input);
 }

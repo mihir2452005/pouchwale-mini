@@ -108,6 +108,19 @@ The person button in the shop's header opens `/account`.
 - Every word on the page is in Website content → Your orders.
 - The live website, which has no database, lists only the orders placed from that browser.
 
+## The live website and v1 (the bridge)
+
+The live website (pouchwale-mini) has no database. Everything a visitor does there that needs the backend goes
+server-to-server to v1's `POST /api/v1/bridge`: OTP, placing an order, Razorpay confirmation, tracking, Your orders
+sign-in and orders, extra payments, artwork upload and the call-back / sample kit forms. So the switches and keys in
+Admin → Payments & OTP on v1 apply to both websites, and every order lands in v1's database.
+
+- Signed with `LIVE_REFRESH_SECRET`, which must be the same on both services. Without it the endpoint answers 404.
+- The visitor's IP and browser go along, so v1's rate limits apply per visitor.
+- The customer-login cookie on the live website holds a token sealed by v1; only v1 can open it.
+- Razorpay's webhook points at v1 (`https://pouchwale-mini-v1.onrender.com/api/v1/payments/razorpay/webhook`).
+- If v1 can't be reached, visitors get the usual "try again" message and Your orders shows the orders on that device.
+
 ## Security and encryption
 
 - **In transit:** both sites are HTTPS only. Render redirects http:// to https://, and the site tells browsers, through HSTS, to use only HTTPS for 2 years. The API, the Razorpay webhook and the live-site sync all travel over HTTPS.
