@@ -129,7 +129,7 @@ export const CONTENT = {
       finishSub: textarea("Step 3 text", "Matte or gloss — both are the same price."),
       qtyTitle: text("Step 4 title", "How many pouches?"),
       qtySub: textarea("Step 4 text", "Each order is ±{tolerance} pieces. Fewer made: the difference is refunded. More made: you pay for the extra pieces before we dispatch."),
-      variantsNote: textarea("Step 4: note under the variants", "Variants: different designs in one order, as many as you need, at the same price. You upload one artwork for each variant after paying."),
+      variantsNote: textarea("Step 4: note under the variants", "Tick more than one quantity to order them together. Variants: different designs in one quantity, as many as you need, at the same price. You upload one artwork for each variant after paying."),
       reviewTitle: text("Step 5 title", "Review your pouch"),
       reviewSub: textarea("Step 5 text", "Prices are checked again on our site at checkout."),
       gusset: text("Review: bottom gusset", "Plain white"),
