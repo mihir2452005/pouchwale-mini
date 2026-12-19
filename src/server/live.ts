@@ -87,6 +87,25 @@ export async function pingLiveSite(): Promise<{ ok: boolean; reason?: string }> 
   }
 }
 
+/** The git commit this server was built from (Render sets RENDER_GIT_COMMIT), or null when unknown. */
+export const codeVersion = () => process.env.RENDER_GIT_COMMIT?.trim().slice(0, 7) || null;
+
+/**
+ * Which code the live website runs, from its health check. The button sends words, logo and prices only, so when
+ * the two sites are built from different commits their design differs whatever is sent.
+ */
+export async function liveCodeVersion(): Promise<{ reached: boolean; code: string | null }> {
+  const url = liveSiteUrl();
+  if (!url) return { reached: false, code: null };
+  try {
+    const r = await fetch(`${url}/api/v1/health`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    const body = (await r.json()) as { code?: unknown };
+    return { reached: true, code: typeof body.code === "string" ? body.code : null };
+  } catch {
+    return { reached: false, code: null };
+  }
+}
+
 // ── live site side ──────────────────────────────────────────────────────────────────────────
 
 const g = globalThis as unknown as { __pwmLastSnapshot?: LiveSnapshot };

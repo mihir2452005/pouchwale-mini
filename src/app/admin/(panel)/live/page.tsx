@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdminPage } from "@/server/auth";
-import { currentPublished, liveDifferences, liveSiteUrl, readLiveSnapshot } from "@/server/live";
+import { codeVersion, currentPublished, liveCodeVersion, liveDifferences, liveSiteUrl, readLiveSnapshot } from "@/server/live";
 import { getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { CONTENT } from "@/content/registry";
 import { isContentKey } from "@/content/validate";
@@ -13,7 +13,10 @@ const sectionName = (k: string) => (isContentKey(k) ? CONTENT[k].label : k);
 
 export default async function LivePage() {
   await requireAdminPage("live.publish");
-  const [live, now, content, pricing] = await Promise.all([readLiveSnapshot(), currentPublished(), getContentForAdmin(), getPricingForAdmin()]);
+  const [live, now, content, pricing, liveCode] = await Promise.all([readLiveSnapshot(), currentPublished(), getContentForAdmin(), getPricingForAdmin(), liveCodeVersion()]);
+  const hereCode = codeVersion();
+  // both known and different: the two sites were built from different code, so their design differs
+  const codeDiffers = Boolean(hereCode && liveCode.code && hereCode !== liveCode.code);
   const diff = liveDifferences(live, now);
   const changes = [...diff.sections.map(sectionName), ...(diff.pricing ? ["Prices & sizes"] : [])];
   const drafts = [...content.drafted.map(sectionName), ...(pricing.drafted ? ["Prices & sizes"] : [])];
@@ -44,6 +47,13 @@ export default async function LivePage() {
             ) : <p className="font-bold">The live website shows everything published here.</p>}
           </div>
 
+          {codeDiffers && (
+            <div role="alert" className="mt-4 rounded-xl border-2 border-ink bg-pink-tint p-3 text-[14px] font-semibold">
+              <p className="font-extrabold">The two websites run different versions of the design.</p>
+              <p className="mt-1">This replica is built from code {hereCode}; the live website from {liveCode.code}. The button sends words, logo, prices and sizes only, so layout and design changes don&rsquo;t follow it. Deploy the same code to both websites to make them match.</p>
+            </div>
+          )}
+
           {drafts.length > 0 && (
             <p className="mt-4 rounded-xl border-2 border-ink bg-yellow-tint p-3 text-[14px] font-semibold">
               Not included: unpublished drafts in {drafts.join(", ")}. Publish them in Website content or Prices & sizes first if they should go live.
@@ -59,6 +69,7 @@ export default async function LivePage() {
             <li>Edit in Website content or Prices &amp; sizes, preview, then Publish: this replica shows it.</li>
             <li>Check it here on the replica.</li>
             <li>Press <b>Send to live website</b>: the live website shows the same words, logo, prices and sizes from its next page load.</li>
+            <li>Layout and design changes are not sent by the button: they reach each website when it is deployed.</li>
           </ol>
           <p className="meta mt-4">Orders, sample kit requests and the OTP on the live website stay as they are today. If the live website can&rsquo;t be reached, it picks the changes up by itself within 15 minutes.</p>
           {!ready && (
