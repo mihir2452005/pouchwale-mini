@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { maxVariants, variantsOf, type Config } from "@/lib/catalog";
+import { variantsOf, type Config } from "@/lib/catalog";
 
 export type CartItem = Config & { key: string; artworkName?: string };
 export type DemoOrder = {
@@ -47,12 +47,10 @@ const actions = {
   add: (c: Config, artworkName?: string) =>
     update(s => ({ items: [...s.items, { product: c.product, finish: c.finish, size: c.size, qty: c.qty, variants: variantsOf(c), artworkName, key: newKey() }] })),
   remove: (key: string) => update(s => ({ items: s.items.filter(i => i.key !== key) })),
-  /** drop lines whose quantity is no longer offered (Admin → Prices & sizes), and cut designs down to what the
-   *  quantity allows now, so the cart can still be priced */
-  keepQuantities: (quantities: number[], variantPcs: number) => {
-    const fits = (i: CartItem) => quantities.includes(i.qty) && variantsOf(i) <= maxVariants(i.qty, variantPcs);
-    if (getSnapshot().items.every(fits)) return;
-    update(s => ({ items: s.items.filter(i => quantities.includes(i.qty)).map(i => ({ ...i, variants: Math.min(variantsOf(i), maxVariants(i.qty, variantPcs)) })) }));
+  /** drop lines whose quantity is no longer offered (Admin → Prices & sizes), so the cart can still be priced */
+  keepQuantities: (quantities: number[]) => {
+    if (getSnapshot().items.every(i => quantities.includes(i.qty))) return;
+    update(s => ({ items: s.items.filter(i => quantities.includes(i.qty)) }));
   },
   clear: () => update(() => ({ items: [] })),
   saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders] })),

@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShoppingBag } from "lucide-r
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, maxVariants, productOf, variantsOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, MAX_VARIANTS, productOf, variantsOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
@@ -30,7 +30,7 @@ export default function Configurator() {
   const STEPS = STEP_DEFAULTS.map((s, i) => stepNames[i] || s);
   const params = useSearchParams();
   const { add } = useCart();
-  const { quantities, variantPcs } = useRules();
+  const { quantities } = useRules();
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
@@ -56,7 +56,7 @@ export default function Configurator() {
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
   // a smaller quantity allows fewer designs: keep the count within what the new quantity allows
-  const setQty = (qty: number) => setConfig(c => ({ ...c, qty, variants: Math.min(variantsOf(c), maxVariants(qty, variantPcs)) }));
+  const setQty = (qty: number) => setConfig(c => ({ ...c, qty }));
   const designs = variantsOf(config);
   const panel = useRef<HTMLDivElement>(null);
   const go = (n: number) => {
@@ -182,11 +182,11 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
-                  {/* each quantity with its variants (designs) under it: 1 by default, one more for every {variantPcs} pieces, same price */}
+                  {/* each quantity with its variants (designs) under it: 1 by default, as many as the customer wants, same price */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {quantities.map(q => {
                       const on = config.qty === q;
-                      const max = maxVariants(q, variantPcs);
+                      const max = MAX_VARIANTS;
                       const n = on ? designs : 1;
                       // a + or − on another quantity picks that quantity too
                       const change = (next: number) => setConfig(c => ({ ...c, qty: q, variants: Math.max(1, Math.min(max, next)) }));

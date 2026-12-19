@@ -64,7 +64,8 @@ export const VARIANT_PCS = 500;
 /** Days (calendar) from the order to the artwork approval within which the dispatch time is guaranteed. */
 export const APPROVAL_DAYS = 5;
 /** The most designs one order line can have, whatever the quantity. */
-export const MAX_VARIANTS = 20;
+/** Variants (designs) on one line: as many as the customer wants, up to this safety cap. */
+export const MAX_VARIANTS = 100;
 
 /**
  * Order rules set in Admin → Prices & sizes: the quantities on offer, the ± pieces allowance, the dispatch time,
@@ -77,8 +78,6 @@ export const DEFAULT_RULES: ShopRules = {
   variantPcs: VARIANT_PCS, approvalDays: APPROVAL_DAYS,
 };
 
-/** The most designs a quantity can be split into: one for every `variantPcs` pieces (at least 1). */
-export const maxVariants = (qty: number, variantPcs: number) => Math.max(1, Math.min(MAX_VARIANTS, Math.floor(qty / Math.max(1, variantPcs))));
 /** The designs of an order line: 1 when not given. */
 export const variantsOf = (c: { variants?: number | null }) => Math.max(1, Math.floor(c.variants ?? 1));
 
