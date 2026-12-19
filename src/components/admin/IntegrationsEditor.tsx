@@ -62,8 +62,8 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
     <div className="grid gap-6">
       {!initial.secretReady && (
         <p role="alert" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold">
-          The server has no SETTINGS_SECRET yet, so keys can&rsquo;t be saved. Add SETTINGS_SECRET (a random value of at least 32 characters)
-          to the server&rsquo;s environment, restart it, then come back here.
+          The site has no SETTINGS_SECRET yet, so keys can&rsquo;t be saved. Add SETTINGS_SECRET (a random value of at least 32 characters)
+          to the site&rsquo;s environment, restart it, then come back here.
         </p>
       )}
 

@@ -77,7 +77,7 @@ export async function saveLiveSnapshot(by: string): Promise<LiveSnapshot> {
  */
 export async function pingLiveSite(): Promise<{ ok: boolean; reason?: string }> {
   const url = liveSiteUrl(), secret = process.env.LIVE_REFRESH_SECRET;
-  if (!url || !secret) return { ok: false, reason: "LIVE_SITE_URL or LIVE_REFRESH_SECRET is not set on this server." };
+  if (!url || !secret) return { ok: false, reason: "LIVE_SITE_URL or LIVE_REFRESH_SECRET is not set on this site." };
   try {
     const r = await fetch(`${url}/api/v1/live-refresh`, { method: "POST", headers: { "x-live-refresh": secret }, signal: AbortSignal.timeout(60_000) });
     return r.ok ? { ok: true } : { ok: false, reason: `the live site answered ${r.status}` };

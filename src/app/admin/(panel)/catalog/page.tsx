@@ -15,7 +15,7 @@ export default async function CatalogPage() {
       <PageHeader eyebrow="Shop" title="Prices & sizes"
         intro={live.isSample
           ? "The shop is still using the sample price list. Save the real prices as a draft, preview them in the designer, then publish."
-          : "Every quote in the designer, every cart and every order is priced on the server from the published list. Saved changes stay a draft until you publish them."} />
+          : "Every quote in the designer, every cart and every order is priced on the site from the published list. Saved changes stay a draft until you publish them."} />
       <StagingBar target="pricing" drafted={drafted} />
       <PricingForm initial={pricing} />
     </>

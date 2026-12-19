@@ -74,7 +74,7 @@ export default async function LivePage() {
           <p className="meta mt-4">Orders, sample kit requests and the OTP on the live website stay as they are today. If the live website can&rsquo;t be reached, it picks the changes up by itself within 15 minutes.</p>
           {!ready && (
             <p className="mt-4 rounded-xl border-2 border-ink bg-pink-tint p-3 text-[14px] font-bold">
-              Not connected yet: this server needs LIVE_SITE_URL and LIVE_REFRESH_SECRET (at least 32 characters), and the live website needs LIVE_SOURCE_URL and the same LIVE_REFRESH_SECRET.
+              Not connected yet: this site needs LIVE_SITE_URL and LIVE_REFRESH_SECRET (at least 32 characters), and the live website needs LIVE_SOURCE_URL and the same LIVE_REFRESH_SECRET.
             </p>
           )}
         </Card>

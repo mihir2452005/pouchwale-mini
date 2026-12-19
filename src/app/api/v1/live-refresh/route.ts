@@ -10,7 +10,7 @@ import { json, route } from "@/server/http";
  */
 export const POST = route(async req => {
   await connection();
-  if (!isLiveMirror()) return json({ error: { code: "not_live_site", message: "This server is not set up as the live site." } }, { status: 404 });
+  if (!isLiveMirror()) return json({ error: { code: "not_live_site", message: "This site is not set up as the live site." } }, { status: 404 });
   if (!refreshSecretOk(req.headers.get("x-live-refresh"))) return json({ error: { code: "forbidden", message: "Wrong refresh secret." } }, { status: 403 });
   // expire: 0 = the next visit waits for the fresh copy instead of seeing the old one once more
   revalidateTag(TAGS.content, { expire: 0 });

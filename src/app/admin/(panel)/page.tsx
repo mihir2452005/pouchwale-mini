@@ -49,7 +49,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader eyebrow={`Hello, ${admin.name.split(" ")[0]}`} title="Dashboard"
-        intro="Cancelled orders are left out of sales. Visits are counted anonymously on our own server."
+        intro="Cancelled orders are left out of sales. Visits are counted anonymously on our own site."
         actions={
           <div role="group" aria-label="Period" className="flex rounded-full border-2 border-ink bg-white p-[3px]">
             {RANGES.map(d => (

@@ -12,7 +12,7 @@ function key() {
   const s = process.env.SETTINGS_SECRET;
   if (!s || s.length < 32) {
     throw new AppError(500, "settings_secret_missing",
-      "SETTINGS_SECRET is not set on the server (at least 32 characters). Add it to the environment, restart, then save the keys again.");
+      "SETTINGS_SECRET is not set on the site (at least 32 characters). Add it to the environment, restart, then save the keys again.");
   }
   return createHash("sha256").update(s).digest();
 }

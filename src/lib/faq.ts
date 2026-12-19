@@ -16,7 +16,7 @@ export const FAQ = [
   ["Do I need artwork before paying?", "No. You upload it after payment: right after paying, or later in Your orders. Uploading is not approval — our artwork team checks every file before printing.", "artwork"],
   ["Is the 3D preview exact?", "It is illustrative. Screens cannot promise an exact colour match, and printed shades can differ slightly.", "artwork"],
   ["What is the difference between matte and gloss?", "They are different materials with different prices. Matte is soft and glare-free. Gloss is bright and shiny.", "ordering"],
-  ["How do I pay?", "Online with Razorpay — UPI, cards or netbanking. Your order is marked paid only after our server verifies the payment.", "payment"],
+  ["How do I pay?", "Online with Razorpay — UPI, cards or netbanking. Your order is marked paid only after our site verifies the payment.", "payment"],
   ["How do I log in?", "With your mobile number and a one-time password (OTP). No passwords to remember.", "payment"],
   ["Can I cancel?", "You can ask us to cancel, but there is no refund on cancellation.", "ordering"],
 ] as const satisfies readonly (readonly [string, string, FaqTopic])[];
