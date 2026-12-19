@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { PRODUCTS, FINISHES, SIZES, maxVariants, variantsOf, type Config } from "./catalog";
+import { PRODUCTS, FINISHES, SIZES, MAX_VARIANTS, type Config } from "./catalog";
 import { getPricing, priceKey } from "@/server/site";
 import { ShopError } from "@/server/messages";
 
@@ -17,7 +17,7 @@ export const ConfigSchema = z.object({
   // one of the quantities on offer (Admin → Prices & sizes); checked against the live list in priceFor
   qty: z.number().int().min(1).max(1_000_000),
   // how many designs the pieces are split into (one per Admin → Prices & sizes → pieces per design); same price
-  variants: z.number().int().min(1).max(100).optional(),
+  variants: z.number().int().min(1).max(MAX_VARIANTS).optional(),
 });
 
 export type Quote = {
@@ -30,7 +30,6 @@ export async function priceFor(input: unknown): Promise<Quote> {
   const p = await getPricing();
   const perPiece = p.perPiece[priceKey(c)];
   if (!p.quantities.includes(c.qty) || !perPiece) throw new ShopError("qtyGone");
-  if (variantsOf(c) > maxVariants(c.qty, p.variantPcs)) throw new ShopError("tooManyDesigns", { max: maxVariants(c.qty, p.variantPcs) });
   const subtotal = perPiece * c.qty;
   const gst = Math.round((subtotal * p.gstRate) / 100) * 100; // rounded to whole rupees (to confirm with accountant)
   const total = subtotal + gst + p.shippingPaise;

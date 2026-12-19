@@ -29,7 +29,7 @@ export default function CartDrawer() {
   const path = usePathname();
   const still = useReducedMotion();
   const { items, remove, ready, keepQuantities } = useCart();
-  const { quantities, variantPcs } = useRules();
+  const { quantities } = useRules();
   const [fetched, setFetched] = useState<{ for: string; quote: CartQuote } | null>(null);
   const [failed, setFailed] = useState(false);
   const [, start] = useTransition();
@@ -41,7 +41,7 @@ export default function CartDrawer() {
   const count = ready ? items.length : 0;
 
   // lines for a quantity no longer offered can't be priced: take them out (this panel is on every page)
-  useEffect(() => { if (ready) keepQuantities(quantities, variantPcs); }, [ready, sig, quantities, variantPcs, keepQuantities]);
+  useEffect(() => { if (ready) keepQuantities(quantities); }, [ready, sig, quantities, keepQuantities]);
 
   useEffect(() => {
     if (!open || !ready || !items.length) return;
