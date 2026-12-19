@@ -17,6 +17,7 @@ import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
 import { isPhoneVerified } from "@/server/otp";
 import { artworkPass } from "@/server/artwork";
+import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -80,7 +81,9 @@ async function placeOrderHere(input: unknown) {
     const pay = await getPaymentConfig();
     if (!pay) {
       const order = await createOrder(data, "demo_unpaid");
+      const link = await adminLink(`/admin/orders/${order.code}`);
       after(() => trackStep("order_placed", false));
+      after(() => tellTeam("orders", orderMail(order, link)));
       return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
     }
     const order = await createOrder(data, "pending");
@@ -126,7 +129,12 @@ async function confirmPaymentHere(input: unknown) {
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
     const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");
-    if (changed) after(() => trackStep("order_placed", false));
+    if (changed) {
+      // the team hears about an online order once it is paid (the webhook sends it instead if it gets there first)
+      const link = await adminLink(`/admin/orders/${changed.code}`);
+      after(() => trackStep("order_placed", false));
+      after(() => tellTeam("orders", orderMail(changed, link)));
+    }
     // a pass for this browser to send the artwork from the thank-you screen without signing in
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
   } catch (err) {
