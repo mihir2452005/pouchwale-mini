@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, RotateCcw } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
@@ -10,7 +10,7 @@ import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider"
 import { trackOrder } from "@/app/actions";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-type Tracking = NonNullable<Awaited<ReturnType<typeof trackOrder>>>;
+export type Tracking = NonNullable<Awaited<ReturnType<typeof trackOrder>>>;
 /** Order status (Admin → Orders) → which of the five tracker stages is reached. "Quality checked" has no status of its own. */
 const STAGE_OF: Record<string, number> = {
   placed: 0, artwork_pending: 0, artwork_approved: 1, in_production: 2, dispatched: 4, delivered: 4,
@@ -24,7 +24,19 @@ function workingDaysSince(from: Date, now: number, days: number) {
 }
 
 /** One order: what was bought, reorder, and its tracking, opened in place instead of on another page. */
-export default function OrderCard({ order, defaultOpen = false }: { order: DemoOrder; defaultOpen?: boolean }) {
+export default function OrderCard({ order, defaultOpen = false, tracking: given, placedLine, badge, stageLabel, children }: {
+  order: DemoOrder; defaultOpen?: boolean;
+  /** Your orders: the status is already known from the server, so it isn't fetched again */
+  tracking?: Tracking;
+  /** replaces the "Placed … · Paid …" line */
+  placedLine?: string;
+  /** replaces the stage name beside the order number (e.g. when the order isn't paid yet) */
+  stageLabel?: string;
+  /** shown beside the order number, e.g. "Payment due" */
+  badge?: ReactNode;
+  /** more detail, shown under the tracker when the card is open */
+  children?: ReactNode;
+}) {
   const { add } = useCart();
   // stage names and notes from Admin → Website content → Order tracking
   const { tracking } = useContent();
@@ -35,12 +47,14 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
   const [open, setOpen] = useState(defaultOpen);
   const [now] = useState(() => Date.now());
   // live status from the server, refreshed whenever the tracker is opened
-  const [live, setLive] = useState<Tracking | null>(null);
+  const [fetched, setLive] = useState<Tracking | null>(null);
+  const live = given ?? fetched;
   useEffect(() => {
+    if (given) return;
     let gone = false;
     trackOrder({ code: order.id, mobile: order.mobile }).then(t => { if (!gone && t) setLive(t); });
     return () => { gone = true; };
-  }, [order.id, order.mobile, open]);
+  }, [order.id, order.mobile, open, given]);
   const cancelled = live?.status === "cancelled";
   const CURRENT = STAGE_OF[live?.status ?? "placed"] ?? 0;
   const placedAt = new Date(order.placedAt);
@@ -57,11 +71,12 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-3">
             <span className="h-display text-[30px]">{order.id}</span>
-            <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : STAGES[CURRENT].title}</span>
+            <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : stageLabel ?? STAGES[CURRENT].title}</span>
+            {badge}
           </p>
           <p className="mt-3 text-[16px] font-bold">{order.items.map(describe).join(" + ")}</p>
           <p className="meta mt-1">
-            {fill(tracking.placed, { date: placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), total: inr(order.total) })}
+            {placedLine ?? fill(tracking.placed, { date: placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), total: inr(order.total) })}
             {!cancelled && (dueBy ? fill(tracking.dueBy, { date: fmtDate(dueBy) }) : fill(tracking.dueAfter))}
           </p>
         </div>
@@ -136,6 +151,7 @@ export default function OrderCard({ order, defaultOpen = false }: { order: DemoO
                 {tracking.demoNote && <p className="meta mt-3">{tracking.demoNote}</p>}
               </div>
             </div>
+            {children && <div className="border-t-2 border-ink p-6 md:p-8">{children}</div>}
           </motion.div>
         )}
       </AnimatePresence>

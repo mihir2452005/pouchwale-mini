@@ -12,7 +12,10 @@ const nextConfig: NextConfig = {
   async redirects() {
     const to = (source: string, destination: string) => ({ source, destination, permanent: false });
     return [
-      ...["/shop", "/guide", "/help", "/contact", "/about", "/account", "/track"].map(s => to(s, "/")),
+      ...["/shop", "/guide", "/help", "/contact", "/about"].map(s => to(s, "/")),
+      // "Your orders" lives at /account (the person button)
+      to("/track", "/account"),
+      to("/orders", "/account"),
       to("/order", "/#order"),
       to("/configure", "/#order"),
       to("/checkout", "/#checkout"),

@@ -18,6 +18,7 @@ import { isContentKey, parseSection } from "@/content/validate";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
+import { newRequestCode } from "@/server/customer";
 import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getOtpConfig, getPaymentConfig, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -316,6 +317,44 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
         { status: v.status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
     });
+    return {};
+  });
+}
+
+/**
+ * Asks the customer to pay an extra amount on an order (for example the extra pieces made within ±tolerance).
+ * The customer sees it in "Your orders" on the shop and pays it there with Razorpay.
+ */
+export async function createPaymentRequest(orderId: string, data: unknown): Promise<Result<{ code: string }>> {
+  return act("orders.update", async admin => {
+    const v = z.object({
+      amount: z.number({ error: "Enter the amount in rupees." }).int().min(100, "The amount is at least ₹1.").max(100_000_000, "That amount is too large."),
+      reason: z.string().trim().min(3, "Say what the payment is for.").max(300, "Keep the reason under 300 characters."),
+      extraPieces: z.number().int().min(1).max(1_000_000).nullable(),
+    }).parse(data);
+    const db = getDb();
+    const [order] = await db.select({ id: schema.orders.id, code: schema.orders.code, status: schema.orders.status })
+      .from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).limit(1);
+    if (!order) throw notFound("No such order.");
+    if (order.status === "cancelled") throw badRequest("This order is cancelled.");
+    const code = newRequestCode();
+    await db.transaction(async tx => {
+      await tx.insert(schema.paymentRequests).values({ code, orderId: order.id, amount: v.amount, reason: v.reason, extraPieces: v.extraPieces, createdBy: admin.id });
+      await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `Asked the customer to pay ${(v.amount / 100).toLocaleString("en-IN")} rupees (${code}): ${v.reason}`, actorId: admin.id });
+    });
+    await audit(admin, "payment_request.create", order.code, undefined, { code, ...v });
+    return { code };
+  });
+}
+
+/** Withdraws a request the customer hasn't paid. */
+export async function cancelPaymentRequest(id: string): Promise<Result> {
+  return act("orders.update", async admin => {
+    const r = schema.paymentRequests;
+    const [req] = await getDb().update(r).set({ status: "cancelled", updatedAt: new Date() })
+      .where(and(eq(r.id, z.uuid().parse(id)), eq(r.status, "open"))).returning();
+    if (!req) throw badRequest("Only an unpaid request can be withdrawn.");
+    await audit(admin, "payment_request.cancel", req.code, { status: "open" }, { status: "cancelled" });
     return {};
   });
 }

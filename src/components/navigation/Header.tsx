@@ -98,7 +98,7 @@ export default function Header() {
     </button>
   );
   const orders = (tone: string) => (
-    <Link href="/#checkout" onClick={jump("checkout")} aria-label={nav.ordersLabel} className={`grid h-11 w-11 place-items-center rounded-full transition-colors ${tone}`}>
+    <Link href="/account" aria-label={nav.ordersLabel} className={`grid h-11 w-11 place-items-center rounded-full transition-colors ${tone}`}>
       <UserRound size={22} strokeWidth={2.4} aria-hidden />
     </Link>
   );

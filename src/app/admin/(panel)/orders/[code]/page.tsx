@@ -9,6 +9,7 @@ import { ORDER_STATUSES } from "@/server/db/schema";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { OrderEditor } from "@/components/admin/OrderEditor";
+import { PaymentRequests } from "@/components/admin/PaymentRequests";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -22,7 +23,10 @@ async function load(code: string) {
 
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
   const admin = await requireAdminPage("orders.view");
-  const { order: o, events, customer } = await load((await params).code);
+  const { order: o, events, customer, requests } = await load((await params).code);
+  // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
+  const first = o.items[0];
+  const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 py-1.5"><dt className="text-fg2 font-semibold">{k}</dt><dd className="text-right font-bold">{v}</dd></div>;
 
   return (
@@ -72,6 +76,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <p className="font-bold">{o.city ? `${o.city} · ` : ""}PIN {o.pincode}</p>
             {o.gstin && <p className="mt-2 text-[14px]"><span className="font-extrabold">GST number</span> {o.gstin}</p>}
             {customer && can(admin, "customers.view") && <Link href={`/admin/customers/${customer.id}`} className="link-line mt-3 inline-block font-bold">Customer profile</Link>}
+          </Card>
+          <Card>
+            <h2 className="pw-h4">Ask the customer to pay</h2>
+            <p className="meta mb-4 mt-1">For extra pieces made or anything else due. The customer pays it in Your orders on the shop.</p>
+            <PaymentRequests orderId={o.id} orderCode={o.code} mobile={o.mobile} name={o.contactName} perPieceWithGst={perPieceWithGst}
+              requests={requests} canEdit={can(admin, "orders.update")} cancelled={o.status === "cancelled"} />
           </Card>
           <Card>
             <h2 className="pw-h4 mb-4">Update</h2>
