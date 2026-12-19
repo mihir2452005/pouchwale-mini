@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "locomotive-scroll/locomotive-scroll.css";
 
 /* "How it works" layout modes: hz = pinned horizontal story (wide screens, motion allowed), vt = vertical stack */
 @custom-variant hz {
@@ -303,3 +302,7 @@ html.motion-ok [data-reveal] { visibility: hidden; }
 @keyframes pw-marquee { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .pw-marquee { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .seal-spin { animation: none; } }
+
+/* a full-screen overlay is open (menu, cart, checkout, legal): the page holds still under it */
+html { scrollbar-gutter: stable; } /* the scrollbar's room stays put, so nothing shifts sideways when it hides */
+html.scroll-locked { overflow: hidden; }

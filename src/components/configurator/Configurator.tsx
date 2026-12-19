@@ -126,7 +126,7 @@ export default function Configurator() {
         </ol>
 
         {/* the step's options are sized to the screen height so every step fits without scrolling; on a very short screen the box can still be swiped */}
-        <div ref={panel} data-lenis-prevent className="relative -mx-2 mt-[min(16px,2svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden [@media(pointer:fine)]:overscroll-contain px-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mt-[min(26px,2.8svh)]">
+        <div ref={panel} data-scroll-box className="relative -mx-2 mt-[min(16px,2svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mt-[min(26px,2.8svh)]">
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
               key={step} custom={dir}

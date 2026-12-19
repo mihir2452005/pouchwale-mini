@@ -116,7 +116,7 @@ export default function Checkout() {
   }, [open]);
 
   return (
-    <section id="checkout" ref={panel} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} data-lenis-prevent inert={!open}
+    <section id="checkout" ref={panel} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} data-scroll-box inert={!open}
       className={`fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-white outline-none transition-[transform,visibility] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "visible translate-y-0" : "invisible translate-y-full"}`}>
       {built && <>
       <div className="sticky top-0 z-10 border-b-2 border-ink bg-white">

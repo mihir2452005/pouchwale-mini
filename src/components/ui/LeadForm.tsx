@@ -59,7 +59,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
     if (!field) return;
     const label = form.current?.querySelector(`label[for="${field.id}"]`) ?? field;
     // the form scrolls inside its slide: bring the field into view there, without moving the page
-    const box = label.closest<HTMLElement>("[data-lenis-prevent]");
+    const box = label.closest<HTMLElement>("[data-scroll-box]");
     if (box) box.scrollTo({ top: box.scrollTop + label.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: "smooth" });
     else {
       const top = label.getBoundingClientRect().top;
