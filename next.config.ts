@@ -32,7 +32,10 @@ const nextConfig: NextConfig = {
   },
   // The site is one page of three slides now; old addresses still land on the right slide.
   async redirects() {
-    const to = (source: string, destination: string) => ({ source, destination, permanent: false });
+    // Permanent (308) on the launched shop, so links to old addresses pass their search value on;
+    // temporary elsewhere, so a test copy never teaches browsers a redirect it might later drop.
+    const permanent = process.env.SITE_INDEXABLE === "true";
+    const to = (source: string, destination: string) => ({ source, destination, permanent });
     return [
       ...["/shop", "/guide", "/help", "/contact", "/about"].map(s => to(s, "/")),
       // "Your orders" lives at /account (the person button)
@@ -44,7 +47,7 @@ const nextConfig: NextConfig = {
       to("/cart", "/#checkout"),
       to("/sample", "/#sample-kit"),
       // policies open as a panel over the page
-      { source: "/legal", has: [{ type: "query", key: "doc", value: "(?<doc>privacy|cookies|terms)" }], destination: "/?legal=:doc", permanent: false },
+      { source: "/legal", has: [{ type: "query", key: "doc", value: "(?<doc>privacy|cookies|terms)" }], destination: "/?legal=:doc", permanent },
       to("/legal", "/?legal=privacy"),
       to("/privacy", "/?legal=privacy"),
       to("/cookies", "/?legal=cookies"),

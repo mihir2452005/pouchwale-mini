@@ -94,6 +94,10 @@ export default function Checkout() {
   // the panel: lock the page behind it, Escape closes it, and focus goes in and comes back out
   const open = useCheckoutOpen();
   const panel = useRef<HTMLElement>(null);
+  // the panel's contents are built the first time it opens (and kept after), so the closed panel's
+  // headings and form labels are not part of the page that search engines read
+  const [built, setBuilt] = useState(false);
+  if (open && !built) setBuilt(true);
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
@@ -114,6 +118,7 @@ export default function Checkout() {
   return (
     <section id="checkout" ref={panel} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} data-lenis-prevent inert={!open}
       className={`fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-white outline-none transition-[transform,visibility] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "visible translate-y-0" : "invisible translate-y-full"}`}>
+      {built && <>
       <div className="sticky top-0 z-10 border-b-2 border-ink bg-white">
         <div className="container-pw flex h-[64px] items-center justify-between gap-4">
           <button type="button" onClick={() => scrollToId("order")} className="link-action"><ArrowLeft size={18} strokeWidth={2.6} aria-hidden /> {t.backLabel}</button>
@@ -250,6 +255,7 @@ export default function Checkout() {
         </aside>
       </div>
       )}
+      </>}
     </section>
   );
 }
