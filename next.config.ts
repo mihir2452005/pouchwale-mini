@@ -8,6 +8,28 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // server-only packages used by the backend (database, Excel downloads)
   serverExternalPackages: ["exceljs", "pg"],
+  // don't tell visitors which framework serves the site
+  poweredByHeader: false,
+  // Security headers on every page, file and API answer (both sites are HTTPS-only on Render).
+  async headers() {
+    // HTTPS-only rules apply on the internet; a developer's computer serves plain http://localhost
+    const prod = process.env.NODE_ENV === "production";
+    return [{
+      source: "/:path*",
+      headers: [
+        // browsers only ever use HTTPS for this site, for 2 years (http:// is already redirected by Render)
+        ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        // no other site may show these pages in a frame (the admin's own preview still can)
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'${prod ? "; upgrade-insecure-requests" : ""}` },
+        // other sites only learn "pouchwale-mini.onrender.com", never the page or its query
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+        { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+      ],
+    }];
+  },
   // The site is one page of three slides now; old addresses still land on the right slide.
   async redirects() {
     const to = (source: string, destination: string) => ({ source, destination, permanent: false });

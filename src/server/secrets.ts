@@ -1,5 +1,5 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { AppError } from "./errors";
 
 /**
@@ -39,26 +39,32 @@ export function decryptSecret(sealed: string) {
 }
 
 /**
- * Short-lived signed tokens (HMAC-SHA256, key derived from SETTINGS_SECRET), e.g. "an OTP was sent to this mobile"
- * and "this mobile was verified". `purpose` keeps one kind of token from being used as another. Returns null if
- * the token was changed, is for another purpose, or has expired.
+ * Short-lived sealed tokens, e.g. "an OTP was sent to this mobile", "this mobile was verified" and the customer's
+ * login cookie. Sealed with AES-256-GCM (key derived from SETTINGS_SECRET and the purpose), so the browser can
+ * neither read what's inside (mobile number, OTP transaction) nor change it. `purpose` keeps one kind of token from
+ * being used as another. Returns null if the token was changed, is for another purpose, or has expired.
+ * Format: "t2.<iv>.<ciphertext>.<tag>" (base64url).
  */
-const hmacKey = (purpose: string) => createHash("sha256").update(`token:${purpose}:`).update(key()).digest();
+const tokenKey = (purpose: string) => createHash("sha256").update(`token:${purpose}:`).update(key()).digest();
 
 export function signToken(purpose: string, payload: Record<string, unknown>, ttlSeconds: number) {
-  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + ttlSeconds * 1000 })).toString("base64url");
-  return `${body}.${createHmac("sha256", hmacKey(purpose)).update(body).digest("base64url")}`;
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", tokenKey(purpose), iv);
+  c.setAAD(Buffer.from(purpose));
+  const data = Buffer.concat([c.update(JSON.stringify({ ...payload, exp: Date.now() + ttlSeconds * 1000 }), "utf8"), c.final()]);
+  return ["t2", iv.toString("base64url"), data.toString("base64url"), c.getAuthTag().toString("base64url")].join(".");
 }
 
 export function openToken<T extends Record<string, unknown>>(purpose: string, token: string | null | undefined): T | null {
   if (!token || token.length > 2000) return null;
-  const [body, sig] = token.split(".");
-  if (!body || !sig) return null;
-  const want = createHmac("sha256", hmacKey(purpose)).update(body).digest();
-  const got = Buffer.from(sig, "base64url");
-  if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+  const [v, iv, data, tag] = token.split(".");
+  if (v !== "t2" || !iv || !data || !tag) return null;
   try {
-    const data = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T & { exp: number };
-    return typeof data.exp === "number" && data.exp > Date.now() ? data : null;
+    const d = createDecipheriv("aes-256-gcm", tokenKey(purpose), Buffer.from(iv, "base64url"));
+    d.setAAD(Buffer.from(purpose));
+    d.setAuthTag(Buffer.from(tag, "base64url"));
+    const plain = Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
+    const out = JSON.parse(plain) as T & { exp: number };
+    return typeof out.exp === "number" && out.exp > Date.now() ? out : null;
   } catch { return null; }
 }

@@ -108,6 +108,22 @@ The person button in the shop's header opens `/account`.
 - Every word on the page is in Website content → Your orders.
 - The live website, which has no database, lists only the orders placed from that browser.
 
+## Security and encryption
+
+- **In transit:** both sites are HTTPS only. Render redirects http:// to https://, and the site tells browsers, through HSTS, to use only HTTPS for 2 years. The API, the Razorpay webhook and the live-site sync all travel over HTTPS.
+- **Headers on every answer:**
+  - no MIME sniffing
+  - no framing by other sites
+  - a strict referrer policy
+  - camera, microphone and location turned off
+  - the server no longer names its framework
+- **Passwords:** admin passwords are stored only as scrypt hashes.
+- **Sessions and API keys:** stored only as SHA-256 hashes of random tokens. A copy of the database can't be used to log in or call the API.
+- **Provider keys:** Razorpay and miniOrange secrets are encrypted with AES-256-GCM before they're saved. The key comes from `SETTINGS_SECRET` in the environment, never from the database.
+- **Customer and OTP tokens:** the customer login cookie and the OTP tokens are sealed with AES-256-GCM. The browser can't read the mobile number inside them or change it. They're httpOnly, Secure and SameSite=Lax.
+- **Payments:** a payment counts only after the Razorpay signature checks out, and webhooks need the HMAC signature. Card and UPI details never reach this server.
+- **Database:** the replica talks to Postgres over Render's private network. External connection strings use TLS.
+
 ## API v1
 
 | Endpoint | Access |
