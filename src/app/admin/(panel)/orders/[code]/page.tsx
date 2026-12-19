@@ -10,6 +10,7 @@ import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
+import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -70,12 +71,10 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
         <div className="grid content-start gap-6">
           <Card>
             <h2 className="pw-h4">Deliver to</h2>
-            <p className="mt-3 font-extrabold">{o.contactName}</p>
-            <p className="font-semibold">{o.mobile}</p>
-            <p className="mt-2 whitespace-pre-line">{o.address}</p>
-            <p className="font-bold">{o.city ? `${o.city} · ` : ""}PIN {o.pincode}</p>
-            {o.gstin && <p className="mt-2 text-[14px]"><span className="font-extrabold">GST number</span> {o.gstin}</p>}
-            {customer && can(admin, "customers.view") && <Link href={`/admin/customers/${customer.id}`} className="link-line mt-3 inline-block font-bold">Customer profile</Link>}
+            <OrderDetails id={o.id} canEdit={can(admin, "orders.update")}
+              initial={{ contactName: o.contactName, mobile: o.mobile, address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "" }}>
+              {customer && can(admin, "customers.view") && <Link href={`/admin/customers/${customer.id}`} className="link-line font-bold">Customer profile</Link>}
+            </OrderDetails>
           </Card>
           <Card>
             <h2 className="pw-h4">Ask the customer to pay</h2>
@@ -88,6 +87,14 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <OrderEditor id={o.id} statuses={ORDER_STATUSES} canEdit={can(admin, "orders.update")}
               initial={{ status: o.status, courier: o.courier ?? "", awb: o.awb ?? "", internalNotes: o.internalNotes ?? "" }} />
           </Card>
+          {can(admin, "orders.update") && (
+            <Card>
+              <h2 className="pw-h4 mb-4">{o.status === "cancelled" ? "Cancelled" : "Cancel order"}</h2>
+              {o.status === "cancelled"
+                ? <p className="text-[15px] font-semibold">This order is cancelled. To reopen it, pick another Status in Update and save.</p>
+                : <CancelOrder id={o.id} code={o.code} paid={o.paymentStatus === "paid"} total={inr(o.total)} />}
+            </Card>
+          )}
         </div>
       </div>
     </>

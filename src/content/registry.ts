@@ -321,6 +321,8 @@ export const CONTENT = {
       ], { fixedCount: true }),
       dispatchBy: text("“Dispatch by” label", "Dispatch by"),
       placed: text("Order line", "Placed {date} · Paid {total}", "{date} and {total} are filled in."),
+      placedUnpaid: text("Order line: not paid online", "Placed {date} · {total} · Not paid online", "{date} and {total} are filled in."),
+      notPaid: text("Badge: not paid online", "Not paid online"),
       dueBy: text("Order line: dispatch date", " · Dispatch by {date}"),
       dueAfter: text("Order line: before artwork approval", " · Dispatch {days} working days after artwork approval"),
       reorder: text("Reorder button", "Reorder"),

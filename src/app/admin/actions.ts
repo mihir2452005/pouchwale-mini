@@ -19,6 +19,8 @@ import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
 import { newRequestCode } from "@/server/customer";
+import { upsertCustomer } from "@/server/store";
+import { isValidGstin } from "@/lib/gstin";
 import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getOtpConfig, getPaymentConfig, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -316,6 +318,56 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       await audit(admin, "order.update", before.code,
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
         { status: v.status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
+    });
+    return {};
+  });
+}
+
+/**
+ * Cancels an order with a reason the team keeps in the history. Unpaid extra-payment requests on it are withdrawn.
+ * No money is moved here: a paid order is refunded from the Razorpay dashboard.
+ */
+export async function cancelOrder(id: string, data: unknown): Promise<Result> {
+  return act("orders.update", async admin => {
+    const v = z.object({ reason: z.string().trim().min(3, "Write why the order is cancelled.").max(500) }).parse(data);
+    await getDb().transaction(async tx => {
+      const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound("No such order.");
+      if (before.status === "cancelled") throw badRequest("This order is already cancelled.");
+      await tx.update(schema.orders).set({ status: "cancelled", updatedAt: new Date() }).where(eq(schema.orders.id, id));
+      await tx.insert(schema.orderEvents).values({ orderId: id, status: "cancelled", note: `Cancelled by the team: ${v.reason}`, actorId: admin.id });
+      const r = schema.paymentRequests;
+      const withdrawn = await tx.update(r).set({ status: "cancelled", updatedAt: new Date() })
+        .where(and(eq(r.orderId, id), eq(r.status, "open"))).returning({ code: r.code });
+      await audit(admin, "order.cancel", before.code, { status: before.status },
+        { status: "cancelled", reason: v.reason, withdrawnRequests: withdrawn.map(w => w.code) });
+    });
+    return {};
+  });
+}
+
+/** Changes who the order is for and where it goes. A new mobile moves the order to that customer (made if new). */
+export async function updateOrderDetails(id: string, data: unknown): Promise<Result> {
+  return act("orders.update", async admin => {
+    const v = z.object({
+      contactName: z.string().trim().min(2, "Enter the name or brand name.").max(160),
+      mobile: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number starting with 6, 7, 8 or 9."),
+      address: z.string().trim().min(10, "Enter the full address (at least 10 characters).").max(600),
+      city: z.string().trim().min(2, "Enter the city.").max(120),
+      pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit pincode."),
+      gstin: z.string().trim().toUpperCase().refine(s => s === "" || isValidGstin(s), "That GST number isn't valid."),
+    }).parse(data);
+    await getDb().transaction(async tx => {
+      const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound("No such order.");
+      const old = { contactName: before.contactName, mobile: before.mobile, address: before.address, city: before.city, pincode: before.pincode, gstin: before.gstin ?? "" };
+      const changed = (Object.keys(old) as (keyof typeof old)[]).filter(k => old[k] !== v[k]);
+      if (!changed.length) throw badRequest("Nothing was changed.");
+      const customerId = v.mobile !== before.mobile ? await upsertCustomer(tx, v.mobile, v.contactName, "order") : before.customerId;
+      await tx.update(schema.orders).set({ ...v, gstin: v.gstin || null, customerId, updatedAt: new Date() }).where(eq(schema.orders.id, id));
+      const LABEL = { contactName: "name", mobile: "mobile", address: "address", city: "city", pincode: "pincode", gstin: "GST number" };
+      await tx.insert(schema.orderEvents).values({ orderId: id, status: before.status, note: `Details changed by the team: ${changed.map(k => LABEL[k]).join(", ")}`, actorId: admin.id });
+      await audit(admin, "order.details", before.code, Object.fromEntries(changed.map(k => [k, old[k]])), Object.fromEntries(changed.map(k => [k, v[k]])));
     });
     return {};
   });
