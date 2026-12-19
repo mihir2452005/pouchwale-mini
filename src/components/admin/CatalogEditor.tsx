@@ -83,9 +83,9 @@ export function PricingForm({ initial }: { initial: Initial }) {
           <label><span className="field-label">Approve artwork within (days of the order)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={approvalDays} onChange={e => setApprovalDays(e.target.value)} />
             <span className="meta mt-1 block">When the artwork is approved within this many days of the order, the dispatch time above is guaranteed and the customer sees a countdown marked &ldquo;Guaranteed&rdquo;. Approved later, the countdown is marked &ldquo;Estimated&rdquo;. Orders already approved keep their date. Shown as {"{approvalDays}"} in the website text.</span></label>
-          <label><span className="field-label">Pieces for each design</span>
+          <label><span className="field-label">Pieces for each variant</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={1000000} required value={variantPcs} onChange={e => setVariantPcs(e.target.value)} />
-            <span className="meta mt-1 block">Customers can split an order into one design for every this many pieces (500: 500 pcs = 1 design, 1,000 pcs = 2, 2,000 pcs = 4), at the same price. They upload one artwork for each design after paying. Shown as {"{variantPcs}"} in the website text.</span></label>
+            <span className="meta mt-1 block">Customers can split an order into one variant (design) for every this many pieces (500: 500 pcs = 1 variant, 1,000 pcs = 2, 2,000 pcs = 4), at the same price. They upload one artwork for each variant after paying. Shown as {"{variantPcs}"} in the website text.</span></label>
           <label><span className="field-label">Largest artwork file (MB)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={2000} required value={maxMb} onChange={e => setMaxMb(e.target.value)} />
             <span className="meta mt-1 block">The biggest file a customer can upload after paying. Files are kept in the website&apos;s database, so large files fill it quickly. Shown as {"{maxMb}"} in the website text.</span></label>

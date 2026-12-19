@@ -222,11 +222,11 @@ export async function finishUpload(code: string, pass: string | null | undefined
     const status = complete ? "artwork_pending" : order.status;
     await tx.update(schema.orders).set({ status, ...(complete ? { artworkFeedback: null } : {}), updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
     const list = files.map(f => `${f.name} (${mb(f.size)})`).join(", ");
-    const which = designs.length > 1 ? ` for design ${slot} of ${designs.length}` : "";
+    const which = designs.length > 1 ? ` for variant ${slot} of ${designs.length}` : "";
     const left = designs.length - designs.filter(d => sent.some(x => x.slot === d.slot)).length;
     await tx.insert(schema.orderEvents).values({
       orderId: order.id, status,
-      note: `${before > 0 ? "New version of the artwork" : "Artwork"}${which} uploaded by the customer: ${list}${complete ? "" : ` (${left} design${left === 1 ? "" : "s"} still to come)`}`,
+      note: `${before > 0 ? "New version of the artwork" : "Artwork"}${which} uploaded by the customer: ${list}${complete ? "" : ` (${left} variant${left === 1 ? "" : "s"} still to come)`}`,
     });
     return { submission, files, slot, designs: designs.length, complete, replaced: before > 0 };
   });
