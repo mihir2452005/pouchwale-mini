@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, CircleAlert, Lock, X } from "lucide-react";
+import { Check, CircleAlert, Lock } from "lucide-react";
 import { confirmPayment, placeOrder } from "@/app/actions";
 import { payWithRazorpay } from "./razorpay";
 import { useCart } from "@/store/cart";
-import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
-import { closeCheckout, useCheckoutOpen } from "@/store/ui";
+import { scrollToId } from "@/components/layout/SmoothScroll";
 import OrderCard from "@/components/account/OrderCard";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
@@ -21,8 +20,7 @@ type Started = Extract<Awaited<ReturnType<typeof placeOrder>>, { mode: "razorpay
 
 
 /**
- * Checkout: a full-screen panel that slides up over the page (from the cart, the account icon or any #checkout link),
- * so the three slides stay one screen each. What the customer types stays put if they close it and come back.
+ * Checkout, the end of the Order slide (id="checkout", so the cart drawer can jump straight here).
  * Once paid, the order and its tracking show right here.
  * Mobile login, delivery address and the four confirmations; the order moves only after the payment is verified on our server.
  */
@@ -59,7 +57,7 @@ export default function Checkout() {
     clear();
     setStarted(null);
     setPlacedId(r.id);
-    setTimeout(() => panel.current?.scrollTo({ top: 0, behavior: "smooth" }), 60);
+    setTimeout(() => scrollToId("checkout"), 60);
   };
 
   const pay = () => start(async () => {
@@ -89,38 +87,8 @@ export default function Checkout() {
     done(confirmed);
   });
 
-  // the panel: lock the page behind it, Escape closes it, and focus goes in and comes back out
-  const open = useCheckoutOpen();
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const before = document.activeElement as HTMLElement | null;
-    lockScroll(true);
-    panel.current?.scrollTo(0, 0);
-    const f = window.setTimeout(() => panel.current?.focus({ preventScroll: true }), 30);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeCheckout(); };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      clearTimeout(f);
-      document.removeEventListener("keydown", onKey);
-      lockScroll(false);
-      if (location.hash === "#checkout") history.replaceState(null, "", location.pathname + location.search);
-      before?.focus?.({ preventScroll: true });
-    };
-  }, [open]);
-
   return (
-    <section id="checkout" ref={panel} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} data-lenis-prevent inert={!open}
-      className={`fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-white outline-none transition-[transform,visibility] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "visible translate-y-0" : "invisible translate-y-full"}`}>
-      <div className="sticky top-0 z-10 border-b-2 border-ink bg-white">
-        <div className="container-pw flex h-[64px] items-center justify-between gap-4">
-          <button type="button" onClick={() => scrollToId("order")} className="link-action"><ArrowLeft size={18} strokeWidth={2.6} aria-hidden /> {t.backLabel}</button>
-          <button type="button" onClick={closeCheckout} aria-label={t.closeLabel}
-            className="grid h-11 w-11 place-items-center rounded-full border-2 border-ink bg-white transition-colors hover:bg-yellow">
-            <X size={20} strokeWidth={2.6} aria-hidden />
-          </button>
-        </div>
-      </div>
+    <section id="checkout" className="border-t-2 border-ink">
       <div className="border-b-2 border-ink bg-pink">
         <div className="container-pw pb-7 pt-8 md:pb-12 md:pt-14">
           <p className="chip !bg-yellow">{t.chip}</p>

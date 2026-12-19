@@ -96,15 +96,15 @@ export default function Hero() {
 
         {/* on one-column screens the pouch and the guarantee sticker come first */}
         <div className="min-w-0 max-[960px]:order-first min-[961px]:self-start">
-          {/* the pouch is the hero of the slide: large, lifted towards the top-right corner; it grows with the screen height */}
+          {/* the pouch sits behind the guarantee seal, lifted towards the top-right corner; it grows with the screen height */}
           <figure className="relative h-[min(330px,38svh)] sm:max-[960px]:h-[min(460px,46svh)] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:translate-x-[6%] lg:h-[min(620px,66svh)]">
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.92} rotY={0.32} turn={0}
               label={fill(hero.previewLabel, { product: product.name })} className="absolute inset-0" />
-            {/* the guarantee: a seal in the top-left corner, clear of the pouch */}
-            <div className="hero-seal absolute left-0 top-0 z-40 w-[30%] max-w-[110px] -rotate-[8deg] sm:w-[30%] sm:max-w-[160px] min-[961px]:-left-[12%] min-[961px]:top-6 lg:max-w-[170px]">
+            {/* the guarantee seal is the star of the slide: large, in front of the pouch's top-left corner; it grows with the screen height */}
+            <div className="hero-seal absolute -left-[2%] -top-[4%] z-40 w-[46%] max-w-[min(200px,24svh)] -rotate-[8deg] sm:max-w-[min(280px,30svh)] min-[961px]:-left-[14%] min-[961px]:top-0 min-[961px]:w-[52%] min-[961px]:max-w-[min(330px,40svh)] lg:max-w-[min(360px,42svh)]">
               <GuaranteeSeal className="block h-auto w-full" />
             </div>
           </figure>

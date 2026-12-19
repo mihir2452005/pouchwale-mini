@@ -10,10 +10,7 @@ const KIT_LOOK = [
   { icon: Ruler, tint: "bg-orange" },
 ];
 
-/**
- * Slide 2: the free sample kit, what is in it, and a short form to ask for one.
- * Exactly one screen tall under the top bar; on a screen too short for the whole form, the form scrolls inside its card.
- */
+/** Slide 2: the free sample kit, what is in it, and a short form to ask for one. */
 export default async function SampleKit() {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.sampleKit;
@@ -23,48 +20,45 @@ export default async function SampleKit() {
     { name: "name", label: t.nameLabel, autoComplete: "name" },
     { name: "phone", label: t.phoneLabel, type: "tel", autoComplete: "tel-national", otp: true },
     { name: "address", label: t.addressLabel, type: "textarea", autoComplete: "street-address", wide: true },
-    { name: "city", label: t.cityLabel, autoComplete: "address-level2", pair: true },
-    { name: "pincode", label: t.pincodeLabel, autoComplete: "postal-code", pair: true },
-    { name: "email", label: t.emailLabel, type: "email", autoComplete: "email" },
-    { name: "product", label: t.productLabel, optional: true, hint: fill(t.productHint) || undefined },
+    { name: "city", label: t.cityLabel, autoComplete: "address-level2" },
+    { name: "pincode", label: t.pincodeLabel, autoComplete: "postal-code" },
+    { name: "email", label: t.emailLabel, type: "email", autoComplete: "email", wide: true },
+    { name: "product", label: t.productLabel, optional: true, wide: true, hint: fill(t.productHint) || undefined },
   ];
   return (
-    <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-pink">
-      <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(16px,2svh)] py-[min(18px,2.2svh)] sm:gap-[min(28px,3svh)] sm:py-[min(36px,4svh)] lg:grid-cols-[0.82fr_1.18fr] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-12 xl:gap-16">
+    <section id="sample-kit" className="flex min-h-[calc(100svh-78px)] flex-col justify-center border-t-2 border-ink bg-pink">
+      <div className="container-pw grid gap-6 py-8 sm:gap-12 sm:py-16 md:py-20 lg:grid-cols-[1fr_1.05fr] lg:gap-16">
         <div className="min-w-0">
-          <p className="loud-chip bg-yellow [@media(max-height:760px)]:hidden">{t.chip}</p>
-          <h2 className="pw-mega mt-[min(20px,2svh)] !text-[clamp(30px,min(6.67vw,8.5svh),96px)] text-white [@media(max-height:760px)]:mt-0">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
-          <p className="mt-[min(22px,2.4svh)] hidden max-w-[48ch] text-[17px] font-bold leading-[1.45] text-white lg:block lg:text-[20px] [@media(max-height:820px)]:hidden">
+          <p className="loud-chip bg-yellow">{t.chip}</p>
+          <h2 className="pw-mega mt-3.5 text-white max-sm:!text-[40px] sm:mt-5">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
+          <p className="mt-3 max-w-[48ch] text-[16px] font-bold leading-[1.45] text-white sm:mt-6 sm:text-[19px] md:text-[20px]">
             {fill(t.lead)}
           </p>
 
-          <ul className="mt-[min(28px,2.6svh)] grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-1 max-sm:[@media(max-height:700px)]:hidden">
+          <ul className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-9 sm:grid-cols-1 sm:gap-4">
             {IN_KIT.map(({ icon: Icon, title, body, tint }) => (
-              <li key={title} className="stamp flex flex-col items-center gap-2 p-2.5 text-center sm:flex-row sm:gap-3 sm:p-3 sm:text-left lg:items-start lg:gap-4 lg:p-[min(18px,1.8svh)]">
-                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-ink sm:h-12 sm:w-12 ${tint}`}>
-                  <Icon size={20} strokeWidth={2.4} aria-hidden />
+              <li key={title} className="stamp flex flex-col items-center gap-2 p-2.5 text-center sm:flex-row sm:items-start sm:gap-4 sm:p-4 sm:text-left md:p-5">
+                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink sm:h-14 sm:w-14 ${tint}`}>
+                  <Icon size={22} strokeWidth={2.4} aria-hidden />
                 </span>
                 <span>
-                  <span className="pw-h4 block max-sm:!text-[13px] max-sm:!leading-[1.1] lg:!text-[22px]">{title}</span>
-                  <span className="mt-1 hidden text-[15px] font-semibold leading-[1.4] text-fg2 lg:block [@media(max-height:900px)]:hidden">{body}</span>
+                  <span className="pw-h4 block max-sm:!text-[13px] max-sm:!leading-[1.1]">{title}</span>
+                  <span className="mt-1 hidden text-[16px] font-semibold leading-[1.45] text-fg2 sm:block">{body}</span>
                 </span>
               </li>
             ))}
           </ul>
         </div>
 
-        {/* the form card never grows past the slide: when the screen is short, the form scrolls inside it */}
-        <div className="flex min-h-0 min-w-0 flex-col justify-center lg:h-full">
-          <div className="stamp flex min-h-0 flex-col !rounded-[20px] !border-[3px] !shadow-[6px_6px_0_0_var(--pw-ink)] sm:!shadow-[8px_8px_0_0_var(--pw-ink)]">
-            <div className="shrink-0 px-5 pt-[min(20px,2.2svh)] sm:px-6 lg:px-7">
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>
-                <h3 className="pw-h3 !text-[clamp(22px,3.4svh,30px)]">{t.formTitle}</h3>
-              </div>
-              <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden">{fill(t.formNote)}</p>
+        <div className="min-w-0 self-center">
+          <div className="stamp !rounded-[20px] !border-[3px] p-5 !shadow-[6px_6px_0_0_var(--pw-ink)] sm:p-6 sm:!shadow-[8px_8px_0_0_var(--pw-ink)] md:p-8">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 place-items-center sm:h-12 sm:w-12 rounded-full border-2 border-ink bg-yellow"><Package size={22} strokeWidth={2.4} aria-hidden /></span>
+              <h3 className="pw-h3">{t.formTitle}</h3>
             </div>
-            <div data-lenis-prevent className="min-h-0 overflow-y-auto [@media(pointer:fine)]:overscroll-contain px-5 pb-[min(22px,2.4svh)] pt-[min(16px,1.8svh)] sm:px-6 lg:px-7">
-              <LeadForm kind="sampleKit" fields={FIELDS} submit={t.submit} compact
+            <p className="meta mt-3">{fill(t.formNote)}</p>
+            <div className="mt-4 sm:mt-6">
+              <LeadForm kind="sampleKit" fields={FIELDS} submit={t.submit}
                 done={{ title: fill(t.doneTitle), body: fill(t.doneBody), note: fill(t.doneNote) }} />
             </div>
           </div>
