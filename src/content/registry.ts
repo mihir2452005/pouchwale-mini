@@ -115,7 +115,7 @@ export const CONTENT = {
     fields: {
       chip: text("Small label", "Order"),
       title: text("Headline", "Design your pouch."),
-      lead: textarea("Line under the headline", "Six quick choices with the price updating as you go — then check out right below."),
+      lead: textarea("Line under the headline", "Six quick choices with the price updating as you go — then check out from your cart."),
       steps: lines("Step names (6)", ["Pouch", "Size", "Finish", "Quantity", "Artwork", "Review"], "Exactly six, in this order."),
       pouchTitle: text("Step 1 title", "Pick your pouch"),
       pouchSub: textarea("Step 1 text", "A stand-up pouch that stands tall on any shelf. Add a zipper to keep the product fresh after opening."),
@@ -264,6 +264,8 @@ export const CONTENT = {
     fields: {
       chip: text("Small label", "Last step"),
       title: text("Headline", "Checkout"),
+      backLabel: text("Back button (top of checkout)", "Back to design"),
+      closeLabel: text("Close button (screen readers)", "Close checkout"),
       lead: textarea("Line under the headline", "Three short steps. Your order moves only after the payment is verified."),
       step1: text("Step 1 title", "Login with your mobile"),
       step2: text("Step 2 title", "Delivery address"),
