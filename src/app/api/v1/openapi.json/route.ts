@@ -1,4 +1,6 @@
 import { API_SCOPES } from "@/server/permissions";
+import { hasDatabase } from "@/server/db";
+import { resolveCaller } from "@/server/http";
 
 /**
  * GET /api/v1/openapi.json — machine-readable description of the v1 API (OpenAPI 3.1).
@@ -66,6 +68,14 @@ const spec = {
   },
 };
 
-export function GET() {
-  return Response.json(spec, { headers: { "cache-control": "public, max-age=300" } });
+/**
+ * Only for a logged-in admin or a valid API key: to anyone else the address doesn't exist, so the API's map isn't
+ * handed to strangers. (The live website has no API keys, so there it is never shown.)
+ */
+export async function GET(req: Request) {
+  const hidden = () => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+  if (!hasDatabase()) return hidden();
+  const caller = await resolveCaller(req).catch(() => null);
+  if (!caller || caller.kind === "public") return hidden();
+  return Response.json(spec, { headers: { "cache-control": "private, no-store" } });
 }

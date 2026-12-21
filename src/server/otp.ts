@@ -30,7 +30,11 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   await rateLimit(`otp-send:ip:${ip}`, 8, 600);
   await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
   const cfg = await getOtpConfig();
-  if (!cfg) return { ticket: DEMO, demo: true };
+  if (!cfg) {
+    // on the internet, OTP switched off is a misconfiguration: refuse rather than let any 6 digits through
+    if (!demoOrdersAllowed()) { log("error", "OTP is switched off on the live shop; phone checks refused (switch it on, or set ALLOW_DEMO_ORDERS=true)"); throw new OtpError("otpSendFailed"); }
+    return { ticket: DEMO, demo: true };
+  }
   // a ceiling on real SMS for the whole shop, so a bot cycling through numbers can't run up the SMS bill
   await rateLimit("otp-send:all", OTP_SENDS_PER_HOUR, 3600).catch(err => {
     log("error", "OTP: the shop-wide hourly SMS limit was reached", { limit: OTP_SENDS_PER_HOUR });
@@ -48,7 +52,7 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   const cfg = await getOtpConfig();
   if (ticket === DEMO) {
     // a demo ticket only works while OTP is switched off
-    if (cfg) throw new OtpError("otpSendAgain");
+    if (cfg || !demoOrdersAllowed()) throw new OtpError("otpSendAgain");
     if (!/^\d{6}$/.test(code)) throw new OtpError("otpSixDigits");
     return { proof: DEMO };
   }
@@ -64,7 +68,7 @@ export async function finishPhoneCheck(ticket: string, code: string) {
 /** True when this mobile may place an order or request a kit: a valid proof for it, or OTP is switched off (demo). */
 export async function isPhoneVerified(mobile: string, proof: string | null | undefined) {
   const cfg = await getOtpConfig();
-  if (!cfg) return true;
+  if (!cfg) return demoOrdersAllowed();
   return openToken<{ m: string }>(PROOF, proof)?.m === mobile;
 }
 
@@ -78,5 +82,12 @@ export async function mobileFromLoginProof(mobile: string, proof: string | null 
   if (cfg) return openToken<{ m: string }>(PROOF, proof)?.m === mobile ? mobile : null;
   return proof === DEMO && demoLoginAllowed() ? mobile : null;
 }
+
+/**
+ * Demo checkout (any 6 digits pass the phone check, orders saved unpaid) is for a developer's computer only.
+ * On the internet it is refused, so a bot can't fill the order list while OTP or payments are switched off.
+ * ALLOW_DEMO_ORDERS=true turns it back on for a test copy.
+ */
+export const demoOrdersAllowed = () => process.env.NODE_ENV !== "production" || process.env.ALLOW_DEMO_ORDERS === "true";
 
 export const demoLoginAllowed = () => process.env.NODE_ENV !== "production" || process.env.ALLOW_DEMO_LOGIN === "1";

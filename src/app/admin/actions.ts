@@ -201,6 +201,7 @@ export async function resetAdminTwoFactor(id: string): Promise<Result> {
     if (!user) throw notFound();
     if (user.id === admin.id) throw badRequest("Change your own two-step login under Your account.");
     if (user.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can reset a superadmin's two-step login.");
+    await assertCanGiveRole(admin, user.roleId);
     await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
     await audit(admin, "admin.2fa_reset", user.email);
@@ -596,6 +597,20 @@ export async function updateCustomer(id: string, data: unknown): Promise<Result>
 
 const Perms = z.array(z.string()).transform(list => [...new Set(list.filter(isPermission))]);
 
+/**
+ * Keeps an admin from handing out more power than they have: a role may be given (or an admin holding it changed,
+ * reset or signed in for) only by a superadmin, or by an admin who already holds every permission in it. Without this,
+ * an admin with "users.manage" could give themselves any role, or reset a stronger admin's password and log in as them.
+ */
+async function assertCanGiveRole(admin: Admin, roleId: string | null) {
+  if (admin.isSuperadmin || !roleId) return;
+  const [role] = await getDb().select({ permissions: schema.roles.permissions }).from(schema.roles).where(eq(schema.roles.id, roleId));
+  if (!role) throw notFound("That role no longer exists.");
+  if (role.permissions.some(p => isPermission(p) && !admin.permissions.includes(p))) {
+    throw forbidden("That role can do things you can't. Only a superadmin can give it or change its admins.");
+  }
+}
+
 async function superadminCount(excludeId?: string) {
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers)
     .where(and(eq(schema.adminUsers.isSuperadmin, true), eq(schema.adminUsers.enabled, true), excludeId ? ne(schema.adminUsers.id, excludeId) : undefined));
@@ -606,6 +621,7 @@ export async function createAdminUser(data: unknown): Promise<Result<{ password:
   return act("users.manage", async admin => {
     const v = z.object({ name: Name, email: Email, roleId: z.uuid().nullable(), isSuperadmin: z.boolean() }).parse(data);
     if (v.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can make another superadmin.");
+    await assertCanGiveRole(admin, v.roleId);
     // a one-time password the new admin changes after logging in
     const password = randomToken(9);
     try {
@@ -625,6 +641,10 @@ export async function updateAdminUser(id: string, data: unknown): Promise<Result
     const [before] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
     if (!before) throw notFound();
     if ((v.isSuperadmin !== before.isSuperadmin) && !admin.isSuperadmin) throw forbidden("Only a superadmin can grant or remove superadmin.");
+    if (before.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can change a superadmin's account.");
+    if (id === admin.id && v.roleId !== before.roleId && !admin.isSuperadmin) throw forbidden("You can't change your own role. Ask a superadmin.");
+    if (v.roleId !== before.roleId) await assertCanGiveRole(admin, v.roleId);
+    if (id !== admin.id) await assertCanGiveRole(admin, before.roleId); // no changing an admin who can do more than you
     if (before.isSuperadmin && (!v.isSuperadmin || !v.enabled) && (await superadminCount(id)) === 0) {
       throw badRequest("This is the last active superadmin. Make someone else a superadmin first.");
     }
@@ -642,6 +662,8 @@ export async function resetAdminPassword(id: string): Promise<Result<{ password:
     const [user] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
     if (!user) throw notFound();
     if (user.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can reset a superadmin's password.");
+    // resetting a password means being able to log in as that admin: only for admins who can't do more than you
+    await assertCanGiveRole(admin, user.roleId);
     const password = randomToken(9);
     await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(password), updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
@@ -652,6 +674,8 @@ export async function resetAdminPassword(id: string): Promise<Result<{ password:
 
 export async function saveRole(id: string | null, data: unknown): Promise<Result> {
   return act("users.manage", async admin => {
+    // roles decide what every admin can do, so only a superadmin may create or change them
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can create or change roles.");
     const v = z.object({ name: Name, description: z.string().trim().max(300), permissions: Perms }).parse(data);
     const db = getDb();
     try {
@@ -674,6 +698,7 @@ export async function saveRole(id: string | null, data: unknown): Promise<Result
 
 export async function deleteRole(id: string): Promise<Result> {
   return act("users.manage", async admin => {
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can delete roles.");
     const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers).where(eq(schema.adminUsers.roleId, z.uuid().parse(id)));
     if (n > 0) throw badRequest(`${n} admin${n === 1 ? " has" : "s have"} this role. Give them another role first.`);
     const [row] = await getDb().delete(schema.roles).where(eq(schema.roles.id, id)).returning();
