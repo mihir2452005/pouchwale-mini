@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { PRODUCTS, FINISHES, SIZES, MAX_VARIANTS, type Config } from "./catalog";
+import { PRODUCTS, FINISHES, SIZES, MAX_VARIANTS, variantsOf, type Config } from "./catalog";
 import { getPricing, priceKey } from "@/server/site";
 import { ShopError } from "@/server/messages";
 
@@ -16,7 +16,7 @@ export const ConfigSchema = z.object({
   size: z.enum(SIZES.map(s => s.id) as [string, ...string[]]),
   // one of the quantities on offer (Admin → Prices & sizes); checked against the live list in priceFor
   qty: z.number().int().min(1).max(1_000_000),
-  // how many designs the pieces are split into (one per Admin → Prices & sizes → pieces per design); same price
+  // how many designs: each variant is its own run of `qty` pieces, so the line is qty × variants pieces
   variants: z.number().int().min(1).max(MAX_VARIANTS).optional(),
 });
 
@@ -30,7 +30,7 @@ export async function priceFor(input: unknown): Promise<Quote> {
   const p = await getPricing();
   const perPiece = p.perPiece[priceKey(c)];
   if (!p.quantities.includes(c.qty) || !perPiece) throw new ShopError("qtyGone");
-  const subtotal = perPiece * c.qty;
+  const subtotal = perPiece * c.qty * variantsOf(c); // each variant is a full run of qty pieces
   const gst = Math.round((subtotal * p.gstRate) / 100) * 100; // rounded to whole rupees (to confirm with accountant)
   const total = subtotal + gst + p.shippingPaise;
   return { perPiece, subtotal, gst, shipping: p.shippingPaise, total, gstRate: p.gstRate, isSample: p.isSample };

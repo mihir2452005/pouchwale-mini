@@ -5,7 +5,7 @@ import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
 import { log } from "./errors";
 import { priceFor } from "@/lib/pricing";
-import { variantsOf, type Config } from "@/lib/catalog";
+import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
 import { getContent, getPricing } from "./site";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
@@ -58,7 +58,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
     for (let attempt = 0; ; attempt++) {
       const code = shortRef("PWM");
       const inserted = await tx.insert(schema.orders).values({
-        code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + l.qty, 0),
+        code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
         subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
         gstin: input.gst || null, acks: input.acks, paymentStatus,
