@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
@@ -331,7 +331,9 @@ export async function listCustomerMessages({ orderId, limit = 50 }: { orderId?: 
 /** GET check Meta makes when the webhook is added: answers the challenge only with the right verify token. */
 export async function verifyWebhook(mode: string | null, token: string | null) {
   const s = await readStored({ fresh: true });
-  return mode === "subscribe" && !!s.verifyToken && token === s.verifyToken;
+  if (mode !== "subscribe" || !s.verifyToken || !token) return false;
+  const x = createHash("sha256").update(token).digest(), y = createHash("sha256").update(s.verifyToken).digest();
+  return timingSafeEqual(x, y);
 }
 
 /** X-Hub-Signature-256 = "sha256=" + HMAC-SHA256 of the raw body with the app secret. */

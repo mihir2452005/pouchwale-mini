@@ -6,6 +6,7 @@ import { hasDatabase } from "./db";
 import { clientIpFrom } from "./client-ip";
 import { CUSTOMER_COOKIE, CUSTOMER_COOKIE_OPTIONS } from "./customer";
 import { log } from "./errors";
+import { errorPayload, readBodyLimited } from "./http";
 
 /**
  * The live website's side of the bridge (see bridge.ts): sends one shop action to v1, sealed, and returns its answer.
@@ -76,10 +77,11 @@ export async function viaV1<T>(action: BridgeAction, args: unknown[], { setCooki
 
 /** Forwards one artwork piece (PUT /api/v1/artwork/:fileId/:part) to v1, sealed, with the visitor's details. */
 export async function forwardArtworkPart(path: string, req: Request, maxBytes: number) {
-  const tooBig = () => Response.json({ error: { code: "bad_request", message: "Each piece is at most 4 MB." } }, { status: 400 });
-  if (Number(req.headers.get("content-length")) > maxBytes) return tooBig();
-  const body = Buffer.from(await req.arrayBuffer());
-  if (body.length > maxBytes) return tooBig();
+  let body: Buffer;
+  try { body = await readBodyLimited(req, maxBytes); } catch (err) {
+    const { status, body: b } = errorPayload(err, "artwork", "/api/v1/artwork");
+    return Response.json(b, { status });
+  }
   const artwork = { order: req.headers.get("x-order") ?? "", pass: req.headers.get("x-artwork-pass") };
   try {
     const reply = await exchange("PUT", path, { artwork }, body, 60_000);
@@ -113,7 +115,7 @@ export async function fromV1<F extends (...args: any[]) => Promise<unknown>>(
  */
 export async function shopClosedHere() {
   if (process.env.NODE_ENV !== "production" || !hasDatabase() || process.env.V1_PUBLIC_SHOP === "true") return false;
-  if (!process.env.LIVE_SITE_URL?.trim()) return false;
+  // a missing LIVE_SITE_URL no longer opens v1 as a second public shop: that takes V1_PUBLIC_SHOP=true on purpose
   if (bridgeContext()) return false;
   const admin = await getAdmin();
   return !admin || blockedFor2fa(admin);

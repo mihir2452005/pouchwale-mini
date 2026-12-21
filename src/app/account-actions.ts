@@ -8,11 +8,12 @@ import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
+import { sha256 } from "@/server/crypto";
 import { hasDatabase, getDb, schema } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { getOtpConfig, getPaymentConfig } from "@/server/integrations";
 import { mobileFromLoginProof } from "@/server/otp";
-import { checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
+import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
 import { message, visitorMessage } from "@/server/messages";
 
@@ -33,6 +34,11 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
     if (!(await getOtpConfig()) && !(await mobileFromLoginProof(m, "demo"))) return { ok: false as const, error: await message("loginOff") };
     const verified = await mobileFromLoginProof(m, typeof proof === "string" ? proof : null);
     if (!verified) return { ok: false as const, error: await message("loginFailed") };
+    // a proof signs in once: after "Sign out everywhere" the same proof can't open a new login
+    if (typeof proof === "string" && proof !== "demo") {
+      const fresh = await rateLimit(`login-proof:${sha256(proof)}`, 1, 7200).then(() => true, () => false);
+      if (!fresh) return { ok: false as const, error: await message("loginFailed") };
+    }
     await startCustomerSession(verified);
     revalidatePath("/account");
     return { ok: true as const };
@@ -104,6 +110,12 @@ async function confirmExtraPaymentHere(input: unknown) {
       || !checkoutSignatureOk(pay.keySecret, v.razorpay_order_id, v.razorpay_payment_id, v.razorpay_signature)) {
       log("warn", "extra payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
+    }
+    if (found.request.status !== "paid") {
+      // Razorpay itself must say the payment is ours, for this amount, and captured
+      const money = await capturedPayment(pay, v.razorpay_payment_id, v.razorpay_order_id, found.request.amount);
+      if (money === "mismatch") return { ok: false as const, error: await message("payRejected", { id: v.code }) };
+      if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
     }
     await markRequestPaid(v.razorpay_order_id, v.razorpay_payment_id, "checkout");
     revalidatePath("/account");

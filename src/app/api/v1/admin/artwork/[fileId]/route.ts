@@ -4,6 +4,7 @@ import { forbidden, notFound, unauthorized } from "@/server/errors";
 import { route } from "@/server/http";
 import { blockedFor2fa, can, getAdmin } from "@/server/auth";
 import { openArtworkFile } from "@/server/artwork";
+import { audit } from "@/server/audit";
 
 /** GET /api/v1/admin/artwork/:fileId — downloads a customer's artwork file (admins who can view orders). */
 export const GET = route<{ params: Promise<{ fileId: string }> }>(async (_req, { params }) => {
@@ -16,6 +17,7 @@ export const GET = route<{ params: Promise<{ fileId: string }> }>(async (_req, {
   if (!found) throw notFound("No such file.");
   const [order] = await getDb().select({ code: schema.orders.code }).from(schema.orders).where(eq(schema.orders.id, found.file.orderId)).limit(1);
   const name = `${order?.code ?? "order"}-${found.file.name}`;
+  await audit(admin, "artwork.download", order?.code ?? fileId, undefined, { file: found.file.name, size: found.file.size });
   return new Response(found.stream, {
     headers: {
       // always a download, never shown in the admin's browser (a file could be anything)

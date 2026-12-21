@@ -36,6 +36,39 @@ export async function createRazorpayOrder(cfg: { keyId: string; keySecret: strin
   return body.id;
 }
 
+/**
+ * Asks Razorpay about a payment before we call it paid. The checkout signature only proves the payment was
+ * authorized; this checks it belongs to our Razorpay order, is for the exact amount in INR, and has been captured
+ * (an authorized payment is captured here, so money is never left uncaptured and refunded by Razorpay later).
+ *  - "captured": the money is ours
+ *  - "mismatch": not our order or not the right amount: refuse it
+ *  - "unknown": Razorpay didn't answer or the payment isn't captured yet: leave the order pending, the webhook finishes it
+ */
+export async function capturedPayment(cfg: { keyId: string; keySecret: string }, paymentId: string, razorpayOrderId: string, amountPaise: number) {
+  const auth = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
+  type P = { id?: string; order_id?: string; amount?: number; currency?: string; status?: string };
+  try {
+    const res = await fetch(`${API}/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) { log("warn", "razorpay payment fetch failed", { httpStatus: res.status, paymentId }); return "unknown" as const; }
+    let p = await res.json() as P;
+    if (p.order_id !== razorpayOrderId || p.amount !== amountPaise || p.currency !== "INR") {
+      log("error", "razorpay payment does not match the order", { paymentId, razorpayOrderId });
+      return "mismatch" as const;
+    }
+    if (p.status === "authorized") {
+      const cap = await fetch(`${API}/payments/${encodeURIComponent(paymentId)}/capture`, {
+        method: "POST", headers: { Authorization: auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: amountPaise, currency: "INR" }), signal: AbortSignal.timeout(15_000),
+      });
+      if (cap.ok) p = await cap.json() as P;
+    }
+    return p.status === "captured" ? "captured" as const : "unknown" as const;
+  } catch (err) {
+    log("warn", "razorpay payment check failed", { paymentId, err: String(err) });
+    return "unknown" as const;
+  }
+}
+
 /** Checkout reply: HMAC-SHA256(our Razorpay order id + "|" + payment id) with the Key Secret. */
 export function checkoutSignatureOk(keySecret: string, razorpayOrderId: string, paymentId: string, signature: string) {
   const want = createHmac("sha256", keySecret).update(`${razorpayOrderId}|${paymentId}`).digest("hex");

@@ -11,8 +11,23 @@ import "server-only";
  */
 export function clientIpFrom(h: Headers): string {
   const direct = h.get("cf-connecting-ip");
-  if (direct?.trim()) return direct.trim().slice(0, 100);
+  if (direct?.trim()) return perVisitor(direct.trim().slice(0, 100));
   const forwarded = h.get("x-forwarded-for")?.split(",").map(s => s.trim()).filter(Boolean);
-  if (forwarded?.length) return forwarded[forwarded.length - 1].slice(0, 100);
-  return (h.get("x-real-ip")?.trim() || "unknown").slice(0, 100);
+  if (forwarded?.length) return perVisitor(forwarded[forwarded.length - 1].slice(0, 100));
+  return perVisitor((h.get("x-real-ip")?.trim() || "unknown").slice(0, 100));
+}
+
+/**
+ * IPv6 addresses are counted per /64 block: one home connection or server gets a whole /64 (18 quintillion
+ * addresses), so counting single addresses would let one visitor slip past every per-IP limit. IPv4 is unchanged.
+ */
+export function perVisitor(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.split("%")[0].toLowerCase().split("::");
+  const a = head ? head.split(":") : [], b = tail !== undefined && tail ? tail.split(":") : [];
+  const groups = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  if (groups.length !== 8 || groups.some(g => !/^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return groups.slice(0, 4).map(g => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
 }

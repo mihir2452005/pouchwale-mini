@@ -137,6 +137,20 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 
 ## Security and encryption
 
+### Review fixes (21 Dec 2026, evening)
+
+- **Payments:** before an order or extra payment is marked paid, Razorpay is asked about the payment: it must belong to our Razorpay order, be the exact amount in INR, and be captured (an authorized payment is captured then). Otherwise the order stays pending and the webhook finishes it. Money paid on a withdrawn extra-payment request is recorded with a "refund or keep" note. A cancelled order that gets paid sends no "order confirmed" WhatsApp.
+- **Artwork:** pieces are write-once; at most 400 pieces an hour per visitor (also counted in memory on the live site); bodies need a Content-Length and are cut off past 4 MB while streaming; browser uploads must carry an Origin. Artwork passes name the order's mobile, so changing the mobile ends old passes; a repeat demo order gets no pass.
+- **IPv6** visitors are counted per /64 in every per-IP limit.
+- **OTP:** also 15 sends per IP an hour. A login proof signs in once. Call-backs need an OTP once it is on, and are capped at 2 per number and `LEADS_PER_DAY` (default 100) per kind a day.
+- **v1 shop** stays closed when `LIVE_SITE_URL` is missing; opening it takes `V1_PUBLIC_SHOP=true`.
+- **Admins:** switching on two-step login needs the password; at most 5 two-step codes and 5 password checks per 10 minutes per account; resetting an admin's password or two-step login revokes their API keys; a superadmin's key can only be revoked by a superadmin or its maker; `/admin/preview?to=` only goes to this site.
+- **API keys** stop while their admin must change a password or set up required two-step login; 600 calls per 10 minutes per key; reads logged once a minute per key and address.
+- **Audit:** artwork downloads and test SMS/WhatsApp sends are logged; customer and order details in the log are hidden from roles that can't see them.
+- **First-admin setup** in production needs `ADMIN_SETUP_TOKEN` (16+ characters) typed into the form; without it set, setup stays closed. The setup page shows nothing once an admin exists.
+- **Database TLS:** a database host other than local, Render's internal name or `*.render.com` gets TLS with the certificate checked (`DATABASE_SSL=no-verify` or `false` to change that, or `sslmode` in the URL).
+- **Start-up:** `LIVE_SOURCE_URL` / `LIVE_SITE_URL` must be https in production; reused secrets are reported in the log.
+
 ### Customer logins and demo orders (21 Dec 2026)
 
 - Customer logins (Your orders) are rows in `customer_sessions`; the cookie is a signed token naming the row. A login counts only while its row is open, so Log out and **Admin → Customers → a customer → Sign out everywhere** end it at once, on the live website too (logout goes over the bridge). Logins made before this change no longer count: those customers sign in again.

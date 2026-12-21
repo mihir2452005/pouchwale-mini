@@ -8,7 +8,7 @@ import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
 import { createOrder, findOrderForPayment, findRecentSameOrder, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
-import { checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
+import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
@@ -93,7 +93,8 @@ async function placeOrderHere(input: unknown) {
     // the same order again within 10 minutes (a retry after a slow answer): the first one, not a second
     const again = await findRecentSameOrder(data, pay ? "pending" : "demo_unpaid");
     if (!pay && again) {
-      return { ok: true as const, mode: "demo" as const, id: again.code, total: again.total, placedAt: again.placedAt.toISOString(), artworkPass: artworkPass(again.code) };
+      // a repeat of an order whose mobile was never checked may come from someone else: no artwork pass for it
+      return { ok: true as const, mode: "demo" as const, id: again.code, total: again.total, placedAt: again.placedAt.toISOString(), ...(phoneChecked ? { artworkPass: artworkPass(again.code, again.mobile) } : {}) };
     }
     if (pay && again?.razorpayOrderId) {
       return {
@@ -113,7 +114,7 @@ async function placeOrderHere(input: unknown) {
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(order, link)));
       after(() => notifyCustomer("orderConfirmed", order.id));
-      return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
+      return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code, order.mobile) };
     }
     if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
     const order = await createOrder(data, "pending", phoneChecked);
@@ -158,16 +159,21 @@ async function confirmPaymentHere(input: unknown) {
       log("warn", "payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
+    // the signature proves an authorized payment; Razorpay itself must say it is ours, the right amount, and captured
+    const money = order.paymentStatus === "paid" ? "captured" : await capturedPayment(pay, v.razorpay_payment_id, order.razorpayOrderId, order.total);
+    if (money === "mismatch") return { ok: false as const, error: await message("payRejected", { id: v.code }) };
+    if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }), paidPending: true as const };
     const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");
     if (changed) {
       // the team hears about an online order once it is paid (the webhook sends it instead if it gets there first)
       const link = await adminLink(`/admin/orders/${changed.code}`);
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(changed, link)));
-      after(() => notifyCustomer("orderConfirmed", changed.id));
+      // a cancelled order paid anyway: the team sorts it out (refund or reopen); no "order confirmed" to the customer
+      if (changed.status !== "cancelled") after(() => notifyCustomer("orderConfirmed", changed.id));
     }
     // a pass for this browser to send the artwork from the thank-you screen without signing in
-    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
+    return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code, order.mobile) };
   } catch (err) {
     log("error", "confirmPayment failed", { err: String(err), code: v.code });
     // Razorpay took the money; only our update failed (the webhook finishes it): the browser treats the order as placed

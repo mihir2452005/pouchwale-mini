@@ -28,6 +28,8 @@ export class OtpError extends ShopError {
 
 export async function startPhoneCheck(mobile: string, ip: string) {
   await rateLimit(`otp-send:ip:${ip}`, 8, 600);
+  // and per hour: a few visitors alone can't use up the shop-wide SMS ceiling (IPv6 is counted per /64)
+  await rateLimit(`otp-send:ip-hour:${ip}`, 15, 3600);
   await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
   // a day's ceiling per number: one phone can't be flooded, and codes for it can't be fished for all day
   await rateLimit(`otp-send:mobile-day:${sha256(mobile)}`, 10, 86400);

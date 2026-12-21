@@ -4,9 +4,10 @@ import { cookies } from "next/headers";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import { getDb, schema } from "./db";
-import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, type Admin } from "./auth";
+import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, twoFactorRequired, type Admin } from "./auth";
+import { rateLimit } from "./rate-limit";
 import { sha256 } from "./crypto";
-import { AppError, forbidden, log, unauthorized } from "./errors";
+import { AppError, badRequest, forbidden, log, unauthorized } from "./errors";
 import { ALL_PERMISSIONS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "./permissions";
 import { clientIpFrom } from "./client-ip";
 
@@ -31,23 +32,56 @@ export async function resolveCaller(req: Request): Promise<Caller> {
       .where(and(eq(k.keyHash, sha256(key)), isNull(k.revokedAt), sql`(${k.expiresAt} is null or ${k.expiresAt} > now())`)).limit(1);
     // a key is only as good as the admin who made it: gone or disabled, and it stops working
     if (!row || !row.maker || !row.maker.enabled) throw unauthorized("That API key is not valid, has expired or has been revoked.");
+    // nor while its maker is locked out of the panel (a password to change, or required two-step login not set up)
+    if (row.maker.mustChangePassword || (twoFactorRequired() && !row.maker.totpEnabledAt)) {
+      throw unauthorized("This key's admin must finish signing in (new password or two-step login) before it works again.");
+    }
+    // a leaked or runaway key can't hammer the database: 600 calls per 10 minutes
+    await rateLimit(`apikey:${row.key.id}`, 600, 600);
     // and it reads only what its maker can still see today (a demoted admin's keys shrink with them)
     const makerPerms = row.maker.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
     const scopes = (row.key.scopes as ApiScope[]).filter(sc => { const need = SCOPE_NEEDS[sc]; return !need || makerPerms.includes(need); });
     // record use at most once a minute per key
     await getDb().update(k).set({ lastUsedAt: new Date() })
       .where(and(eq(k.id, row.key.id), sql`(${k.lastUsedAt} is null or ${k.lastUsedAt} < now() - interval '1 minute')`));
-    // every read with a key is written down: which key, what, from where
+    // reads with a key are written down (which key, what, from where), once a minute per key and address, so a
+    // polling app doesn't fill the log
     const url = new URL(req.url);
-    await getDb().insert(schema.auditLog).values({
-      actorId: row.maker.id, actorEmail: row.maker.email, action: "apikey.read", target: `${url.pathname}${url.search}`.slice(0, 300),
-      after: { key: row.key.name, prefix: row.key.prefix, ip: clientIpFrom(req.headers) },
-    });
+    const target = `${url.pathname}${url.search}`.slice(0, 300);
+    const firstThisMinute = await rateLimit(`apikey-log:${row.key.id}:${sha256(target)}`, 1, 60).then(() => true, () => false);
+    if (firstThisMinute) {
+      await getDb().insert(schema.auditLog).values({
+        actorId: row.maker.id, actorEmail: row.maker.email, action: "apikey.read", target,
+        after: { key: row.key.name, prefix: row.key.prefix, ip: clientIpFrom(req.headers) },
+      });
+    }
     return { kind: "apikey", keyId: row.key.id, name: row.key.name, scopes };
   }
   const admin = await adminFromToken((await cookies()).get(ADMIN_COOKIE)?.value);
   // an admin who still has to switch on required two-step login gets no API access with their cookie
   return admin && !blockedFor2fa(admin) ? { kind: "admin", admin } : { kind: "public" };
+}
+
+/**
+ * Reads a request body of at most `max` bytes. A Content-Length is required and checked first, and the body is
+ * counted as it streams in, so a huge or endless upload is cut off instead of being held in memory.
+ */
+export async function readBodyLimited(req: Request, max: number, tooBig = "Each piece is at most 4 MB."): Promise<Buffer> {
+  const len = req.headers.get("content-length");
+  if (len === null || !/^\d{1,12}$/.test(len)) throw badRequest("Send the piece with a Content-Length.");
+  if (Number(len) > max) throw badRequest(tooBig);
+  const reader = req.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { await reader.cancel().catch(() => {}); throw badRequest(tooBig); }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Read access: an API key needs the scope, an admin needs the matching permission. */

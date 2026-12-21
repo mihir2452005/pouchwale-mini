@@ -50,7 +50,7 @@ export function LoginForm() {
   );
 }
 
-export function SetupForm() {
+export function SetupForm({ needToken }: { needToken: boolean }) {
   const [state, action, pending] = useActionState(setupFirstAdmin, null);
   return (
     <form action={action} className="grid gap-5">
@@ -59,6 +59,7 @@ export function SetupForm() {
       <Field name="email" label="Email" type="email" autoComplete="username" />
       <Field name="password" label="Password" type="password" autoComplete="new-password" hint="At least 10 characters. A short sentence works well." />
       <Field name="confirm" label="Password again" type="password" autoComplete="new-password" />
+      {needToken && <Field name="token" label="Setup token" type="password" autoComplete="off" hint="The value of ADMIN_SETUP_TOKEN in the hosting settings (Render → Environment)." />}
       <button className="btn btn-pink btn-pop mt-2" disabled={pending}>{pending ? "Creating…" : "Create the admin account"}</button>
     </form>
   );

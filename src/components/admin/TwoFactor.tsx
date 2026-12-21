@@ -35,14 +35,18 @@ export function TwoFactorCard({ on, required }: { on: boolean; required: boolean
 
   if (!setup) {
     return (
-      <div className="grid gap-4">
+      <form className="grid gap-4" onSubmit={e => {
+        e.preventDefault();
+        const password = String(new FormData(e.currentTarget).get("password") ?? "");
+        run(() => startTwoFactor(password), "Now add the key to your app.", r => { setSetup({ secret: r.secret, uri: r.uri }); setCode(""); });
+      }}>
         <p className="text-[15px]">After your password, you’ll also type a 6-digit code from an app on your phone, so a stolen password alone can’t get in.
           Any authenticator app works: Google Authenticator, Microsoft Authenticator, 1Password or Authy.</p>
-        <button type="button" className="btn btn-pink justify-self-start" disabled={pending}
-          onClick={() => run(() => startTwoFactor(), "Now add the key to your app.", r => { setSetup({ secret: r.secret, uri: r.uri }); setCode(""); })}>
-          Set up two-step login</button>
+        <label><span className="field-label">Your password</span>
+          <input className="field max-w-[360px]" type="password" name="password" autoComplete="current-password" required disabled={pending} /></label>
+        <button className="btn btn-pink justify-self-start" disabled={pending}>Set up two-step login</button>
         <Notice />
-      </div>
+      </form>
     );
   }
 

@@ -5,7 +5,7 @@ import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
-import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/server/db";
 import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, type Admin } from "@/server/auth";
@@ -15,6 +15,7 @@ import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@
 import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
+import { setupTokenOk } from "@/server/admin-state";
 import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
@@ -55,12 +56,15 @@ const Name = z.string().trim().min(2, "Enter a name.").max(120);
 
 /** Creates the first superadmin. Works only while no admin exists at all (checked again inside the transaction). */
 export async function setupFirstAdmin(_: unknown, form: FormData): Promise<Result> {
-  const parsed = z.object({ name: Name, email: Email, password: Password, confirm: z.string() })
+  const parsed = z.object({ name: Name, email: Email, password: Password, confirm: z.string(), token: z.string().max(500).optional() })
     .refine(v => v.password === v.confirm, { message: "The two passwords don't match.", path: ["confirm"] })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const { ip } = await clientInfo();
   try { await rateLimit(`setup:${ip}`, 5, 600); } catch (e) { return { ok: false, error: (e as Error).message }; }
+  // on the internet an empty admin table (a new or moved database) must not hand the panel to the first visitor:
+  // the setup token from the hosting settings (ADMIN_SETUP_TOKEN) is needed as well
+  if (!setupTokenOk(parsed.data.token)) return { ok: false, error: "The setup token is not right. It is ADMIN_SETUP_TOKEN in the hosting settings." };
 
   const hash = await hashPassword(parsed.data.password);
   const db = getDb();
@@ -118,6 +122,8 @@ export async function login(_: unknown, form: FormData): Promise<LoginResult> {
   if (user.totpEnabledAt) {
     const code = String(form.get("code") ?? "").trim();
     if (!code) return { ok: false, error: "Enter the 6-digit code from your authenticator app.", needCode: true };
+    // per account, wherever the guesses come from: 5 codes per 10 minutes
+    try { await rateLimit(`totp:${user.id}`, 5, 600); } catch (e) { return { ok: false, error: (e as Error).message, needCode: true }; }
     if (!(await spendTotpCode(user.id, user.totpSecret, code))) {
       await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip, reason: "two-step code" });
       return { ok: false, error: "That code is not right or was already used. Wait for the next code and try again.", needCode: true };
@@ -138,8 +144,12 @@ export async function changeOwnPassword(_: unknown, form: FormData): Promise<Res
   return act(null, async admin => {
     const v = z.object({ current: z.string().min(1), password: Password, confirm: z.string() })
       .refine(x => x.password === x.confirm, "The two new passwords don't match.").parse(Object.fromEntries(form));
+    await rateLimit(`pwcheck:${admin.id}`, 5, 600);
     const [me] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, admin.id));
-    if (!(await verifyPassword(v.current, me.passwordHash))) throw badRequest("Your current password is not right.");
+    if (!(await verifyPassword(v.current, me.passwordHash))) {
+      await audit(admin, "admin.password_check_failed", admin.email, undefined, { where: "change password" });
+      throw badRequest("Your current password is not right.");
+    }
     if (await verifyPassword(v.password, me.passwordHash)) throw badRequest("Choose a new password, not the one you have now.");
     await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(v.password), mustChangePassword: false, updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
     // sign out every other device
@@ -159,10 +169,17 @@ async function myTotp(adminId: string) {
 }
 
 /** Step 1: a new secret for the admin's authenticator app (not switched on until a code from it is confirmed). */
-export async function startTwoFactor(): Promise<Result<{ secret: string; uri: string }>> {
+export async function startTwoFactor(password: unknown): Promise<Result<{ secret: string; uri: string }>> {
   return act(null, async admin => {
     // a starting or reset password was seen by someone else: whoever holds it mustn't be able to tie the account to their phone
     if (admin.mustChangePassword) throw forbidden("Choose your own password first.");
+    // the password again: a stolen session alone must not be able to tie the account to the thief's phone
+    await rateLimit(`pwcheck:${admin.id}`, 5, 600);
+    const [me] = await getDb().select({ hash: schema.adminUsers.passwordHash }).from(schema.adminUsers).where(eq(schema.adminUsers.id, admin.id));
+    if (!me || !(await verifyPassword(String(password ?? "").slice(0, 200), me.hash))) {
+      await audit(admin, "admin.password_check_failed", admin.email, undefined, { where: "two-step setup" });
+      throw badRequest("Your password is not right.");
+    }
     if ((await myTotp(admin.id))?.enabledAt) throw badRequest("Two-step login is already on.");
     const secret = newTotpSecret();
     await getDb().update(schema.adminUsers).set({ totpSecret: encryptSecret(secret), totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() })
@@ -215,9 +232,16 @@ export async function resetAdminTwoFactor(id: string): Promise<Result> {
     await assertCanGiveRole(admin, user.roleId);
     await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+    await revokeKeysOf(id);
     await audit(admin, "admin.2fa_reset", user.email);
     return {};
   });
+}
+
+/** A reset means the account may be in the wrong hands: the API keys it made stop too. */
+async function revokeKeysOf(adminId: string) {
+  await getDb().update(schema.apiKeys).set({ revokedAt: new Date() })
+    .where(and(eq(schema.apiKeys.createdBy, adminId), isNull(schema.apiKeys.revokedAt)));
 }
 
 /* ---------- Website content and images ---------- */
@@ -434,6 +458,7 @@ export async function sendTestOtp(mobile: unknown): Promise<Result<{ txId: strin
     const cfg = await getOtpConfig({ requireEnabled: false });
     if (!cfg) throw badRequest("Save the miniOrange Customer Key and API Key first.");
     const r = await sendOtp(cfg, m);
+    await audit(admin, "otp.test_send", m, undefined, { ok: r.ok });
     if (!r.ok || !r.txId) throw badRequest(`miniOrange didn't send it: ${r.message || `HTTP ${r.httpStatus}`}`);
     return { txId: r.txId, message: `OTP sent to ${m}. Enter it below.` };
   });
@@ -486,6 +511,7 @@ export async function testWhatsApp(event: unknown, mobile: unknown): Promise<Res
     if (!isUpdateEvent(event)) throw badRequest("Pick a moment to test.");
     const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
     await rateLimit(`whatsapp-test:${admin.id}`, 10, 600);
+    await audit(admin, "whatsapp.test_send", m, undefined, { event });
     return { message: await sendTestUpdate(event, m) };
   });
 }
@@ -779,6 +805,7 @@ export async function resetAdminPassword(id: string): Promise<Result<{ password:
     const password = randomToken(9);
     await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(password), mustChangePassword: true, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+    await revokeKeysOf(id);
     await audit(admin, "admin.password_reset", user.email);
     return { password };
   });
@@ -844,8 +871,13 @@ export async function createApiKey(data: unknown): Promise<Result<{ key: string 
 
 export async function revokeApiKey(id: string): Promise<Result> {
   return act("apikeys.manage", async admin => {
+    const [key] = await getDb().select({ createdBy: schema.apiKeys.createdBy, maker: schema.adminUsers.isSuperadmin }).from(schema.apiKeys)
+      .leftJoin(schema.adminUsers, eq(schema.adminUsers.id, schema.apiKeys.createdBy)).where(eq(schema.apiKeys.id, z.uuid().parse(id)));
+    if (!key) throw notFound();
+    // a superadmin's key can only be stopped by a superadmin (or its maker)
+    if (key.maker && !admin.isSuperadmin && key.createdBy !== admin.id) throw forbidden("Only a superadmin can revoke a superadmin's key.");
     const [row] = await getDb().update(schema.apiKeys).set({ revokedAt: new Date() })
-      .where(and(eq(schema.apiKeys.id, z.uuid().parse(id)), sql`${schema.apiKeys.revokedAt} is null`)).returning();
+      .where(and(eq(schema.apiKeys.id, id), sql`${schema.apiKeys.revokedAt} is null`)).returning();
     if (!row) throw notFound();
     await audit(admin, "apikey.revoke", row.name);
     return {};

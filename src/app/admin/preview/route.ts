@@ -10,7 +10,10 @@ export async function GET(req: Request) {
   const admin = await getAdmin();
   if (!admin || blockedFor2fa(admin) || !(can(admin, "content.edit") || can(admin, "catalog.edit"))) redirect("/admin/login");
   (await draftMode()).enable();
-  const to = new URL(req.url).searchParams.get("to") ?? "/";
-  // only a path on this site
-  redirect(/^\/(?![/\\])/.test(to) ? to : "/");
+  const here = new URL(req.url);
+  const to = here.searchParams.get("to") ?? "/";
+  // only a path on this site: resolved the way a browser would (control characters refused), then same origin only
+  if (/[\u0000-\u001f\u007f\\]/.test(to) || !to.startsWith("/")) redirect("/");
+  const dest = new URL(to, here);
+  redirect(dest.origin === here.origin ? dest.pathname + dest.search + dest.hash : "/");
 }

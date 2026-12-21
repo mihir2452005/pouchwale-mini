@@ -62,7 +62,7 @@ function currentBySlot<T extends FileRow>(files: T[]) {
 }
 
 /** A pass for the browser that placed this order, so it can upload without signing in. */
-export const artworkPass = (code: string) => signToken(PASS, { c: code.toUpperCase() }, PASS_DAYS * 86400);
+export const artworkPass = (code: string, mobile: string) => signToken(PASS, { c: code.toUpperCase(), m: mobile }, PASS_DAYS * 86400);
 
 type Order = typeof schema.orders.$inferSelect;
 
@@ -72,7 +72,9 @@ async function orderFor(code: string, pass: string | null | undefined): Promise<
   const o = schema.orders;
   const [order] = await getDb().select().from(o).where(eq(o.code, code.toUpperCase())).limit(1);
   if (!order) throw new ShopError("artworkNoAccess", {}, 403);
-  if (openToken<{ c: string }>(PASS, pass)?.c === order.code) return order;
+  // the pass names the order and the mobile it was placed with: if the team changes the order's mobile, old passes stop
+  const p = openToken<{ c: string; m?: string }>(PASS, pass);
+  if (p?.c === order.code && p.m === order.mobile) return order;
   if ((await getCustomerMobile()) === order.mobile) return order;
   throw new ShopError("artworkNoAccess", {}, 403);
 }
@@ -218,8 +220,10 @@ export async function savePart(fileId: string, part: number, data: Buffer, code:
   if (!file || part < 0 || part >= file.parts) throw new ShopError("artworkFailed", {}, 404);
   const expected = part === file.parts - 1 ? file.size - part * PART_BYTES : PART_BYTES;
   if (data.length !== expected) throw new ShopError("artworkFailed");
+  // write-once: a piece already stored stays (a retry of the same piece is answered ok). Overwriting it again and
+  // again would leave dead copies behind and grow the database without counting against any budget.
   await db.insert(schema.artworkChunks).values({ fileId, part, data })
-    .onConflictDoUpdate({ target: [schema.artworkChunks.fileId, schema.artworkChunks.part], set: { data } });
+    .onConflictDoNothing({ target: [schema.artworkChunks.fileId, schema.artworkChunks.part] });
 }
 
 /** Closes a submission once every piece of every file has arrived; the order moves to "artwork pending". */

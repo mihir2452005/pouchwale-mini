@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { requireAdminPage } from "@/server/auth";
+import { can, requireAdminPage, type Admin } from "@/server/auth";
+import type { Permission } from "@/server/permissions";
 import { listAudit } from "@/server/admin-queries";
 import { Empty, PageHeader, Pager, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 
@@ -12,8 +13,12 @@ const short = (v: unknown) => {
   return s.length > 300 ? s.slice(0, 300) + "…" : s;
 };
 
+/** Customer and order details in a log row are shown only to admins who may see them anyway. */
+const NEEDS: [string, Permission][] = [["customer.", "customers.view"], ["order.", "orders.view"], ["lead.", "leads.view"], ["payment", "orders.view"]];
+const allowed = (admin: Admin, action: string) => NEEDS.every(([prefix, perm]) => !action.startsWith(prefix) || can(admin, perm));
+
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdminPage("audit.view");
+  const admin = await requireAdminPage("audit.view");
   const { get, qs, offset } = await readParams(searchParams);
   const { rows, total } = await listAudit({ q: get("q")?.trim().slice(0, 100) || undefined, limit: LIMIT, offset });
   return (
@@ -30,11 +35,16 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               <td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td>
               <td className="text-[14px]">{r.actorEmail ?? "System"}</td>
               <td><code className="text-[13px] font-bold">{r.action}</code></td>
-              <td className="text-[14px]">{r.target}</td>
-              <td className="max-w-[420px] break-words text-[12px] text-fg2">
-                {r.before != null && <span className="block"><b>Before:</b> {short(r.before)}</span>}
-                {r.after != null && <span className="block"><b>After:</b> {short(r.after)}</span>}
-              </td>
+              {allowed(admin, r.action) ? (<>
+                <td className="text-[14px]">{r.target}</td>
+                <td className="max-w-[420px] break-words text-[12px] text-fg2">
+                  {r.before != null && <span className="block"><b>Before:</b> {short(r.before)}</span>}
+                  {r.after != null && <span className="block"><b>After:</b> {short(r.after)}</span>}
+                </td>
+              </>) : (<>
+                <td className="text-[14px] text-fg2">Hidden</td>
+                <td className="text-[12px] text-fg2">Your role can&apos;t see customer or order details.</td>
+              </>)}
             </tr>
           ))}
         </Table>

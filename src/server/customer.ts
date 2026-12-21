@@ -161,7 +161,18 @@ export async function markRequestPaid(razorpayOrderId: string, paymentId: string
     const r = schema.paymentRequests;
     const [req] = await tx.update(r).set({ status: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() })
       .where(and(eq(r.razorpayOrderId, razorpayOrderId), eq(r.status, "open"))).returning();
-    if (!req) return null;
+    if (!req) {
+      // paid after the team withdrew it (or cancelled its order): the money still came in, so record it loudly
+      const [late] = await tx.update(r).set({ status: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() })
+        .where(and(eq(r.razorpayOrderId, razorpayOrderId), sql`${r.status} not in ('open', 'paid')`)).returning();
+      if (!late) return null;
+      const [o] = await tx.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, late.orderId));
+      await tx.insert(schema.orderEvents).values({
+        orderId: late.orderId, status: o?.status ?? "placed",
+        note: `Extra payment ${late.code} received: Razorpay ${paymentId} (confirmed by ${via}), but it had been withdrawn: check it, then refund or keep`,
+      });
+      return late;
+    }
     const [order] = await tx.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, req.orderId));
     await tx.insert(schema.orderEvents).values({
       orderId: req.orderId, status: order?.status ?? "placed",

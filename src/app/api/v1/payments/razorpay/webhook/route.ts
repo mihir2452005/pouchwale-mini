@@ -36,7 +36,7 @@ export const POST = route(async req => {
       if (order) {
         const link = await adminLink(`/admin/orders/${order.code}`);
         after(() => tellTeam("orders", orderMail(order, link)));
-        after(() => notifyCustomer("orderConfirmed", order.id));
+        if (order.status !== "cancelled") after(() => notifyCustomer("orderConfirmed", order.id));
       }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
       log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? request?.code ?? "already paid or not ours", payment: p.id });

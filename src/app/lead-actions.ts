@@ -12,6 +12,8 @@ import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
 import { isPhoneProven, isPhoneVerified } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
+import { getOtpConfig } from "@/server/integrations";
+import { sha256 } from "@/server/crypto";
 import { adminLink, leadMail, tellTeam } from "@/server/team-mail";
 
 // accepts "+91 98765 43210", "098765-43210" or "9876543210"
@@ -82,8 +84,15 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     if (kind === "sampleKit" && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
       return { status: "error", errors: { phone: [await message("verifyAgain")] } };
     }
+    // a call-back needs no OTP form, but once OTP is on its number must be checked too
+    if (kind === "callback" && (await getOtpConfig()) && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
+      return { status: "error", errors: { phone: [await message("verifyAgain")] } };
+    }
     const { ip } = await clientInfo();
     await rateLimit(`lead:${ip}`, 5, 600);
+    // per number and for the whole shop per day, so strangers' numbers can't flood the list and the team's inbox
+    await rateLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, 2, 86400);
+    await rateLimit(`lead:all:${kind}`, Math.max(1, Number(process.env.LEADS_PER_DAY) || 100), 86400);
     const lead = await createLead({
       kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
       email: d.email, address: d.city ? `${d.address}, ${d.city}` : d.address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
