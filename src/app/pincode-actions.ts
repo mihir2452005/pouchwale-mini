@@ -4,7 +4,7 @@ import { bridged } from "@/server/bridge";
 import { fromV1 } from "@/server/v1-client";
 import { findPincode } from "@/server/pincodes";
 import { log } from "@/server/errors";
-import { PIN_RE, tidyName } from "@/lib/pincodes";
+import { PIN_RE, everydayCity, tidyName } from "@/lib/pincodes";
 
 export type PincodeReply = { ok: true; city: string; state: string } | { ok: false; reason: "notFound" | "offline" };
 
@@ -24,7 +24,7 @@ async function fromIndiaPost(pin: string): Promise<PincodeReply> {
     for (const o of body?.PostOffice ?? []) if (o.District?.trim()) count.set(o.District.trim(), (count.get(o.District.trim()) ?? 0) + 1);
     const city = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     const state = body?.PostOffice?.find(o => o.District?.trim() === city)?.State ?? "";
-    return body?.Status === "Success" && city ? { ok: true, city: tidyName(city), state: tidyName(state) } : { ok: false, reason: "notFound" };
+    return body?.Status === "Success" && city ? { ok: true, city: everydayCity(tidyName(city), state), state: tidyName(state) } : { ok: false, reason: "notFound" };
   } catch (err) {
     log("warn", "India Post pincode lookup failed", { err: String(err) });
     return { ok: false, reason: "offline" };
@@ -34,7 +34,7 @@ async function fromIndiaPost(pin: string): Promise<PincodeReply> {
 /** On v1 (and any site with a database): our directory first, India Post for anything it doesn't have. */
 async function lookupHere(pin: string): Promise<PincodeReply> {
   const own = await findPincode(pin).catch(err => { log("warn", "pincode directory read failed", { err: String(err) }); return null; });
-  return own ? { ok: true, ...own } : fromIndiaPost(pin);
+  return own ? { ok: true, city: everydayCity(own.city, own.state), state: own.state } : fromIndiaPost(pin);
 }
 
 /**
