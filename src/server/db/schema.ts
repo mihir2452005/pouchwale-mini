@@ -126,6 +126,19 @@ export const customers = pgTable("customers", {
   updatedAt: updated(),
 }, t => [index("customers_last_activity_idx").on(t.lastActivityAt), index("customers_created_idx").on(t.createdAt)]);
 
+/** A customer's login (Your orders). The cookie names a row here; the team can end it from Admin → Customers. */
+export const customerSessions = pgTable("customer_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  mobile: text("mobile").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: created(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  revokedBy: uuid("revoked_by").references(() => adminUsers.id, { onDelete: "set null" }),
+}, t => [index("customer_sessions_mobile_idx").on(t.mobile)]);
+
 export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "dispatched", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PAYMENT_STATUSES = ["demo_unpaid", "pending", "paid", "failed"] as const;
@@ -176,6 +189,9 @@ export const orders = pgTable("orders", {
   dispatchGuaranteed: boolean("dispatch_guaranteed"),
   /** The customer agreed at checkout to get order updates on WhatsApp (Admin → Customer updates). Older orders: yes. */
   whatsappUpdates: boolean("whatsapp_updates").notNull().default(true),
+  /** The mobile was checked by OTP when the order was placed. false: a demo order (no SMS keys), so the number may
+   *  not be the customer's and gets no WhatsApp updates. null: placed before this was recorded. */
+  phoneVerified: boolean("phone_verified"),
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: created(),
   updatedAt: updated(),

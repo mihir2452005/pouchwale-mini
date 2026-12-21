@@ -2,6 +2,8 @@
 
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
+import { bridged } from "@/server/bridge";
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
@@ -11,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { getOtpConfig, getPaymentConfig } from "@/server/integrations";
 import { mobileFromLoginProof } from "@/server/otp";
 import { checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
-import { endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
+import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
 import { message, visitorMessage } from "@/server/messages";
 
 /**
@@ -40,9 +42,17 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
   }
 }
 
-export async function customerLogout() {
+async function customerLogoutHere(): Promise<{ ok: boolean }> {
   await endCustomerSession();
   revalidatePath("/account");
+  return { ok: true };
+}
+
+/** Log out. On the live website v1 ends the stored session; the cookie here is cleared either way. */
+export async function customerLogout() {
+  const r = await shopAction("customerLogout", [], customerLogoutHere, async () => ({ ok: false }));
+  if (!r.ok && bridged()) { (await cookies()).delete(CUSTOMER_COOKIE); revalidatePath("/account"); }
+  return r;
 }
 
 /** Opens Razorpay for an extra payment the admin asked for (Your orders → Pay). */

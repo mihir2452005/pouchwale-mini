@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { updateCustomer, updateLead } from "@/app/admin/actions";
+import { signOutCustomer, updateCustomer, updateLead } from "@/app/admin/actions";
 import { statusLabel } from "./ui";
 import { useSave } from "./useSave";
 
@@ -41,5 +41,37 @@ export function LeadEditor({ id, statuses, initial, canEdit }: { id: string; sta
         onChange={e => setV(s => ({ ...s, internalNotes: e.target.value }))} maxLength={5000} />
       <Notice />
     </form>
+  );
+}
+
+/** The customer's open logins on Your orders, with one button that ends them all. */
+export function CustomerLogins({ id, sessions, canEdit }: {
+  id: string; canEdit: boolean;
+  sessions: { id: string; createdAt: string; lastSeenAt: string; ip: string | null; device: string }[];
+}) {
+  const [sure, setSure] = useState(false);
+  const { run, pending, Notice } = useSave();
+  return (
+    <div className="grid gap-4">
+      {sessions.length ? (
+        <ul className="grid gap-2">{sessions.map(s => (
+          <li key={s.id} className="rounded-xl border-2 border-ink p-3 text-[14px]">
+            <span className="font-extrabold">{s.device}</span>
+            <span className="meta block">Signed in {s.createdAt} · last used {s.lastSeenAt}{s.ip ? ` · IP ${s.ip}` : ""}</span>
+          </li>))}</ul>
+      ) : <p className="meta">Not signed in anywhere.</p>}
+      <Notice />
+      {canEdit && sessions.length > 0 && (sure ? (
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="btn btn-pink" disabled={pending}
+            onClick={() => run(() => signOutCustomer(id), "Signed out everywhere.", () => setSure(false))}>
+            {pending ? "Signing out…" : `Yes, sign out ${sessions.length === 1 ? "this login" : `all ${sessions.length}`}`}</button>
+          <button type="button" className="btn btn-outline" disabled={pending} onClick={() => setSure(false)}>Keep them</button>
+        </div>
+      ) : (
+        <button type="button" className="btn btn-outline justify-self-start" onClick={() => setSure(true)}>Sign out everywhere</button>
+      ))}
+      <p className="meta">Signing out ends their Your orders login on every phone and computer at once. They can sign in again with an OTP to their mobile.</p>
+    </div>
   );
 }

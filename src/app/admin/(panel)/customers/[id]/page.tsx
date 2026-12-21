@@ -7,7 +7,8 @@ import { getCustomer } from "@/server/queries";
 import { AppError } from "@/server/errors";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
-import { CustomerEditor } from "@/components/admin/SmallEditors";
+import { CustomerEditor, CustomerLogins } from "@/components/admin/SmallEditors";
+import { customerSessionsOf } from "@/server/customer";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -15,10 +16,23 @@ async function load(id: string) {
   try { return await getCustomer(id); } catch (e) { if (e instanceof AppError && e.status === 404) notFound(); throw e; }
 }
 
+/** "Chrome on Android" from a browser's user agent; enough to tell a customer's devices apart. */
+function deviceOf(ua: string | null) {
+  if (!ua) return "Unknown device";
+  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung Internet"
+    : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "A browser";
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Windows/.test(ua) ? "Windows"
+    : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "an unknown system";
+  return `${browser} on ${os}`;
+}
+
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdminPage("customers.view");
   const c = await load((await params).id);
   const p = c.customer;
+  const logins = (await customerSessionsOf(p.mobile)).map(s => ({
+    id: s.id, createdAt: fmtDateTime(s.createdAt), lastSeenAt: fmtDateTime(s.lastSeenAt), ip: s.ip, device: deviceOf(s.userAgent),
+  }));
   const stat = (label: string, value: string) => (
     <div className="rounded-[16px] border-2 border-ink bg-white p-4 shadow-pw-md"><p className="text-[12px] font-extrabold uppercase tracking-[0.05em]">{label}</p><p className="h-display mt-2 text-[30px] leading-none tabular-nums">{value}</p></div>
   );
@@ -55,10 +69,16 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             ) : <p className="meta mt-3">No requests.</p>}
           </Card>
         </div>
-        <Card className="content-start self-start">
-          <h2 className="pw-h4 mb-4">Details</h2>
-          <CustomerEditor id={p.id} canEdit={can(admin, "customers.update")} initial={{ name: p.name ?? "", email: p.email ?? "", notes: p.notes ?? "" }} />
-        </Card>
+        <div className="grid content-start gap-6">
+          <Card>
+            <h2 className="pw-h4 mb-4">Details</h2>
+            <CustomerEditor id={p.id} canEdit={can(admin, "customers.update")} initial={{ name: p.name ?? "", email: p.email ?? "", notes: p.notes ?? "" }} />
+          </Card>
+          <Card>
+            <h2 className="pw-h4 mb-4">Your orders logins</h2>
+            <CustomerLogins id={p.id} canEdit={can(admin, "customers.update")} sessions={logins} />
+          </Card>
+        </div>
       </div>
     </>
   );

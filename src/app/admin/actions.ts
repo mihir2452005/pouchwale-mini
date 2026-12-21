@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/server/db";
@@ -24,7 +24,7 @@ import { TEXT_KEY, setTextAt } from "@/content/textKeys";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
-import { newRequestCode } from "@/server/customer";
+import { endAllCustomerSessions, newRequestCode } from "@/server/customer";
 import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
@@ -688,6 +688,18 @@ export async function updateCustomer(id: string, data: unknown): Promise<Result>
     await getDb().update(schema.customers).set({ name: v.name || null, email: v.email || null, notes: v.notes, updatedAt: new Date() })
       .where(eq(schema.customers.id, id));
     await audit(admin, "customer.update", before.mobile, { name: before.name, email: before.email, notes: before.notes }, v);
+    return {};
+  });
+}
+
+/** Ends every login of this customer on Your orders (a lost phone, a shared device, anything odd). */
+export async function signOutCustomer(id: string): Promise<Result> {
+  return act("customers.update", async admin => {
+    const [c] = await getDb().select({ mobile: schema.customers.mobile }).from(schema.customers).where(eq(schema.customers.id, z.uuid().parse(id)));
+    if (!c) throw notFound();
+    const ended = await endAllCustomerSessions(c.mobile, admin.id);
+    await audit(admin, "customer.signout", c.mobile, undefined, { ended });
+    revalidatePath(`/admin/customers/${id}`);
     return {};
   });
 }

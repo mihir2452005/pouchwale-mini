@@ -72,6 +72,24 @@ export async function finishPhoneCheck(ticket: string, code: string) {
 }
 
 /** True when this mobile may place an order or request a kit: a valid proof for it, or OTP is switched off (demo). */
+/**
+ * True only when the mobile was really checked by SMS: OTP switched on and a valid proof for this number. A demo
+ * phone check (no SMS keys, ALLOW_DEMO_ORDERS) is not, so the number may belong to someone else.
+ */
+export async function isPhoneProven(mobile: string, proof: string | null | undefined) {
+  return Boolean(await getOtpConfig()) && openToken<{ m: string }>(PROOF, proof)?.m === mobile;
+}
+
+/**
+ * Limits for orders whose mobile was not checked (demo orders): per IP, per mobile and for the whole shop, so a bot
+ * can't fill the order list with strangers' numbers. DEMO_ORDERS_PER_DAY sets the shop-wide ceiling (default 30).
+ */
+export async function limitUncheckedOrder(ip: string, mobile: string) {
+  await rateLimit(`demo-order:ip:${ip}`, 3, 3600);
+  await rateLimit(`demo-order:mobile:${sha256(mobile)}`, 2, 86400);
+  await rateLimit("demo-order:all", Math.max(1, Number(process.env.DEMO_ORDERS_PER_DAY) || 30), 86400);
+}
+
 export async function isPhoneVerified(mobile: string, proof: string | null | undefined) {
   const cfg = await getOtpConfig();
   if (!cfg) return demoOrdersAllowed();

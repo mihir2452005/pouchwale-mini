@@ -16,12 +16,12 @@ export type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[
 type Source = "order" | "callback" | "sample_kit";
 
 /**
- * Finds the customer by mobile or creates them, and bumps their last activity. An order or sample kit (the mobile
- * checked by OTP) keeps the newest name/email; a call-back request (no phone check) only fills ones still empty, so
- * a stranger can't rename someone else's customer record.
+ * Finds the customer by mobile or creates them, and bumps their last activity. When the mobile was checked by OTP
+ * the newest name/email wins; otherwise (a call-back request, a demo order) it only fills ones still empty, so a
+ * stranger can't rename someone else's customer record.
  */
-export async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null) {
-  const c = schema.customers, verified = source !== "callback";
+export async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null, verified = source !== "callback") {
+  const c = schema.customers;
   const [row] = await tx.insert(c)
     .values({ mobile, name, source, email: email || null })
     .onConflictDoUpdate({
@@ -61,7 +61,7 @@ export async function findRecentSameOrder(input: OrderInput, paymentStatus: Paym
 }
 
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
-export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid") {
+export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid", phoneChecked = true) {
   // the item wording the customer saw (Admin → Website content → Pouches, finishes & sizes)
   const [content, { dims }] = await Promise.all([getContent(), getPricing()]);
   const { describe } = namesFrom(content);
@@ -76,7 +76,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
   const sum = (k: "subtotal" | "gst" | "shipping" | "total") => lines.reduce((a, l) => a + l[k], 0);
 
   return getDb().transaction(async tx => {
-    const customerId = await upsertCustomer(tx, input.mobile, input.name, "order");
+    const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", null, phoneChecked);
     // retry on the rare clash of a random order number
     for (let attempt = 0; ; attempt++) {
       const code = shortRef("PWM");
@@ -84,7 +84,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
         code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
         subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
-        gstin: input.gst || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false,
+        gstin: input.gst || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked,
       }).onConflictDoNothing({ target: schema.orders.code }).returning();
       if (inserted[0]) {
         await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",
@@ -104,7 +104,7 @@ export type LeadInput = {
 export async function createLead(input: LeadInput) {
   const isKit = input.kind === "sampleKit";
   return getDb().transaction(async tx => {
-    const customerId = await upsertCustomer(tx, input.phone, input.name, isKit ? "sample_kit" : "callback", input.email);
+    const customerId = await upsertCustomer(tx, input.phone, input.name, isKit ? "sample_kit" : "callback", input.email, input.phoneVerified === true);
     for (let attempt = 0; ; attempt++) {
       const ref = shortRef(isKit ? "PWM-KIT" : "PWM-CB", 5);
       const [row] = await tx.insert(schema.leads).values({

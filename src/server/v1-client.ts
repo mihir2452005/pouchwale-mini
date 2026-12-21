@@ -16,7 +16,7 @@ import { log } from "./errors";
 export type BridgeAction =
   | "placeOrder" | "confirmPayment" | "trackOrder"
   | "requestOtp" | "verifyOtp"
-  | "customerLogin" | "startExtraPayment" | "confirmExtraPayment" | "accountView"
+  | "customerLogin" | "customerLogout" | "startExtraPayment" | "confirmExtraPayment" | "accountView"
   | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload"
   | "submitLead"
   | "lookupPincode";

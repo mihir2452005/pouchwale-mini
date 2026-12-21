@@ -2,10 +2,11 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { openToken, signToken } from "./secrets";
 import { bridgeContext } from "./bridge";
+import { clientInfo } from "./auth";
 import { getOtpConfig, getPaymentConfig } from "./integrations";
 import { demoLoginAllowed } from "./otp";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
@@ -13,16 +14,23 @@ import { artworkStates, type ArtworkState } from "./artwork";
 
 /**
  * Customer login for "Your orders" (the person button on the shop). The customer proves their mobile with an OTP;
- * the session is a signed, httpOnly cookie holding only that mobile, valid 30 days. Everything shown is looked up
- * by the mobile the orders were placed with, so a customer only ever sees their own orders.
+ * the login is a row in customer_sessions, and the httpOnly cookie is a signed token naming that row and the mobile,
+ * valid 30 days. A login counts only while its row is there, unexpired and not ended, so the customer's own Log out
+ * and the team's "Sign out everywhere" (Admin → Customers) end it at once, on the live website too. Everything shown
+ * is looked up by the mobile the orders were placed with, so a customer only ever sees their own orders.
  */
 
 export const CUSTOMER_COOKIE = "pwm_customer";
 const PURPOSE = "customer-session";
 const DAYS = 30;
+type SessionToken = { m: string; s: string };
 
 export async function startCustomerSession(mobile: string) {
-  const token = signToken(PURPOSE, { m: mobile }, DAYS * 86400);
+  const { ip, userAgent } = await clientInfo();
+  const [row] = await getDb().insert(schema.customerSessions)
+    .values({ mobile, ip, userAgent, expiresAt: new Date(Date.now() + DAYS * 864e5) })
+    .returning({ id: schema.customerSessions.id });
+  const token = signToken(PURPOSE, { m: mobile, s: row.id } satisfies SessionToken, DAYS * 86400);
   const bridge = bridgeContext();
   if (bridge) { bridge.setCustomer = token; return; } // the live website stores it as its own cookie
   (await cookies()).set(CUSTOMER_COOKIE, token, CUSTOMER_COOKIE_OPTIONS);
@@ -32,20 +40,56 @@ export const CUSTOMER_COOKIE_OPTIONS = {
   httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: DAYS * 86400,
 } as const;
 
+async function currentToken() {
+  const bridge = bridgeContext();
+  const token = bridge ? bridge.customer : (await cookies()).get(CUSTOMER_COOKIE)?.value;
+  const t = openToken<SessionToken>(PURPOSE, token);
+  // tokens from before sessions were stored carry no session id: they no longer count
+  return t && /^[6-9]\d{9}$/.test(t.m) && /^[0-9a-f-]{36}$/.test(t.s ?? "") ? t : null;
+}
+
+/** Log out: ends this login's session row and clears the cookie. */
 export async function endCustomerSession() {
+  const t = hasDatabase() ? await currentToken() : null;
+  if (t) {
+    const cs = schema.customerSessions;
+    await getDb().update(cs).set({ revokedAt: sql`now()` }).where(and(eq(cs.id, t.s), isNull(cs.revokedAt)));
+  }
   const bridge = bridgeContext();
   if (bridge) { bridge.setCustomer = ""; return; }
   (await cookies()).delete(CUSTOMER_COOKIE);
 }
 
-/** The signed-in customer's mobile, or null. */
+/** The signed-in customer's mobile, or null: the token must be intact and its session still open. */
 export const getCustomerMobile = cache(async () => {
   if (!hasDatabase()) return null;
-  const bridge = bridgeContext();
-  const token = bridge ? bridge.customer : (await cookies()).get(CUSTOMER_COOKIE)?.value;
-  const m = openToken<{ m: string }>(PURPOSE, token)?.m;
-  return m && /^[6-9]\d{9}$/.test(m) ? m : null;
+  const t = await currentToken();
+  if (!t) return null;
+  const cs = schema.customerSessions;
+  const [row] = await getDb().select({ lastSeenAt: cs.lastSeenAt }).from(cs)
+    .where(and(eq(cs.id, t.s), eq(cs.mobile, t.m), isNull(cs.revokedAt), sql`${cs.expiresAt} > now()`)).limit(1);
+  if (!row) return null;
+  if (Date.now() - row.lastSeenAt.getTime() > 10 * 60_000) {
+    await getDb().update(cs).set({ lastSeenAt: sql`now()` }).where(eq(cs.id, t.s));
+  }
+  return t.m;
 });
+
+/** The open logins of one mobile, newest first (Admin → Customers). */
+export async function customerSessionsOf(mobile: string) {
+  const cs = schema.customerSessions;
+  return getDb().select({ id: cs.id, createdAt: cs.createdAt, lastSeenAt: cs.lastSeenAt, ip: cs.ip, userAgent: cs.userAgent })
+    .from(cs).where(and(eq(cs.mobile, mobile), isNull(cs.revokedAt), sql`${cs.expiresAt} > now()`))
+    .orderBy(desc(cs.lastSeenAt)).limit(50);
+}
+
+/** Ends every open login of one mobile. Returns how many were ended. */
+export async function endAllCustomerSessions(mobile: string, adminId: string) {
+  const cs = schema.customerSessions;
+  const rows = await getDb().update(cs).set({ revokedAt: sql`now()`, revokedBy: adminId })
+    .where(and(eq(cs.mobile, mobile), isNull(cs.revokedAt))).returning({ id: cs.id });
+  return rows.length;
+}
 
 export type CustomerRequest = {
   code: string; amount: number; reason: string; extraPieces: number | null; status: PaymentRequestStatus; paidAt: string | null; createdAt: string;

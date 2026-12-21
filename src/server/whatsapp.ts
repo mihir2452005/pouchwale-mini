@@ -269,6 +269,11 @@ export async function notifyCustomer(event: UpdateEvent, orderId: string, extra:
     const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
     if (!o) return { ok: false as const, error: "No such order." };
     const log1 = { orderId: o.id, event, to: o.mobile, template: ev.template, actorId };
+    // a demo order: the mobile was never checked, so it may be a stranger's; only an admin's own Send reaches it
+    if (o.phoneVerified === false && !force) {
+      await db.insert(schema.customerMessages).values({ ...log1, status: "skipped", error: "The mobile on this order was not checked by OTP (demo order)." });
+      return { ok: false as const, error: "The mobile on this order was not checked by OTP (demo order)." };
+    }
     if (!o.whatsappUpdates) {
       await db.insert(schema.customerMessages).values({ ...log1, status: "skipped", error: "The customer unticked the WhatsApp updates box at checkout." });
       return { ok: false as const, error: "The customer unticked the WhatsApp updates box at checkout." };

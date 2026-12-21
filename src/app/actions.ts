@@ -14,7 +14,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
-import { demoOrdersAllowed, isPhoneVerified } from "@/server/otp";
+import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, limitUncheckedOrder } from "@/server/otp";
 import { artworkPass } from "@/server/artwork";
 import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
@@ -87,6 +87,8 @@ async function placeOrderHere(input: unknown) {
     if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: await message("verifyAgain"), reverify: true as const };
     const { ip } = await clientInfo();
     await rateLimit(`order:${ip}`, 10, 600);
+    // a demo phone check proves nothing: such orders are few, get no WhatsApp and can't rename a customer
+    const phoneChecked = await isPhoneProven(data.mobile, otpProof);
     const pay = await getPaymentConfig();
     // the same order again within 10 minutes (a retry after a slow answer): the first one, not a second
     const again = await findRecentSameOrder(data, pay ? "pending" : "demo_unpaid");
@@ -105,14 +107,16 @@ async function placeOrderHere(input: unknown) {
         log("error", "placeOrder: payments are switched off on the live shop; order refused (switch them on, or set ALLOW_DEMO_ORDERS=true)");
         return { ok: false as const, error: await message("orderFailed") };
       }
-      const order = await createOrder(data, "demo_unpaid");
+      if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
+      const order = await createOrder(data, "demo_unpaid", phoneChecked);
       const link = await adminLink(`/admin/orders/${order.code}`);
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(order, link)));
       after(() => notifyCustomer("orderConfirmed", order.id));
       return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
     }
-    const order = await createOrder(data, "pending");
+    if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
+    const order = await createOrder(data, "pending", phoneChecked);
     const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } });
     if (!rzpOrderId) {
       await setRazorpayOrder(order.id, null);

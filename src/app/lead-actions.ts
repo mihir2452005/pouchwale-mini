@@ -10,7 +10,7 @@ import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
-import { isPhoneVerified } from "@/server/otp";
+import { isPhoneProven, isPhoneVerified } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
 import { adminLink, leadMail, tellTeam } from "@/server/team-mail";
 
@@ -86,7 +86,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     await rateLimit(`lead:${ip}`, 5, 600);
     const lead = await createLead({
       kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
-      email: d.email, address: d.city ? `${d.address}, ${d.city}` : d.address, pincode: d.pincode, product: d.product, phoneVerified: d.phoneVerified === "1",
+      email: d.email, address: d.city ? `${d.address}, ${d.city}` : d.address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
     });
     if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
     const link = await adminLink("/admin/enquiries");

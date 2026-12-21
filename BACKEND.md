@@ -137,6 +137,12 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 
 ## Security and encryption
 
+### Customer logins and demo orders (21 Dec 2026)
+
+- Customer logins (Your orders) are rows in `customer_sessions`; the cookie is a signed token naming the row. A login counts only while its row is open, so Log out and **Admin → Customers → a customer → Sign out everywhere** end it at once, on the live website too (logout goes over the bridge). Logins made before this change no longer count: those customers sign in again.
+- Orders record `phone_verified`. With demo orders on (no SMS keys), the phone check proves nothing, so such orders: are limited to 3 per IP an hour, 2 per mobile a day and `DEMO_ORDERS_PER_DAY` (default 30) for the whole shop; get no automatic WhatsApp updates; can't change an existing customer's name or email. The order page says "Mobile not checked by OTP".
+- A sample kit or call-back is marked phone-verified only when the server saw a real OTP proof (it used to trust the form).
+
 ### Hardening (21 Dec 2026)
 
 - **v1's shop is closed for real:** every shop action and artwork upload on v1 runs only for calls through the sealed
