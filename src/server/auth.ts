@@ -66,7 +66,7 @@ export async function adminFromToken(token: string | undefined): Promise<Admin |
     .from(schema.adminSessions)
     .innerJoin(schema.adminUsers, eq(schema.adminUsers.id, schema.adminSessions.adminId))
     .leftJoin(schema.roles, eq(schema.roles.id, schema.adminUsers.roleId))
-    .where(and(eq(schema.adminSessions.tokenHash, sha256(token)), gt(schema.adminSessions.expiresAt, new Date())))
+    .where(and(eq(schema.adminSessions.tokenHash, sha256(token)), gt(schema.adminSessions.expiresAt, sql`now()`))) // the database's clock: no Date read while a page is pre-rendered
     .limit(1);
   if (!row || !row.u.enabled) return null;
   const permissions = row.u.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
