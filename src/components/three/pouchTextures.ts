@@ -7,7 +7,15 @@ const sans = () => getComputedStyle(document.documentElement).getPropertyValue("
 /** the site's headline family (Mada 900) */
 const display = () => getComputedStyle(document.documentElement).getPropertyValue("--font-mada").trim() || sans();
 
-function canvas(draw: (x: CanvasRenderingContext2D) => void, colour = true) {
+/** The "Minimum order 500 pieces" sticker drawn on the sample pouch front. */
+let sticker: HTMLImageElement | null = null;
+const stickerReady = () => {
+  if (typeof Image === "undefined") return Promise.resolve();
+  if (!sticker) { sticker = new Image(); sticker.src = "/stickers/min-order.png"; }
+  return sticker.decode().catch(() => {});
+};
+
+function canvas(draw: (x: CanvasRenderingContext2D) => void, colour = true, wait?: Promise<unknown>) {
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const x = c.getContext("2d")!;
@@ -16,12 +24,12 @@ function canvas(draw: (x: CanvasRenderingContext2D) => void, colour = true) {
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   // the web fonts may still be loading on the first draw: draw again once they are in
-  document.fonts?.ready.then(() => { x.save(); draw(x); x.restore(); t.needsUpdate = true; });
+  Promise.all([document.fonts?.ready, wait]).then(() => { x.save(); draw(x); x.restore(); t.needsUpdate = true; });
   return t;
 }
 
 /** Words on the sample pouch, from Admin → Website content → 3D pouch words. */
-export type SampleWords = { your: string; brand: string; ribbon: string; stickerNumber: string; stickerText: string; line: string; back: string };
+export type SampleWords = { your: string; brand: string; ribbon: string; line: string; back: string };
 
 /** Font size (px) at which `text` fits `max` px wide, no larger than `size`. */
 function fit(x: CanvasRenderingContext2D, text: string, weight: number, size: number, family: string, max: number) {
@@ -32,7 +40,7 @@ function fit(x: CanvasRenderingContext2D, text: string, weight: number, size: nu
 
 /** Sample artwork shown until the customer uploads their own: a loud, sticker-style label in the brand colours. */
 export const sampleFront = (t: SampleWords) => canvas(x => {
-  const ink = "#111111", pink = "#FE4587", blue = "#149EDA", yellow = "#F3E33F", white = "#FFFFFF";
+  const ink = "#111111", pink = "#FE4587", yellow = "#F3E33F", white = "#FFFFFF";
   x.fillStyle = yellow; x.fillRect(0, 0, W, H);
 
   // sunburst behind the name
@@ -58,15 +66,12 @@ export const sampleFront = (t: SampleWords) => canvas(x => {
   x.fillText(t.ribbon, 0, 4);
   x.restore();
 
-  // round "500 pcs" sticker (the smallest quantity on offer)
-  x.save(); x.translate(468, 790); x.rotate(0.22);
-  x.fillStyle = ink; x.beginPath(); x.arc(6, 6, 82, 0, Math.PI * 2); x.fill();
-  x.fillStyle = blue; x.beginPath(); x.arc(0, 0, 82, 0, Math.PI * 2); x.fill();
-  x.lineWidth = 5; x.strokeStyle = ink; x.stroke();
-  x.fillStyle = white; x.textBaseline = "middle"; x.textAlign = "center";
-  x.font = `900 ${fit(x, t.stickerNumber, 900, 60, display(), 140)}px ${display()}`; x.fillText(t.stickerNumber, 0, -8);
-  x.font = `800 ${fit(x, t.stickerText, 800, 22, sans(), 140)}px ${sans()}`; x.fillText(t.stickerText, 0, 36);
-  x.restore();
+  // the "Minimum order 500 pieces" sticker, tilted, bottom right
+  if (sticker?.complete && sticker.naturalWidth) {
+    x.save(); x.translate(466, 788); x.rotate(0.1);
+    x.drawImage(sticker, -98, -98, 196, 196);
+    x.restore();
+  }
 
   // sparkles and a small product line
   const spark = (cx: number, cy: number, r: number, c: string) => {
@@ -76,8 +81,8 @@ export const sampleFront = (t: SampleWords) => canvas(x => {
   };
   spark(120, 220, 26, pink); spark(540, 250, 20, ink); spark(96, 520, 16, ink); spark(150, 760, 22, pink);
   x.textAlign = "left"; x.textBaseline = "alphabetic"; x.fillStyle = ink;
-  x.font = `800 ${fit(x, t.line, 800, 22, sans(), 500)}px ${sans()}`; x.fillText(t.line, 70, 880);
-});
+  x.font = `800 ${fit(x, t.line, 800, 22, sans(), 270)}px ${sans()}`; x.fillText(t.line, 70, 880);
+}, true, stickerReady());
 
 /** Back of the sample pouch: a plain colour field with the kind of blocks a real back panel carries. */
 export const sampleBack = (t: SampleWords) => canvas(x => {

@@ -58,8 +58,8 @@ export default function PouchModel({ zipper = false, finish = "matte", size = "m
   // the sample design's words (Admin → Website content → 3D pouch words); redrawn when they change
   const { pouch3d: p } = useContent();
   const fill = useFill();
-  const words = JSON.stringify({ your: fill(p.your), brand: fill(p.brand), ribbon: fill(p.ribbon), stickerNumber: fill(p.stickerNumber),
-    stickerText: fill(p.stickerText), line: fill(p.line), back: fill(p.back) });
+  const words = JSON.stringify({ your: fill(p.your), brand: fill(p.brand), ribbon: fill(p.ribbon),
+    line: fill(p.line), back: fill(p.back) });
   const customFront = useArtTexture(artFront), customBack = useArtTexture(artBack);
 
   useEffect(() => {

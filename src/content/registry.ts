@@ -512,8 +512,6 @@ export const CONTENT = {
       your: text("Front: small word", "YOUR"),
       brand: text("Front: big word", "BRAND"),
       ribbon: text("Front: ribbon", "YOUR ARTWORK HERE"),
-      stickerNumber: text("Sticker: number", "{minQty}", "{minQty} is the smallest quantity on offer."),
-      stickerText: text("Sticker: words", "PCS ONLY"),
       line: text("Front: bottom line", "SMALL BATCH · BIG SHELF"),
       back: text("Back: heading", "YOUR DETAILS"),
       no3dTitle: text("No 3D on this device: first line", "2D preview"),
