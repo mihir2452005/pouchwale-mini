@@ -23,7 +23,7 @@ export function officeTown(name: string) {
     .replace(/\s*\([^)]*\)\s*/g, " ")
     .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o|(mukhya|up|upa|shakha)?\s*dak\s*ghar)\b\.?.*$/i, "")
     // post office shorthand after the place name: "Morbi Mdg", "Kolhapur Rs", "Nadiad I.E." (not "City": Electronics City)
-    .replace(/(\s+(mdg|mdy|rs|r\.s\.?|rly\.?\s?stn|railway station|i\.?\s?e\.?|ind\.?\s?estate|cantt\.?|mkt\.?\s?yard|market yard))+$/i, "")
+    .replace(/(\s+(mdg|mdy|rs|r\.s\.?|rly\.?\s?stn|railway station|i\.?\s?e\.?|ind\.?\s?estate|industrial estate|industrial area|society area|cantt\.?|mkt\.?\s?yard|market yard))+$/i, "")
     .replace(/\s+/g, " ").trim();
 }
 
