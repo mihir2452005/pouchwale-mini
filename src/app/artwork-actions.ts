@@ -4,14 +4,13 @@ import { z } from "zod";
 import { bridged } from "@/server/bridge";
 import { fromV1 } from "@/server/v1-client";
 import { after } from "next/server";
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, finishUpload, mb, startUpload } from "@/server/artwork";
-import { tellTeam } from "@/server/team-mail";
+import { adminLink, tellTeam } from "@/server/team-mail";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -55,10 +54,8 @@ async function finishArtworkUploadHere(input: unknown) {
   try {
     const v = FinishSchema.parse(input);
     const done = await finishUpload(v.code, v.pass, v.fileIds);
-    const h = await headers();
-    const host = h.get("x-forwarded-host") ?? h.get("host");
-    const proto = h.get("x-forwarded-proto") ?? "https";
-    after(() => tellTeamArtwork(done, host ? `${proto}://${host}/admin/orders/${done.order.code}` : null));
+    const link = await adminLink(`/admin/orders/${done.order.code}`);
+    after(() => tellTeamArtwork(done, link));
     revalidatePath("/account");
     return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
   } catch (err) {
