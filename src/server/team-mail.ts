@@ -14,6 +14,11 @@ type Mail = { subject: string; text: string; replyTo?: string };
 
 /** A full link into the admin panel on this server (v1, where the admin lives), or null outside a request. */
 export async function adminLink(path: string) {
+  // On the internet, never build the link from the request: a visitor can send any Host / X-Forwarded-Host, and the
+  // team would get an email pointing at a look-alike site. Use the admin's own address (ADMIN_URL, else Render's).
+  const base = process.env.ADMIN_URL || process.env.RENDER_EXTERNAL_URL;
+  if (base) return `${base.replace(/\/+$/, "")}${path}`;
+  if (process.env.NODE_ENV === "production") return null;
   try {
     const h = await headers();
     const host = h.get("x-forwarded-host") ?? h.get("host");
