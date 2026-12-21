@@ -40,7 +40,25 @@ const EMPTY: Stored = {
   email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true } },
 };
 
-async function readStored(): Promise<Stored> {
+/**
+ * The saved settings, kept for 30 seconds on each server: every OTP, order and payment needs them, often two or three
+ * times. Saving in the admin clears this server's copy at once; another instance catches up within 30 seconds.
+ */
+const STORED_TTL_MS = 30_000;
+const g = globalThis as unknown as { __pwmIntegrations?: { at: number; value: Promise<Stored> } };
+
+export const forgetIntegrations = () => { g.__pwmIntegrations = undefined; };
+
+function readStored({ fresh = false } = {}): Promise<Stored> {
+  const hit = g.__pwmIntegrations;
+  if (!fresh && hit && Date.now() - hit.at < STORED_TTL_MS) return hit.value;
+  const value = readStoredNow();
+  g.__pwmIntegrations = { at: Date.now(), value };
+  value.catch(() => { if (g.__pwmIntegrations?.value === value) g.__pwmIntegrations = undefined; }); // a failed read is not kept
+  return value;
+}
+
+async function readStoredNow(): Promise<Stored> {
   if (!hasDatabase()) return EMPTY; // the live site: demo OTP and demo checkout
   const [row] = await getDb().select({ value: schema.settings.value }).from(schema.settings)
     .where(eq(schema.settings.key, "integrations")).limit(1);
@@ -60,7 +78,7 @@ export const keyMode = (keyId: string): "live" | "test" | null => (keyId.startsW
 
 /** What the admin screen shows: switches and key ids, secrets only as "••••abcd". */
 export async function getIntegrationsView() {
-  const s = await readStored();
+  const s = await readStored({ fresh: true }); // the admin screen always shows what is saved
   return {
     secretReady: hasSettingsSecret(),
     otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: hint(s.otp.apiKey) },
@@ -109,7 +127,7 @@ export const IntegrationsInput = z.object({
  * summary (which secrets changed, never the secrets themselves).
  */
 export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>) {
-  const before = await readStored();
+  const before = await readStored({ fresh: true });
   const seal = (fresh: string | undefined, old: string | null) => (fresh ? encryptSecret(fresh) : old);
   const next: Stored = {
     otp: { enabled: input.otp.enabled, customerKey: input.otp.customerKey, phonePrefix: input.otp.phonePrefix, apiKey: seal(input.otp.apiKey, before.otp.apiKey) },

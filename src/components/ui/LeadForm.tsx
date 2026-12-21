@@ -80,7 +80,8 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
     e.preventDefault();
     if (blocked) return;
     const data = new FormData(e.currentTarget);
-    start(async () => setState(await submitLead(kind, data)));
+    // a failed call to the site (offline, or a page left open across an update) shows the "couldn't reach us" line
+    start(async () => setState(await submitLead(kind, data).catch((): LeadState => ({ status: "error", errors: { form: [fm.offline] } }))));
   }
 
   if (state.status === "ok") {
@@ -180,6 +181,12 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
         </button>
         {blocked ? <p className="meta">{fm.verifyToSend}</p> : note && <p className="meta">{note}</p>}
       </div>
+      {/* a problem that is not about one field (the site could not be reached, try again); shown here only when no field shows it */}
+      {errors.form?.[0] && Object.keys(errors).every(k => k === "form") && (
+        <p role="alert" className={`flex items-start gap-2 rounded-xl border-2 border-ink bg-yellow-tint p-3 text-[15px] font-bold ${compact ? "col-span-2" : "sm:col-span-2"}`}>
+          <CircleAlert aria-hidden size={18} strokeWidth={2.6} className="mt-0.5 shrink-0 text-pink-shade" />{errors.form[0]}
+        </p>
+      )}
     </form>
   );
 }

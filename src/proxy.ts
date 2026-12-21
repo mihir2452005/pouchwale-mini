@@ -13,6 +13,21 @@ function v1ShopClosedTo() {
   try { return live ? new URL(live).origin : null; } catch { return null; }
 }
 
+const woke = globalThis as unknown as { __pwmV1WokenAt?: number };
+
+/**
+ * The live site: v1 (Render free plan) falls asleep when idle and takes about a minute to wake. The first page a
+ * visitor opens nudges it awake in the background (at most every 4 minutes), so it is up before they reach the
+ * OTP, sample kit or checkout.
+ */
+function wakeV1(event: NextFetchEvent) {
+  const src = process.env.LIVE_SOURCE_URL?.trim().replace(/\/+$/, "");
+  if (!src || Date.now() - (woke.__pwmV1WokenAt ?? 0) < 4 * 60_000) return;
+  woke.__pwmV1WokenAt = Date.now();
+  event.waitUntil(fetch(`${src}/api/v1/health`, { cache: "no-store", signal: AbortSignal.timeout(90_000) })
+    .then(r => r.body?.cancel()).catch(() => {}));
+}
+
 /**
  * Anonymous visit counting for the admin dashboard, without touching the shop's pages:
  * each browser gets a random visitor id in a first-party cookie, and every full page load of the shop
@@ -31,8 +46,11 @@ export function proxy(req: NextRequest, event: NextFetchEvent) {
     return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain" } });
   }
   const res = NextResponse.next();
-  // no database (the live site): no visit counting, so no visitor cookie either
-  if (!hasDatabase()) return res;
+  // no database (the live site): no visit counting, so no visitor cookie either; wake v1 for the shop's actions
+  if (!hasDatabase()) {
+    wakeV1(event);
+    return res;
+  }
   const isPageLoad = req.method === "GET" && req.headers.get("sec-fetch-dest") !== "iframe"
     && !req.headers.get("rsc") && !req.headers.get("next-router-prefetch") && req.headers.get("purpose") !== "prefetch"
     && (req.headers.get("accept") ?? "").includes("text/html");

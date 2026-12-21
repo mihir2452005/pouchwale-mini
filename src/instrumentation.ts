@@ -22,4 +22,7 @@ export async function register() {
   }
   const { migrateAndSeed } = await import("./server/db/migrate");
   await migrateAndSeed();
+  // hourly: close long-unpaid orders, drop old visit counts, rate-limit windows and sessions
+  const { startHousekeeping } = await import("./server/housekeeping");
+  startHousekeeping();
 }

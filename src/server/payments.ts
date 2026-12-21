@@ -1,8 +1,9 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { log } from "./errors";
+import { AUTO_CANCEL_NOTE } from "./housekeeping";
 
 /**
  * Razorpay Standard Checkout.
@@ -55,7 +56,22 @@ export async function markOrderPaid(razorpayOrderId: string, paymentId: string, 
       .where(and(eq(schema.orders.razorpayOrderId, razorpayOrderId), ne(schema.orders.paymentStatus, "paid")))
       .returning();
     if (!order) return null;
-    await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `Payment received: Razorpay ${paymentId} (confirmed by ${via})` });
+    const paidNote = `Payment received: Razorpay ${paymentId} (confirmed by ${via})`;
+    if (order.status === "cancelled") {
+      // closed by housekeeping for not being paid in time, then paid after all: open it again
+      const [last] = await tx.select({ note: schema.orderEvents.note }).from(schema.orderEvents)
+        .where(and(eq(schema.orderEvents.orderId, order.id), eq(schema.orderEvents.status, "cancelled")))
+        .orderBy(desc(schema.orderEvents.createdAt)).limit(1);
+      if (last?.note === AUTO_CANCEL_NOTE) {
+        const [reopened] = await tx.update(schema.orders).set({ status: "placed", updatedAt: new Date() }).where(eq(schema.orders.id, order.id)).returning();
+        await tx.insert(schema.orderEvents).values({ orderId: order.id, status: "placed", note: `${paidNote}, after it was closed for not being paid: opened again` });
+        return reopened;
+      }
+      // cancelled by the team: the money still came in, so say so loudly in the history
+      await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `${paidNote}, but this order is cancelled: check it, then refund or reopen` });
+      return order;
+    }
+    await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: paidNote });
     return order;
   });
 }

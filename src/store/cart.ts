@@ -31,9 +31,21 @@ const subscribe = (fn: () => void) => { listeners.add(fn); return () => listener
 function update(fn: (s: State) => Partial<State>) {
   const next = { ...getSnapshot(), ...fn(getSnapshot()) };
   state = next;
-  localStorage.setItem(CART_KEY, JSON.stringify(next.items));
-  localStorage.setItem(ORDERS_KEY, JSON.stringify(next.orders));
+  // private browsing or a full storage can refuse to save: the cart still works for this visit
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify(next.items));
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(next.orders));
+  } catch {}
   listeners.forEach(l => l());
+}
+
+// the cart changed in another tab of this site: show the same cart here
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", e => {
+    if (e.key !== CART_KEY && e.key !== ORDERS_KEY) return;
+    state = { items: read<CartItem>(CART_KEY), orders: read<DemoOrder>(ORDERS_KEY), ready: true };
+    listeners.forEach(l => l());
+  });
 }
 
 /** A unique id for a cart line. crypto.randomUUID only exists on https and localhost, so plain-http addresses
@@ -53,7 +65,8 @@ const actions = {
     update(s => ({ items: s.items.filter(i => quantities.includes(i.qty)) }));
   },
   clear: () => update(() => ({ items: [] })),
-  saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders] })),
+  // the same order number again (a retried order the server matched to the first one) replaces its entry
+  saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders.filter(x => x.id !== o.id)] })),
 };
 
 export function useCart() {

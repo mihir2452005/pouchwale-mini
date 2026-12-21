@@ -1,5 +1,7 @@
 import "server-only";
 import { timingSafeEqual } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
@@ -110,6 +112,21 @@ export async function liveCodeVersion(): Promise<{ reached: boolean; code: strin
 
 const g = globalThis as unknown as { __pwmLastSnapshot?: LiveSnapshot };
 
+/**
+ * A copy of the snapshot saved with the build, so a live site that restarts while the replica is asleep still shows
+ * the real prices and words (not the built-in samples) until the replica answers again.
+ */
+const SAVED_COPY = path.join(process.cwd(), ".next", "live-snapshot.json");
+
+async function savedCopy(): Promise<LiveSnapshot | null> {
+  try {
+    const body: unknown = JSON.parse(await readFile(SAVED_COPY, "utf8"));
+    return looksLikeSnapshot(body) ? body : null;
+  } catch {
+    return null;
+  }
+}
+
 function looksLikeSnapshot(v: unknown): v is LiveSnapshot {
   return typeof v === "object" && v !== null && typeof (v as LiveSnapshot).content === "object" && (v as LiveSnapshot).content !== null;
 }
@@ -128,9 +145,13 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
     if (!r.ok) throw new Error(`status ${r.status}`);
     const body: unknown = await r.json();
     if (!looksLikeSnapshot(body)) throw new Error("unexpected answer");
+    const first = !g.__pwmLastSnapshot;
     g.__pwmLastSnapshot = body;
+    // keep a copy on disk: written while building, and refreshed by the first good answer after each start
+    if (building || first) await writeFile(SAVED_COPY, JSON.stringify(body)).catch(() => {});
     return body;
   } catch (err) {
+    g.__pwmLastSnapshot ??= (await savedCopy()) ?? undefined;
     log("warn", "live snapshot: replica unreachable, keeping the last copy", { err: String(err), hasCopy: Boolean(g.__pwmLastSnapshot) });
     return g.__pwmLastSnapshot ?? null;
   }

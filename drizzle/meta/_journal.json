@@ -78,6 +78,13 @@
       "when": 1798030000000,
       "tag": "0010_pincode_towns",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798120000000,
+      "tag": "0011_events_visitor_index",
+      "breakpoints": true
     }
   ]
 }

@@ -27,7 +27,7 @@ import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
-import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
+import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -353,6 +353,7 @@ export async function saveIntegrations(data: unknown): Promise<Result> {
     const { value, auditBefore, auditAfter } = await buildIntegrations(IntegrationsInput.parse(data));
     await getDb().insert(schema.settings).values({ key: "integrations", value, updatedBy: admin.id })
       .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+    forgetIntegrations();
     await audit(admin, "integrations.update", "integrations", auditBefore, auditAfter); // secrets only as "changed"/"saved"
     return {};
   });

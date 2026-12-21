@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
 import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
-import { createOrder, findOrderForPayment, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
+import { createOrder, findOrderForPayment, findRecentSameOrder, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
 import { checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
 import { clientInfo } from "@/server/auth";
@@ -81,10 +81,22 @@ async function placeOrderHere(input: unknown) {
       const id = "PWM-" + Math.floor(100000 + Math.random() * 900000);
       return { ok: true as const, mode: "demo" as const, id, total: quote.total, placedAt: new Date().toISOString() };
     }
-    if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: await message("verifyAgain") };
+    // the browser shows the OTP box again for this number (reverify)
+    if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: await message("verifyAgain"), reverify: true as const };
     const { ip } = await clientInfo();
     await rateLimit(`order:${ip}`, 10, 600);
     const pay = await getPaymentConfig();
+    // the same order again within 10 minutes (a retry after a slow answer): the first one, not a second
+    const again = await findRecentSameOrder(data, pay ? "pending" : "demo_unpaid");
+    if (!pay && again) {
+      return { ok: true as const, mode: "demo" as const, id: again.code, total: again.total, placedAt: again.placedAt.toISOString(), artworkPass: artworkPass(again.code) };
+    }
+    if (pay && again?.razorpayOrderId) {
+      return {
+        ok: true as const, mode: "razorpay" as const, id: again.code, total: again.total, placedAt: again.placedAt.toISOString(),
+        razorpay: { keyId: pay.keyId, orderId: again.razorpayOrderId, amount: again.total, currency: "INR" },
+      };
+    }
     if (!pay) {
       // payments switched off: an unpaid demo order, only where demo orders are allowed (never on the live shop)
       if (!demoOrdersAllowed()) {
@@ -150,7 +162,8 @@ async function confirmPaymentHere(input: unknown) {
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
   } catch (err) {
     log("error", "confirmPayment failed", { err: String(err), code: v.code });
-    return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
+    // Razorpay took the money; only our update failed (the webhook finishes it): the browser treats the order as placed
+    return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }), paidPending: true as const };
   }
 }
 
@@ -175,7 +188,7 @@ export async function placeOrder(input: unknown) {
 }
 
 export async function confirmPayment(input: unknown) {
-  return bridged() ? fromV1("confirmPayment", [input], confirmPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }) })) : confirmPaymentHere(input);
+  return bridged() ? fromV1("confirmPayment", [input], confirmPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }), paidPending: true as const })) : confirmPaymentHere(input);
 }
 
 export async function trackOrder(input: unknown) {
