@@ -91,7 +91,6 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
         )}
       </section>
 
-      <p className="meta">{fill(t.help)}</p>
     </div>
   );
 

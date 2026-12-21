@@ -3,7 +3,7 @@ import type { Content } from "./registry";
 
 /** Helpers for admin-edited text, usable on the server and in the browser. */
 
-/** Fills {days}, {tolerance}, {quantities}, {minQty}, {maxQty}, {maxMb}, {variantPcs}, {approvalDays}, {company}, {address}, {email} and {phone} with the live values, plus any `vars` given. */
+/** Fills {days}, {tolerance}, {quantities}, {minQty}, {maxQty}, {maxMb}, {variantPcs}, {approvalDays}, {company} and {address} with the live values, plus any `vars` given. */
 export function fillTokens(text: string, c: Content, vars: Record<string, string | number> = {}, rules: ShopRules = DEFAULT_RULES) {
   const values: Record<string, string> = {
     days: String(rules.dispatchDays),
@@ -16,8 +16,6 @@ export function fillTokens(text: string, c: Content, vars: Record<string, string
     maxQty: (rules.quantities.at(-1) ?? 0).toLocaleString("en-IN"),
     company: c.brand.legal,
     address: c.brand.address,
-    email: c.brand.email,
-    phone: c.brand.phone,
     ...Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])),
   };
   return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
@@ -38,5 +36,3 @@ export function namesFrom(c: Content) {
   return { product, finish, size, pcs, designs, describe };
 }
 
-/** "tel:" link from the phone number as written. */
-export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;

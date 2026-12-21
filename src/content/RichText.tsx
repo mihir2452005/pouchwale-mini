@@ -27,7 +27,7 @@ function inline(text: string, linkClass: string): ReactNode[] {
   return out;
 }
 
-/** Turns emails written in the text into mail links, so {email} stays clickable. */
+/** Turns emails written in the text into mail links, so an email typed into a text stays clickable. */
 function withEmails(text: string, linkClass: string): ReactNode[] {
   return text.split(/([\w.+-]+@[\w-]+\.[\w.]+)/g).map((part, i) =>
     i % 2 ? <a key={i} href={`mailto:${part}`} className={linkClass}>{part}</a> : <Fragment key={i}>{inline(part, linkClass)}</Fragment>);
