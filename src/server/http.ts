@@ -54,13 +54,19 @@ export function route<C = object>(handler: Handler<C>) {
       res.headers.set("x-request-id", requestId);
       return res;
     } catch (err) {
-      let status = 500, code = "internal", message = "Something went wrong. Try again in a moment.";
-      if (err instanceof AppError) ({ status, code, message } = err);
-      else if (err instanceof ZodError) { status = 400; code = "invalid_input"; message = err.issues[0]?.message ?? "Invalid input."; }
-      else log("error", "api error", { requestId, path: new URL(req.url).pathname, err: err instanceof Error ? err.stack : String(err) });
-      return Response.json({ error: { code, message } }, { status, headers: { "x-request-id": requestId, "cache-control": "no-store" } });
+      const { status, body } = errorPayload(err, requestId, new URL(req.url).pathname);
+      return Response.json(body, { status, headers: { "x-request-id": requestId, "cache-control": "no-store" } });
     }
   };
+}
+
+/** The one error shape for a thrown error, logging the unexpected ones. */
+export function errorPayload(err: unknown, requestId: string, path: string) {
+  let status = 500, code = "internal", message = "Something went wrong. Try again in a moment.";
+  if (err instanceof AppError) ({ status, code, message } = err);
+  else if (err instanceof ZodError) { status = 400; code = "invalid_input"; message = err.issues[0]?.message ?? "Invalid input."; }
+  else log("error", "api error", { requestId, path, err: err instanceof Error ? err.stack : String(err) });
+  return { status, body: { error: { code, message } } };
 }
 
 /** Paging for every list: ?limit (1–100, default 25) and ?offset. */

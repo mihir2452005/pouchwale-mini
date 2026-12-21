@@ -1,8 +1,9 @@
 import { connection } from "next/server";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { bridgeAuthOk, runBridged } from "@/server/bridge";
-import { json, route } from "@/server/http";
-import { badRequest, notFound } from "@/server/errors";
+import { openRequest, runBridged } from "@/server/bridge";
+import { errorPayload, route } from "@/server/http";
+import { notFound } from "@/server/errors";
 import { accountView } from "@/server/customer";
 import type { BridgeAction } from "@/server/v1-client";
 import { confirmPayment, placeOrder, trackOrder } from "@/app/actions";
@@ -14,8 +15,8 @@ import { lookupPincode } from "@/app/pincode-actions";
 
 /**
  * POST /api/v1/bridge — for the live website only (see src/server/bridge.ts). It has no database, so it sends its
- * visitors' shop actions here, signed with the shared LIVE_REFRESH_SECRET. Not part of the public API: without the
- * secret it answers 404.
+ * visitors' shop actions here, sealed with BRIDGE_SECRET (AES-256-GCM, a key per message, one use only). Not part
+ * of the public API: anything that isn't a fresh, intact, sealed message gets 404.
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -33,16 +34,26 @@ const ACTIONS: Record<BridgeAction, (...args: any[]) => Promise<unknown>> = {
   },
 };
 
-const Body = z.object({ action: z.string(), args: z.array(z.unknown()).max(4) });
+const PATH = "/api/v1/bridge";
+const MAX_BYTES = 1_000_000;
+const Call = z.object({ action: z.string(), args: z.array(z.unknown()).max(4) });
 
 export const POST = route(async req => {
   await connection();
-  if (!bridgeAuthOk(req.headers)) throw notFound();
-  const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success || !Object.hasOwn(ACTIONS, parsed.data.action)) throw badRequest("Unknown action.");
-  const { action, args } = parsed.data;
-  return runBridged(req.headers, async ctx => {
-    const result = await ACTIONS[action as BridgeAction](...args);
-    return json({ result, customer: ctx.setCustomer });
+  const msg = await openRequest(req, PATH, MAX_BYTES);
+  if (!msg) throw notFound();
+  const call = Call.safeParse(msg.meta.call);
+  if (!call.success || !Object.hasOwn(ACTIONS, call.data.action)) {
+    return msg.reply(400, { error: { code: "bad_request", message: "Unknown action." } });
+  }
+  const { action, args } = call.data;
+  return runBridged(msg.visitor, async ctx => {
+    try {
+      const result = await ACTIONS[action as BridgeAction](...args);
+      return msg.reply(200, { result, customer: ctx.setCustomer });
+    } catch (err) {
+      const { status, body } = errorPayload(err, randomUUID(), PATH);
+      return msg.reply(status, body);
+    }
   });
 });
