@@ -34,7 +34,7 @@ async function fromIndiaPost(pin: string): Promise<PincodeReply> {
     if (!row) return { ok: false, reason: "notFound" };
     // one pincode alone can't be matched to its city's head office: village branch offices mean a town pincode
     const villages = offices.some(o => /^branch/i.test(o.BranchType ?? "") && !/non/i.test(o.DeliveryStatus ?? ""));
-    return answer({ ...row, urban: !villages, town: villages ? row.town : null });
+    return answer({ ...row, urban: row.urban || !villages });
   } catch (err) {
     log("warn", "India Post pincode lookup failed", { err: String(err) });
     return { ok: false, reason: "offline" };

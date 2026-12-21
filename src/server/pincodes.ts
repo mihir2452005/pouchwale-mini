@@ -45,7 +45,13 @@ export async function findPincode(pin: string): Promise<{ city: string; state: s
   if (!hasDatabase() || !PIN_RE.test(pin)) return null;
   const [row] = await getDb().select({ city: schema.pincodes.city, state: schema.pincodes.state, town: schema.pincodes.town, urban: schema.pincodes.urban })
     .from(schema.pincodes).where(eq(schema.pincodes.pincode, pin)).limit(1);
-  return row ?? null;
+  if (!row || row.urban || pin[3] !== "0") return row ?? null;
+  // inside a city even when filed under the next district (700091, Salt Lake, is Kolkata): the city pincodes
+  // sharing its first four digits say which city (lists saved before this rule get it here)
+  const [near] = await getDb().select({ city: schema.pincodes.city, n: sql<number>`count(*)::int` }).from(schema.pincodes)
+    .where(sql`${schema.pincodes.pincode} like ${pin.slice(0, 4) + "%"} and ${schema.pincodes.urban}`)
+    .groupBy(schema.pincodes.city).orderBy(sql`count(*) desc`).limit(1);
+  return near ? { ...row, city: near.city, urban: true } : row;
 }
 
 /* ---------- the government list ---------- */

@@ -15,11 +15,11 @@ export function tidyName(s: string) {
     .replace(/\(([a-z]{1,3})\)/gi, (_, c: string) => `(${c.toUpperCase()})`);
 }
 
-/** "KADI S.O" → "Kadi", "Piplod (Surat) S.O" → "Piplod", "Ahmedabad G.P.O." → "Ahmedabad" */
+/** "KADI S.O" → "Kadi", "Piplod (Surat) S.O" → "Piplod", "Mansa SO Gandhi Nagar" → "Mansa", "Ahmedabad G.P.O." → "Ahmedabad" */
 export function officeTown(name: string) {
   return tidyName(name)
     .replace(/\s*\([^)]*\)\s*/g, " ")
-    .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o)\.?$/i, "")
+    .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o)\b\.?.*$/i, "")
     .replace(/\s+/g, " ").trim();
 }
 
@@ -62,9 +62,10 @@ export function everydayCity(city: string, state: string) {
  */
 export function cityChoices(e: { city: string; state: string; town?: string | null; urban?: boolean | null }) {
   const city = everydayCity(e.city, e.state);
-  const town = e.town && !nameKey(e.state).includes("delhi") ? everydayTown(e.town) : null;
-  if (!town || nameKey(town) === nameKey(city)) return [city];
-  return e.urban ? [city, town] : [town, city];
+  const town = e.town && !nameKey(e.state).includes("delhi") ? everydayTown(officeTown(e.town)) : null;
+  // a city pincode gets just the city: its main post office is only a neighbourhood
+  if (e.urban || !town || nameKey(town) === nameKey(city)) return [city];
+  return [town, city];
 }
 
 /* ---------- reading the directory ---------- */
@@ -92,12 +93,13 @@ export class PincodeTally {
   }
 
   rows(): PincodeRow[] {
-    // a city's pincodes start like its own head post office's: Ahmedabad G.P.O. is 380001, so 3800xx is the city
-    const cityPrefixes = new Map<string, Set<string>>();
+    // a city's pincodes start like its own head post office's: Ahmedabad G.P.O. is 380001, so 3800xx is Ahmedabad,
+    // even in the next district (700091, Salt Lake, is in North 24 Parganas but is Kolkata)
+    const cityOf = new Map<string, Set<string>>();
     for (const [pin, list] of this.seen) for (const o of list) {
-      if (o.kind !== "H" || !o.town) continue;
-      const city = nameKey(everydayCity(o.district, o.state));
-      if (nameKey(everydayCity(o.town, o.state)) === city) (cityPrefixes.get(city) ?? cityPrefixes.set(city, new Set()).get(city)!).add(pin.slice(0, 3));
+      if (o.kind !== "H" || !o.town || pin[3] !== "0") continue;
+      const city = everydayCity(o.district, o.state);
+      if (nameKey(everydayCity(o.town, o.state)) === nameKey(city)) (cityOf.get(pin.slice(0, 4)) ?? cityOf.set(pin.slice(0, 4), new Set()).get(pin.slice(0, 4))!).add(city);
     }
     return [...this.seen].map(([pincode, list]) => {
       // one pincode covers several post offices, and an odd one can sit in the next district: take the district most share
@@ -109,11 +111,10 @@ export class PincodeTally {
       // the main post office: delivering first, then head, sub, branch; the shortest name ("Kadi" before "Kadi Mkt Yard")
       const main = mine.filter(o => o.town)
         .sort((a, b) => Number(b.delivers) - Number(a.delivers) || "HSB".indexOf(a.kind) - "HSB".indexOf(b.kind) || a.town.length - b.town.length)[0];
-      const villages = mine.some(o => o.kind === "B" && o.delivers);
-      const urban = !!cityPrefixes.get(nameKey(everydayCity(city, state)))?.has(pincode.slice(0, 3)) && pincode[3] === "0";
-      // a city pincode without villages needs no second choice (its main office is just a neighbourhood)
-      const town = !main || (urban && !villages) ? null : main.town;
-      return { pincode, city, state, town, urban };
+      const cities = cityOf.get(pincode.slice(0, 4));
+      const urban = !!cities;
+      // a city pincode needs no town: its main post office is just a neighbourhood
+      return { pincode, city: cities?.size === 1 ? [...cities][0] : city, state, town: urban ? null : main?.town ?? null, urban };
     });
   }
 }
