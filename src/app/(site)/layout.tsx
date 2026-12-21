@@ -12,6 +12,8 @@ import { SiteProvider } from "@/content/SiteProvider";
 import { getContent, getPricing, rulesOf } from "@/server/site";
 import { fillTokens } from "@/content/text";
 import PreviewBanner from "@/components/preview/PreviewBanner";
+import VisualEditGate from "@/components/visual/VisualEditGate";
+import { siteCss } from "@/content/layout";
 import { INDEXABLE, SHARE_IMAGE, SITE_URL } from "@/lib/seo";
 
 // Brand pairing: Mada 900 capitals for headlines and figures, Mulish for everything you read or press.
@@ -43,10 +45,14 @@ const headScript = `try{if(!matchMedia('(prefers-reduced-motion: reduce)').match
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the shop's text and logo, as edited in Admin → Website content (cached; refreshed when an admin saves)
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
+  // colours and moved parts from Admin → Visual editor (empty until something is changed)
+  const style = siteCss(content.theme, content.layout.elements);
   return (
     <html lang="en-IN" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
+        {/* only checked values (#colours, numbers, part names) reach this, see src/content/layout.ts */}
+        <style id="pw-site-style" dangerouslySetInnerHTML={{ __html: style }} />
       </head>
       <body className="min-h-screen">
         <SiteProvider content={content} dims={pricing.dims} rules={rulesOf(pricing)}>
@@ -59,6 +65,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <CartDrawer />
         <Suspense fallback={null}><LegalDrawer /></Suspense>
         <PouchStage />
+        <VisualEditGate />
         </SiteProvider>
         <Suspense fallback={null}><PreviewBanner /></Suspense>
       </body>

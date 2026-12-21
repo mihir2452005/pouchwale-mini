@@ -1,4 +1,5 @@
-import { image, items, lines, text, textarea, type Section, type SectionValues } from "./fields";
+import { color, image, items, layout, lines, text, textarea, type Section, type SectionValues } from "./fields";
+import { THEME_COLORS } from "./layout";
 
 /**
  * Everything on the shop that the admin panel can change (Admin → Website content), section by section.
@@ -529,6 +530,18 @@ export const CONTENT = {
       errorTitle: text("Error page: headline", "Something went wrong"),
       errorBody: textarea("Error page: text", "Please try again."),
       errorButton: text("Error page: button", "Try again"),
+    },
+  },
+  theme: {
+    label: "Colours",
+    description: "The brand colours on every page. Lighter and darker versions follow automatically. Easiest to change in Visual editor.",
+    fields: Object.fromEntries(Object.entries(THEME_COLORS).map(([k, c]) => [k, color(c.label, c.def)])) as { [K in keyof typeof THEME_COLORS]: ReturnType<typeof color> },
+  },
+  layout: {
+    label: "Positions & sizes",
+    description: "Parts of the shop moved, resized, turned, recoloured or hidden in Visual editor, separately for computers and phones.",
+    fields: {
+      elements: layout("Changed parts", "Change these in Visual editor: drag parts of the real shop and see it straight away."),
     },
   },
   legal: {

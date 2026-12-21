@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImageUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { Field, ItemSubField, Section } from "@/content/fields";
@@ -73,6 +74,18 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload 
             {f.type === "textarea" && <p className="meta mb-2">{HELP}</p>}
             {f.type === "image" ? <ImageInput f={f} id={id} value={(v[k] as string | null) ?? null} onChange={val => set(k, val)} canUpload={canUpload} />
               : f.type === "items" ? <ItemsInput f={f} value={(v[k] as Values[]) ?? []} onChange={val => set(k, val)} />
+              : f.type === "color" ? (
+                <div className="flex items-center gap-3">
+                  <input id={id} type="color" className="h-11 w-14 cursor-pointer rounded-lg border-2 border-ink bg-white p-0.5" value={String(v[k] ?? f.default).toLowerCase()} onChange={e => set(k, e.target.value)} />
+                  <code className="text-[14px] font-bold uppercase">{String(v[k] ?? f.default)}</code>
+                  {String(v[k] ?? f.default).toLowerCase() !== f.default.toLowerCase() && <button type="button" className="link-action text-[13px]" onClick={() => set(k, f.default)}>Original</button>}
+                </div>)
+              : f.type === "layout" ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-[15px] font-semibold">{Object.keys((v[k] as object) ?? {}).length} parts changed.</p>
+                  <Link href="/admin/visual" className="btn btn-yellow">Open Visual editor</Link>
+                  {Object.keys((v[k] as object) ?? {}).length > 0 && <button type="button" className="btn btn-outline" onClick={() => set(k, {})}>Put every part back</button>}
+                </div>)
               : <Sub f={f} id={id} value={v[k]} onChange={val => set(k, val)} />}
           </section>
         );

@@ -7,7 +7,11 @@
  *  - lines     a list, one item per line
  *  - image     an uploaded image (empty = the built-in file)
  *  - items     a repeating group (FAQ questions, steps, policy sections) with its own text/textarea/lines fields
+ *  - color     a colour as #rrggbb (Admin → Visual editor → Colours)
+ *  - layout    moves, sizes, turns, colours and hides marked parts of the shop, per screen type (Admin → Visual editor)
  */
+import type { LayoutMap } from "./layout";
+
 type Base = { label: string; help?: string };
 export type TextField = Base & { type: "text"; default: string };
 export type TextareaField = Base & { type: "textarea"; default: string };
@@ -17,10 +21,13 @@ export type ItemSubField = TextField | TextareaField | LinesField;
 export type ItemsField<S extends Record<string, ItemSubField> = Record<string, ItemSubField>> = Base & {
   type: "items"; fields: S; default: { [K in keyof S]: FieldValue<S[K]> }[]; itemLabel: string; fixedCount?: boolean;
 };
-export type Field = TextField | TextareaField | LinesField | ImageField | ItemsField;
+export type ColorField = Base & { type: "color"; default: string };
+export type LayoutField = Base & { type: "layout"; default: LayoutMap };
+export type Field = TextField | TextareaField | LinesField | ImageField | ItemsField | ColorField | LayoutField;
 
 export type FieldValue<F> =
-  F extends TextField | TextareaField ? string :
+  F extends TextField | TextareaField | ColorField ? string :
+  F extends LayoutField ? LayoutMap :
   F extends LinesField ? string[] :
   F extends ImageField ? string | null :
   F extends ItemsField<infer S> ? { [K in keyof S]: FieldValue<S[K]> }[] :
@@ -36,3 +43,5 @@ export const image = (label: string, fallback: string, help?: string): ImageFiel
 export const items = <S extends Record<string, ItemSubField>>(
   label: string, itemLabel: string, fields: S, def: { [K in keyof S]: FieldValue<S[K]> }[], opts: { help?: string; fixedCount?: boolean } = {},
 ): ItemsField<S> => ({ type: "items", label, itemLabel, fields, default: def, ...opts });
+export const color = (label: string, def: string, help?: string): ColorField => ({ type: "color", label, default: def, help });
+export const layout = (label: string, help?: string): LayoutField => ({ type: "layout", label, default: {}, help });

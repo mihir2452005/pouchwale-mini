@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Field, ItemSubField } from "./fields";
 import { CONTENT, defaultContent, type Content, type ContentKey } from "./registry";
+import { ColorSchema, LayoutSchema } from "./layout";
 
 const MAX_TEXT = 5000;
 const subSchema = (f: ItemSubField) =>
@@ -12,6 +13,8 @@ export function fieldSchema(f: Field): z.ZodType {
     case "textarea": return z.string().max(MAX_TEXT);
     case "lines": return z.array(z.string().trim().max(300)).max(100);
     case "image": return z.string().uuid().nullable();
+    case "color": return ColorSchema;
+    case "layout": return LayoutSchema;
     case "items": {
       const shape = Object.fromEntries(Object.entries(f.fields).map(([k, sf]) => [k, subSchema(sf)]));
       const list = z.array(z.object(shape)).max(100);

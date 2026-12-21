@@ -96,15 +96,15 @@ export const codeVersion = () => process.env.RENDER_GIT_COMMIT?.trim().slice(0, 
  * Which code the live website runs, from its health check. The button sends words, logo and prices only, so when
  * the two sites are built from different commits their design differs whatever is sent.
  */
-export async function liveCodeVersion(): Promise<{ reached: boolean; code: string | null }> {
+export async function liveCodeVersion(): Promise<{ reached: boolean; code: string | null; visual: boolean }> {
   const url = liveSiteUrl();
-  if (!url) return { reached: false, code: null };
+  if (!url) return { reached: false, code: null, visual: false };
   try {
     const r = await fetch(`${url}/api/v1/health`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
-    const body = (await r.json()) as { code?: unknown };
-    return { reached: true, code: typeof body.code === "string" ? body.code : null };
+    const body = (await r.json()) as { code?: unknown; features?: unknown };
+    return { reached: true, code: typeof body.code === "string" ? body.code : null, visual: Array.isArray(body.features) && body.features.includes("visual") };
   } catch {
-    return { reached: false, code: null };
+    return { reached: false, code: null, visual: false };
   }
 }
 

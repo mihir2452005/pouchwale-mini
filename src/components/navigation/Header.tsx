@@ -108,11 +108,11 @@ export default function Header() {
       {/* top bar */}
       <div className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
         <div className="container-pw flex h-[76px] items-center gap-6">
-          <Link href="/" aria-label={nav.homeLabel} className="hidden shrink-0 min-[860px]:block">
+          <Link href="/" aria-label={nav.homeLabel} data-move="header.logo" className="hidden shrink-0 min-[860px]:block">
             <Logo onColor className="h-10" tag="text-[14px] px-2.5 py-[4px]" preload />
           </Link>
 
-          <nav className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label={nav.sectionsLabel}>
+          <nav data-move="header.links" className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label={nav.sectionsLabel}>
             {/* the free sample kit has its own ticket button, so it is not repeated here */}
             {SECTIONS.filter(([id]) => id !== "sample-kit").map(([id]) => {
               const label = sectionLabel(id);
@@ -130,14 +130,14 @@ export default function Header() {
           </nav>
 
           <div className="ml-2 hidden shrink-0 items-center gap-3 min-[860px]:flex">
-            <Link href="/#sample-kit" onClick={jump("sample-kit")} className="pw-ticket">{nav.freeSamples}</Link>
+            <Link href="/#sample-kit" onClick={jump("sample-kit")} data-move="header.ticket" data-edit="nav.freeSamples" className="pw-ticket">{nav.freeSamples}</Link>
             {orders("text-ink hover:bg-white/30")}
             {cart}
           </div>
 
           {/* phones: one yellow pill with the menu, the logo, your orders and the cart */}
           <div ref={root} className="relative flex-1 min-[860px]:hidden">
-            <div className="grid h-[56px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
+            <div data-move="header.phoneBar" className="grid h-[56px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
               <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls="site-menu"
                 aria-label={open ? nav.menuClose : nav.menuOpen} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
                 {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}

@@ -18,7 +18,9 @@ import { audit } from "@/server/audit";
 import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
-import { isContentKey, parseSection } from "@/content/validate";
+import { isContentKey, mergeContent, parseSection } from "@/content/validate";
+import { CONTENT } from "@/content/registry";
+import { tidyLayout } from "@/content/layout";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
@@ -272,6 +274,43 @@ export async function discardContentDraft(section: string): Promise<Result> {
     if (before) await audit(admin, "content.discard", section, undefined, null);
     updateTag(TAGS.content);
     return {};
+  });
+}
+
+/**
+ * Saves what was changed in Visual editor as drafts: colours, moved parts and retyped words ("section.field" keys).
+ * Each section is merged over its current draft, so other unsaved edits to the same section are kept.
+ * Returns the sections that now have a draft, for Publish.
+ */
+export async function saveVisualEdits(data: unknown): Promise<Result<{ sections: string[] }>> {
+  return act("content.edit", async admin => {
+    const input = z.object({
+      theme: z.record(z.string(), z.string()).optional(),
+      layout: z.record(z.string(), z.unknown()).optional(),
+      texts: z.record(z.string().max(80), z.string().max(5000)).optional(),
+    }).parse(data);
+    const changes: Record<string, Record<string, unknown>> = {};
+    if (input.theme) changes.theme = input.theme;
+    if (input.layout) changes.layout = { elements: tidyLayout(input.layout as never) };
+    for (const [key, value] of Object.entries(input.texts ?? {})) {
+      const [section, field, ...rest] = key.split(".");
+      const f = isContentKey(section) && !rest.length ? (CONTENT[section].fields as Record<string, { type: string }>)[field] : undefined;
+      if (!f || (f.type !== "text" && f.type !== "textarea")) throw badRequest("Those words can’t be changed here.");
+      (changes[section] ??= {})[field] = value;
+    }
+    const db = getDb();
+    const saved: string[] = [];
+    for (const [section, patch] of Object.entries(changes)) {
+      if (!isContentKey(section)) continue;
+      const [row] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
+      const current = mergeContent({ [section]: row?.draft ?? row?.data ?? {} })[section] as Record<string, unknown>;
+      const next = parseSection(section, { ...current, ...patch });
+      if (JSON.stringify({ ...current, ...next }) === JSON.stringify(current)) continue;
+      await saveDraft(admin, section, { ...current, ...next }, "content.visual");
+      saved.push(section);
+    }
+    if (saved.length) updateTag(TAGS.content);
+    return { sections: saved };
   });
 }
 
