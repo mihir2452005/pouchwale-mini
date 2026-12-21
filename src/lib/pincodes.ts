@@ -89,3 +89,30 @@ export function tallyCsv(text: string) {
   for (const r of rows) tally.add(r[pin], r[district], r[state]);
   return tally;
 }
+
+/**
+ * The directory gives official district names; customers write the city. These turn the districts people would
+ * not write on a parcel into the everyday city name. Keys are compared without case, spaces, dots or hyphens.
+ */
+const CITY_FIXES: Record<string, string> = {
+  bengaluruurban: "Bengaluru", bangaloreurban: "Bengaluru", bangalore: "Bengaluru",
+  mumbaisuburban: "Mumbai",
+  ahmadabad: "Ahmedabad",
+  mahesana: "Mehsana",
+  gautambuddhanagar: "Noida", gautambudhnagar: "Noida",
+  gurgaon: "Gurugram",
+  sahibzadaajitsinghnagar: "Mohali", sasnagar: "Mohali", sasnagarmohali: "Mohali",
+  kamrupmetropolitan: "Guwahati", kamrupmetro: "Guwahati",
+  kanpurnagar: "Kanpur",
+  imphalwest: "Imphal", imphaleast: "Imphal",
+  southandaman: "Port Blair", southandamans: "Port Blair",
+  medchalmalkajgiri: "Hyderabad", medchal: "Hyderabad",
+  rangareddy: "Hyderabad", rangareddi: "Hyderabad", kvrangareddy: "Hyderabad",
+};
+const fixKey = (s: string) => s.toLowerCase().replace(/[\s.\-()]/g, "");
+
+/** "South East" in Delhi → "Delhi", "Bengaluru Urban" → "Bengaluru", anything else as it is. */
+export function everydayCity(city: string, state: string) {
+  if (fixKey(state).includes("delhi")) return fixKey(city) === "newdelhi" ? "New Delhi" : "Delhi";
+  return CITY_FIXES[fixKey(city)] ?? city;
+}
