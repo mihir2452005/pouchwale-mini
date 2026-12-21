@@ -504,6 +504,7 @@ export const CONTENT = {
       artworkNotYet: textarea("Artwork: order not ready for artwork", "Artwork for this order can be uploaded once the payment has gone through."),
       artworkClosed: text("Artwork: already approved or order closed", "Artwork for this order is already approved, so it can't be changed here."),
       artworkNoAccess: text("Artwork: not this customer's order", "Sign in with the mobile you ordered with to upload artwork."),
+      artworkOrderFull: textarea("Artwork: this order sent many versions", "This order has had many artwork versions already. Please contact us with order {id} to send another.", "{id} is the order number."),
       artworkFull: textarea("Artwork: no space left", "We can't take files just now. Please try again later."),
       artworkFailed: textarea("Artwork: upload stopped", "The upload stopped before it finished. Check your connection and press Send again."),
       artworkLoadFailed: textarea("Artwork: upload box could not open", "We couldn't open the artwork upload just now. Reload the page in a minute to try again."),

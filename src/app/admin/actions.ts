@@ -15,7 +15,7 @@ import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@
 import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
-import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
+import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -799,6 +799,9 @@ export async function createApiKey(data: unknown): Promise<Result<{ key: string 
       name: Name,
       scopes: z.array(z.string()).transform(s => s.filter(x => (ALL_SCOPES as string[]).includes(x))).pipe(z.array(z.string()).min(1, "Pick at least one thing this key can read.")),
     }).parse(data);
+    // a key can't read more than the admin making it can see (else "API keys" would be a way round their role)
+    const beyond = v.scopes.filter(s => { const need = SCOPE_NEEDS[s as ApiScope]; return need && !admin.isSuperadmin && !admin.permissions.includes(need); });
+    if (beyond.length) throw forbidden(`You can't give a key access you don't have yourself (${beyond.join(", ")}).`);
     const key = `pwk_${randomToken(24)}`;
     await getDb().insert(schema.apiKeys).values({ name: v.name, prefix: key.slice(0, 10), keyHash: sha256(key), scopes: v.scopes, createdBy: admin.id });
     await audit(admin, "apikey.create", v.name, undefined, { scopes: v.scopes });
