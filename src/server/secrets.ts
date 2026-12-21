@@ -46,7 +46,7 @@ export function decryptSecret(sealed: string) {
   const [v, iv, tag, data] = sealed.split(":");
   if (v !== "v1" || !iv || !tag || !data) throw new AppError(500, "secret_unreadable", "A saved key can't be read. Enter it again.");
   try {
-    const d = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"));
+    const d = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"), { authTagLength: 16 });
     d.setAuthTag(Buffer.from(tag, "base64url"));
     return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
   } catch {
@@ -76,7 +76,7 @@ export function openToken<T extends Record<string, unknown>>(purpose: string, to
   const [v, iv, data, tag] = token.split(".");
   if (v !== "t2" || !iv || !data || !tag) return null;
   try {
-    const d = createDecipheriv("aes-256-gcm", tokenKey(purpose), Buffer.from(iv, "base64url"));
+    const d = createDecipheriv("aes-256-gcm", tokenKey(purpose), Buffer.from(iv, "base64url"), { authTagLength: 16 });
     d.setAAD(Buffer.from(purpose));
     d.setAuthTag(Buffer.from(tag, "base64url"));
     const plain = Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
