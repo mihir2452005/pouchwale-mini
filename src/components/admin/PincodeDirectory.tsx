@@ -74,7 +74,7 @@ export function PincodeDirectory({ initial }: { initial: PincodeView }) {
     <section className="stamp mt-6 grid gap-4 p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="pw-h4">Pincode directory</h2>
-        {view.due && !running && <span className="chip !bg-yellow">{view.count === 0 ? "Not loaded yet" : view.needsTowns ? "Load again for towns" : view.newer ? "New list available" : "Update due"}</span>}
+        {view.due && !running && <span className="chip !bg-yellow">{view.count === 0 ? "Not loaded yet" : view.needsTowns ? "Load again" : view.newer ? "New list available" : "Update due"}</span>}
       </div>
       <p className="meta">
         Customers type their pincode first and the city fills itself in, from this list. Pincodes not in it are looked up with India Post&rsquo;s
@@ -83,7 +83,7 @@ export function PincodeDirectory({ initial }: { initial: PincodeView }) {
 
       {view.needsTowns && !running && (
         <p className="rounded-xl border-2 border-ink bg-yellow-tint px-3 py-2 text-[14px] font-bold">
-          This list was saved before towns were kept, so customers get only the district (Mehsana for 382715, not Kadi). Upload the same CSV again, or press Update now, to add the towns.
+          This list was saved with older city rules, so some pincodes fill in less well (an area instead of the city for the outer parts of big cities). Upload the same CSV again, or press Update now, to use the newer rules.
         </p>
       )}
 

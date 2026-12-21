@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { AppError, badRequest, log } from "./errors";
 import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
-import { MIN_PINCODES, PIN_RE, PincodeTally, type PincodeRow } from "@/lib/pincodes";
+import { MIN_PINCODES, PINCODE_RULES, PIN_RE, PincodeTally, type PincodeRow } from "@/lib/pincodes";
 
 /**
  * The pincode directory: our own copy of India's pincodes (city and state for each), so checkout and the sample kit
@@ -24,6 +24,8 @@ type Stored = {
   datasetUpdated: string | null;
   count: number;
   source: "data.gov.in" | "csv" | null;
+  /** PINCODE_RULES the saved list was worked out with (missing: the first rules) */
+  rules?: number;
 };
 const EMPTY: Stored = { apiKey: null, importedAt: null, datasetUpdated: null, count: 0, source: null };
 
@@ -98,7 +100,7 @@ async function replaceAll(rows: PincodeRow[], meta: { source: Stored["source"]; 
     for (let i = 0; i < unique.length; i += 1000) await tx.insert(schema.pincodes).values(unique.slice(i, i + 1000));
   });
   const before = await readStored();
-  await writeStored({ ...before, importedAt: new Date().toISOString(), datasetUpdated: meta.datasetUpdated, count: unique.length, source: meta.source }, adminId);
+  await writeStored({ ...before, importedAt: new Date().toISOString(), datasetUpdated: meta.datasetUpdated, count: unique.length, source: meta.source, rules: PINCODE_RULES }, adminId);
   return unique.length;
 }
 
@@ -114,9 +116,8 @@ export async function getPincodeView() {
   const latest = key ? await govUpdated(key) : null;
   const old = !s.importedAt || Date.now() - Date.parse(s.importedAt) > MONTH;
   const newer = !!latest && (!s.datasetUpdated || Date.parse(latest) > Date.parse(s.datasetUpdated));
-  // lists loaded before towns were kept fill in only the district until loaded again
-  const [towns] = s.count && hasDatabase() ? await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.pincodes).where(sql`${schema.pincodes.town} is not null`) : [{ n: 0 }];
-  const needsTowns = s.count > 0 && towns.n === 0;
+  // lists worked out with older rules (no towns, fewer city pincodes) stay usable until loaded again
+  const needsTowns = s.count > 0 && (s.rules ?? 1) < PINCODE_RULES;
   return {
     secretReady: hasSettingsSecret(),
     apiKey: key ? `••••${key.slice(-4)}` : s.apiKey ? "saved, but unreadable: enter it again" : null,
