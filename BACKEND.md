@@ -172,3 +172,7 @@ Checkout and the sample kit form ask for the pincode first and fill in the city 
 - A new list replaces the old one in one transaction, and only if it is complete (at least 15,000 pincodes and 95% of
   the post offices downloaded). The card shows "Update due" after 30 days, or "New list available" when data.gov.in
   says its list is newer than ours.
+- Towns: each pincode also keeps the town of its main post office and whether it lies inside its city (same first
+  three digits as the city's head post office and a 0 fourth digit). Town pincodes fill in the town with the district
+  as a second tap choice (382715 → Kadi · Mehsana); city pincodes fill in the city (380009 → Ahmedabad). District
+  names become everyday city names at lookup (Bengaluru Urban → Bengaluru, Delhi districts → Delhi).

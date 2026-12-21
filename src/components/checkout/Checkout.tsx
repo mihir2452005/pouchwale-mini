@@ -13,6 +13,7 @@ import OrderCard from "@/components/account/OrderCard";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { usePincodeCity } from "@/components/ui/usePincodeCity";
+import CityChoices from "@/components/ui/CityChoices";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import { isValidGstin } from "@/lib/gstin";
 
@@ -209,10 +210,13 @@ export default function Checkout() {
               {/* pincode first: the city fills itself in from it */}
               <label><span className="field-label">{t.pincodeLabel}</span>
                 <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "") }))} /></label>
-              <label><span className="field-label">{t.cityLabel}</span>
-                <input className="field" autoComplete="address-level2" value={form.city} aria-describedby="city-note" aria-busy={pin.finding || undefined}
-                  onChange={e => setForm(f => ({ ...f, city: e.target.value }))} />
-                <span id="city-note" aria-live="polite" className={`mt-2 block text-[13px] font-semibold ${pin.status === "notFound" || pin.status === "offline" ? "font-bold text-pink-shade" : "text-fg2"}`}>{pin.note}</span></label>
+              <div>
+                <label><span className="field-label">{t.cityLabel}</span>
+                  <input className="field" autoComplete="address-level2" value={form.city} aria-describedby="city-note" aria-busy={pin.finding || undefined}
+                    onChange={e => setForm(f => ({ ...f, city: e.target.value }))} /></label>
+                <CityChoices choices={pin.choices} value={form.city} label={t.cityLabel} onPick={city => setForm(f => ({ ...f, city }))} />
+                <span id="city-note" aria-live="polite" className={`mt-2 block text-[13px] font-semibold ${pin.status === "notFound" || pin.status === "offline" ? "font-bold text-pink-shade" : "text-fg2"}`}>{pin.note}</span>
+              </div>
               <label className="sm:col-span-2"><span className="field-label">{t.gstLabel} <span className="normal-case tracking-normal">{fm.optional}</span></span>
                 <input className={`field uppercase ${gstBad ? "!border-pink-shade" : ""}`} maxLength={15} placeholder={t.gstPlaceholder} aria-invalid={gstBad || undefined} aria-describedby="gst-note"
                   value={form.gst} onChange={e => setForm(f => ({ ...f, gst: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") }))} />

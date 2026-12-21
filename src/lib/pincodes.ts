@@ -1,5 +1,6 @@
 /**
- * Turning the All India Pincode Directory (one row per post office) into one city and state per pincode.
+ * Turning the All India Pincode Directory (one row per post office) into one entry per pincode: its district (the
+ * city), state, the town of its main post office, and whether it lies inside the city.
  * Shared by the server (download from data.gov.in) and the admin's browser (CSV upload).
  */
 
@@ -14,45 +15,137 @@ export function tidyName(s: string) {
     .replace(/\(([a-z]{1,3})\)/gi, (_, c: string) => `(${c.toUpperCase()})`);
 }
 
-/** Collects post offices and, per pincode, keeps the district (and its state) that most of its offices share. */
+/** "KADI S.O" → "Kadi", "Piplod (Surat) S.O" → "Piplod", "Ahmedabad G.P.O." → "Ahmedabad" */
+export function officeTown(name: string) {
+  return tidyName(name)
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o)\.?$/i, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+/* ---------- everyday names ---------- */
+
+/**
+ * The directory gives official district names; customers write the city. These turn the districts people would
+ * not write on a parcel into the everyday city name. Keys are compared without case, spaces, dots or hyphens.
+ */
+const CITY_FIXES: Record<string, string> = {
+  bengaluruurban: "Bengaluru", bangaloreurban: "Bengaluru", bangalore: "Bengaluru",
+  mumbaisuburban: "Mumbai",
+  ahmadabad: "Ahmedabad",
+  mahesana: "Mehsana",
+  gautambuddhanagar: "Noida", gautambudhnagar: "Noida",
+  gurgaon: "Gurugram",
+  sahibzadaajitsinghnagar: "Mohali", sasnagar: "Mohali", sasnagarmohali: "Mohali",
+  kamrupmetropolitan: "Guwahati", kamrupmetro: "Guwahati",
+  kanpurnagar: "Kanpur",
+  imphalwest: "Imphal", imphaleast: "Imphal",
+  southandaman: "Port Blair", southandamans: "Port Blair",
+  medchalmalkajgiri: "Hyderabad", medchal: "Hyderabad",
+  rangareddy: "Hyderabad", rangareddi: "Hyderabad", kvrangareddy: "Hyderabad",
+  punecity: "Pune",
+};
+export const nameKey = (s: string) => s.toLowerCase().replace(/[\s.\-()]/g, "");
+
+/** A town's everyday name ("Mahesana" → "Mehsana"), anything else as it is. */
+export const everydayTown = (town: string) => CITY_FIXES[nameKey(town)] ?? town;
+
+/** "South East" in Delhi → "Delhi", "Bengaluru Urban" → "Bengaluru", anything else as it is. */
+export function everydayCity(city: string, state: string) {
+  if (nameKey(state).includes("delhi")) return nameKey(city) === "newdelhi" ? "New Delhi" : "Delhi";
+  return everydayTown(city);
+}
+
+/**
+ * What the city box offers for a pincode, best guess first: the town for town and village pincodes (382715 → Kadi,
+ * then Mehsana), the city for city pincodes (380009 → Ahmedabad). One choice when town and city are the same.
+ */
+export function cityChoices(e: { city: string; state: string; town?: string | null; urban?: boolean | null }) {
+  const city = everydayCity(e.city, e.state);
+  const town = e.town && !nameKey(e.state).includes("delhi") ? everydayTown(e.town) : null;
+  if (!town || nameKey(town) === nameKey(city)) return [city];
+  return e.urban ? [city, town] : [town, city];
+}
+
+/* ---------- reading the directory ---------- */
+
+type Office = { district: string; state: string; town: string; kind: "H" | "S" | "B"; delivers: boolean };
+const kindOf = (t: string): Office["kind"] => (/^h/i.test(t.trim()) ? "H" : /^b/i.test(t.trim()) ? "B" : "S");
+
+/** Collects post offices, then works out each pincode's entry once all are in (see rows()). */
 export class PincodeTally {
-  private seen = new Map<string, Map<string, { n: number; state: string }>>();
+  private seen = new Map<string, Office[]>();
   offices = 0;
 
-  add(pincode: unknown, district: unknown, state: unknown) {
+  add(pincode: unknown, district: unknown, state: unknown, office?: unknown, type?: unknown, delivery?: unknown) {
     const pin = String(pincode ?? "").trim().replace(/\.0+$/, ""); // the API sends pincodes as numbers
-    const city = tidyName(String(district ?? ""));
-    if (!PIN_RE.test(pin) || !city || city.length > 80) return;
+    const d = tidyName(String(district ?? ""));
+    if (!PIN_RE.test(pin) || !d || d.length > 80) return;
     this.offices++;
-    const byCity = this.seen.get(pin) ?? new Map();
-    const hit = byCity.get(city) ?? { n: 0, state: tidyName(String(state ?? "")).slice(0, 80) };
-    hit.n++;
-    byCity.set(city, hit);
-    this.seen.set(pin, byCity);
+    const list = this.seen.get(pin) ?? [];
+    list.push({
+      district: d, state: tidyName(String(state ?? "")).slice(0, 80),
+      town: officeTown(String(office ?? "")).slice(0, 80), kind: kindOf(String(type ?? "S")),
+      delivers: !/non/i.test(String(delivery ?? "Delivery")),
+    });
+    this.seen.set(pin, list);
   }
 
-  rows() {
-    return [...this.seen].map(([pincode, byCity]) => {
-      const [city, { state }] = [...byCity].sort((a, b) => b[1].n - a[1].n)[0];
-      return { pincode, city, state };
+  rows(): PincodeRow[] {
+    // a city's pincodes start like its own head post office's: Ahmedabad G.P.O. is 380001, so 3800xx is the city
+    const cityPrefixes = new Map<string, Set<string>>();
+    for (const [pin, list] of this.seen) for (const o of list) {
+      if (o.kind !== "H" || !o.town) continue;
+      const city = nameKey(everydayCity(o.district, o.state));
+      if (nameKey(everydayCity(o.town, o.state)) === city) (cityPrefixes.get(city) ?? cityPrefixes.set(city, new Set()).get(city)!).add(pin.slice(0, 3));
+    }
+    return [...this.seen].map(([pincode, list]) => {
+      // one pincode covers several post offices, and an odd one can sit in the next district: take the district most share
+      const count = new Map<string, number>();
+      for (const o of list) count.set(o.district, (count.get(o.district) ?? 0) + 1);
+      const city = [...count].sort((a, b) => b[1] - a[1])[0][0];
+      const mine = list.filter(o => o.district === city);
+      const state = mine[0].state;
+      // the main post office: delivering first, then head, sub, branch; the shortest name ("Kadi" before "Kadi Mkt Yard")
+      const main = mine.filter(o => o.town)
+        .sort((a, b) => Number(b.delivers) - Number(a.delivers) || "HSB".indexOf(a.kind) - "HSB".indexOf(b.kind) || a.town.length - b.town.length)[0];
+      const villages = mine.some(o => o.kind === "B" && o.delivers);
+      const urban = !!cityPrefixes.get(nameKey(everydayCity(city, state)))?.has(pincode.slice(0, 3)) && pincode[3] === "0";
+      // a city pincode without villages needs no second choice (its main office is just a neighbourhood)
+      const town = !main || (urban && !villages) ? null : main.town;
+      return { pincode, city, state, town, urban };
     });
   }
 }
 
-export type PincodeRow = { pincode: string; city: string; state: string };
+export type PincodeRow = { pincode: string; city: string; state: string; town: string | null; urban: boolean | null };
 
-/** Compact form for sending from the browser: { state: "pincode|city\npincode|city…" }, well under the upload limit. */
+/** Compact form for sending from the browser: { state: "pincode|city|town|urban\n…" }. */
 export function packRows(rows: PincodeRow[]) {
   const out: Record<string, string[]> = {};
-  for (const r of rows) (out[r.state] ??= []).push(`${r.pincode}|${r.city}`);
+  for (const r of rows) (out[r.state] ??= []).push(`${r.pincode}|${r.city}|${r.town ?? ""}|${r.urban ? 1 : 0}`);
   return Object.fromEntries(Object.entries(out).map(([s, l]) => [s, l.join("\n")]));
 }
 
 export function unpackRows(packed: Record<string, string>): PincodeRow[] {
   return Object.entries(packed).flatMap(([state, lines]) => lines.split("\n").map(l => {
-    const [pincode, city] = l.split("|");
-    return { pincode, city, state };
+    const [pincode, city, town, urban] = l.split("|");
+    return { pincode, city, state, town: town || null, urban: urban === "1" };
   }));
+}
+
+/** Splits the packed list into parts of about `max` characters, so each upload stays small. */
+export function splitPacked(packed: Record<string, string>, max = 400_000) {
+  const parts: Record<string, string[]>[] = [];
+  let part: Record<string, string[]> = {}, size = 0;
+  for (const [state, lines] of Object.entries(packed)) for (const line of lines.split("\n")) {
+    if (size + line.length + state.length > max && size > 0) { parts.push(part); part = {}; size = 0; }
+    if (!part[state]) size += state.length;
+    (part[state] ??= []).push(line);
+    size += line.length + 1;
+  }
+  if (size > 0) parts.push(part);
+  return parts.map(p => Object.fromEntries(Object.entries(p).map(([s, l]) => [s, l.join("\n")])));
 }
 
 /** Reads a CSV file's text into rows of fields (quotes and commas inside quotes handled). */
@@ -79,40 +172,14 @@ export function parseCsv(text: string) {
   return rows;
 }
 
-/** Finds the pincode, district and state columns of the directory CSV, whatever their exact headings. */
+/** Finds the directory CSV's columns, whatever their exact headings. Office name, type and delivery are optional. */
 export function tallyCsv(text: string) {
   const [head, ...rows] = parseCsv(text.replace(/^﻿/, ""));
   const col = (...names: string[]) => (head ?? []).findIndex(h => names.includes(h.trim().toLowerCase().replace(/[\s_]/g, "")));
   const pin = col("pincode", "pin"), district = col("district", "districtname"), state = col("statename", "state");
+  const office = col("officename", "officename(bo/so/ho)", "office"), type = col("officetype", "branchtype"), delivery = col("delivery", "deliverystatus");
   if (pin < 0 || district < 0 || state < 0) return null;
   const tally = new PincodeTally();
-  for (const r of rows) tally.add(r[pin], r[district], r[state]);
+  for (const r of rows) tally.add(r[pin], r[district], r[state], office < 0 ? "" : r[office], type < 0 ? "S" : r[type], delivery < 0 ? "Delivery" : r[delivery]);
   return tally;
-}
-
-/**
- * The directory gives official district names; customers write the city. These turn the districts people would
- * not write on a parcel into the everyday city name. Keys are compared without case, spaces, dots or hyphens.
- */
-const CITY_FIXES: Record<string, string> = {
-  bengaluruurban: "Bengaluru", bangaloreurban: "Bengaluru", bangalore: "Bengaluru",
-  mumbaisuburban: "Mumbai",
-  ahmadabad: "Ahmedabad",
-  mahesana: "Mehsana",
-  gautambuddhanagar: "Noida", gautambudhnagar: "Noida",
-  gurgaon: "Gurugram",
-  sahibzadaajitsinghnagar: "Mohali", sasnagar: "Mohali", sasnagarmohali: "Mohali",
-  kamrupmetropolitan: "Guwahati", kamrupmetro: "Guwahati",
-  kanpurnagar: "Kanpur",
-  imphalwest: "Imphal", imphaleast: "Imphal",
-  southandaman: "Port Blair", southandamans: "Port Blair",
-  medchalmalkajgiri: "Hyderabad", medchal: "Hyderabad",
-  rangareddy: "Hyderabad", rangareddi: "Hyderabad", kvrangareddy: "Hyderabad",
-};
-const fixKey = (s: string) => s.toLowerCase().replace(/[\s.\-()]/g, "");
-
-/** "South East" in Delhi → "Delhi", "Bengaluru Urban" → "Bengaluru", anything else as it is. */
-export function everydayCity(city: string, state: string) {
-  if (fixKey(state).includes("delhi")) return fixKey(city) === "newdelhi" ? "New Delhi" : "Delhi";
-  return CITY_FIXES[fixKey(city)] ?? city;
 }

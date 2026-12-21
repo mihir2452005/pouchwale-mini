@@ -204,6 +204,7 @@ export const CONTENT = {
       otpHint: text("Before sending the OTP", "We send an OTP to verify your number."),
       pincodeFinding: text("Pincode: looking up the city", "Finding your city…"),
       pincodeFound: text("Pincode: city filled in", "Filled in from your pincode. You can change it."),
+      pincodeChoose: text("Pincode: more than one likely city", "Filled in from your pincode. Not right? Tap the other one, or type yours."),
       pincodeNotFound: text("Pincode: not found", "We couldn't find this pincode. Check it, or type your city."),
       pincodeOffline: text("Pincode: lookup failed", "Couldn't look up the city. Please type it."),
       otpSent: text("Sample kit: OTP sent", "OTP sent to +91 {mobile}.", "{mobile} is the number."),

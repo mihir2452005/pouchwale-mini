@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { pincodeStatus, savePincodeKey, startPincodeUpdate, uploadPincodes } from "@/app/admin/actions";
 import type { PincodeView } from "@/server/pincodes";
-import { packRows, tallyCsv, MIN_PINCODES } from "@/lib/pincodes";
+import { packRows, splitPacked, tallyCsv, MIN_PINCODES } from "@/lib/pincodes";
 import { useSave } from "./useSave";
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "never");
@@ -52,7 +52,17 @@ export function PincodeDirectory({ initial }: { initial: PincodeView }) {
       if (!tally) return setFileError("This file has no Pincode, District and StateName columns. Download the All India Pincode Directory CSV from data.gov.in.");
       const rows = tally.rows();
       if (rows.length < MIN_PINCODES) return setFileError(`Only ${rows.length.toLocaleString("en-IN")} pincodes in this file; the full list has about 19,000. Nothing was changed.`);
-      upload.run(() => uploadPincodes(packRows(rows)), "");
+      // sent in a few pieces, each well under the upload limit; the last one swaps the list in
+      const pieces = splitPacked(packRows(rows));
+      const id = crypto.randomUUID();
+      upload.run(async () => {
+        let last: Awaited<ReturnType<typeof uploadPincodes>> = { ok: false, error: "Nothing to send." };
+        for (let part = 0; part < pieces.length; part++) {
+          last = await uploadPincodes({ id, part, parts: pieces.length, rows: pieces[part] });
+          if (!last.ok) break;
+        }
+        return last;
+      }, "");
     } finally {
       setReading(false);
       if (file.current) file.current.value = "";
@@ -64,12 +74,18 @@ export function PincodeDirectory({ initial }: { initial: PincodeView }) {
     <section className="stamp mt-6 grid gap-4 p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="pw-h4">Pincode directory</h2>
-        {view.due && !running && <span className="chip !bg-yellow">{view.count === 0 ? "Not loaded yet" : view.newer ? "New list available" : "Update due"}</span>}
+        {view.due && !running && <span className="chip !bg-yellow">{view.count === 0 ? "Not loaded yet" : view.needsTowns ? "Load again for towns" : view.newer ? "New list available" : "Update due"}</span>}
       </div>
       <p className="meta">
         Customers type their pincode first and the city fills itself in, from this list. Pincodes not in it are looked up with India Post&rsquo;s
         public service instead. Source: All India Pincode Directory, Department of Posts, on data.gov.in (Government Open Data Licence – India).
       </p>
+
+      {view.needsTowns && !running && (
+        <p className="rounded-xl border-2 border-ink bg-yellow-tint px-3 py-2 text-[14px] font-bold">
+          This list was saved before towns were kept, so customers get only the district (Mehsana for 382715, not Kadi). Upload the same CSV again, or press Update now, to add the towns.
+        </p>
+      )}
 
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-3">
         <div><dt className="field-label">Pincodes saved</dt><dd className="text-[20px] font-extrabold">{view.count.toLocaleString("en-IN")}</dd></div>

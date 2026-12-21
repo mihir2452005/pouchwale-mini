@@ -64,6 +64,13 @@
       "when": 1797930000000,
       "tag": "0008_pincodes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797940000000,
+      "tag": "0009_pincode_towns",
+      "breakpoints": true
     }
   ]
 }

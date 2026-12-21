@@ -8,6 +8,7 @@ import { ArrowGo, Roll } from "@/components/ui/Hover";
 import { scrollToY } from "@/components/layout/SmoothScroll";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { usePincodeCity } from "@/components/ui/usePincodeCity";
+import CityChoices from "@/components/ui/CityChoices";
 import { useContent, useFill } from "@/content/SiteProvider";
 
 export type LeadField = {
@@ -156,6 +157,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
               <>
                 <input {...common} defaultValue={undefined} aria-describedby={[described, `${fid}-pin`].filter(Boolean).join(" ")} aria-busy={pin.finding || undefined}
                   value={city} onChange={e => setCity(e.target.value)} />
+                <CityChoices choices={pin.choices} value={city} label={f.label} onPick={setCity} compact={compact} />
                 {pin.note && !err && (
                   <p id={`${fid}-pin`} aria-live="polite" className={`meta ${compact ? "mt-1.5 text-[12px] leading-[1.35]" : "mt-2"} ${pin.status === "notFound" || pin.status === "offline" ? "font-bold !text-ink" : ""}`}>{pin.note}</p>
                 )}

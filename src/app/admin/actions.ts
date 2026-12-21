@@ -23,7 +23,7 @@ import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live"
 import { newRequestCode } from "@/server/customer";
 import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
-import { getPincodeView, importUploadedRows, savePincodeKey as savePincodeKeyHere, startGovDownload, type PincodeView } from "@/server/pincodes";
+import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
 
@@ -655,13 +655,17 @@ export async function startPincodeUpdate(): Promise<Result> {
   });
 }
 
-/** Replaces the directory with an uploaded CSV, already reduced to one row per pincode in the admin's browser. */
-export async function uploadPincodes(packed: unknown): Promise<Result<{ message: string }>> {
+/** One piece of an uploaded CSV, already reduced to one row per pincode in the admin's browser; the last piece swaps it in. */
+export async function uploadPincodes(input: unknown): Promise<Result<{ message: string; done: boolean }>> {
   return act("integrations.manage", async admin => {
-    const p = z.record(z.string().max(80), z.string().max(1_000_000)).parse(packed);
-    const count = await importUploadedRows(unpackRows(p), admin.id);
+    const v = z.object({
+      id: z.string().regex(/^[\w-]{8,64}$/), part: z.number().int(), parts: z.number().int(),
+      rows: z.record(z.string().max(80), z.string().max(600_000)),
+    }).parse(input);
+    const count = await stageUploadPart(v.id, v.part, v.parts, unpackRows(v.rows), admin.id);
+    if (count === null) return { message: `Part ${v.part + 1} of ${v.parts} received.`, done: false };
     await audit(admin, "pincodes.update", "pincodes", undefined, { source: "csv", count });
-    return { message: `Pincode directory replaced: ${count.toLocaleString("en-IN")} pincodes.` };
+    return { message: `Pincode directory replaced: ${count.toLocaleString("en-IN")} pincodes.`, done: true };
   });
 }
 

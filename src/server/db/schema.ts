@@ -290,4 +290,8 @@ export const pincodes = pgTable("pincodes", {
   pincode: text("pincode").primaryKey(),
   city: text("city").notNull(),
   state: text("state").notNull(),
+  /** the town of its main post office (Kadi for 382715); null in lists loaded before towns were kept */
+  town: text("town"),
+  /** inside the city of its district (city pincodes), so the city comes first and the town is the second choice */
+  urban: boolean("urban"),
 });

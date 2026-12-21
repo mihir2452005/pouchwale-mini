@@ -40,20 +40,20 @@ async function writeStored(next: Stored, adminId: string | null) {
 
 /* ---------- lookup ---------- */
 
-/** City and state for a pincode from our copy, or null when we don't have it. */
-export async function findPincode(pin: string): Promise<{ city: string; state: string } | null> {
+/** A pincode's entry from our copy (district, state, main post office town, inside the city?), or null. */
+export async function findPincode(pin: string): Promise<{ city: string; state: string; town: string | null; urban: boolean | null } | null> {
   if (!hasDatabase() || !PIN_RE.test(pin)) return null;
-  const [row] = await getDb().select({ city: schema.pincodes.city, state: schema.pincodes.state })
+  const [row] = await getDb().select({ city: schema.pincodes.city, state: schema.pincodes.state, town: schema.pincodes.town, urban: schema.pincodes.urban })
     .from(schema.pincodes).where(eq(schema.pincodes.pincode, pin)).limit(1);
   return row ?? null;
 }
 
 /* ---------- the government list ---------- */
 
-type ApiPage = { total?: number; count?: number; updated_date?: string; records?: { pincode?: unknown; district?: unknown; statename?: unknown }[]; error?: string; message?: string };
+type ApiPage = { total?: number; count?: number; updated_date?: string; records?: { pincode?: unknown; district?: unknown; statename?: unknown; officename?: unknown; officetype?: unknown; delivery?: unknown }[]; error?: string; message?: string };
 
 async function getPage(key: string, offset: number, limit: number): Promise<ApiPage> {
-  const q = new URLSearchParams({ "api-key": key, format: "json", offset: String(offset), limit: String(limit), fields: "pincode,district,statename" });
+  const q = new URLSearchParams({ "api-key": key, format: "json", offset: String(offset), limit: String(limit), fields: "pincode,district,statename,officename,officetype,delivery" });
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(`${API}?${q}`, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
@@ -83,7 +83,8 @@ async function govUpdated(key: string) {
 
 /** Replaces the whole directory in one transaction: visitors see the old list until the new one is complete. */
 async function replaceAll(rows: PincodeRow[], meta: { source: Stored["source"]; datasetUpdated: string | null }, adminId: string | null) {
-  const clean = rows.filter(r => PIN_RE.test(r.pincode) && r.city && r.city.length <= 80 && r.state.length <= 80);
+  const clean = rows.filter(r => PIN_RE.test(r.pincode) && r.city && r.city.length <= 80 && r.state.length <= 80 && (r.town?.length ?? 0) <= 80)
+    .map(r => ({ pincode: r.pincode, city: r.city, state: r.state, town: r.town || null, urban: r.urban ?? null }));
   const unique = [...new Map(clean.map(r => [r.pincode, r])).values()];
   if (unique.length < MIN_PINCODES) throw badRequest(`Only ${unique.length.toLocaleString("en-IN")} pincodes found; a full list has about 19,000. The saved list was kept.`);
   await getDb().transaction(async tx => {
@@ -107,11 +108,14 @@ export async function getPincodeView() {
   const latest = key ? await govUpdated(key) : null;
   const old = !s.importedAt || Date.now() - Date.parse(s.importedAt) > MONTH;
   const newer = !!latest && (!s.datasetUpdated || Date.parse(latest) > Date.parse(s.datasetUpdated));
+  // lists loaded before towns were kept fill in only the district until loaded again
+  const [towns] = s.count && hasDatabase() ? await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.pincodes).where(sql`${schema.pincodes.town} is not null`) : [{ n: 0 }];
+  const needsTowns = s.count > 0 && towns.n === 0;
   return {
     secretReady: hasSettingsSecret(),
     apiKey: key ? `••••${key.slice(-4)}` : s.apiKey ? "saved, but unreadable: enter it again" : null,
     count: s.count, importedAt: s.importedAt, datasetUpdated: s.datasetUpdated, source: s.source,
-    latest, due: s.count === 0 || old || newer, newer,
+    latest, due: s.count === 0 || old || newer || needsTowns, newer, needsTowns,
     job: job && (!job.finished || Date.now() - job.finished < 10 * 60_000) ? { ...job } : null,
   };
 }
@@ -150,7 +154,7 @@ export async function startGovDownload(adminId: string) {
         run.total = page.total ?? run.total;
         updated ??= page.updated_date ?? null;
         const recs = page.records ?? [];
-        for (const r of recs) tally.add(r.pincode, r.district, r.statename);
+        for (const r of recs) tally.add(r.pincode, r.district, r.statename, r.officename, r.officetype, r.delivery);
         offset += recs.length;
         run.done = offset;
         if (!recs.length || offset >= run.total) break;
@@ -170,4 +174,21 @@ export async function startGovDownload(adminId: string) {
 export async function importUploadedRows(rows: PincodeRow[], adminId: string) {
   if (job && !job.finished) throw badRequest("An update is already running.");
   return replaceAll(rows, { source: "csv", datasetUpdated: null }, adminId);
+}
+
+/** Parts of an upload still arriving (the list is sent in a few pieces), by upload id. */
+const staged = new Map<string, { adminId: string; at: number; parts: (PincodeRow[] | undefined)[] }>();
+
+/** One piece of an uploaded CSV; the directory is replaced once every piece is in. Returns the count when done. */
+export async function stageUploadPart(id: string, part: number, parts: number, rows: PincodeRow[], adminId: string) {
+  for (const [k, v] of staged) if (Date.now() - v.at > 10 * 60_000) staged.delete(k);
+  if (!Number.isInteger(parts) || parts < 1 || parts > 20 || !Number.isInteger(part) || part < 0 || part >= parts) throw badRequest("Upload the file again.");
+  const s = staged.get(id) ?? { adminId, at: Date.now(), parts: new Array(parts).fill(undefined) };
+  if (s.adminId !== adminId || s.parts.length !== parts) throw badRequest("Upload the file again.");
+  s.parts[part] = rows;
+  s.at = Date.now();
+  staged.set(id, s);
+  if (s.parts.some(p => !p)) return null;
+  staged.delete(id);
+  return importUploadedRows(s.parts.flatMap(p => p!), adminId);
 }

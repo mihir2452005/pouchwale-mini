@@ -4,27 +4,37 @@ import { bridged } from "@/server/bridge";
 import { fromV1 } from "@/server/v1-client";
 import { findPincode } from "@/server/pincodes";
 import { log } from "@/server/errors";
-import { PIN_RE, everydayCity, tidyName } from "@/lib/pincodes";
+import { PIN_RE, PincodeTally, cityChoices, tidyName } from "@/lib/pincodes";
 
-export type PincodeReply = { ok: true; city: string; state: string } | { ok: false; reason: "notFound" | "offline" };
+/**
+ * `city` is the best guess and is filled in; `choices` (best first) are shown as taps under the city box when there
+ * is more than one: the town and the district for a town pincode (Kadi · Mehsana), the city and the town otherwise.
+ */
+export type PincodeReply = { ok: true; city: string; state: string; choices: string[] } | { ok: false; reason: "notFound" | "offline" };
 
 /** Answers kept for a day on each site, so a busy checkout asks once per pincode. */
 const DAY = 24 * 60 * 60 * 1000;
 const memo = new Map<string, { at: number; reply: PincodeReply }>();
+
+const answer = (e: Parameters<typeof cityChoices>[0]): PincodeReply => {
+  const choices = cityChoices(e);
+  return { ok: true, city: choices[0], state: tidyName(e.state), choices };
+};
 
 /** Backup for pincodes our directory doesn't have yet (or before it is loaded): India Post's public service. */
 async function fromIndiaPost(pin: string): Promise<PincodeReply> {
   try {
     const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error(`India Post answered ${res.status}`);
-    const [body] = await res.json() as [{ Status?: string; PostOffice?: { District?: string; State?: string }[] | null }];
-    // one pincode covers several post offices, and an odd one can sit in the next district
-    // (400001 lists Elephanta Caves under Raigarh): take the district most of them share
-    const count = new Map<string, number>();
-    for (const o of body?.PostOffice ?? []) if (o.District?.trim()) count.set(o.District.trim(), (count.get(o.District.trim()) ?? 0) + 1);
-    const city = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
-    const state = body?.PostOffice?.find(o => o.District?.trim() === city)?.State ?? "";
-    return body?.Status === "Success" && city ? { ok: true, city: everydayCity(tidyName(city), state), state: tidyName(state) } : { ok: false, reason: "notFound" };
+    const [body] = await res.json() as [{ Status?: string; PostOffice?: { Name?: string; BranchType?: string; DeliveryStatus?: string; District?: string; State?: string }[] | null }];
+    const offices = body?.Status === "Success" ? body.PostOffice ?? [] : [];
+    const tally = new PincodeTally();
+    for (const o of offices) tally.add(pin, o.District, o.State, o.Name, o.BranchType, o.DeliveryStatus);
+    const [row] = tally.rows();
+    if (!row) return { ok: false, reason: "notFound" };
+    // one pincode alone can't be matched to its city's head office: village branch offices mean a town pincode
+    const villages = offices.some(o => /^branch/i.test(o.BranchType ?? "") && !/non/i.test(o.DeliveryStatus ?? ""));
+    return answer({ ...row, urban: !villages, town: villages ? row.town : null });
   } catch (err) {
     log("warn", "India Post pincode lookup failed", { err: String(err) });
     return { ok: false, reason: "offline" };
@@ -34,12 +44,12 @@ async function fromIndiaPost(pin: string): Promise<PincodeReply> {
 /** On v1 (and any site with a database): our directory first, India Post for anything it doesn't have. */
 async function lookupHere(pin: string): Promise<PincodeReply> {
   const own = await findPincode(pin).catch(err => { log("warn", "pincode directory read failed", { err: String(err) }); return null; });
-  return own ? { ok: true, city: everydayCity(own.city, own.state), state: own.state } : fromIndiaPost(pin);
+  return own ? answer(own) : fromIndiaPost(pin);
 }
 
 /**
- * Server Function: the city (district) and state for an Indian pincode. The sample kit form and checkout use it to
- * fill in the city. The live website has no database, so it asks v1 over the bridge (India Post if v1 can't answer).
+ * Server Function: the city for an Indian pincode, with the other likely choice. The sample kit form and checkout
+ * use it to fill in the city. The live website has no database, so it asks v1 over the bridge (India Post if v1 can't answer).
  */
 export async function lookupPincode(pin: unknown): Promise<PincodeReply> {
   if (typeof pin !== "string" || !PIN_RE.test(pin)) return { ok: false, reason: "notFound" };
