@@ -1,12 +1,12 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { BRIDGE_KEY_HEADER, bridgeTarget } from "./bridge";
+import { bridgeUrl, sealRequest, type Visitor } from "./bridge";
 import { clientIpFrom } from "./client-ip";
 import { CUSTOMER_COOKIE, CUSTOMER_COOKIE_OPTIONS } from "./customer";
 import { log } from "./errors";
 
 /**
- * The live website's side of the bridge (see bridge.ts): sends one shop action to v1 and returns its answer.
+ * The live website's side of the bridge (see bridge.ts): sends one shop action to v1, sealed, and returns its answer.
  * Only used when bridged() is true.
  */
 
@@ -20,15 +20,35 @@ export type BridgeAction =
   | "lookupPincode";
 
 /** The visitor's details for v1: IP and browser for rate limits, and their customer-login cookie. */
-async function visitorHeaders() {
+async function visitor(): Promise<Visitor> {
   const [h, jar] = await Promise.all([headers(), cookies()]);
-  const { secret } = bridgeTarget();
   return {
-    [BRIDGE_KEY_HEADER]: secret,
-    "x-bridge-ip": clientIpFrom(h),
-    "x-bridge-ua": h.get("user-agent")?.slice(0, 300) ?? "",
-    "x-bridge-customer": jar.get(CUSTOMER_COOKIE)?.value ?? "",
+    ip: clientIpFrom(h),
+    userAgent: h.get("user-agent")?.slice(0, 300) || null,
+    customer: jar.get(CUSTOMER_COOKIE)?.value?.slice(0, 2000) || null,
   };
+}
+
+/** Sends one sealed message to v1 and opens its sealed answer. Throws when v1 can't be reached or the answer doesn't open. */
+async function exchange<T>(method: "POST" | "PUT", path: string, meta: Record<string, unknown>, tail: Buffer | undefined, timeoutMs: number) {
+  const v = await visitor();
+  const send = async () => {
+    // a fresh nonce, timestamp and keys for every attempt
+    const msg = sealRequest(method, path, { ...meta, visitor: v }, tail);
+    const res = await fetch(`${bridgeUrl()}${path}`, {
+      method, headers: msg.headers, body: new Uint8Array(msg.body), cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
+    });
+    return { res, msg };
+  };
+  let { res, msg } = await send();
+  // 502/503: Render's front door could not reach v1 (still waking, or restarting), so the action never ran: one more try
+  if (res.status === 502 || res.status === 503) {
+    await new Promise(r => setTimeout(r, 4_000));
+    ({ res, msg } = await send());
+  }
+  if (res.status !== 200) throw new Error(`v1 answered ${res.status}`);
+  // throws if the answer was changed or did not come from a server holding the secret
+  return msg.openReply<T>(Buffer.from(await res.arrayBuffer()));
 }
 
 /**
@@ -36,26 +56,14 @@ async function visitorHeaders() {
  * `setCookie: false` for page renders, where cookies can't be changed (only Server Functions sign in or out).
  */
 export async function viaV1<T>(action: BridgeAction, args: unknown[], { setCookie = true } = {}): Promise<T> {
-  const { url } = bridgeTarget();
-  const send = async () => fetch(`${url}/api/v1/bridge`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(await visitorHeaders()) },
-    body: JSON.stringify({ action, args }),
-    cache: "no-store",
-    // v1 on Render's free plan takes about a minute to wake from sleep; this also covers miniOrange and Razorpay calls
-    signal: AbortSignal.timeout(75_000),
-  });
-  let res = await send();
-  // 502/503: Render's front door could not reach v1 (still waking, or restarting), so the action never ran: one more try
-  if (res.status === 502 || res.status === 503) {
-    await new Promise(r => setTimeout(r, 4_000));
-    res = await send();
+  // v1 on Render's free plan takes about a minute to wake from sleep; this also covers miniOrange and Razorpay calls
+  const reply = await exchange<{ result: T; customer?: string }>("POST", "/api/v1/bridge", { call: { action, args } }, undefined, 75_000)
+    .catch(err => { log("error", "bridge call failed", { action, err: String(err) }); throw err; });
+  if (reply.status !== 200) {
+    log("error", "bridge call failed", { action, httpStatus: reply.status });
+    throw new Error(`v1 answered ${reply.status} to ${action}`);
   }
-  if (!res.ok) {
-    log("error", "bridge call failed", { action, httpStatus: res.status });
-    throw new Error(`v1 answered ${res.status} to ${action}`);
-  }
-  const body = await res.json() as { result: T; customer?: string };
+  const body = reply.body;
   if (setCookie && typeof body.customer === "string") {
     const jar = await cookies();
     if (body.customer) jar.set(CUSTOMER_COOKIE, body.customer, CUSTOMER_COOKIE_OPTIONS);
@@ -64,27 +72,20 @@ export async function viaV1<T>(action: BridgeAction, args: unknown[], { setCooki
   return body.result;
 }
 
-/** Forwards one artwork piece (PUT /api/v1/artwork/:fileId/:part) to v1 with the visitor's details. */
+/** Forwards one artwork piece (PUT /api/v1/artwork/:fileId/:part) to v1, sealed, with the visitor's details. */
 export async function forwardArtworkPart(path: string, req: Request, maxBytes: number) {
-  const { url } = bridgeTarget();
+  const tooBig = () => Response.json({ error: { code: "bad_request", message: "Each piece is at most 4 MB." } }, { status: 400 });
+  if (Number(req.headers.get("content-length")) > maxBytes) return tooBig();
   const body = Buffer.from(await req.arrayBuffer());
-  if (body.length > maxBytes) return Response.json({ error: { code: "bad_request", message: "Each piece is at most 4 MB." } }, { status: 400 });
-  const pass: Record<string, string> = {};
-  for (const k of ["x-order", "x-artwork-pass", "content-type"]) {
-    const v = req.headers.get(k);
-    if (v) pass[k] = v;
+  if (body.length > maxBytes) return tooBig();
+  const artwork = { order: req.headers.get("x-order") ?? "", pass: req.headers.get("x-artwork-pass") };
+  try {
+    const reply = await exchange("PUT", path, { artwork }, body, 60_000);
+    return Response.json(reply.body, { status: reply.status, headers: { "cache-control": "no-store" } });
+  } catch (err) {
+    log("error", "bridge unavailable", { action: "artworkPart", err: String(err) });
+    return Response.json({ error: { code: "unavailable", message: "Something went wrong. Try again in a moment." } }, { status: 503 });
   }
-  const res = await fetch(`${url}${path}`, {
-    method: "PUT",
-    headers: { ...pass, ...(await visitorHeaders()) },
-    body,
-    cache: "no-store",
-    signal: AbortSignal.timeout(60_000),
-  });
-  return new Response(await res.arrayBuffer(), {
-    status: res.status,
-    headers: { "content-type": res.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
-  });
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

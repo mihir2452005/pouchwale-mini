@@ -70,7 +70,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     // No database and no bridge to v1: on the internet that is a misconfiguration, so the visitor gets an error
     // instead of a reference for a request nobody will ever see.
     if (process.env.NODE_ENV === "production") {
-      log("error", "submitLead: no database and no bridge to v1; request refused (check LIVE_SOURCE_URL and LIVE_REFRESH_SECRET)", { kind });
+      log("error", "submitLead: no database and no bridge to v1; request refused (check LIVE_SOURCE_URL and BRIDGE_SECRET)", { kind });
       const text = await message("leadFailed");
       return { status: "error", errors: { form: [text], phone: [text] } };
     }
