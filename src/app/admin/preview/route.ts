@@ -1,6 +1,6 @@
 import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
-import { can, getAdmin } from "@/server/auth";
+import { blockedFor2fa, can, getAdmin } from "@/server/auth";
 
 /**
  * Opens the shop in preview: unpublished text, logo and prices show for this browser only.
@@ -8,7 +8,7 @@ import { can, getAdmin } from "@/server/auth";
  */
 export async function GET(req: Request) {
   const admin = await getAdmin();
-  if (!admin || !(can(admin, "content.edit") || can(admin, "catalog.edit"))) redirect("/admin/login");
+  if (!admin || blockedFor2fa(admin) || !(can(admin, "content.edit") || can(admin, "catalog.edit"))) redirect("/admin/login");
   (await draftMode()).enable();
   const to = new URL(req.url).searchParams.get("to") ?? "/";
   // only a path on this site

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { changeOwnPassword, login, setupFirstAdmin, type Result } from "@/app/admin/actions";
 
@@ -23,12 +23,29 @@ const Field = ({ name, label, type = "text", autoComplete, hint }: { name: strin
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, null);
+  // kept in state: a form resets its fields after each submit, and the code step sends email and password again
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const needCode = Boolean(state && !state.ok && "needCode" in state);
   return (
     <form action={action} className="grid gap-5">
       <Error state={state} />
-      <Field name="email" label="Email" type="email" autoComplete="username" />
-      <Field name="password" label="Password" type="password" autoComplete="current-password" />
-      <button className="btn btn-pink btn-pop mt-2" disabled={pending}>{pending ? "Logging in…" : "Log in"}</button>
+      <label className="block">
+        <span className="field-label">Email</span>
+        <input className="field" name="email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} readOnly={needCode} />
+      </label>
+      <label className="block">
+        <span className="field-label">Password</span>
+        <input className="field" name="password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} readOnly={needCode} />
+      </label>
+      {needCode && (
+        <label className="block">
+          <span className="field-label">Code from your authenticator app</span>
+          <input className="field tracking-[0.3em]" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus />
+          <span className="meta mt-1.5 block">The 6-digit code for PouchWale Admin. It changes every 30 seconds.</span>
+        </label>
+      )}
+      <button className="btn btn-pink btn-pop mt-2" disabled={pending}>{pending ? "Logging in…" : needCode ? "Check the code" : "Log in"}</button>
     </form>
   );
 }

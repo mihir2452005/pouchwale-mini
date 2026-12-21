@@ -49,6 +49,9 @@ npm run db:studio                 # browse the database
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. Required in production (the app refuses to start without it). |
 | `DB_POOL_MAX` | Optional, database connections per instance (default 10). |
+| `OTP_SENDS_PER_HOUR` | Optional, the most OTP text messages the whole shop sends in an hour (default 500). |
+| `ADMIN_REQUIRE_2FA` | `true` = every admin must switch on two-step login (Your account) before using the rest of the admin panel. Turn it on once each admin has set it up. |
+| `V1_PUBLIC_SHOP` | v1 only. By default, when `LIVE_SITE_URL` is set, visitors to v1's shop pages are sent to the live website and v1's shop actions refuse them; signed-in admins still see v1's shop. `true` keeps v1's shop open to everyone. |
 
 Never commit real values; `.env.local` is ignored by git.
 

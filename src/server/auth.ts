@@ -16,7 +16,16 @@ const SESSION_DAYS = 7;
 export type Admin = {
   id: string; email: string; name: string; isSuperadmin: boolean;
   roleId: string | null; roleName: string | null; permissions: Permission[];
+  /** two-step login (an authenticator app code) is switched on for this admin */
+  twoFactor: boolean;
 };
+
+/**
+ * ADMIN_REQUIRE_2FA=true: every admin must switch on two-step login. Until they do, they can only reach
+ * "Your account" (to set it up), change their password and log out.
+ */
+export const twoFactorRequired = () => process.env.ADMIN_REQUIRE_2FA === "true";
+export const blockedFor2fa = (admin: Admin) => twoFactorRequired() && !admin.twoFactor;
 
 export async function clientInfo() {
   // a call bridged from the live website: the visitor's details came with it (see bridge.ts)
@@ -64,6 +73,7 @@ export async function adminFromToken(token: string | undefined): Promise<Admin |
   return {
     id: row.u.id, email: row.u.email, name: row.u.name, isSuperadmin: row.u.isSuperadmin,
     roleId: row.u.roleId, roleName: row.u.isSuperadmin ? "Superadmin" : row.role?.name ?? null, permissions,
+    twoFactor: Boolean(row.u.totpEnabledAt),
   };
 }
 
@@ -73,17 +83,19 @@ export const getAdmin = cache(async () => adminFromToken((await cookies()).get(A
 export const can = (admin: Admin | null, perm: Permission) => Boolean(admin?.permissions.includes(perm));
 
 /** For admin pages: sends logged-out visitors to the login page and shows "no access" for a missing permission. */
-export async function requireAdminPage(perm?: Permission) {
+export async function requireAdminPage(perm?: Permission, { allowWithout2fa = false } = {}) {
   const admin = await getAdmin();
   if (!admin) redirect("/admin/login");
+  if (!allowWithout2fa && blockedFor2fa(admin)) redirect("/admin/account?setup2fa=1");
   if (perm && !can(admin, perm)) redirect("/admin?denied=" + encodeURIComponent(perm));
   return admin;
 }
 
 /** For Server Actions: the backend check that matters (hiding a button is only convenience). */
-export async function requireAdminAction(perm?: Permission) {
+export async function requireAdminAction(perm?: Permission, { allowWithout2fa = false } = {}) {
   const admin = await getAdmin();
   if (!admin) throw unauthorized();
+  if (!allowWithout2fa && blockedFor2fa(admin)) throw forbidden("Switch on two-step login first (Your account).");
   if (perm && !can(admin, perm)) throw forbidden();
   return admin;
 }

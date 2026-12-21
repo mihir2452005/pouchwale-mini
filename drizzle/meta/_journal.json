@@ -64,6 +64,13 @@
       "when": 1797930000000,
       "tag": "0008_pincodes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798020000000,
+      "tag": "0009_admin_two_factor",
+      "breakpoints": true
     }
   ]
 }

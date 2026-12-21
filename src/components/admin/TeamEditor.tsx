@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Copy, Plus } from "lucide-react";
-import { createAdminUser, deleteRole, resetAdminPassword, saveRole, updateAdminUser } from "@/app/admin/actions";
+import { createAdminUser, deleteRole, resetAdminPassword, resetAdminTwoFactor, saveRole, updateAdminUser } from "@/app/admin/actions";
 import { useSave } from "./useSave";
 
 type Role = { id: string; name: string; description: string; permissions: string[] };
-type User = { id: string; name: string; email: string; roleId: string | null; isSuperadmin: boolean; enabled: boolean; lastLoginAt: Date | string | null };
+type User = { id: string; name: string; email: string; roleId: string | null; isSuperadmin: boolean; enabled: boolean; lastLoginAt: Date | string | null; twoFactor: boolean };
 type PermCatalog = Record<string, { module: string; label: string }>;
 
 /** Shows a one-time password once, with a copy button. */
@@ -62,7 +62,8 @@ export function AdminRow({ user, roles, me, meSuper }: { user: User; roles: Role
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
           <p className="meta">{user.email} · last login {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "never"}</p></div>
-        <p className="flex gap-2">{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}</p>
+        <p className="flex gap-2">{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}
+          <span className={`chip ${user.twoFactor ? "!bg-blue-tint" : "!bg-white"}`}>{user.twoFactor ? "Two-step login on" : "No two-step login"}</span></p>
       </div>
       <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto_auto] md:items-end">
         <label><span className="field-label">Name</span><input className="field !py-2" value={v.name} onChange={e => setV(s => ({ ...s, name: e.target.value }))} /></label>
@@ -79,6 +80,11 @@ export function AdminRow({ user, roles, me, meSuper }: { user: User; roles: Role
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
             onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new one-time password.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
             Reset password</button>
+        )}
+        {user.id !== me && user.twoFactor && (meSuper || !user.isSuperadmin) && (
+          <button type="button" className="btn btn-outline !py-2" disabled={pending}
+            onClick={() => { if (confirm(`Switch off two-step login for ${user.email}? Do this only if they lost their phone. They are logged out everywhere and can set it up again under Your account.`)) run(() => resetAdminTwoFactor(user.id), "Two-step login switched off."); }}>
+            Reset two-step login</button>
         )}
         <Notice />
       </div>

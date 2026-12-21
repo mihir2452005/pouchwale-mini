@@ -8,7 +8,9 @@ import { updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/server/db";
-import { createSession, destroySession, clientInfo, requireAdminAction, type Admin } from "@/server/auth";
+import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, type Admin } from "@/server/auth";
+import { decryptSecret, encryptSecret } from "@/server/secrets";
+import { matchTotp, newTotpSecret, totpUri } from "@/server/totp";
 import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
 import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
@@ -30,9 +32,9 @@ import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getE
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** Runs an admin action: checks the permission on the server, turns errors into a message the screen can show. */
-async function act<T extends object>(perm: Permission | null, fn: (admin: Admin) => Promise<T>): Promise<Result<T>> {
+async function act<T extends object>(perm: Permission | null, fn: (admin: Admin) => Promise<T>, opts: { allowWithout2fa?: boolean } = {}): Promise<Result<T>> {
   try {
-    const admin = await requireAdminAction(perm ?? undefined);
+    const admin = await requireAdminAction(perm ?? undefined, opts);
     return { ok: true, ...(await fn(admin)) };
   } catch (err) {
     if (err instanceof AppError) return { ok: false, error: err.message };
@@ -72,7 +74,24 @@ export async function setupFirstAdmin(_: unknown, form: FormData): Promise<Resul
   redirect("/admin");
 }
 
-export async function login(_: unknown, form: FormData): Promise<Result> {
+/** The login form's answer: `needCode` asks for the authenticator code (the email and password were right). */
+export type LoginResult = Result | { ok: false; error: string; needCode: true };
+
+/** Checks a two-step code and uses it up, so the same code can't log in twice. */
+async function spendTotpCode(adminId: string, sealed: string | null, code: string) {
+  if (!sealed) return false;
+  let secret: string;
+  try { secret = decryptSecret(sealed); } catch { return false; }
+  const [me] = await getDb().select({ last: schema.adminUsers.totpLastStep }).from(schema.adminUsers).where(eq(schema.adminUsers.id, adminId));
+  const step = matchTotp(secret, code, me?.last ?? null);
+  if (step === null) return false;
+  const [used] = await getDb().update(schema.adminUsers).set({ totpLastStep: step })
+    .where(and(eq(schema.adminUsers.id, adminId), sql`(${schema.adminUsers.totpLastStep} is null or ${schema.adminUsers.totpLastStep} < ${step})`))
+    .returning({ id: schema.adminUsers.id });
+  return Boolean(used);
+}
+
+export async function login(_: unknown, form: FormData): Promise<LoginResult> {
   const parsed = z.object({ email: Email, password: z.string().min(1).max(200) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: "Enter your email and password." };
   const { email, password } = parsed.data;
@@ -88,6 +107,15 @@ export async function login(_: unknown, form: FormData): Promise<Result> {
   if (!user || !valid || !user.enabled) {
     if (user) await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip });
     return { ok: false, error: "That email and password don't match an active admin." };
+  }
+  // two-step login: the code from the admin's authenticator app as well
+  if (user.totpEnabledAt) {
+    const code = String(form.get("code") ?? "").trim();
+    if (!code) return { ok: false, error: "Enter the 6-digit code from your authenticator app.", needCode: true };
+    if (!(await spendTotpCode(user.id, user.totpSecret, code))) {
+      await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip, reason: "two-step code" });
+      return { ok: false, error: "That code is not right or was already used. Wait for the next code and try again.", needCode: true };
+    }
   }
   await createSession(user.id);
   await audit({ id: user.id, email: user.email }, "admin.login", user.email, undefined, { ip });
@@ -111,6 +139,71 @@ export async function changeOwnPassword(_: unknown, form: FormData): Promise<Res
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, admin.id));
     await createSession(admin.id);
     await audit(admin, "admin.password_changed", admin.email);
+    return {};
+  }, { allowWithout2fa: true });
+}
+
+/* ---------- Two-step login (an authenticator app on the admin's phone) ---------- */
+
+async function myTotp(adminId: string) {
+  const [me] = await getDb().select({ secret: schema.adminUsers.totpSecret, enabledAt: schema.adminUsers.totpEnabledAt })
+    .from(schema.adminUsers).where(eq(schema.adminUsers.id, adminId));
+  return me;
+}
+
+/** Step 1: a new secret for the admin's authenticator app (not switched on until a code from it is confirmed). */
+export async function startTwoFactor(): Promise<Result<{ secret: string; uri: string }>> {
+  return act(null, async admin => {
+    if ((await myTotp(admin.id))?.enabledAt) throw badRequest("Two-step login is already on.");
+    const secret = newTotpSecret();
+    await getDb().update(schema.adminUsers).set({ totpSecret: encryptSecret(secret), totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() })
+      .where(eq(schema.adminUsers.id, admin.id));
+    return { secret, uri: totpUri(secret, admin.email) };
+  }, { allowWithout2fa: true });
+}
+
+/** Step 2: a code from the app proves it is set up; two-step login is on, and other devices are logged out. */
+export async function confirmTwoFactor(code: unknown): Promise<Result> {
+  return act(null, async admin => {
+    await rateLimit(`totp:${admin.id}`, 10, 600);
+    const me = await myTotp(admin.id);
+    if (me?.enabledAt) throw badRequest("Two-step login is already on.");
+    if (!me?.secret) throw badRequest("Start the setup again.");
+    const step = matchTotp(decryptSecret(me.secret), String(code ?? ""), null);
+    if (step === null) throw badRequest("That code is not right. Make sure the phone sets its time automatically, then type the newest code.");
+    await getDb().update(schema.adminUsers).set({ totpEnabledAt: new Date(), totpLastStep: step, updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
+    // sessions opened without a code end; this one carries on
+    await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, admin.id));
+    await createSession(admin.id);
+    await audit(admin, "admin.2fa_on", admin.email);
+    return {};
+  }, { allowWithout2fa: true });
+}
+
+/** Switches two-step login off for yourself (a current code is needed), unless the site requires it. */
+export async function disableTwoFactor(code: unknown): Promise<Result> {
+  return act(null, async admin => {
+    if (twoFactorRequired()) throw badRequest("Two-step login is required on this site, so it can't be switched off.");
+    await rateLimit(`totp:${admin.id}`, 10, 600);
+    const me = await myTotp(admin.id);
+    if (!me?.enabledAt) throw badRequest("Two-step login is already off.");
+    if (!(await spendTotpCode(admin.id, me.secret, String(code ?? "")))) throw badRequest("That code is not right or was already used.");
+    await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
+    await audit(admin, "admin.2fa_off", admin.email);
+    return {};
+  });
+}
+
+/** For an admin who lost their phone: switches their two-step login off and logs them out everywhere. */
+export async function resetAdminTwoFactor(id: string): Promise<Result> {
+  return act("users.manage", async admin => {
+    const [user] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
+    if (!user) throw notFound();
+    if (user.id === admin.id) throw badRequest("Change your own two-step login under Your account.");
+    if (user.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can reset a superadmin's two-step login.");
+    await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
+    await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+    await audit(admin, "admin.2fa_reset", user.email);
     return {};
   });
 }

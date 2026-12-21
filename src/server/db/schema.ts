@@ -33,6 +33,12 @@ export const adminUsers = pgTable("admin_users", {
   enabled: boolean("enabled").notNull().default(true),
   roleId: uuid("role_id").references(() => roles.id, { onDelete: "set null" }),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  /** Two-step login: the authenticator app's secret, encrypted with SETTINGS_SECRET (set while setting it up). */
+  totpSecret: text("totp_secret"),
+  /** When two-step login was switched on; null = off (a secret without this is a setup not yet confirmed). */
+  totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+  /** The last 30-second code step used, so the same code can't log in twice. */
+  totpLastStep: bigint("totp_last_step", { mode: "number" }),
   createdAt: created(),
   updatedAt: updated(),
 }, t => [uniqueIndex("admin_users_email_uq").on(sql`lower(${t.email})`), index("admin_users_role_idx").on(t.roleId)]);
