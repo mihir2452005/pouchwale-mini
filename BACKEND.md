@@ -118,7 +118,18 @@ server-to-server to v1's `POST /api/v1/bridge`: OTP, placing an order, Razorpay 
 sign-in and orders, extra payments, artwork upload and the call-back / sample kit forms. So the switches and keys in
 Admin → Payments & OTP on v1 apply to both websites, and every order lands in v1's database.
 
-- Signed with `LIVE_REFRESH_SECRET`, which must be the same on both services. Without it the endpoint answers 404.
+- Sealed with `BRIDGE_SECRET` (protocol pwm-bridge/2, details in `src/server/bridge.ts`), which must be the same on
+  both services and is used for nothing else. It is base64url of at least 32 random bytes; make one with
+  `node -e "console.log(require('crypto').randomBytes(64).toString('base64url'))"`.
+  - The secret never travels. Each message gets its own AES-256-GCM key from HKDF-SHA-512 (secret + a 256-bit random
+    nonce); the body (action, arguments, visitor details, customer token) is encrypted and authenticated, and the
+    method, path, key id, timestamp and nonce are bound to it.
+  - v1 accepts a message only within 60 s of its timestamp and only once (it remembers each nonce for a day).
+  - v1's answers are sealed too, with a separate key tied to the same request; the live website rejects anything else.
+  - Anything that fails a check gets 404, the same as a path that doesn't exist.
+  - To change the secret without downtime: on v1 set the new value as `BRIDGE_SECRET` and the old one as
+    `BRIDGE_SECRET_PREVIOUS`; then set the new value on the live website; then remove `BRIDGE_SECRET_PREVIOUS`.
+- `LIVE_REFRESH_SECRET` now only tells the live website to reload published words, logo and prices.
 - The visitor's IP and browser go along, so v1's rate limits apply per visitor.
 - The customer-login cookie on the live website holds a token sealed by v1; only v1 can open it.
 - Razorpay's webhook points at v1 (`https://pouchwale-mini-v1.onrender.com/api/v1/payments/razorpay/webhook`).

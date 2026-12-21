@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { badRequest, forbidden, notFound } from "@/server/errors";
-import { route, json } from "@/server/http";
+import { route, json, errorPayload } from "@/server/http";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { PART_BYTES, savePart } from "@/server/artwork";
-import { bridgeAuthOk, bridged, runBridged } from "@/server/bridge";
+import { BRIDGE_HEADERS, bridged, openRequest, runBridged } from "@/server/bridge";
 import { forwardArtworkPart } from "@/server/v1-client";
 
 /**
@@ -16,23 +17,36 @@ export const PUT = route<{ params: Promise<{ fileId: string; part: string }> }>(
   if (!/^[0-9a-f-]{36}$/i.test(fileId) || !/^\d{1,6}$/.test(part)) throw notFound();
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) throw forbidden();
+  const path = `/api/v1/artwork/${fileId}/${part}`;
+  // the live website keeps no files: the piece goes on to v1, sealed (see src/server/bridge.ts)
+  if (bridged()) return forwardArtworkPart(path, req, PART_BYTES);
+
+  // on v1, a piece the live website forwarded: sealed, with the visitor's details inside
+  if (req.headers.has(BRIDGE_HEADERS.nonce)) {
+    const msg = await openRequest(req, path, PART_BYTES + 64 * 1024);
+    if (!msg) throw notFound();
+    const a = (msg.meta.artwork ?? {}) as { order?: unknown; pass?: unknown };
+    return runBridged(msg.visitor, async () => {
+      try {
+        await receive(fileId, part, String(a.order ?? ""), typeof a.pass === "string" ? a.pass : null, msg.tail);
+        return msg.reply(200, { ok: true });
+      } catch (err) {
+        const { status, body } = errorPayload(err, randomUUID(), path);
+        return msg.reply(status, body);
+      }
+    });
+  }
+
   if (Number(req.headers.get("content-length")) > PART_BYTES) throw badRequest("Each piece is at most 4 MB.");
-  // the live website keeps no files: the piece goes on to v1 (see src/server/bridge.ts)
-  if (bridged()) return forwardArtworkPart(`/api/v1/artwork/${fileId}/${part}`, req, PART_BYTES);
-  // on v1, a piece forwarded by the live website carries the visitor's details
-  if (bridgeAuthOk(req.headers)) return runBridged(req.headers, () => receive(req, fileId, part));
-  return receive(req, fileId, part);
+  const body = Buffer.from(await req.arrayBuffer());
+  await receive(fileId, part, req.headers.get("x-order") ?? "", req.headers.get("x-artwork-pass"), body);
+  return json({ ok: true });
 });
 
-async function receive(req: Request, fileId: string, part: string) {
-  const code = req.headers.get("x-order") ?? "";
+async function receive(fileId: string, part: string, code: string, pass: string | null, body: Buffer) {
   if (!/^PWM-[A-Z0-9-]{3,40}$/i.test(code)) throw badRequest();
   const { ip } = await clientInfo();
   await rateLimit(`artwork-part:${ip}`, 3000, 3600);
-  const declared = Number(req.headers.get("content-length"));
-  if (declared > PART_BYTES) throw badRequest("Each piece is at most 4 MB.");
-  const body = Buffer.from(await req.arrayBuffer());
   if (body.length > PART_BYTES) throw badRequest("Each piece is at most 4 MB.");
-  await savePart(fileId, Number(part), body, code, req.headers.get("x-artwork-pass"));
-  return json({ ok: true });
+  await savePart(fileId, Number(part), body, code, pass);
 }
