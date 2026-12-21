@@ -1,11 +1,11 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createTransport } from "nodemailer";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
-import { badRequest } from "./errors";
-import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
+import { badRequest, log } from "./errors";
+import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 
 /**
  * Payment (Razorpay), phone OTP (miniOrange) and team email (Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
@@ -65,7 +65,12 @@ async function readStoredNow(): Promise<Stored> {
   const v = (row?.value ?? {}) as { otp?: Partial<Stored["otp"]> & { phoneFormat?: string }; payments?: Partial<Stored["payments"]>; email?: Partial<Stored["email"]> };
   const { phoneFormat, ...otp } = v.otp ?? {};
   const phonePrefix = otp.phonePrefix ?? (phoneFormat !== undefined ? OLD_FORMATS[phoneFormat] : undefined) ?? EMPTY.otp.phonePrefix;
-  return { otp: { ...EMPTY.otp, ...otp, phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify } } };
+  // the miniOrange Customer Key is stored encrypted too; one saved before that is sealed in place now
+  if (isPlainStored(otp.customerKey)) {
+    await getDb().execute(sql`update settings set value = jsonb_set(value, '{otp,customerKey}', to_jsonb(${sealStored(otp.customerKey!)}::text)) where key = 'integrations'`)
+      .catch(err => log("warn", "could not encrypt the saved customer key", { err: String(err) }));
+  }
+  return { otp: { ...EMPTY.otp, ...otp, customerKey: openStored(otp.customerKey), phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify } } };
 }
 
 /** Last 4 characters only, so an admin can tell which key is saved. */
@@ -151,7 +156,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     if (!next.email.from || !next.email.to) throw badRequest("Add the sender and the team's email addresses before switching emails on.");
   }
   const summary = (s: Stored, changed?: Record<string, boolean>) => ({
-    otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none" },
+    otp: { enabled: s.otp.enabled, customerKey: lastFour(s.otp.customerKey), phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none" },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId,
       keySecret: s.payments.keySecret ? (changed?.keySecret ? "changed" : "saved") : "none",
@@ -164,7 +169,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     },
   });
   return {
-    value: next,
+    value: { ...next, otp: { ...next.otp, customerKey: sealStored(next.otp.customerKey) } },
     auditBefore: summary(before),
     auditAfter: summary(next, { otpKey: !!input.otp.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword }),
   };

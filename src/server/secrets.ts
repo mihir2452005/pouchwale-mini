@@ -17,6 +17,22 @@ function key() {
   return createHash("sha256").update(s).digest();
 }
 
+/** For a value kept encrypted that may still be plain from before (it is sealed again at the next save). */
+export function openStored(v: string | null | undefined) {
+  if (!v) return "";
+  if (!v.startsWith("v1:")) return v;
+  try { return decryptSecret(v); } catch { return ""; }
+}
+
+/** A value saved before it was kept encrypted: still plain, so it should be sealed now. */
+export const isPlainStored = (v: string | null | undefined) => Boolean(v) && !v!.startsWith("v1:") && hasSettingsSecret();
+
+/** Encrypts a value for storage; an empty one stays empty. */
+export const sealStored = (plain: string) => (plain ? encryptSecret(plain) : "");
+
+/** "••••abcd" for audit logs and screens: enough to tell which value it is, never the value. */
+export const lastFour = (plain: string) => (plain ? `••••${plain.slice(-4)}` : "");
+
 export const hasSettingsSecret = () => (process.env.SETTINGS_SECRET?.length ?? 0) >= 32;
 
 export function encryptSecret(plain: string) {

@@ -1,10 +1,10 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
-import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
+import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 import { inr, fmtDate } from "@/lib/catalog";
 
 /**
@@ -115,7 +115,12 @@ function readStored({ fresh = false } = {}): Promise<Stored> {
     const [row] = await getDb().select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, "whatsapp")).limit(1);
     const v = (row?.value ?? {}) as Partial<Stored>;
     const events = Object.fromEntries(UPDATE_EVENT_KEYS.map(k => [k, { ...EMPTY.events[k], ...v.events?.[k] }])) as Stored["events"];
-    return { ...EMPTY, ...v, events };
+    // the verify token is stored encrypted too; one saved before that is sealed in place now
+    if (isPlainStored(v.verifyToken)) {
+      await getDb().execute(sql`update settings set value = jsonb_set(value, '{verifyToken}', to_jsonb(${sealStored(v.verifyToken!)}::text)) where key = 'whatsapp'`)
+        .catch(err => log("warn", "could not encrypt the saved verify token", { err: String(err) }));
+    }
+    return { ...EMPTY, ...v, verifyToken: openStored(v.verifyToken), events };
   })();
   g.__pwmWhatsApp = { at: Date.now(), value };
   value.catch(() => { if (g.__pwmWhatsApp?.value === value) g.__pwmWhatsApp = undefined; });
@@ -173,11 +178,13 @@ export async function saveWhatsApp(input: z.infer<typeof WhatsAppInput>, adminId
   for (const k of UPDATE_EVENT_KEYS) {
     if (next.events[k].on && !next.events[k].template) throw badRequest(`“${next.events[k].label}” is on: add its template name.`);
   }
-  await getDb().insert(schema.settings).values({ key: "whatsapp", value: next, updatedBy: adminId })
-    .onConflictDoUpdate({ target: schema.settings.key, set: { value: next, updatedBy: adminId, updatedAt: new Date() } });
+  const stored = { ...next, verifyToken: sealStored(next.verifyToken) };
+  await getDb().insert(schema.settings).values({ key: "whatsapp", value: stored, updatedBy: adminId })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value: stored, updatedBy: adminId, updatedAt: new Date() } });
   g.__pwmWhatsApp = undefined;
   const summary = (s: Stored, changed?: { token: boolean; secret: boolean }) => ({
     ...s,
+    verifyToken: lastFour(s.verifyToken),
     accessToken: s.accessToken ? (changed?.token ? "changed" : "saved") : "none",
     appSecret: s.appSecret ? (changed?.secret ? "changed" : "saved") : "none",
   });
