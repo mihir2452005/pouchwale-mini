@@ -158,3 +158,17 @@ Breaking changes will go to `/api/v2`; v1 keeps working.
 
 - **Prices** are the sample figures until the real list is saved once in Admin → Prices.
 - **Payments and OTP** are a staging demo: no money is taken, the OTP accepts any 6 digits. Razorpay comes later.
+
+## Pincode directory
+
+Checkout and the sample kit form ask for the pincode first and fill in the city from it.
+
+- The city comes from our own `pincodes` table (one row per pincode: city = the district most of its post offices share,
+  state), loaded in Admin → Payments, OTP & email → Pincode directory. Pincodes not in it fall back to India Post's
+  public service (api.postalpincode.in). The live website asks v1 over the bridge (`lookupPincode`).
+- Source: All India Pincode Directory (Department of Posts) on data.gov.in, Government Open Data Licence – India.
+  **Update now** downloads it with the admin's free data.gov.in API key (stored encrypted) in the background; **Upload
+  CSV** reads the same file in the admin's browser and sends only pincode, city and state.
+- A new list replaces the old one in one transaction, and only if it is complete (at least 15,000 pincodes and 95% of
+  the post offices downloaded). The card shows "Update due" after 30 days, or "New list available" when data.gov.in
+  says its list is newer than ours.

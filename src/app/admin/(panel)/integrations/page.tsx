@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { requireAdminPage } from "@/server/auth";
 import { getIntegrationsView } from "@/server/integrations";
 import { PageHeader } from "@/components/admin/ui";
 import { IntegrationsForm } from "@/components/admin/IntegrationsEditor";
+import { PincodeDirectory } from "@/components/admin/PincodeDirectory";
+import { getPincodeView } from "@/server/pincodes";
 
 export const metadata: Metadata = { title: "Payments, OTP & email" };
 
@@ -17,6 +21,15 @@ export default async function IntegrationsPage() {
       <PageHeader eyebrow="Connections" title="Payments, OTP & email"
         intro="Keys for Razorpay (payments), miniOrange (mobile OTP), and the email account (Google Workspace or Resend) that tells the team about new orders, sample kit requests and artwork. Secrets are stored encrypted and never shown again." />
       <IntegrationsForm initial={view} webhookUrl={`${proto}://${host}/api/v1/payments/razorpay/webhook`} />
+      <Suspense fallback={<section className="stamp mt-6 p-5 md:p-6"><h2 className="pw-h4">Pincode directory</h2><p className="meta mt-2">Loading…</p></section>}>
+        <Pincodes />
+      </Suspense>
     </>
   );
+}
+
+/** Checks data.gov.in for a newer list (a few seconds at most), so it loads on its own. */
+async function Pincodes() {
+  await connection(); // fresh on every visit: it reads today's date and data.gov.in
+  return <PincodeDirectory initial={await getPincodeView()} />;
 }

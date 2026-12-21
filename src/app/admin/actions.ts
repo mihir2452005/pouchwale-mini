@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -22,6 +23,8 @@ import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live"
 import { newRequestCode } from "@/server/customer";
 import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
+import { getPincodeView, importUploadedRows, savePincodeKey as savePincodeKeyHere, startGovDownload, type PincodeView } from "@/server/pincodes";
+import { unpackRows } from "@/lib/pincodes";
 import { IntegrationsInput, buildIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -628,4 +631,40 @@ export async function publishToLive(): Promise<Result<{ message: string }>> {
         : `Saved for the live website, but ${ping.reason}. It picks the changes up by itself within 15 minutes.`,
     };
   });
+}
+
+/* ---------- Pincode directory (Admin → Payments, OTP & email) ---------- */
+
+/** Saves or removes the data.gov.in API key used to download the pincode directory. */
+export async function savePincodeKey(key: unknown): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async admin => {
+    const k = z.string().trim().max(100).parse(key ?? "");
+    const message = await savePincodeKeyHere(k, admin.id);
+    await audit(admin, "pincodes.key", "pincodes", undefined, { apiKey: k ? "saved" : "removed" });
+    return { message };
+  });
+}
+
+/** Starts downloading the latest directory from data.gov.in; the screen follows it with pincodeStatus(). */
+export async function startPincodeUpdate(): Promise<Result> {
+  return act("integrations.manage", async admin => {
+    const run = await startGovDownload(admin.id);
+    after(run);
+    await audit(admin, "pincodes.update", "pincodes", undefined, { source: "data.gov.in" });
+    return {};
+  });
+}
+
+/** Replaces the directory with an uploaded CSV, already reduced to one row per pincode in the admin's browser. */
+export async function uploadPincodes(packed: unknown): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async admin => {
+    const p = z.record(z.string().max(80), z.string().max(1_000_000)).parse(packed);
+    const count = await importUploadedRows(unpackRows(p), admin.id);
+    await audit(admin, "pincodes.update", "pincodes", undefined, { source: "csv", count });
+    return { message: `Pincode directory replaced: ${count.toLocaleString("en-IN")} pincodes.` };
+  });
+}
+
+export async function pincodeStatus(): Promise<Result<{ view: PincodeView }>> {
+  return act("integrations.manage", async () => ({ view: await getPincodeView() }));
 }

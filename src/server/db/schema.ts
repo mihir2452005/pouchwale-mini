@@ -281,3 +281,13 @@ export const rateLimits = pgTable("rate_limits", {
   windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
   count: integer("count").notNull().default(0),
 }, t => [primaryKey({ columns: [t.key, t.windowStart] })]);
+
+/**
+ * India's pincodes with their city (district) and state, from the Department of Posts' All India Pincode Directory
+ * (data.gov.in). Filled from Admin → Payments, OTP & email → Pincode directory; one row per pincode.
+ */
+export const pincodes = pgTable("pincodes", {
+  pincode: text("pincode").primaryKey(),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+});

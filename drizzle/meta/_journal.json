@@ -57,6 +57,13 @@
       "when": 1797840000000,
       "tag": "0007_designs_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797930000000,
+      "tag": "0008_pincodes",
+      "breakpoints": true
     }
   ]
 }
