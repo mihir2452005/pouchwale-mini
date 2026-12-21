@@ -45,8 +45,9 @@ async function fromIndiaPost(pin: string, nearby: string | null = null): Promise
 
 /** On v1 (and any site with a database): our directory first, India Post for anything it doesn't have. */
 async function lookupHere(pin: string): Promise<PincodeReply> {
-  // a visitor types a few pincodes at most; a bot walking through all of them is stopped here
-  try { await rateLimit(`pincode:${(await clientInfo()).ip}`, 60, 600); } catch { return { ok: false, reason: "offline" }; }
+  // a visitor types a few pincodes at most, but many customers can share one mobile network address; a bot walking
+  // through all ~19,000 pincodes from one address still takes about half a day
+  try { await rateLimit(`pincode:${(await clientInfo()).ip}`, 300, 600); } catch { return { ok: false, reason: "offline" }; }
   const own = await findPincode(pin).catch(err => { log("warn", "pincode directory read failed", { err: String(err) }); return null; });
   if (own) return answer(own);
   return fromIndiaPost(pin, await nearbyCity(pin).catch(() => null));

@@ -122,6 +122,6 @@ Someone with `users.manage` who is not a superadmin can create a role with every
 | 13 | `artworkName` dropped | Not a bug: the designer has no artwork step, so it is never set |
 | 14 | `exceljs` advisories | Open: 4.4.0 is the latest version; only used to write Excel in the admin |
 | 15 | Customer login can't be revoked | Open (low) |
-| 16 | Pincode lookup unlimited | Fixed (60 per 10 minutes per visitor) |
+| 16 | Pincode lookup unlimited | Fixed (300 per 10 minutes per visitor address; mobile networks share addresses) |
 | 17 | Cart storage errors and tabs out of sync | Fixed |
 | — | Admin 2FA, v1 shop closed, stricter CSP | Added (see BACKEND.md for `ADMIN_REQUIRE_2FA`, `V1_PUBLIC_SHOP`) |
