@@ -18,6 +18,7 @@ import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, limitUncheckedOrder 
 import { artworkPass } from "@/server/artwork";
 import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
+import { mailOrderConfirmed } from "@/server/customer-mail";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -46,6 +47,8 @@ const CheckoutSchema = z.object({
   pincode: z.string().regex(/^\d{6}$/),
   // optional: only checked when given
   gst: z.union([z.literal(""), z.string().refine(isValidGstin)]).optional(),
+  // optional: where the order confirmation email goes
+  email: z.union([z.literal(""), z.email().max(200)]).optional(),
   // the customer ticked all four boxes: colour, ±quantity, extras paid before dispatch, no refund on cancellation
   acks: z.object({ colour: z.literal(true), qty: z.literal(true), extras: z.literal(true), cancel: z.literal(true) }),
   // the "Send me order updates on WhatsApp" box (missing: the box is hidden, so yes)
@@ -56,7 +59,7 @@ const CheckoutSchema = z.object({
 
 /** Which message each checkout field shows when it is not right. */
 const CHECKOUT_FIELDS = {
-  mobile: "badMobile", name: "needName", address: "badAddress", city: "badCity", pincode: "badPincode", gst: "badGst", acks: "tickAll", items: "checkDetails",
+  mobile: "badMobile", name: "needName", email: "badEmail", address: "badAddress", city: "badCity", pincode: "badPincode", gst: "badGst", acks: "tickAll", items: "checkDetails",
 } as const;
 
 /**
@@ -113,6 +116,7 @@ async function placeOrderHere(input: unknown) {
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(order, link)));
       after(() => notifyCustomer("orderConfirmed", order.id));
+      after(() => mailOrderConfirmed(order.id));
       return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
     }
     if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
@@ -165,6 +169,7 @@ async function confirmPaymentHere(input: unknown) {
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(changed, link)));
       after(() => notifyCustomer("orderConfirmed", changed.id));
+      after(() => mailOrderConfirmed(changed.id));
     }
     // a pass for this browser to send the artwork from the thank-you screen without signing in
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };

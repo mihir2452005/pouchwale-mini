@@ -173,6 +173,8 @@ export const orders = pgTable("orders", {
   city: text("city").notNull().default(""),
   pincode: text("pincode").notNull(),
   gstin: text("gstin"),
+  /** where the order confirmation email goes (optional at checkout; older orders have none) */
+  email: text("email"),
   acks: jsonb("acks").notNull(),
   razorpayOrderId: text("razorpay_order_id"),
   razorpayPaymentId: text("razorpay_payment_id"),

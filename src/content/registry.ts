@@ -295,6 +295,8 @@ export const CONTENT = {
       gstLabel: text("Step 2: GST field", "GST number"),
       gstPlaceholder: text("GST field example", "15 characters"),
       gstHint: text("GST field hint", "Add it to get a GST invoice for your business."),
+      emailLabel: text("Step 2: email field", "Email", "Optional. Leave the label empty to hide the field."),
+      emailHint: text("Email field hint", "We email your order confirmation here."),
       gstError: text("Wrong GST number", "This GST number is not valid. Check each character."),
       gstCount: text("GST number not complete", "Enter all 15 characters ({n} so far).", "{n} is how many are typed."),
       payWindowFailed: text("Payment window didn't open", "The payment window couldn’t load. Check your connection and tap Pay again."),
@@ -324,6 +326,17 @@ export const CONTENT = {
       thanksTitle: text("After ordering: title", "Thank you — your order is in."),
       thanksBody: textarea("After ordering: text", "Keep your order number handy. Tracking for this order is below."),
       allOrders: text("After ordering: link to all orders", "See all your orders"),
+    },
+  },
+  orderEmail: {
+    label: "Order confirmation email",
+    description: "The email a customer gets when their order is confirmed (paid online, or placed while online payments are off), if they gave an email at checkout. Switch it on or off in Admin → Payments, OTP & email.",
+    fields: {
+      subject: text("Subject", "Your order {order} is confirmed", "{order} is the order number."),
+      body: textarea("Text", "Hello {name},\n\nThank you for your order with Pouchwale Mini. Your order {order} is confirmed.\n\n{items}\n\nTotal: {total} ({payment})\nDeliver to: {address}\n\nWhat happens next: send us your artwork. Our team checks it, and your pouches are dispatched within {days} working days of the artwork being approved.\n\nSee your order, send your artwork and follow it here: {link}\n\nIf anything is not right, just reply to this email.\n\n{company}",
+        "{name} {order} {items} {total} {payment} {address} {link} are filled in, with {days} and {company} as everywhere."),
+      paid: text("Payment line: paid online", "paid online"),
+      unpaid: text("Payment line: not paid online", "not paid online yet"),
     },
   },
   tracking: {

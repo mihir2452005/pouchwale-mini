@@ -11,7 +11,7 @@ type View = {
   email: { enabled: boolean; provider: "google" | "resend"; from: string; to: string; notify: Record<Notify, boolean>; apiKey: string | null; appPassword: string | null };
 };
 
-type Notify = "orders" | "sampleKit" | "callback" | "artwork";
+type Notify = "orders" | "sampleKit" | "callback" | "artwork" | "customerOrder";
 const NOTIFY: [Notify, string][] = [
   ["orders", "A new order comes in (online orders once they are paid)"],
   ["sampleKit", "Someone asks for a free sample kit"],
@@ -157,6 +157,13 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
                 </label>
               ))}
             </div>
+          </fieldset>
+          <fieldset className="grid gap-2">
+            <legend className="field-label mb-1">Email customers</legend>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.notify.customerOrder} onChange={e => setMail(m => ({ ...m, notify: { ...m.notify, customerOrder: e.target.checked } }))} />
+              <span>Their order confirmation, when the order is confirmed (paid online, or placed while online payments are off). Only to customers who give an email at checkout; sent from the sender above, and replies go to the first team address. The wording is in Website content → Order confirmation email.</span>
+            </label>
           </fieldset>
         </section>
 

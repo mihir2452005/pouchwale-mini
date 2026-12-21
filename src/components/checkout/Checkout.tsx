@@ -32,7 +32,7 @@ type Started = Extract<Awaited<ReturnType<typeof placeOrder>>, { mode: "razorpay
  */
 export default function Checkout() {
   const { items, orders, ready, clear, saveOrder } = useCart();
-  const { checkout: t, forms: fm } = useContent();
+  const { checkout: t, forms: fm, messages: msg } = useContent();
   const fill = useFill();
   const { describe } = useNames();
   const POINTS = POINT_IDS.map((id, i) => ({ id, text: fill(t.points[i]?.text ?? "") }));
@@ -41,7 +41,7 @@ export default function Checkout() {
   // mobile + OTP: a real SMS once switched on in Admin → Payments & OTP, otherwise the demo
   const otp = usePhoneOtp();
   const { mobile, verified } = otp;
-  const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "", gst: "" });
+  const [form, setForm] = useState({ name: "", email: "", address: "", city: "", pincode: "", gst: "" });
   const pin = usePincodeCity(form.pincode, form.city, city => setForm(f => ({ ...f, city })));
   const [acks, setAcks] = useState(NONE);
   const [whatsapp, setWhatsapp] = useState(true);
@@ -53,7 +53,9 @@ export default function Checkout() {
   const gstOk = form.gst === "" || isValidGstin(form.gst);
   // flag a wrong number only once all 15 characters are in
   const gstBad = form.gst.length === 15 && !gstOk;
-  const addressOk = gstOk && form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
+  // optional: only checked when given (where the order confirmation email goes)
+  const emailOk = form.email.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim());
+  const addressOk = gstOk && emailOk && form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
   const canPay = verified && addressOk && agreed && items.length > 0;
   const missing = !verified ? t.needMobile : !addressOk ? t.needAddress : !agreed ? t.needTicks : "";
 
@@ -70,7 +72,7 @@ export default function Checkout() {
 
   const pay = () => start(async () => {
     setError("");
-    const input = { items: items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })), mobile, ...form, acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined };
+    const input = { items: items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })), mobile, ...form, email: form.email.trim(), acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined };
     const key = JSON.stringify([input.items, mobile, form]);
     let order = started?.key === key ? started.order : null;
     if (!order) {
@@ -220,6 +222,12 @@ export default function Checkout() {
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
               <label className="sm:col-span-2"><span className="field-label">{t.nameLabel}</span>
                 <input className="field" autoComplete="organization" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
+              {t.emailLabel && (
+                <label className="sm:col-span-2"><span className="field-label">{t.emailLabel} <span className="normal-case tracking-normal">{fm.optional}</span></span>
+                  <input className={`field ${emailOk ? "" : "!border-pink-shade"}`} type="email" inputMode="email" autoComplete="email" maxLength={200} aria-invalid={!emailOk || undefined} aria-describedby="email-note"
+                    value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+                  <span id="email-note" className={`mt-2 block text-[13px] font-semibold ${emailOk ? "text-fg2" : "font-bold text-pink-shade"}`}>{emailOk ? t.emailHint : msg.badEmail}</span></label>
+              )}
               <label className="sm:col-span-2"><span className="field-label">{t.addressLabel}</span>
                 <textarea className="field min-h-[96px]" autoComplete="street-address" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} /></label>
               {/* pincode first: the city fills itself in from it */}

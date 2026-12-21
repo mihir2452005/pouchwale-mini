@@ -38,7 +38,7 @@ export async function upsertCustomer(tx: Tx, mobile: string, name: string | null
 
 export type OrderInput = {
   items: { product: string; finish: string; size: string; qty: number; variants?: number; artworkName?: string }[];
-  mobile: string; name: string; address: string; city: string; pincode: string; gst?: string;
+  mobile: string; name: string; address: string; city: string; pincode: string; gst?: string; email?: string;
   acks: Record<string, boolean>;
   /** false: the customer unticked "Send me order updates on WhatsApp" */
   whatsapp?: boolean;
@@ -76,7 +76,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
   const sum = (k: "subtotal" | "gst" | "shipping" | "total") => lines.reduce((a, l) => a + l[k], 0);
 
   return getDb().transaction(async tx => {
-    const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", null, phoneChecked);
+    const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", input.email, phoneChecked);
     // retry on the rare clash of a random order number
     for (let attempt = 0; ; attempt++) {
       const code = shortRef("PWM");
@@ -84,7 +84,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
         code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
         subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
-        gstin: input.gst || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked,
+        gstin: input.gst || null, email: input.email || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked,
       }).onConflictDoNothing({ target: schema.orders.code }).returning();
       if (inserted[0]) {
         await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",

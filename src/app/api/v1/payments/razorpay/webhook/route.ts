@@ -6,6 +6,7 @@ import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
 import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
+import { mailOrderConfirmed } from "@/server/customer-mail";
 
 type PaymentEntity = { id?: string; order_id?: string; error_description?: string };
 type Event = { event?: string; payload?: { payment?: { entity?: PaymentEntity } } };
@@ -37,6 +38,7 @@ export const POST = route(async req => {
         const link = await adminLink(`/admin/orders/${order.code}`);
         after(() => tellTeam("orders", orderMail(order, link)));
         after(() => notifyCustomer("orderConfirmed", order.id));
+        after(() => mailOrderConfirmed(order.id));
       }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
       log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? request?.code ?? "already paid or not ours", payment: p.id });
