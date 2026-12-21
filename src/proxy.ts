@@ -1,6 +1,17 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { deviceOf, isVisitorId, recordEvent, VISITOR_COOKIE } from "@/server/store";
 import { hasDatabase } from "@/server/db";
+import { ADMIN_COOKIE } from "@/server/auth";
+
+/**
+ * On v1 on the internet (a database, and LIVE_SITE_URL naming the live website): where shop visitors are sent.
+ * null = the shop is open here (the live website itself, a developer's computer, or V1_PUBLIC_SHOP=true).
+ */
+function v1ShopClosedTo() {
+  if (process.env.NODE_ENV !== "production" || !hasDatabase() || process.env.V1_PUBLIC_SHOP === "true") return null;
+  const live = process.env.LIVE_SITE_URL?.trim().replace(/\/+$/, "");
+  try { return live ? new URL(live).origin : null; } catch { return null; }
+}
 
 /**
  * Anonymous visit counting for the admin dashboard, without touching the shop's pages:
@@ -11,6 +22,13 @@ export function proxy(req: NextRequest, event: NextFetchEvent) {
   // the live site has no database and no admin panel: /admin is answered "not found" before any page runs
   if (req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/")) {
     return hasDatabase() ? NextResponse.next() : new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+  }
+  // v1 (the database and admin panel) is not a second public shop: visitors are sent to the live website, and
+  // the shop's Server Functions refuse them here. Signed-in admins (and their previews) still see v1's shop.
+  const live = v1ShopClosedTo();
+  if (live && !req.cookies.has(ADMIN_COOKIE) && !req.cookies.has("__prerender_bypass")) {
+    if (req.method === "GET" || req.method === "HEAD") return NextResponse.redirect(new URL(req.nextUrl.pathname + req.nextUrl.search, live), 307);
+    return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain" } });
   }
   const res = NextResponse.next();
   // no database (the live site): no visit counting, so no visitor cookie either

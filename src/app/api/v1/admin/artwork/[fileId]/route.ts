@@ -2,13 +2,13 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { forbidden, notFound, unauthorized } from "@/server/errors";
 import { route } from "@/server/http";
-import { can, getAdmin } from "@/server/auth";
+import { blockedFor2fa, can, getAdmin } from "@/server/auth";
 import { openArtworkFile } from "@/server/artwork";
 
 /** GET /api/v1/admin/artwork/:fileId — downloads a customer's artwork file (admins who can view orders). */
 export const GET = route<{ params: Promise<{ fileId: string }> }>(async (_req, { params }) => {
   const admin = await getAdmin();
-  if (!admin) throw unauthorized();
+  if (!admin || blockedFor2fa(admin)) throw unauthorized();
   if (!can(admin, "orders.view")) throw forbidden();
   const { fileId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) throw notFound();

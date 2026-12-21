@@ -9,7 +9,8 @@ import { logout } from "../actions";
 
 /** The admin frame: brand bar, side menu by permission, and the logged-in admin. Everything here needs a session. */
 async function Shell({ children }: { children: React.ReactNode }) {
-  const admin = await requireAdminPage();
+  // each page checks two-step login itself, so "Your account" stays reachable to set it up
+  const admin = await requireAdminPage(undefined, { allowWithout2fa: true });
   // orders whose artwork is waiting to be checked, shown beside Orders
   const artwork = can(admin, "orders.view") ? await artworkWaitingCount().catch(() => 0) : 0;
   return (

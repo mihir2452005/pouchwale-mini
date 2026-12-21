@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import { getDb, schema } from "./db";
-import { ADMIN_COOKIE, adminFromToken, type Admin } from "./auth";
+import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, type Admin } from "./auth";
 import { sha256 } from "./crypto";
 import { AppError, forbidden, log, unauthorized } from "./errors";
 import type { ApiScope, Permission } from "./permissions";
@@ -32,7 +32,8 @@ export async function resolveCaller(req: Request): Promise<Caller> {
     return { kind: "apikey", keyId: row.id, name: row.name, scopes: row.scopes as ApiScope[] };
   }
   const admin = await adminFromToken((await cookies()).get(ADMIN_COOKIE)?.value);
-  return admin ? { kind: "admin", admin } : { kind: "public" };
+  // an admin who still has to switch on required two-step login gets no API access with their cookie
+  return admin && !blockedFor2fa(admin) ? { kind: "admin", admin } : { kind: "public" };
 }
 
 /** Read access: an API key needs the scope, an admin needs the matching permission. */

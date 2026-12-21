@@ -1,5 +1,33 @@
 import type { NextConfig } from "next";
 
+/**
+ * Content Security Policy: what a page may load and talk to. Only this site and Razorpay (its checkout script,
+ * payment window and images). So a script slipped into a page can't load code from elsewhere or send data anywhere
+ * else. Inline scripts stay allowed because Next.js's page bootstrap is inline (a nonce would stop the shop being
+ * cached); 'unsafe-eval' and the websocket only on a developer's computer (React's dev tools and hot reload).
+ */
+function csp(prod: boolean) {
+  const razorpay = "https://*.razorpay.com";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com${prod ? "" : " 'unsafe-eval'"}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob: ${razorpay}`,
+    "font-src 'self' data:",
+    `connect-src 'self' ${razorpay}${prod ? "" : " ws: wss:"}`,
+    `frame-src 'self' ${razorpay}`,
+    // the 3D pouch and the artwork preview (PDF, PSD, TIFF) work on files in the browser
+    "worker-src 'self' blob:",
+    "media-src 'self' blob: data:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+    ...(prod ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+}
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -22,7 +50,7 @@ const nextConfig: NextConfig = {
         { key: "X-Content-Type-Options", value: "nosniff" },
         // no other site may show these pages in a frame (the admin's own preview still can)
         { key: "X-Frame-Options", value: "SAMEORIGIN" },
-        { key: "Content-Security-Policy", value: `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'${prod ? "; upgrade-insecure-requests" : ""}` },
+        { key: "Content-Security-Policy", value: csp(prod) },
         // other sites only learn "pouchwale-mini.onrender.com", never the page or its query
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
