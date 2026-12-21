@@ -44,7 +44,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the shop's text and logo, as edited in Admin → Website content (cached; refreshed when an admin saves)
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   return (
-    <html lang="en" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
+    <html lang="en-IN" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>

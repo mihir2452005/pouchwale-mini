@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShoppingBag } from "lucide-r
 import { getQuote } from "@/app/actions";
 import type { Quote } from "@/lib/pricing";
 import {
-  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, MAX_VARIANTS, productOf, variantsOf,
+  DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, MAX_VARIANTS, piecesOf, productOf, variantsOf,
   type Config, type ProductId,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
@@ -63,7 +63,7 @@ export default function Configurator() {
         const qs = await Promise.all(ls.map(l => getQuote(l)));
         if (stale) return;
         const sum = (k: "subtotal" | "gst" | "shipping" | "total") => qs.reduce((a, q) => a + q[k], 0);
-        const pcs = ls.reduce((a, l) => a + l.qty, 0);
+        const pcs = ls.reduce((a, l) => a + piecesOf(l), 0);
         setQuote({ ...qs[0], subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"), perPiece: Math.round(sum("subtotal") / pcs) });
       } catch {
         // offline, a redeploy, or a quantity just taken off sale: no price (Add to cart waits) instead of an error page
@@ -217,7 +217,7 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
-                  {/* tick one or more quantities, each with its variants (designs) under it: 1 by default, as many as the customer wants, same price */}
+                  {/* tick one or more quantities, each with its variants (designs) under it: 1 by default, as many as the customer wants; each variant is a full run of that quantity */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {quantities.map(q => {
                       const on = !!picks[q];
@@ -256,7 +256,7 @@ export default function Configurator() {
                       [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
                       [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
                       [d.rowGusset, t.gusset],
-                      [d.rowQty, lines.map(l => fill(d.qtyValue, { qty: l.qty.toLocaleString("en-IN") })).join(" + ")], [d.rowArtwork, designs > 1 ? fill(d.artDesigns, { n: designs }) : d.artLater],
+                      [d.rowQty, lines.map(l => fill(variantsOf(l) > 1 ? d.qtyVariants : d.qtyValue, { qty: l.qty.toLocaleString("en-IN"), n: variantsOf(l), total: piecesOf(l).toLocaleString("en-IN") })).join(" + ")], [d.rowArtwork, designs > 1 ? fill(d.artDesigns, { n: designs }) : d.artLater],
                       [d.rowSubtotal, quote ? inr(quote.subtotal) : "—"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "—"],
                     ].map(([k, v], row) => (
                       <div key={row} className="min-w-0 bg-white px-2 py-[min(8px,0.9svh)] sm:px-3">

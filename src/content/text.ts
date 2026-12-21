@@ -32,7 +32,7 @@ export function namesFrom(c: Content) {
   const pcs = (qty: number) => p.pcs.replace(/\{qty\}/g, qty.toLocaleString("en-IN"));
   const designs = (n: number) => (n === 1 ? p.designOne : p.designMany).replace(/\{n\}/g, String(n));
   const describe = (cfg: Pick<Config, "product" | "finish" | "size" | "qty" | "variants">) =>
-    `${product(cfg.product).short} · ${size(cfg.size)} · ${finish(cfg.finish).name} · ${pcs(cfg.qty)}${variantsOf(cfg) > 1 ? ` · ${designs(variantsOf(cfg))}` : ""}`;
+    `${product(cfg.product).short} · ${size(cfg.size)} · ${finish(cfg.finish).name} · ${pcs(cfg.qty)}${variantsOf(cfg) > 1 ? ` × ${designs(variantsOf(cfg))}` : ""}`;
   return { product, finish, size, pcs, designs, describe };
 }
 

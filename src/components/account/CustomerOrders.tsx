@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck, CreditCard, LogOut, PackageOpen } from "lucide-react";
-import { inr } from "@/lib/catalog";
+import { inr, linePieces } from "@/lib/catalog";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import OrderCard from "./OrderCard";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
@@ -109,7 +109,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
             {o.items.map((it, k) => (
               <li key={k} className="rounded-xl border-2 border-ink p-4">
                 <div className="flex flex-wrap justify-between gap-3"><p className="font-extrabold">{describe(it as never)}</p><p className="font-extrabold tabular-nums">{inr(it.total)}</p></div>
-                <p className="meta mt-1">{fill(t.itemLine, { qty: it.qty.toLocaleString("en-IN"), price: inr(it.perPiece) })}</p>
+                <p className="meta mt-1">{fill(t.itemLine, { qty: linePieces(it).toLocaleString("en-IN"), price: inr(it.perPiece) })}</p>
                 {it.dims && <p className="meta mt-1">{fill(t.itemSize, it.dims)}</p>}
                 {it.artworkName && <p className="meta mt-1">{fill(t.itemArtwork, { name: it.artworkName })}</p>}
               </li>

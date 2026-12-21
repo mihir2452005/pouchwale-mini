@@ -21,7 +21,7 @@ export default async function GlobalNotFound() {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.pages;
   return (
-    <html lang="en" className={`${mada.variable} ${mulish.variable}`}>
+    <html lang="en-IN" className={`${mada.variable} ${mulish.variable}`}>
       <body className="min-h-screen bg-yellow">
         <main className="container-pw grid min-h-screen content-center justify-items-start gap-4 py-16">
           <h1 className="pw-mega max-sm:!text-[44px]">{t.notFoundTitle}</h1>

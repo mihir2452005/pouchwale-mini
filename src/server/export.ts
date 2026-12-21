@@ -1,6 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { listCustomers, listLeads, listOrders, type ListParams } from "./queries";
+import { linePieces } from "@/lib/catalog";
 
 /**
  * Excel downloads from the admin panel. Each export applies the same filters as the screen it was started from,
@@ -85,7 +86,7 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
         courier: o.courier ?? "", awb: o.awb ?? "", notes: o.internalNotes,
       });
       for (const i of o.items) {
-        lines.addRow({ code: o.code, description: i.description, artwork: i.artworkName ?? "", qty: i.qty, perPiece: rupees(i.perPiece), total: rupees(i.total) });
+        lines.addRow({ code: o.code, description: i.description, artwork: i.artworkName ?? "", qty: linePieces(i), perPiece: rupees(i.perPiece), total: rupees(i.total) });
       }
     }
   }
