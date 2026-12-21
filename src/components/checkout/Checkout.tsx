@@ -42,7 +42,7 @@ export default function Checkout() {
   const otp = usePhoneOtp();
   const { mobile, verified } = otp;
   const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "", gst: "" });
-  const pin = usePincodeCity(form.pincode, city => setForm(f => ({ ...f, city })));
+  const pin = usePincodeCity(form.pincode, form.city, city => setForm(f => ({ ...f, city })));
   const [acks, setAcks] = useState(NONE);
   const agreed = POINTS.every(p => acks[p.id]);
   const left = POINTS.filter(p => !acks[p.id]).length;

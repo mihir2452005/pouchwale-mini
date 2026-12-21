@@ -61,6 +61,12 @@ export async function nearbyCity(pin: string): Promise<string | null> {
   return rows.length === 1 ? rows[0].city : null;
 }
 
+/**
+ * Lookup answers kept for a day on this site (see lookupPincode), so a busy checkout asks once per pincode.
+ * Cleared whenever the list is replaced.
+ */
+export const answers = new Map<string, { at: number; reply: unknown }>();
+
 /* ---------- the government list ---------- */
 
 type ApiPage = { total?: number; count?: number; updated_date?: string; records?: { pincode?: unknown; district?: unknown; statename?: unknown; officename?: unknown; officetype?: unknown; delivery?: unknown; latitude?: unknown; longitude?: unknown }[]; error?: string; message?: string };
@@ -106,6 +112,7 @@ async function replaceAll(rows: PincodeRow[], meta: { source: Stored["source"]; 
   });
   const before = await readStored();
   await writeStored({ ...before, importedAt: new Date().toISOString(), datasetUpdated: meta.datasetUpdated, count: unique.length, source: meta.source, rules: PINCODE_RULES }, adminId);
+  answers.clear(); // a new list: answers given from the old one are forgotten at once
   return unique.length;
 }
 

@@ -4,7 +4,7 @@
 export default function CityChoices({ choices, value, onPick, label, compact }: {
   choices: string[]; value: string; onPick: (city: string) => void; label: string; compact?: boolean;
 }) {
-  if (choices.length < 2) return null;
+  if (!choices.length) return null;
   return (
     <div role="group" aria-label={label} className={`flex flex-wrap gap-2 ${compact ? "mt-1.5" : "mt-2"}`}>
       {choices.map(c => {

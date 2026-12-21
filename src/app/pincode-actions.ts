@@ -2,7 +2,7 @@
 
 import { bridged } from "@/server/bridge";
 import { fromV1 } from "@/server/v1-client";
-import { findPincode, nearbyCity } from "@/server/pincodes";
+import { answers, findPincode, nearbyCity } from "@/server/pincodes";
 import { log } from "@/server/errors";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
@@ -14,9 +14,7 @@ import { PIN_RE, PincodeTally, cityChoices, tidyName } from "@/lib/pincodes";
  */
 export type PincodeReply = { ok: true; city: string; state: string; choices: string[] } | { ok: false; reason: "notFound" | "offline" };
 
-/** Answers kept for a day on each site, so a busy checkout asks once per pincode. */
 const DAY = 24 * 60 * 60 * 1000;
-const memo = new Map<string, { at: number; reply: PincodeReply }>();
 
 const answer = (e: Parameters<typeof cityChoices>[0]): PincodeReply => {
   const choices = cityChoices(e);
@@ -60,12 +58,14 @@ async function lookupHere(pin: string): Promise<PincodeReply> {
  */
 export async function lookupPincode(pin: unknown): Promise<PincodeReply> {
   if (typeof pin !== "string" || !PIN_RE.test(pin)) return { ok: false, reason: "notFound" };
-  const hit = memo.get(pin);
-  if (hit && Date.now() - hit.at < DAY) return hit.reply;
-  const reply = bridged() ? await fromV1("lookupPincode", [pin], lookupHere, () => fromIndiaPost(pin)) : await lookupHere(pin);
+  // the live website asks v1 every time: v1 keeps the answers, and forgets them when a new list is loaded there
+  if (bridged()) return fromV1("lookupPincode", [pin], lookupHere, () => fromIndiaPost(pin));
+  const hit = answers.get(pin);
+  if (hit && Date.now() - hit.at < DAY) return hit.reply as PincodeReply;
+  const reply = await lookupHere(pin);
   if (reply.ok || reply.reason === "notFound") { // a failed lookup is tried again next time
-    if (memo.size > 5000) memo.clear();
-    memo.set(pin, { at: Date.now(), reply });
+    if (answers.size > 5000) answers.clear();
+    answers.set(pin, { at: Date.now(), reply });
   }
   return reply;
 }

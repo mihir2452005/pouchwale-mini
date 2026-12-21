@@ -57,7 +57,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
   // pincode first, then the city fills itself in
   const [pincode, setPincode] = useState("");
   const [city, setCity] = useState("");
-  const pin = usePincodeCity(fields.some(f => f.role === "pincode") ? pincode : "", setCity);
+  const pin = usePincodeCity(fields.some(f => f.role === "pincode") ? pincode : "", city, setCity);
 
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
