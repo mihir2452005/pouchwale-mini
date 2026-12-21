@@ -35,6 +35,8 @@ export type OrderInput = {
   items: { product: string; finish: string; size: string; qty: number; variants?: number; artworkName?: string }[];
   mobile: string; name: string; address: string; city: string; pincode: string; gst?: string;
   acks: Record<string, boolean>;
+  /** false: the customer unticked "Send me order updates on WhatsApp" */
+  whatsapp?: boolean;
 };
 
 /**
@@ -77,7 +79,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
         code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
         subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
-        gstin: input.gst || null, acks: input.acks, paymentStatus,
+        gstin: input.gst || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false,
       }).onConflictDoNothing({ target: schema.orders.code }).returning();
       if (inserted[0]) {
         await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",

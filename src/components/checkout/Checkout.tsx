@@ -44,6 +44,7 @@ export default function Checkout() {
   const [form, setForm] = useState({ name: "", address: "", city: "", pincode: "", gst: "" });
   const pin = usePincodeCity(form.pincode, form.city, city => setForm(f => ({ ...f, city })));
   const [acks, setAcks] = useState(NONE);
+  const [whatsapp, setWhatsapp] = useState(true);
   const agreed = POINTS.every(p => acks[p.id]);
   const left = POINTS.filter(p => !acks[p.id]).length;
   const [error, setError] = useState("");
@@ -69,7 +70,7 @@ export default function Checkout() {
 
   const pay = () => start(async () => {
     setError("");
-    const input = { items: items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })), mobile, ...form, acks, otpProof: otp.proof ?? undefined };
+    const input = { items: items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })), mobile, ...form, acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined };
     const key = JSON.stringify([input.items, mobile, form]);
     let order = started?.key === key ? started.order : null;
     if (!order) {
@@ -258,6 +259,12 @@ export default function Checkout() {
             <p id="terms-note" className={`mt-3 text-[14px] font-bold ${agreed ? "text-fg2" : "text-pink-shade"}`}>
               {agreed ? t.ticksDone : left < 4 ? fill(t.ticksLeft, { left }) : t.ticksNeeded}
             </p>
+            {t.whatsappOptIn && (
+              <label className="mt-4 flex cursor-pointer gap-4 rounded-xl border-2 border-dashed border-ink bg-white p-4 text-[15px] font-semibold leading-[1.5]">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--pw-pink)]" checked={whatsapp} onChange={e => setWhatsapp(e.target.checked)} />
+                <span>{fill(t.whatsappOptIn)}</span>
+              </label>
+            )}
           </Panel>
         </div>
 

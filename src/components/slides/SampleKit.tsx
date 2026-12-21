@@ -32,15 +32,15 @@ export default async function SampleKit() {
     <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-pink">
       <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(16px,2svh)] py-[min(18px,2.2svh)] sm:gap-[min(28px,3svh)] sm:py-[min(36px,4svh)] lg:grid-cols-[0.82fr_1.18fr] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-12 xl:gap-16">
         <div className="min-w-0">
-          <p className="loud-chip bg-yellow [@media(max-height:760px)]:hidden">{t.chip}</p>
-          <h2 className="pw-mega mt-[min(20px,2svh)] !text-[clamp(30px,min(6.67vw,8.5svh),96px)] text-white [@media(max-height:760px)]:mt-0">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
-          <p className="mt-[min(22px,2.4svh)] hidden max-w-[48ch] text-[17px] font-bold leading-[1.45] text-white lg:block lg:text-[20px] [@media(max-height:820px)]:hidden">
+          <p data-move="sampleKit.chip" data-edit="sampleKit.chip" className="loud-chip bg-yellow [@media(max-height:760px)]:hidden">{t.chip}</p>
+          <h2 data-move="sampleKit.head" className="pw-mega mt-[min(20px,2svh)] !text-[clamp(30px,min(6.67vw,8.5svh),96px)] text-white [@media(max-height:760px)]:mt-0">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
+          <p data-move="sampleKit.lead" data-edit="sampleKit.lead" className="mt-[min(22px,2.4svh)] hidden max-w-[48ch] text-[17px] font-bold leading-[1.45] text-white lg:block lg:text-[20px] [@media(max-height:820px)]:hidden">
             {fill(t.lead)}
           </p>
 
-          <ul className="mt-[min(28px,2.6svh)] grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-1 lg:gap-[min(14px,1.6svh)] max-sm:[@media(max-height:700px)]:hidden">
-            {IN_KIT.map(({ icon: Icon, title, body, tint }) => (
-              <li key={title} className="stamp flex flex-col items-center gap-2 p-2.5 text-center sm:flex-row sm:gap-3 sm:p-3 sm:text-left lg:items-center lg:gap-4 lg:px-[min(18px,1.8svh)] lg:py-[min(14px,1.5svh)]">
+          <ul data-move="sampleKit.kit" className="mt-[min(28px,2.6svh)] grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-1 lg:gap-[min(14px,1.6svh)] max-sm:[@media(max-height:700px)]:hidden">
+            {IN_KIT.map(({ icon: Icon, title, body, tint }, i) => (
+              <li key={title} data-move={`sampleKit.kit-${i + 1}`} className="stamp flex flex-col items-center gap-2 p-2.5 text-center sm:flex-row sm:gap-3 sm:p-3 sm:text-left lg:items-center lg:gap-4 lg:px-[min(18px,1.8svh)] lg:py-[min(14px,1.5svh)]">
                 <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-ink sm:h-12 sm:w-12 ${tint}`}>
                   <Icon size={20} strokeWidth={2.4} aria-hidden />
                 </span>
@@ -55,7 +55,7 @@ export default async function SampleKit() {
 
         {/* the form card never grows past the slide: when the screen is short, the form scrolls inside it */}
         <div className="flex min-h-0 min-w-0 flex-col justify-center lg:h-full">
-          <div className="stamp flex min-h-0 flex-col !rounded-[20px] !border-[3px] !shadow-[6px_6px_0_0_var(--pw-ink)] sm:!shadow-[8px_8px_0_0_var(--pw-ink)]">
+          <div data-move="sampleKit.form" className="stamp flex min-h-0 flex-col !rounded-[20px] !border-[3px] !shadow-[6px_6px_0_0_var(--pw-ink)] sm:!shadow-[8px_8px_0_0_var(--pw-ink)]">
             <div className="shrink-0 px-5 pt-[min(20px,2.2svh)] sm:px-6 lg:px-7">
               <div className="flex items-center gap-3">
                 <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>

@@ -1,4 +1,5 @@
-import { image, items, lines, text, textarea, type Section, type SectionValues } from "./fields";
+import { color, image, items, layout, lines, text, textarea, type Section, type SectionValues } from "./fields";
+import { THEME_COLORS } from "./layout";
 
 /**
  * Everything on the shop that the admin panel can change (Admin → Website content), section by section.
@@ -303,6 +304,8 @@ export const CONTENT = {
       payUnconfirmed: textarea("Paid but not confirmed (no connection)", "Your payment went through, but we couldn’t reach our site to confirm it. Don’t pay again: order {id} will update shortly.", "{id} is the order number."),
       payName: text("Payment window: shop name", "Pouchwale Mini"),
       payDescription: text("Payment window: description", "Order {id}", "{id} is the order number."),
+      whatsappOptIn: text("WhatsApp updates tick box", "Send me updates about this order on WhatsApp",
+        "Ticked to start with; the customer can untick it. Leave empty to hide the box (every order then gets the WhatsApp updates set in Admin → Customer updates)."),
       ticksLegend: text("Tick boxes (screen readers)", "Tick each box to confirm"),
       ticksDone: text("All four ticked", "Thank you — you can now pay."),
       ticksNeeded: text("Not all ticked", "Required: tick all four boxes to pay."),
@@ -528,6 +531,18 @@ export const CONTENT = {
       errorTitle: text("Error page: headline", "Something went wrong"),
       errorBody: textarea("Error page: text", "Please try again."),
       errorButton: text("Error page: button", "Try again"),
+    },
+  },
+  theme: {
+    label: "Colours",
+    description: "The brand colours on every page. Lighter and darker versions follow automatically. Easiest to change in Visual editor.",
+    fields: Object.fromEntries(Object.entries(THEME_COLORS).map(([k, c]) => [k, color(c.label, c.def)])) as { [K in keyof typeof THEME_COLORS]: ReturnType<typeof color> },
+  },
+  layout: {
+    label: "Positions & sizes",
+    description: "Parts of the shop moved, resized, turned, recoloured or hidden in Visual editor, separately for computers and phones.",
+    fields: {
+      elements: layout("Changed parts", "Change these in Visual editor: drag parts of the real shop and see it straight away."),
     },
   },
   legal: {

@@ -15,6 +15,8 @@ import { artworkForAdmin, designsOf } from "@/server/artwork";
 import { getPricingForAdmin } from "@/server/site";
 import { approvalDeadline, fmtDate, linePieces, variantsOf } from "@/lib/catalog";
 import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
+import { CustomerMessages } from "@/components/admin/CustomerMessages";
+import { UPDATE_EVENT_KEYS, getWhatsAppView, listCustomerMessages } from "@/server/whatsapp";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -32,7 +34,7 @@ async function load(code: string) {
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load((await params).code);
-  const [artwork, { live: rules }] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin()]);
+  const [artwork, { live: rules }, messages, wa] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView()]);
   const designs = designsOf(o.items).map(d => ({ slot: d.slot, label: `${o.items[d.line]?.description.replace(/ · \d+ (designs?|variants?)$/, "") ?? ""}${d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}` }));
   const deadline = approvalDeadline(o.placedAt, rules.approvalDays);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
@@ -110,6 +112,11 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <p className="meta mb-4 mt-1">For extra pieces made or anything else due. The customer pays it in Your orders on the shop.</p>
             <PaymentRequests orderId={o.id} orderCode={o.code} mobile={o.mobile} name={o.contactName} perPieceWithGst={perPieceWithGst}
               requests={requests} canEdit={can(admin, "orders.update")} cancelled={o.status === "cancelled"} />
+          </Card>
+          <Card>
+            <h2 className="pw-h4 mb-4">Customer messages</h2>
+            <CustomerMessages orderId={o.id} messages={messages} canSend={can(admin, "orders.update")} enabled={wa.enabled}
+              optedIn={o.whatsappUpdates} moments={UPDATE_EVENT_KEYS.map(k => ({ key: k, label: wa.events[k].label }))} />
           </Card>
           <Card>
             <h2 className="pw-h4 mb-4">Update</h2>

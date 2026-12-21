@@ -12,11 +12,11 @@ export default function Footer() {
   return (
     <footer className="border-t-2 border-ink bg-ink text-white">
       <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-8">
-        <Logo onColor alt={brand.logoAlt} className="h-10" />
+        <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-10" /></span>
       </div>
       <div className="border-t-2 border-white/20">
         <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5 text-[14px] font-medium text-white/70">
-          <p>{brand.legal} · {brand.address}</p>
+          <p data-move="footer.company">{brand.legal} · {brand.address}</p>
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
             {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line">{legalLabel(doc)}</LegalLink></li>)}
           </ul>

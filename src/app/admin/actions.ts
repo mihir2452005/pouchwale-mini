@@ -17,8 +17,10 @@ import { rateLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { ALL_SCOPES, isPermission, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
-import { dispatchPromise, fmtDate } from "@/lib/catalog";
-import { isContentKey, parseSection } from "@/content/validate";
+import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
+import { isContentKey, mergeContent, parseSection } from "@/content/validate";
+import { CONTENT } from "@/content/registry";
+import { tidyLayout } from "@/content/layout";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
@@ -27,6 +29,7 @@ import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
+import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
 import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -274,6 +277,43 @@ export async function discardContentDraft(section: string): Promise<Result> {
   });
 }
 
+/**
+ * Saves what was changed in Visual editor as drafts: colours, moved parts and retyped words ("section.field" keys).
+ * Each section is merged over its current draft, so other unsaved edits to the same section are kept.
+ * Returns the sections that now have a draft, for Publish.
+ */
+export async function saveVisualEdits(data: unknown): Promise<Result<{ sections: string[] }>> {
+  return act("content.edit", async admin => {
+    const input = z.object({
+      theme: z.record(z.string(), z.string()).optional(),
+      layout: z.record(z.string(), z.unknown()).optional(),
+      texts: z.record(z.string().max(80), z.string().max(5000)).optional(),
+    }).parse(data);
+    const changes: Record<string, Record<string, unknown>> = {};
+    if (input.theme) changes.theme = input.theme;
+    if (input.layout) changes.layout = { elements: tidyLayout(input.layout as never) };
+    for (const [key, value] of Object.entries(input.texts ?? {})) {
+      const [section, field, ...rest] = key.split(".");
+      const f = isContentKey(section) && !rest.length ? (CONTENT[section].fields as Record<string, { type: string }>)[field] : undefined;
+      if (!f || (f.type !== "text" && f.type !== "textarea")) throw badRequest("Those words can’t be changed here.");
+      (changes[section] ??= {})[field] = value;
+    }
+    const db = getDb();
+    const saved: string[] = [];
+    for (const [section, patch] of Object.entries(changes)) {
+      if (!isContentKey(section)) continue;
+      const [row] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
+      const current = mergeContent({ [section]: row?.draft ?? row?.data ?? {} })[section] as Record<string, unknown>;
+      const next = parseSection(section, { ...current, ...patch });
+      if (JSON.stringify({ ...current, ...next }) === JSON.stringify(current)) continue;
+      await saveDraft(admin, section, { ...current, ...next }, "content.visual");
+      saved.push(section);
+    }
+    if (saved.length) updateTag(TAGS.content);
+    return { sections: saved };
+  });
+}
+
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "image/avif"];
 const MAX_IMAGE = 5 * 1024 * 1024;
 
@@ -413,6 +453,39 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
   });
 }
 
+/* ---------- Customer updates on WhatsApp (Admin → Customer updates) ---------- */
+
+export async function saveWhatsAppSettings(data: unknown): Promise<Result> {
+  return act("updates.manage", async admin => {
+    const v = WhatsAppInput.parse(data);
+    const { before, after: next } = await saveWhatsApp(v, admin.id);
+    await audit(admin, "whatsapp.update", "whatsapp", before, next);
+    return {};
+  });
+}
+
+/** Sends one moment's template, with sample values, to a mobile the admin types (their own). */
+export async function testWhatsApp(event: unknown, mobile: unknown): Promise<Result<{ message: string }>> {
+  return act("updates.manage", async admin => {
+    if (!isUpdateEvent(event)) throw badRequest("Pick a moment to test.");
+    const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
+    await rateLimit(`whatsapp-test:${admin.id}`, 10, 600);
+    return { message: await sendTestUpdate(event, m) };
+  });
+}
+
+/** Sends (or sends again) one update about an order now, even if that moment is switched off for automatic sending. */
+export async function sendCustomerUpdate(orderId: unknown, event: unknown): Promise<Result<{ message: string }>> {
+  return act("orders.update", async admin => {
+    if (!isUpdateEvent(event)) throw badRequest("Pick which update to send.");
+    const id = z.uuid().parse(orderId);
+    await rateLimit(`whatsapp-send:${admin.id}`, 30, 600);
+    const r = await notifyCustomer(event as UpdateEvent, id, {}, { force: true, actorId: admin.id });
+    if (!r.ok) throw badRequest(r.error);
+    return { message: "Sent on WhatsApp." };
+  });
+}
+
 /* ---------- Orders, enquiries and customers ---------- */
 
 /**
@@ -433,8 +506,11 @@ export async function approveArtwork(orderId: string, note: unknown): Promise<Re
       await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
       await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${n || "Artwork approved"}. ${promise}.`, actorId: admin.id });
       message = `Artwork approved. ${promise}. The customer now sees the countdown.`;
-      return { code: o.code, before: o.status, dueAt, guaranteed };
-    }).then(r => audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", note: n, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed }));
+      return { id: o.id, code: o.code, before: o.status, dueAt, guaranteed };
+    }).then(async r => {
+      await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", note: n, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
+      after(() => notifyCustomer("artworkApproved", r.id, { note: n }, { actorId: admin.id }));
+    });
     return { message };
   });
 }
@@ -450,6 +526,7 @@ export async function askArtworkChanges(orderId: string, note: unknown): Promise
       await tx.update(schema.orders).set({ status: "placed", artworkFeedback: n, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
       await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "placed", note: `Asked the customer for new artwork: ${n}`, actorId: admin.id });
       await audit(admin, "order.artwork_changes", o.code, { status: o.status }, { status: "placed", feedback: n });
+      after(() => notifyCustomer("artworkChanges", o.id, { note: n }, { actorId: admin.id }));
     });
     return {};
   });
@@ -476,6 +553,9 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       await audit(admin, "order.update", before.code,
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
         { status: v.status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
+      // a new status that has a customer update (Admin → Customer updates) sends it once the change is saved
+      const event = before.status !== v.status ? STATUS_EVENT[v.status] : undefined;
+      if (event) after(() => notifyCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
     });
     return {};
   });
@@ -499,6 +579,7 @@ export async function cancelOrder(id: string, data: unknown): Promise<Result> {
         .where(and(eq(r.orderId, id), eq(r.status, "open"))).returning({ code: r.code });
       await audit(admin, "order.cancel", before.code, { status: before.status },
         { status: "cancelled", reason: v.reason, withdrawnRequests: withdrawn.map(w => w.code) });
+      after(() => notifyCustomer("cancelled", id, { note: v.reason }, { actorId: admin.id }));
     });
     return {};
   });
@@ -553,6 +634,7 @@ export async function createPaymentRequest(orderId: string, data: unknown): Prom
       await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `Asked the customer to pay ${(v.amount / 100).toLocaleString("en-IN")} rupees (${code}): ${v.reason}`, actorId: admin.id });
     });
     await audit(admin, "payment_request.create", order.code, undefined, { code, ...v });
+    after(() => notifyCustomer("paymentRequest", order.id, { amount: inr(v.amount), reason: v.reason }, { actorId: admin.id }));
     return { code };
   });
 }

@@ -15,10 +15,10 @@ export default async function OrderSlide() {
       <div className="shrink-0 border-b-2 border-ink bg-yellow">
         <div className="container-pw flex flex-wrap items-end justify-between gap-x-10 gap-y-1 py-[min(22px,2.4svh)]">
           <div className="flex min-w-0 items-center gap-x-4 gap-y-2 max-sm:flex-wrap">
-            <p className="loud-chip bg-white max-sm:hidden">{t.chip}</p>
-            <h2 className="pw-mega !text-[clamp(30px,min(5vw,6.5svh),72px)]">{t.title}</h2>
+            <p data-move="order.chip" data-edit="order.chip" className="loud-chip bg-white max-sm:hidden">{t.chip}</p>
+            <h2 data-move="order.title" data-edit="order.title" className="pw-mega !text-[clamp(30px,min(5vw,6.5svh),72px)]">{t.title}</h2>
           </div>
-          <p className="hidden max-w-[52ch] pb-1 text-[16px] font-bold leading-[1.4] md:block lg:text-[17px] [@media(max-height:800px)]:hidden">{fillTokens(t.lead, content, {}, rulesOf(pricing))}</p>
+          <p data-move="order.lead" data-edit="order.lead" className="hidden max-w-[52ch] pb-1 text-[16px] font-bold leading-[1.4] md:block lg:text-[17px] [@media(max-height:800px)]:hidden">{fillTokens(t.lead, content, {}, rulesOf(pricing))}</p>
         </div>
       </div>
       <Suspense fallback={<div className="flex-1" />}>

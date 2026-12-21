@@ -168,6 +168,8 @@ export const orders = pgTable("orders", {
    *  rules change later. Orders approved before these existed have none. */
   dispatchDueAt: timestamp("dispatch_due_at", { withTimezone: true }),
   dispatchGuaranteed: boolean("dispatch_guaranteed"),
+  /** The customer agreed at checkout to get order updates on WhatsApp (Admin → Customer updates). Older orders: yes. */
+  whatsappUpdates: boolean("whatsapp_updates").notNull().default(true),
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: created(),
   updatedAt: updated(),
@@ -187,6 +189,34 @@ export const orderEvents = pgTable("order_events", {
   actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: created(),
 }, t => [index("order_events_order_idx").on(t.orderId)]);
+
+/**
+ * Every update sent (or tried) to a customer: WhatsApp today, other channels later. `providerId` is the message id the
+ * provider gave back; its delivery reports (sent, delivered, read, failed) update `status` through the webhook.
+ */
+export const CUSTOMER_MESSAGE_STATUSES = ["sent", "delivered", "read", "failed", "skipped"] as const;
+export type CustomerMessageStatus = (typeof CUSTOMER_MESSAGE_STATUSES)[number];
+
+export const customerMessages = pgTable("customer_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull().default("whatsapp"),
+  event: text("event").notNull(),
+  to: text("to").notNull(),
+  template: text("template").notNull().default(""),
+  /** the values filled into the template, as sent (no secrets) */
+  params: jsonb("params").$type<string[]>().notNull().default([]),
+  status: text("status").$type<CustomerMessageStatus>().notNull(),
+  providerId: text("provider_id"),
+  error: text("error"),
+  actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [
+  index("customer_messages_order_idx").on(t.orderId),
+  index("customer_messages_created_idx").on(t.createdAt),
+  uniqueIndex("customer_messages_provider_uq").on(t.providerId),
+]);
 
 /**
  * Extra amounts an admin asks a customer to pay after the order, for example the extra pieces made (±tolerance).
