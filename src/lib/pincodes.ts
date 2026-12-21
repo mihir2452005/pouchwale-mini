@@ -8,7 +8,7 @@ export const PIN_RE = /^[1-9]\d{5}$/;
 /** fewer pincodes than this means a cut-off download or the wrong file: the saved list is kept */
 export const MIN_PINCODES = 15000;
 /** raised when the way rows are worked out changes: older saved lists are flagged to be loaded again */
-export const PINCODE_RULES = 2;
+export const PINCODE_RULES = 3;
 
 /** "NORTH WEST DELHI" → "North West Delhi", "RAIGARH(MH)" → "Raigarh(MH)" */
 export function tidyName(s: string) {
@@ -48,6 +48,8 @@ const CITY_FIXES: Record<string, string> = {
   medchalmalkajgiri: "Hyderabad", medchal: "Hyderabad",
   rangareddy: "Hyderabad", rangareddi: "Hyderabad", kvrangareddy: "Hyderabad",
   punecity: "Pune",
+  "24paraganasnorth": "North 24 Parganas", "24parganasnorth": "North 24 Parganas", north24paraganas: "North 24 Parganas",
+  "24paraganassouth": "South 24 Parganas", "24parganassouth": "South 24 Parganas", south24paraganas: "South 24 Parganas",
   gandhinagar: "Gandhinagar", sabarkantha: "Sabarkantha", banaskantha: "Banaskantha", panchmahals: "Panchmahal",
 };
 export const nameKey = (s: string) => s.toLowerCase().replace(/[\s.\-()]/g, "");
@@ -78,15 +80,27 @@ export function cityChoices(e: { city: string; state: string; town?: string | nu
 
 /* ---------- reading the directory ---------- */
 
-type Office = { district: string; state: string; town: string; kind: "H" | "S" | "B"; delivers: boolean };
+type Office = { district: string; state: string; town: string; kind: "H" | "S" | "B"; delivers: boolean; at: [number, number] | null };
 const kindOf = (t: string): Office["kind"] => (/^h/i.test(t.trim()) ? "H" : /^b/i.test(t.trim()) ? "B" : "S");
+
+/** A post office's map position, if it has a believable one in India. */
+function position(lat: unknown, lon: unknown): [number, number] | null {
+  const a = Number(lat), b = Number(lon);
+  return a >= 6 && a <= 38 && b >= 68 && b <= 98 ? [a, b] : null;
+}
+const middle = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+/** km between two positions (flat-earth: fine for the 15 km asked here) */
+const km = (p: [number, number], q: [number, number]) =>
+  Math.hypot((p[0] - q[0]) * 111, (p[1] - q[1]) * 111 * Math.cos((p[0] * Math.PI) / 180));
+/** a pincode this close to its city's head post office is part of the city, villages or not (Naroda in Ahmedabad) */
+const SUBURB_KM = 15;
 
 /** Collects post offices, then works out each pincode's entry once all are in (see rows()). */
 export class PincodeTally {
   private seen = new Map<string, Office[]>();
   offices = 0;
 
-  add(pincode: unknown, district: unknown, state: unknown, office?: unknown, type?: unknown, delivery?: unknown) {
+  add(pincode: unknown, district: unknown, state: unknown, office?: unknown, type?: unknown, delivery?: unknown, lat?: unknown, lon?: unknown) {
     const pin = String(pincode ?? "").trim().replace(/\.0+$/, ""); // the API sends pincodes as numbers
     const d = tidyName(String(district ?? ""));
     if (!PIN_RE.test(pin) || !d || d.length > 80) return;
@@ -95,7 +109,7 @@ export class PincodeTally {
     list.push({
       district: d, state: tidyName(String(state ?? "")).slice(0, 80),
       town: officeTown(String(office ?? "")).slice(0, 80), kind: kindOf(String(type ?? "S")),
-      delivers: !/non/i.test(String(delivery ?? "Delivery")),
+      delivers: !/non/i.test(String(delivery ?? "Delivery")), at: position(lat, lon),
     });
     this.seen.set(pin, list);
   }
@@ -106,11 +120,14 @@ export class PincodeTally {
     // any city head office: Thane 4006) and wide (first three digits: 560 for all of Bengaluru)
     const core = new Map<string, Set<string>>(), near = new Map<string, Set<string>>(), wide = new Map<string, Set<string>>();
     const put = (m: Map<string, Set<string>>, k: string, v: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
+    /** where each city's head post office is, and its pincode */
+    const centre = new Map<string, { at: [number, number]; pin: string }>();
     for (const [pin, list] of this.seen) for (const o of list) {
       if (o.kind !== "H" || !o.town) continue;
       const city = everydayCity(o.district, o.state);
       if (looseKey(everydayCity(o.town, o.state)) !== looseKey(city)) continue;
       if (pin[3] === "0") put(core, pin.slice(0, 4), city);
+      if (pin[3] === "0" && o.at && !centre.has(city)) centre.set(city, { at: o.at, pin });
       put(near, pin.slice(0, 4), city);
       put(wide, pin.slice(0, 3), city);
     }
@@ -141,6 +158,15 @@ export class PincodeTally {
         // in a city's own district without villages (Kandivali in Mumbai, Chandlodia in Ahmedabad): the city first,
         // the area as a choice
         if (cityNames.has(looseKey(everydayCity(city, state)))) return { pincode, city, state, town, urban: true };
+      }
+      // a suburb with villages still in it (Naroda, Rajarhat): close to the head post office of a city in the same
+      // postal region (first two digits). Positions are the middle of its offices', since a few are recorded far off
+      const spots = list.flatMap(o => (o.at ? [o.at] : []));
+      if (spots.length) {
+        const here: [number, number] = [middle(spots.map(s => s[0])), middle(spots.map(s => s[1]))];
+        const close = [...centre].filter(([, c]) => c.pin.slice(0, 2) === pincode.slice(0, 2))
+          .map(([name, c]) => ({ name, d: km(here, c.at) })).filter(c => c.d <= SUBURB_KM).sort((a, b) => a.d - b.d)[0];
+        if (close) return { pincode, city: close.name, state, town, urban: true };
       }
       return { pincode, city, state, town, urban: false };
     });
@@ -207,8 +233,9 @@ export function tallyCsv(text: string) {
   const col = (...names: string[]) => (head ?? []).findIndex(h => names.includes(h.trim().toLowerCase().replace(/[\s_]/g, "")));
   const pin = col("pincode", "pin"), district = col("district", "districtname"), state = col("statename", "state");
   const office = col("officename", "officename(bo/so/ho)", "office"), type = col("officetype", "branchtype"), delivery = col("delivery", "deliverystatus");
+  const lat = col("latitude", "lat"), lon = col("longitude", "long", "lon", "lng");
   if (pin < 0 || district < 0 || state < 0) return null;
   const tally = new PincodeTally();
-  for (const r of rows) tally.add(r[pin], r[district], r[state], office < 0 ? "" : r[office], type < 0 ? "S" : r[type], delivery < 0 ? "Delivery" : r[delivery]);
+  for (const r of rows) tally.add(r[pin], r[district], r[state], office < 0 ? "" : r[office], type < 0 ? "S" : r[type], delivery < 0 ? "Delivery" : r[delivery], lat < 0 ? null : r[lat], lon < 0 ? null : r[lon]);
   return tally;
 }

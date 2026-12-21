@@ -63,10 +63,10 @@ export async function nearbyCity(pin: string): Promise<string | null> {
 
 /* ---------- the government list ---------- */
 
-type ApiPage = { total?: number; count?: number; updated_date?: string; records?: { pincode?: unknown; district?: unknown; statename?: unknown; officename?: unknown; officetype?: unknown; delivery?: unknown }[]; error?: string; message?: string };
+type ApiPage = { total?: number; count?: number; updated_date?: string; records?: { pincode?: unknown; district?: unknown; statename?: unknown; officename?: unknown; officetype?: unknown; delivery?: unknown; latitude?: unknown; longitude?: unknown }[]; error?: string; message?: string };
 
 async function getPage(key: string, offset: number, limit: number): Promise<ApiPage> {
-  const q = new URLSearchParams({ "api-key": key, format: "json", offset: String(offset), limit: String(limit), fields: "pincode,district,statename,officename,officetype,delivery" });
+  const q = new URLSearchParams({ "api-key": key, format: "json", offset: String(offset), limit: String(limit), fields: "pincode,district,statename,officename,officetype,delivery,latitude,longitude" });
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(`${API}?${q}`, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
@@ -166,7 +166,7 @@ export async function startGovDownload(adminId: string) {
         run.total = page.total ?? run.total;
         updated ??= page.updated_date ?? null;
         const recs = page.records ?? [];
-        for (const r of recs) tally.add(r.pincode, r.district, r.statename, r.officename, r.officetype, r.delivery);
+        for (const r of recs) tally.add(r.pincode, r.district, r.statename, r.officename, r.officetype, r.delivery, r.latitude, r.longitude);
         offset += recs.length;
         run.done = offset;
         if (!recs.length || offset >= run.total) break;
