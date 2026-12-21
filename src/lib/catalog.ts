@@ -138,7 +138,4 @@ export const fmtDate = (d: Date) => d.toLocaleDateString("en-IN", { weekday: "sh
 export const COMPANY = {
   legal: "Gujarat Print Pack Publications Pvt Ltd",
   address: "232 GIDC Phase 2, Mehsana 384002, Gujarat",
-  email: "info@pouchwale.com",
-  phone: "+91 78319 44444",
-  phoneHref: "tel:+917831944444",
 };

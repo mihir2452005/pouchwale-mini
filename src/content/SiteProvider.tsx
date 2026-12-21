@@ -5,7 +5,7 @@ import { defaultContent, type Content } from "./registry";
 import { DEFAULT_DIMS, DEFAULT_RULES, type Dims, type ShopRules, type SizeDims, type SizeId } from "@/lib/catalog";
 import { fillTokens, namesFrom } from "./text";
 
-export { fillTokens, namesFrom, telHref } from "./text";
+export { fillTokens, namesFrom } from "./text";
 
 /**
  * Live website text for client components. The shop's root layout reads it on the server

@@ -7,7 +7,7 @@ import { resetContentSection, saveContentSection, uploadMedia } from "@/app/admi
 import { useSave } from "./useSave";
 
 type Values = Record<string, unknown>;
-const HELP = "Blank line = new paragraph · “- ” starts a bullet · [words](link) makes a link · {company} {address} {email} {phone} {days} {tolerance} {quantities} fill in live details.";
+const HELP = "Blank line = new paragraph · “- ” starts a bullet · [words](link) makes a link · {company} {address} {days} {tolerance} {quantities} fill in live details.";
 
 function Sub({ f, value, onChange, id }: { f: ItemSubField | Field; value: unknown; onChange: (v: unknown) => void; id: string }) {
   if (f.type === "text") return <input id={id} className="field" value={String(value ?? "")} onChange={e => onChange(e.target.value)} maxLength={300} />;

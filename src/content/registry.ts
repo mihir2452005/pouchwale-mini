@@ -6,7 +6,7 @@ import { image, items, lines, text, textarea, type Section, type SectionValues }
  * To make another piece of text editable: add a field here, then read it in the component with useContent().
  * Admins only ever override fields; a field added here later simply starts at its default.
  *
- * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {variantPcs} {approvalDays} {company} {address} {email} {phone} fill in the live values
+ * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {variantPcs} {approvalDays} {company} {address} fill in the live values
  * (days, allowance, quantities and the largest artwork file as set in Admin → Prices & sizes).
  * Some fields have their own values too, named in their help text (for example {mobile} or {count}).
  */
@@ -29,8 +29,6 @@ export const CONTENT = {
       tag: text("Stamp beside the logo", "Mini", "Leave empty to hide the stamp."),
       legal: text("Company name", "Gujarat Print Pack Publications Pvt Ltd"),
       address: text("Address", "232 GIDC Phase 2, Mehsana 384002, Gujarat"),
-      email: text("Email", "info@pouchwale.com"),
-      phone: text("Phone (as shown)", "+91 78319 44444", "The call link is made from the digits."),
       logoAlt: text("Logo name for screen readers", "Pouchwale Mini"),
     },
   },
@@ -408,7 +406,6 @@ export const CONTENT = {
       emptyTitle: text("No orders: title", "No orders yet"),
       emptyBody: textarea("No orders: text", "Orders placed with +91 {mobile} show up here as soon as they're placed.", "{mobile} is the number."),
       emptyButton: text("No orders: button", "Design your pouch"),
-      help: textarea("Help line at the bottom", "Questions about an order? Call {phone} or email {email}."),
       localTitle: text("Live website without login: title", "Orders on this device"),
       localBody: textarea("Live website without login: text", "These are the orders placed from this browser."),
       artworkBadge: text("Order badge: artwork needed", "Artwork needed"),
@@ -455,7 +452,7 @@ export const CONTENT = {
       upload: text("Upload button for one variant", "Upload this variant"),
       left: text("Variants still to upload", "{left} of {total} variants still to upload", "{left} and {total} are filled in."),
       cancel: text("Cancel button", "Cancel"),
-      noUpload: textarea("Live website (orders not saved): text", "Email your artwork to {email} with your order number {id}.", "{id} is the order number."),
+      noUpload: textarea("Live website (orders not saved): text", "Artwork upload isn't available here yet. We'll contact you about your artwork for order {id}.", "{id} is the order number."),
     },
   },
   messages: {
@@ -492,17 +489,17 @@ export const CONTENT = {
       otpWrong: text("OTP wrong", "That OTP isn't right. Check the SMS and try again."),
       somethingWrong: text("Anything else went wrong", "Something went wrong. Try again in a minute."),
       loginFailed: text("Your orders: sign-in failed", "We couldn't sign you in. Send a new OTP and try again."),
-      loginOff: textarea("Your orders: sign-in not available", "Signing in opens once SMS OTP is switched on. Call us on {phone} for your order status."),
+      loginOff: textarea("Your orders: sign-in not available", "Signing in opens once SMS OTP is switched on."),
       loginAgain: text("Your orders: signed out meanwhile", "Please sign in again."),
       requestGone: text("Your orders: payment no longer due", "This payment is no longer due."),
       payOff: textarea("Your orders: online payment off", "Online payment isn't switched on yet. We'll call you to arrange this payment."),
-      artworkTooBig: textarea("Artwork: file too large", "{name} is larger than {maxMb} MB. Email it to {email} or share a Google Drive / WeTransfer link, with your order number.", "{name} is the file name; {maxMb} the limit."),
+      artworkTooBig: textarea("Artwork: file too large", "{name} is larger than {maxMb} MB. Please upload a smaller file.", "{name} is the file name; {maxMb} the limit."),
       artworkCount: text("Artwork: too many files", "Choose one or two files."),
       artworkEmpty: text("Artwork: empty file", "{name} is empty. Choose the file again.", "{name} is the file name."),
-      artworkNotYet: textarea("Artwork: order not ready for artwork", "Artwork for this order can be uploaded once the payment has gone through. Questions? Call {phone}."),
-      artworkClosed: text("Artwork: already approved or order closed", "Artwork for this order is already approved, so it can't be changed here. Call {phone}."),
+      artworkNotYet: textarea("Artwork: order not ready for artwork", "Artwork for this order can be uploaded once the payment has gone through."),
+      artworkClosed: text("Artwork: already approved or order closed", "Artwork for this order is already approved, so it can't be changed here."),
       artworkNoAccess: text("Artwork: not this customer's order", "Sign in with the mobile you ordered with to upload artwork."),
-      artworkFull: textarea("Artwork: no space left", "We can't take files just now. Email your artwork to {email} with your order number {id}.", "{id} is the order number."),
+      artworkFull: textarea("Artwork: no space left", "We can't take files just now. Please try again later."),
       artworkFailed: textarea("Artwork: upload stopped", "The upload stopped before it finished. Check your connection and press Send again."),
     },
   },
@@ -526,7 +523,7 @@ export const CONTENT = {
       notFoundBody: textarea("Page not found: text", "This page doesn't exist or has moved."),
       notFoundButton: text("Page not found: button", "Back to the shop"),
       errorTitle: text("Error page: headline", "Something went wrong"),
-      errorBody: textarea("Error page: text", "Please try again. If it keeps happening, call us on {phone}."),
+      errorBody: textarea("Error page: text", "Please try again."),
       errorButton: text("Error page: button", "Try again"),
     },
   },
@@ -547,7 +544,7 @@ export const CONTENT = {
         { title: "Payments", body: "Payments are handled by Razorpay. We never see or store your card, UPI or bank details." },
         { title: "How we use it", body: "To make and deliver your pouches, send order updates and ring you back when you ask us to. Nothing else." },
         { title: "Who we share it with", body: "Only the partners who help us deliver: our courier for shipping and our payment provider for payments. Your information is never sold." },
-        { title: "Your choices", body: "You can ask to see, correct or delete the information we hold about you by writing to {email}." },
+        { title: "Your choices", body: "You can ask to see, correct or delete the information we hold about you by contacting us." },
         { title: "Cookies and storage", body: "See our [cookie policy](?legal=cookies)." },
         { title: "Still to confirm before launch", body: "The grievance officer’s name and contact, data retention periods and the governing courts." },
       ]),
@@ -566,7 +563,7 @@ export const CONTENT = {
       termsTitle: text("Terms: title", "Terms & conditions"),
       termsIntro: textarea("Terms: intro", "The rules for ordering on Pouchwale Mini, in plain words. Bulk and made-to-order PouchWale orders are quoted separately and carry their own terms."),
       terms: items("Terms: sections", "Section", { title: text("Title", ""), body: textarea("Text", "") }, [
-        { title: "Who you are buying from", body: "Pouchwale Mini is run by {company}, {address}. Questions: {email} or {phone}." },
+        { title: "Who you are buying from", body: "Pouchwale Mini is run by {company}, {address}." },
         { title: "Orders and quantities", body: "You can order {quantities} pieces of any pouch, finish and size.\n\nEvery print run varies a little, so orders are ±{tolerance} pieces. If we make fewer, the missing pieces are refunded automatically. If we make more, we send you a payment link for the extra pieces, and the order is dispatched once it is paid." },
         { title: "Prices and payment", body: "Your price, GST and shipping are shown before you pay. Payment is taken online through Razorpay, and an order counts as paid only after our site verifies the payment." },
         { title: "Your artwork", body: "You upload your artwork after payment: right after paying, or later in Your orders. Uploading is not approval: our artwork team checks every file before printing.\n\nThe words on your pouch are yours to check — spelling, claims and any information your product is required to carry.\n\nThe 3D preview is illustrative. Screens cannot promise an exact colour match, and printed shades can differ slightly." },

@@ -8,6 +8,10 @@ export async function register() {
   if (!process.env.DATABASE_URL) {
     // the live site: no database on purpose; words, logo and prices come from the replica (see src/server/live.ts)
     if (process.env.LIVE_SOURCE_URL) {
+      // without the shared secret the bridge to v1 is off, and orders, OTP and sample kits could not be saved
+      if ((process.env.LIVE_REFRESH_SECRET?.trim().length ?? 0) < 32 && process.env.NODE_ENV === "production") {
+        throw new Error("LIVE_SOURCE_URL is set but LIVE_REFRESH_SECRET is missing or shorter than 32 characters. Set the same secret as on v1, then restart.");
+      }
       console.log(JSON.stringify({ level: "info", msg: "live site mode: content from the replica", source: process.env.LIVE_SOURCE_URL }));
       return;
     }

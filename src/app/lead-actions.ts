@@ -66,8 +66,17 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     return { status: "error", errors };
   }
   const d = parsed.data as Record<string, string | undefined>;
-  // the live site (no database yet): checked, then answered with a reference as before; nothing is stored
-  if (!hasDatabase()) return { status: "ok", ref: `PWM-${kind === "sampleKit" ? "KIT" : "CB"}-${Math.floor(10000 + Math.random() * 90000)}` };
+  if (!hasDatabase()) {
+    // No database and no bridge to v1: on the internet that is a misconfiguration, so the visitor gets an error
+    // instead of a reference for a request nobody will ever see.
+    if (process.env.NODE_ENV === "production") {
+      log("error", "submitLead: no database and no bridge to v1; request refused (check LIVE_SOURCE_URL and LIVE_REFRESH_SECRET)", { kind });
+      const text = await message("leadFailed");
+      return { status: "error", errors: { form: [text], phone: [text] } };
+    }
+    // a developer's computer without a database: checked, then answered with a reference; nothing is stored
+    return { status: "ok", ref: `PWM-${kind === "sampleKit" ? "KIT" : "CB"}-${Math.floor(10000 + Math.random() * 90000)}` };
+  }
   try {
     // the sample kit needs a verified mobile: a signed proof from the OTP check (once OTP is switched on in the admin)
     if (kind === "sampleKit" && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {

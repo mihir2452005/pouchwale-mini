@@ -2,7 +2,7 @@
  * Field types for editable website content. Each field carries its admin label and its default (today's wording).
  *  - text      one line
  *  - textarea  several lines; in policies and answers a blank line starts a new paragraph,
- *              "- " starts a bullet, [words](link) makes a link, and {email} {phone} {company} {address}
+ *              "- " starts a bullet, [words](link) makes a link, and {company} {address}
  *              {days} {tolerance} {quantities} fill in the live company and catalog details
  *  - lines     a list, one item per line
  *  - image     an uploaded image (empty = the built-in file)

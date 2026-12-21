@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { BRIDGE_KEY_HEADER, bridgeTarget } from "./bridge";
+import { clientIpFrom } from "./client-ip";
 import { CUSTOMER_COOKIE, CUSTOMER_COOKIE_OPTIONS } from "./customer";
 import { log } from "./errors";
 
@@ -23,7 +24,7 @@ async function visitorHeaders() {
   const { secret } = bridgeTarget();
   return {
     [BRIDGE_KEY_HEADER]: secret,
-    "x-bridge-ip": (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "unknown").trim(),
+    "x-bridge-ip": clientIpFrom(h),
     "x-bridge-ua": h.get("user-agent")?.slice(0, 300) ?? "",
     "x-bridge-customer": jar.get(CUSTOMER_COOKIE)?.value ?? "",
   };

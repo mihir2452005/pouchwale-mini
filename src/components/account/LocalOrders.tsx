@@ -25,7 +25,6 @@ export default function LocalOrders() {
           <Link href="/#order" className="btn btn-pink btn-pop mt-2">{t.emptyButton}</Link>
         </div>
       ) : orders.map(o => <OrderCard key={o.id} order={o} />)}
-      <p className="meta">{fill(t.help)}</p>
     </div>
   );
 }
