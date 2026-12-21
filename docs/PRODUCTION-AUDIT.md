@@ -100,3 +100,28 @@ Someone with `users.manage` who is not a superadmin can create a role with every
 2. #7 and #10.
 3. Infrastructure (#1) and the multi-instance cache (#6), then a load test.
 4. The rest.
+
+---
+
+## Status: 21 Dec 2026
+
+| # | Issue | Status |
+|---|---|---|
+| 1 | Capacity (free plans, one v1, artwork in Postgres, no CDN) | **Open: hosting decisions.** Paid plans, object storage for artwork, a CDN |
+| 2 | Fake orders on a misconfigured live site | Fixed |
+| 3 | Spoofable client IP | Fixed (Cloudflare client-IP headers, hourly OTP cap) |
+| 4 | Demo orders in production | Fixed (refused on the internet unless `ALLOW_DEMO_ORDERS=true`) |
+| 5 | Designer crash on a failed price | Fixed |
+| 6 | Caches not shared across instances | **Open: only matters with 2+ instances.** Needs a shared cache (Redis) when scaling out |
+| 7 | `users.manage` could escalate | Fixed (only superadmins edit roles) |
+| 8 | Analytics index and retention | Fixed (index `events_visitor_type_created_idx`, hourly clean-up of events > 400 days, rate limits, expired sessions) |
+| 9 | Settings read on every action | Fixed (30-second cache, cleared on save) |
+| 10 | Migration lock on pooled connections | Fixed (one connection for lock, migrations, unlock) |
+| 11 | Unpaid orders pile up | Fixed (closed after 48 h; a late payment reopens them) |
+| 12 | Shipping charged per cart line | **Open: business decision** |
+| 13 | `artworkName` dropped | Not a bug: the designer has no artwork step, so it is never set |
+| 14 | `exceljs` advisories | Open: 4.4.0 is the latest version; only used to write Excel in the admin |
+| 15 | Customer login can't be revoked | Open (low) |
+| 16 | Pincode lookup unlimited | Fixed (60 per 10 minutes per visitor) |
+| 17 | Cart storage errors and tabs out of sync | Fixed |
+| — | Admin 2FA, v1 shop closed, stricter CSP | Added (see BACKEND.md for `ADMIN_REQUIRE_2FA`, `V1_PUBLIC_SHOP`) |

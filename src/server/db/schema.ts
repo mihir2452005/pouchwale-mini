@@ -280,7 +280,9 @@ export const events = pgTable("events", {
   referrer: text("referrer"),
   device: text("device"),
   createdAt: created(),
-}, t => [index("events_created_idx").on(t.createdAt), index("events_type_created_idx").on(t.type, t.createdAt)]);
+}, t => [index("events_created_idx").on(t.createdAt), index("events_type_created_idx").on(t.type, t.createdAt),
+  // "counted once every 30 minutes" looks up one visitor's recent steps
+  index("events_visitor_type_created_idx").on(t.visitorId, t.type, t.createdAt)]);
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").notNull(),

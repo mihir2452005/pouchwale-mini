@@ -4,6 +4,8 @@ import { bridged } from "@/server/bridge";
 import { fromV1 } from "@/server/v1-client";
 import { findPincode } from "@/server/pincodes";
 import { log } from "@/server/errors";
+import { clientInfo } from "@/server/auth";
+import { rateLimit } from "@/server/rate-limit";
 import { PIN_RE, PincodeTally, cityChoices, tidyName } from "@/lib/pincodes";
 
 /**
@@ -43,6 +45,8 @@ async function fromIndiaPost(pin: string): Promise<PincodeReply> {
 
 /** On v1 (and any site with a database): our directory first, India Post for anything it doesn't have. */
 async function lookupHere(pin: string): Promise<PincodeReply> {
+  // a visitor types a few pincodes at most; a bot walking through all of them is stopped here
+  try { await rateLimit(`pincode:${(await clientInfo()).ip}`, 60, 600); } catch { return { ok: false, reason: "offline" }; }
   const own = await findPincode(pin).catch(err => { log("warn", "pincode directory read failed", { err: String(err) }); return null; });
   return own ? answer(own) : fromIndiaPost(pin);
 }
