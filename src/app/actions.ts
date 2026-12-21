@@ -15,7 +15,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
-import { isPhoneVerified } from "@/server/otp";
+import { demoOrdersAllowed, isPhoneVerified } from "@/server/otp";
 import { artworkPass } from "@/server/artwork";
 import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
 
@@ -98,6 +98,11 @@ async function placeOrderHere(input: unknown) {
       };
     }
     if (!pay) {
+      // payments switched off: an unpaid demo order, only where demo orders are allowed (never on the live shop)
+      if (!demoOrdersAllowed()) {
+        log("error", "placeOrder: payments are switched off on the live shop; order refused (switch them on, or set ALLOW_DEMO_ORDERS=true)");
+        return { ok: false as const, error: await message("orderFailed") };
+      }
       const order = await createOrder(data, "demo_unpaid");
       const link = await adminLink(`/admin/orders/${order.code}`);
       after(() => trackStep("order_placed", false));
