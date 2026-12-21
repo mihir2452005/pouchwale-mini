@@ -18,6 +18,7 @@ import { hasDatabase } from "@/server/db";
 import { demoOrdersAllowed, isPhoneVerified } from "@/server/otp";
 import { artworkPass } from "@/server/artwork";
 import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
+import { notifyCustomer } from "@/server/whatsapp";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -48,6 +49,8 @@ const CheckoutSchema = z.object({
   gst: z.union([z.literal(""), z.string().refine(isValidGstin)]).optional(),
   // the customer ticked all four boxes: colour, ±quantity, extras paid before dispatch, no refund on cancellation
   acks: z.object({ colour: z.literal(true), qty: z.literal(true), extras: z.literal(true), cancel: z.literal(true) }),
+  // the "Send me order updates on WhatsApp" box (missing: the box is hidden, so yes)
+  whatsapp: z.boolean().optional(),
   // signed proof that this mobile passed the OTP (required once OTP is switched on in the admin)
   otpProof: z.string().max(2000).optional(),
 });
@@ -107,6 +110,7 @@ async function placeOrderHere(input: unknown) {
       const link = await adminLink(`/admin/orders/${order.code}`);
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(order, link)));
+      after(() => notifyCustomer("orderConfirmed", order.id));
       return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };
     }
     const order = await createOrder(data, "pending");
@@ -157,6 +161,7 @@ async function confirmPaymentHere(input: unknown) {
       const link = await adminLink(`/admin/orders/${changed.code}`);
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(changed, link)));
+      after(() => notifyCustomer("orderConfirmed", changed.id));
     }
     // a pass for this browser to send the artwork from the thank-you screen without signing in
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code) };

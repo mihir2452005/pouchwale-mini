@@ -302,6 +302,8 @@ export const CONTENT = {
       payUnconfirmed: textarea("Paid but not confirmed (no connection)", "Your payment went through, but we couldn’t reach our site to confirm it. Don’t pay again: order {id} will update shortly.", "{id} is the order number."),
       payName: text("Payment window: shop name", "Pouchwale Mini"),
       payDescription: text("Payment window: description", "Order {id}", "{id} is the order number."),
+      whatsappOptIn: text("WhatsApp updates tick box", "Send me updates about this order on WhatsApp",
+        "Ticked to start with; the customer can untick it. Leave empty to hide the box (every order then gets the WhatsApp updates set in Admin → Customer updates)."),
       ticksLegend: text("Tick boxes (screen readers)", "Tick each box to confirm"),
       ticksDone: text("All four ticked", "Thank you — you can now pay."),
       ticksNeeded: text("Not all ticked", "Required: tick all four boxes to pay."),

@@ -11,6 +11,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, finishUpload, mb, startUpload } from "@/server/artwork";
 import { adminLink, tellTeam } from "@/server/team-mail";
+import { notifyCustomer } from "@/server/whatsapp";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -56,6 +57,8 @@ async function finishArtworkUploadHere(input: unknown) {
     const done = await finishUpload(v.code, v.pass, v.fileIds);
     const link = await adminLink(`/admin/orders/${done.order.code}`);
     after(() => tellTeamArtwork(done, link));
+    // the customer's WhatsApp update, once every design has its artwork (Admin → Customer updates)
+    if (done.complete) after(() => notifyCustomer("artworkReceived", done.order.id));
     revalidatePath("/account");
     return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
   } catch (err) {

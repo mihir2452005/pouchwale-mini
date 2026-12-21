@@ -85,6 +85,13 @@
       "when": 1798120000000,
       "tag": "0011_events_visitor_index",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0012_customer_messages",
+      "breakpoints": true
     }
   ]
 }

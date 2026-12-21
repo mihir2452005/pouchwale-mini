@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   "apikeys.manage": { module: "Admin", label: "Create and revoke API keys" },
   "integrations.manage": { module: "Admin", label: "Set up payments (Razorpay) and phone OTP (miniOrange) keys" },
   "audit.view": { module: "Admin", label: "See the audit log" },
+  "updates.manage": { module: "Admin", label: "Set up customer WhatsApp updates: keys, which moments send one, and the templates" },
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -40,8 +41,8 @@ export const ALL_SCOPES = Object.keys(API_SCOPES) as ApiScope[];
 export const DEFAULT_ROLES: { name: string; description: string; permissions: Permission[] }[] = [
   {
     name: "Manager",
-    description: "Everything except managing admins, API keys, payment/OTP keys and publishing to the live website.",
-    permissions: ALL_PERMISSIONS.filter(p => p !== "users.manage" && p !== "apikeys.manage" && p !== "integrations.manage" && p !== "live.publish"),
+    description: "Everything except managing admins, API keys, payment/OTP keys, WhatsApp update settings and publishing to the live website.",
+    permissions: ALL_PERMISSIONS.filter(p => p !== "users.manage" && p !== "apikeys.manage" && p !== "integrations.manage" && p !== "updates.manage" && p !== "live.publish"),
   },
   {
     name: "Sales",
