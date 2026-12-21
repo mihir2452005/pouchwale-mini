@@ -36,6 +36,14 @@ export const API_SCOPES = {
 } as const;
 export type ApiScope = keyof typeof API_SCOPES;
 export const ALL_SCOPES = Object.keys(API_SCOPES) as ApiScope[];
+/** What an admin must be able to see to give a key this scope (catalog is public anyway). */
+export const SCOPE_NEEDS: Record<ApiScope, Permission | null> = {
+  "catalog:read": null,
+  "orders:read": "orders.view",
+  "customers:read": "customers.view",
+  "leads:read": "leads.view",
+  "analytics:read": "dashboard.view",
+};
 
 /** Roles created on first start. Admins can edit them, add new ones or delete them afterwards. */
 export const DEFAULT_ROLES: { name: string; description: string; permissions: Permission[] }[] = [

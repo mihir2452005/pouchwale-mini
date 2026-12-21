@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerMobile } from "./customer";
 import { openToken, signToken } from "./secrets";
@@ -32,6 +32,8 @@ const PASS_DAYS = 60;
 const DB_CEILING_MB = Number(process.env.ARTWORK_DB_LIMIT_MB) || 950;
 /** files per design: one with front and back, or front and back apart */
 const MAX_FILES = 2;
+/** space one order may use, per design, across every version sent (so one order can't fill the database) */
+const ORDER_MB_PER_DESIGN = Number(process.env.ARTWORK_ORDER_MB_PER_DESIGN) || 150;
 
 /** The designs of an order, in order: every line's variants one after the other (slot 1, 2, …). */
 export function designsOf(items: Order["items"]) {
@@ -165,6 +167,14 @@ export async function startUpload(code: string, pass: string | null | undefined,
   // pieces of uploads abandoned more than a day ago free their space
   await db.delete(af).where(and(eq(af.complete, false), lt(af.createdAt, sql`now() - interval '1 day'`)));
   const incoming = files.reduce((a, f) => a + f.size, 0);
+  // this order's files so far (sent, or still arriving today), plus these, must fit its share
+  const [{ mine }] = await db.select({ mine: sql<string>`coalesce(sum(${af.size}), 0)::bigint` }).from(af)
+    .where(and(eq(af.orderId, order.id), or(eq(af.complete, true), sql`${af.createdAt} > now() - interval '1 day'`)));
+  const budget = Math.max(designsOf(order.items).length, 1) * ORDER_MB_PER_DESIGN * 1024 * 1024;
+  if (Number(mine) + incoming > budget) {
+    log("warn", "artwork refused: order used its space", { code: order.code, usedMb: Math.round(Number(mine) / 1048576) });
+    throw new ShopError("artworkOrderFull", { id: order.code }, 413);
+  }
   const [{ used }] = (await db.execute(sql`select pg_database_size(current_database())::bigint as used`)).rows as { used: string }[];
   if (Number(used) + incoming > DB_CEILING_MB * 1024 * 1024) {
     log("error", "artwork refused: the database is nearly full", { usedMb: Math.round(Number(used) / 1048576), incomingMb: Math.round(incoming / 1048576), ceilingMb: DB_CEILING_MB });
