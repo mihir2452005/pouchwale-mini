@@ -7,6 +7,8 @@
 export const PIN_RE = /^[1-9]\d{5}$/;
 /** fewer pincodes than this means a cut-off download or the wrong file: the saved list is kept */
 export const MIN_PINCODES = 15000;
+/** raised when the way rows are worked out changes: older saved lists are flagged to be loaded again */
+export const PINCODE_RULES = 2;
 
 /** "NORTH WEST DELHI" → "North West Delhi", "RAIGARH(MH)" → "Raigarh(MH)" */
 export function tidyName(s: string) {
@@ -20,6 +22,8 @@ export function officeTown(name: string) {
   return tidyName(name)
     .replace(/\s*\([^)]*\)\s*/g, " ")
     .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o)\b\.?.*$/i, "")
+    // post office shorthand after the place name: "Morbi Mdg", "Kolhapur Rs", "Nadiad I.E.", "Palanpur City"
+    .replace(/(\s+(mdg|mdy|rs|r\.s\.?|rly\.?\s?stn|railway station|i\.?\s?e\.?|ind\.?\s?estate|city|cantt\.?|mkt\.?\s?yard|market yard|bazar|bazaar))+$/i, "")
     .replace(/\s+/g, " ").trim();
 }
 
@@ -44,8 +48,11 @@ const CITY_FIXES: Record<string, string> = {
   medchalmalkajgiri: "Hyderabad", medchal: "Hyderabad",
   rangareddy: "Hyderabad", rangareddi: "Hyderabad", kvrangareddy: "Hyderabad",
   punecity: "Pune",
+  gandhinagar: "Gandhinagar", sabarkantha: "Sabarkantha", banaskantha: "Banaskantha", panchmahals: "Panchmahal",
 };
 export const nameKey = (s: string) => s.toLowerCase().replace(/[\s.\-()]/g, "");
+/** nameKey forgiving doubled letters, so the post office's "Kolkatta" matches Kolkata */
+const looseKey = (s: string) => nameKey(s).replace(/(.)\1+/g, "$1");
 
 /** A town's everyday name ("Mahesana" → "Mehsana"), anything else as it is. */
 export const everydayTown = (town: string) => CITY_FIXES[nameKey(town)] ?? town;
@@ -58,14 +65,15 @@ export function everydayCity(city: string, state: string) {
 
 /**
  * What the city box offers for a pincode, best guess first: the town for town and village pincodes (382715 → Kadi,
- * then Mehsana), the city for city pincodes (380009 → Ahmedabad). One choice when town and city are the same.
+ * then Mehsana), the city for city pincodes (380009 → Ahmedabad; 400101 → Mumbai, then Kandivali where the city is
+ * less certain). One choice when town and city are the same ("Morbi Mdg" is Morbi).
  */
 export function cityChoices(e: { city: string; state: string; town?: string | null; urban?: boolean | null }) {
   const city = everydayCity(e.city, e.state);
   const town = e.town && !nameKey(e.state).includes("delhi") ? everydayTown(officeTown(e.town)) : null;
-  // a city pincode gets just the city: its main post office is only a neighbourhood
-  if (e.urban || !town || nameKey(town) === nameKey(city)) return [city];
-  return [town, city];
+  // the same place, or a post office named after it ("Morbi Mdg", "Gurgaon South City II" in Gurugram)
+  if (!town || looseKey(town) === looseKey(city) || looseKey(everydayTown(town.split(" ")[0])) === looseKey(city)) return [city];
+  return e.urban ? [city, town] : [town, city];
 }
 
 /* ---------- reading the directory ---------- */
@@ -93,14 +101,21 @@ export class PincodeTally {
   }
 
   rows(): PincodeRow[] {
-    // a city's pincodes start like its own head post office's: Ahmedabad G.P.O. is 380001, so 3800xx is Ahmedabad,
-    // even in the next district (700091, Salt Lake, is in North 24 Parganas but is Kolkata)
-    const cityOf = new Map<string, Set<string>>();
+    // a city's pincodes start like its own head post office's (Ahmedabad G.P.O. is 380001). Three sets of cities by
+    // pincode start: core (first four digits of a city head office ending 0xx, like 3800), near (first four digits of
+    // any city head office: Thane 4006) and wide (first three digits: 560 for all of Bengaluru)
+    const core = new Map<string, Set<string>>(), near = new Map<string, Set<string>>(), wide = new Map<string, Set<string>>();
+    const put = (m: Map<string, Set<string>>, k: string, v: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
     for (const [pin, list] of this.seen) for (const o of list) {
-      if (o.kind !== "H" || !o.town || pin[3] !== "0") continue;
+      if (o.kind !== "H" || !o.town) continue;
       const city = everydayCity(o.district, o.state);
-      if (nameKey(everydayCity(o.town, o.state)) === nameKey(city)) (cityOf.get(pin.slice(0, 4)) ?? cityOf.set(pin.slice(0, 4), new Set()).get(pin.slice(0, 4))!).add(city);
+      if (looseKey(everydayCity(o.town, o.state)) !== looseKey(city)) continue;
+      if (pin[3] === "0") put(core, pin.slice(0, 4), city);
+      put(near, pin.slice(0, 4), city);
+      put(wide, pin.slice(0, 3), city);
     }
+    const cityNames = new Set([...wide.values()].flatMap(c => [...c].map(looseKey)));
+    const only = (set?: Set<string>) => (set?.size === 1 ? [...set][0] : null);
     return [...this.seen].map(([pincode, list]) => {
       // one pincode covers several post offices, and an odd one can sit in the next district: take the district most share
       const count = new Map<string, number>();
@@ -111,10 +126,23 @@ export class PincodeTally {
       // the main post office: delivering first, then head, sub, branch; the shortest name ("Kadi" before "Kadi Mkt Yard")
       const main = mine.filter(o => o.town)
         .sort((a, b) => Number(b.delivers) - Number(a.delivers) || "HSB".indexOf(a.kind) - "HSB".indexOf(b.kind) || a.town.length - b.town.length)[0];
-      const cities = cityOf.get(pincode.slice(0, 4));
-      const urban = !!cities;
-      // a city pincode needs no town: its main post office is just a neighbourhood
-      return { pincode, city: cities?.size === 1 ? [...cities][0] : city, state, town: urban ? null : main?.town ?? null, urban };
+      const town = main?.town ?? null;
+      // several village branch offices make it a town or village pincode; a city's edge can have one or two (Bellandur)
+      const villages = mine.filter(o => o.kind === "B" && o.delivers).length >= 3;
+      // the core of a city, even when filed under the next district (700091, Salt Lake, is Kolkata)
+      const inCore = only(core.get(pincode.slice(0, 4)));
+      if (inCore) return { pincode, city: inCore, state, town: null, urban: true };
+      if (!villages) {
+        const inNear = only(near.get(pincode.slice(0, 4)));
+        if (inNear) return { pincode, city: inNear, state, town: null, urban: true };
+        // the newer parts of a city: 560103 is Bengaluru, 700102 is Kolkata; the area stays as a second choice
+        const inCity = only(wide.get(pincode.slice(0, 3)));
+        if (inCity) return { pincode, city: inCity, state, town, urban: true };
+        // in a city's own district without villages (Kandivali in Mumbai, Chandlodia in Ahmedabad): the city first,
+        // the area as a choice
+        if (cityNames.has(looseKey(everydayCity(city, state)))) return { pincode, city, state, town, urban: true };
+      }
+      return { pincode, city, state, town, urban: false };
     });
   }
 }
