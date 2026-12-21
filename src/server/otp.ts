@@ -18,8 +18,8 @@ import { ShopError, type MessageKey } from "./messages";
 
 const TICKET = "otp-ticket", PROOF = "otp-proof";
 const DEMO = "demo";
-/** Real SMS the whole shop may send in an hour (OTP_SENDS_PER_HOUR; default 500). */
-const OTP_SENDS_PER_HOUR = Number(process.env.OTP_SENDS_PER_HOUR) || 500;
+/** Real SMS the whole shop may send in an hour (OTP_SENDS_PER_HOUR; default 120). */
+const OTP_SENDS_PER_HOUR = Number(process.env.OTP_SENDS_PER_HOUR) || 120;
 
 /** An OTP problem for the visitor; the wording is in Admin → Website content → Error messages. */
 export class OtpError extends ShopError {
@@ -29,6 +29,8 @@ export class OtpError extends ShopError {
 export async function startPhoneCheck(mobile: string, ip: string) {
   await rateLimit(`otp-send:ip:${ip}`, 8, 600);
   await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
+  // a day's ceiling per number: one phone can't be flooded, and codes for it can't be fished for all day
+  await rateLimit(`otp-send:mobile-day:${sha256(mobile)}`, 10, 86400);
   const cfg = await getOtpConfig();
   if (!cfg) {
     // on the internet, OTP switched off is a misconfiguration: refuse rather than let any 6 digits through
@@ -59,6 +61,10 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   const t = openToken<{ m: string; tx: string }>(TICKET, ticket);
   if (!t || !cfg) throw new OtpError("otpExpired");
   await rateLimit(`otp-check:${t.tx}`, 5, 600);
+  // wrong guesses are also counted per number, across every code sent to it, so asking for new codes doesn't reset them
+  const who = sha256(t.m);
+  await rateLimit(`otp-check:mobile:${who}`, 10, 3600);
+  await rateLimit(`otp-check:mobile-day:${who}`, 20, 86400);
   const r = await checkOtp(cfg, t.tx, code).catch(err => { log("error", "miniOrange validate failed", { err: String(err) }); return null; });
   if (!r) throw new OtpError("otpCheckFailed");
   if (!r.ok) throw new OtpError("otpWrong");

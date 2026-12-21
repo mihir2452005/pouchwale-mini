@@ -1,8 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { bridged } from "@/server/bridge";
-import { fromV1 } from "@/server/v1-client";
+import { shopAction } from "@/server/v1-client";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
@@ -41,9 +40,9 @@ async function verifyOtpHere(ticket: unknown, code: unknown) {
 }
 
 export async function requestOtp(mobile: unknown) {
-  return bridged() ? fromV1("requestOtp", [mobile], requestOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") })) : requestOtpHere(mobile);
+  return shopAction("requestOtp", [mobile], requestOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
 }
 
 export async function verifyOtp(ticket: unknown, code: unknown) {
-  return bridged() ? fromV1("verifyOtp", [ticket, code], verifyOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") })) : verifyOtpHere(ticket, code);
+  return shopAction("verifyOtp", [ticket, code], verifyOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
 }

@@ -15,15 +15,20 @@ import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 export type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 type Source = "order" | "callback" | "sample_kit";
 
-/** Finds the customer by mobile or creates them; keeps the newest name/email and bumps their last activity. */
+/**
+ * Finds the customer by mobile or creates them, and bumps their last activity. An order or sample kit (the mobile
+ * checked by OTP) keeps the newest name/email; a call-back request (no phone check) only fills ones still empty, so
+ * a stranger can't rename someone else's customer record.
+ */
 export async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null) {
-  const [row] = await tx.insert(schema.customers)
+  const c = schema.customers, verified = source !== "callback";
+  const [row] = await tx.insert(c)
     .values({ mobile, name, source, email: email || null })
     .onConflictDoUpdate({
-      target: schema.customers.mobile,
+      target: c.mobile,
       set: {
-        name: sql`coalesce(${name}, ${schema.customers.name})`,
-        email: sql`coalesce(${email || null}, ${schema.customers.email})`,
+        name: verified ? sql`coalesce(${name}, ${c.name})` : sql`coalesce(${c.name}, ${name})`,
+        email: verified ? sql`coalesce(${email || null}, ${c.email})` : sql`coalesce(${c.email}, ${email || null})`,
         lastActivityAt: sql`now()`, updatedAt: sql`now()`,
       },
     })

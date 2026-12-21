@@ -49,7 +49,7 @@ npm run db:studio                 # browse the database
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. Required in production (the app refuses to start without it). |
 | `DB_POOL_MAX` | Optional, database connections per instance (default 10). |
-| `OTP_SENDS_PER_HOUR` | Optional, the most OTP text messages the whole shop sends in an hour (default 500). |
+| `OTP_SENDS_PER_HOUR` | Optional, the most OTP text messages the whole shop sends in an hour (default 120). Each number is also limited to 10 codes a day and 10 wrong guesses an hour (20 a day). |
 | `ADMIN_REQUIRE_2FA` | `true` = every admin must switch on two-step login (Your account) before using the rest of the admin panel. Turn it on once each admin has set it up. |
 | `V1_PUBLIC_SHOP` | v1 only. By default, when `LIVE_SITE_URL` is set, visitors to v1's shop pages are sent to the live website and v1's shop actions refuse them; signed-in admins still see v1's shop. `true` keeps v1's shop open to everyone. |
 
@@ -136,6 +136,28 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 - If v1 can't be reached, visitors get the usual "try again" message and Your orders shows the orders on that device.
 
 ## Security and encryption
+
+### Hardening (21 Dec 2026)
+
+- **v1's shop is closed for real:** every shop action and artwork upload on v1 runs only for calls through the sealed
+  bridge, or for a signed-in admin (with two-step login done) trying the shop there. A fake admin cookie gets nothing.
+- **Visitor IP:** only `CF-Connecting-IP` (set by Cloudflare, can't be faked), never `True-Client-IP`.
+- **OTP:** per number, 4 codes per 10 minutes and 10 a day; 10 wrong guesses an hour and 20 a day, across codes.
+- **Artwork:** a paid order may store up to 150 MB per design and 600 MB in all (`ARTWORK_ORDER_MB_MAX`); an unpaid
+  demo order 25 MB (`ARTWORK_DEMO_ORDER_MB`); one IP 800 MB a day (`ARTWORK_IP_MB_PER_DAY`). Uploads still arriving
+  count toward the database ceiling.
+- **Admins:** a starting or reset password must be changed before anything else (and before two-step login can be
+  set up). Only superadmins can reset someone's password or two-step login. Sessions end after 12 hours unused
+  (7 days at most). Login is limited per email and IP (8 / 10 min) and per email (40 / 10 min).
+- **API keys:** expire after 90 days (keys made earlier got 90 days from this change), stop working when the admin
+  who made them is disabled or deleted, read only what that admin can still see, and every read is written to the
+  audit log (`apikey.read`). Customer staff notes are not in the API.
+- **Live site pictures:** ids v1 doesn't know are remembered for 10 minutes, at most 120 picture fetches per visitor
+  a minute, 15 s timeout.
+- **Call-back requests** (no phone check) no longer overwrite an existing customer's name or email.
+- **Public content feed** no longer names the admin who published.
+- Not done: nonce-based script rules. Next.js can't put a nonce on pre-rendered page shells, which this site uses,
+  so inline scripts stay allowed (everything else in the policy is strict).
 
 - **In transit:** both sites are HTTPS only. Render redirects http:// to https://, and the site tells browsers, through HSTS, to use only HTTPS for 2 years. The API, the Razorpay webhook and the live-site sync all travel over HTTPS.
 - **Headers on every answer:**

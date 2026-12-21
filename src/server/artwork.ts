@@ -8,6 +8,8 @@ import { getContent, getPricing } from "./site";
 import { variantsOf } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
 import { log } from "./errors";
+import { clientInfo } from "./auth";
+import { spendAllowance } from "./rate-limit";
 
 /**
  * Artwork the customer sends after paying (Your orders, and the thank-you screen right after checkout).
@@ -34,6 +36,12 @@ const DB_CEILING_MB = Number(process.env.ARTWORK_DB_LIMIT_MB) || 950;
 const MAX_FILES = 2;
 /** space one order may use, per design, across every version sent (so one order can't fill the database) */
 const ORDER_MB_PER_DESIGN = Number(process.env.ARTWORK_ORDER_MB_PER_DESIGN) || 150;
+/** and in all, however many designs it has */
+const ORDER_MB_MAX = Number(process.env.ARTWORK_ORDER_MB_MAX) || 600;
+/** an unpaid demo order (payments switched off) is for trying the shop, not for storing files */
+const DEMO_ORDER_MB = Number(process.env.ARTWORK_DEMO_ORDER_MB) || 25;
+/** what one visitor's IP may announce in a day, across every order */
+const IP_MB_PER_DAY = Number(process.env.ARTWORK_IP_MB_PER_DAY) || 800;
 
 /** The designs of an order, in order: every line's variants one after the other (slot 1, 2, …). */
 export function designsOf(items: Order["items"]) {
@@ -170,16 +178,27 @@ export async function startUpload(code: string, pass: string | null | undefined,
   // this order's files so far (sent, or still arriving today), plus these, must fit its share
   const [{ mine }] = await db.select({ mine: sql<string>`coalesce(sum(${af.size}), 0)::bigint` }).from(af)
     .where(and(eq(af.orderId, order.id), or(eq(af.complete, true), sql`${af.createdAt} > now() - interval '1 day'`)));
-  const budget = Math.max(designsOf(order.items).length, 1) * ORDER_MB_PER_DESIGN * 1024 * 1024;
+  const budgetMb = order.paymentStatus === "paid"
+    ? Math.min(Math.max(designsOf(order.items).length, 1) * ORDER_MB_PER_DESIGN, ORDER_MB_MAX)
+    : DEMO_ORDER_MB;
+  const budget = budgetMb * 1024 * 1024;
   if (Number(mine) + incoming > budget) {
     log("warn", "artwork refused: order used its space", { code: order.code, usedMb: Math.round(Number(mine) / 1048576) });
     throw new ShopError("artworkOrderFull", { id: order.code }, 413);
   }
-  const [{ used }] = (await db.execute(sql`select pg_database_size(current_database())::bigint as used`)).rows as { used: string }[];
+  // files announced but not fully sent yet will take their space too, so they count already
+  const [{ used }] = (await db.execute(sql`
+    with open_files as (select id, size from artwork_files where not complete and created_at > now() - interval '1 day'),
+         got as (select file_id, sum(octet_length(data)) as bytes from artwork_chunks where file_id in (select id from open_files) group by file_id)
+    select (pg_database_size(current_database())
+      + coalesce((select sum(greatest(o.size - coalesce(g.bytes, 0), 0)) from open_files o left join got g on g.file_id = o.id), 0))::bigint as used`)).rows as { used: string }[];
   if (Number(used) + incoming > DB_CEILING_MB * 1024 * 1024) {
     log("error", "artwork refused: the database is nearly full", { usedMb: Math.round(Number(used) / 1048576), incomingMb: Math.round(incoming / 1048576), ceilingMb: DB_CEILING_MB });
     throw new ShopError("artworkFull", { id: order.code }, 507);
   }
+  // one visitor (IP) can't fill the database by rotating through orders
+  const { ip } = await clientInfo();
+  await spendAllowance(`artwork-mb:${ip}`, incoming / 1048576, IP_MB_PER_DAY, 86400);
   // the files are front first, then back: a millisecond apart so they always list in that order
   const at = Date.now();
   const rows = await db.insert(af).values(files.map((f, i) => ({

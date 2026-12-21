@@ -15,7 +15,7 @@ function OneTime({ value, who }: { value: string; who: string }) {
   return (
     <div role="status" className="rounded-xl border-2 border-ink bg-yellow p-4">
       <p className="font-extrabold">One-time password for {who}</p>
-      <p className="meta">Share it privately. It is shown only now; they should change it after logging in (their name → Change password).</p>
+      <p className="meta">Share it privately. It is shown only now, and they must choose their own password the first time they log in.</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <code className="rounded-lg border-2 border-ink bg-white px-3 py-1.5 text-[16px] font-bold">{value}</code>
         <button type="button" className="btn btn-outline !py-2" onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}>
@@ -76,12 +76,12 @@ export function AdminRow({ user, roles, me, meSuper }: { user: User; roles: Role
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn btn-ink !py-2" disabled={!dirty || pending} onClick={() => run(() => updateAdminUser(user.id, v))}>Save</button>
-        {user.id !== me && (
+        {user.id !== me && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new one-time password.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
+            onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new one-time password, which they must change when they next log in.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
             Reset password</button>
         )}
-        {user.id !== me && user.twoFactor && (meSuper || !user.isSuperadmin) && (
+        {user.id !== me && user.twoFactor && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
             onClick={() => { if (confirm(`Switch off two-step login for ${user.email}? Do this only if they lost their phone. They are logged out everywhere and can set it up again under Your account.`)) run(() => resetAdminTwoFactor(user.id), "Two-step login switched off."); }}>
             Reset two-step login</button>

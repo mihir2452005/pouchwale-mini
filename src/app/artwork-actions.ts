@@ -1,8 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { bridged } from "@/server/bridge";
-import { fromV1 } from "@/server/v1-client";
+import { shopAction } from "@/server/v1-client";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
@@ -85,13 +84,13 @@ async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, l
 }
 
 export async function getArtworkState(code: unknown, pass: unknown) {
-  return bridged() ? fromV1("getArtworkState", [code, pass], getArtworkStateHere, async () => ({ ok: false as const, error: await message("artworkLoadFailed") })) : getArtworkStateHere(code, pass);
+  return shopAction("getArtworkState", [code, pass], getArtworkStateHere, async () => ({ ok: false as const, error: await message("artworkLoadFailed") }));
 }
 
 export async function startArtworkUpload(input: unknown) {
-  return bridged() ? fromV1("startArtworkUpload", [input], startArtworkUploadHere, async () => ({ ok: false as const, error: await message("artworkFailed") })) : startArtworkUploadHere(input);
+  return shopAction("startArtworkUpload", [input], startArtworkUploadHere, async () => ({ ok: false as const, error: await message("artworkFailed") }));
 }
 
 export async function finishArtworkUpload(input: unknown) {
-  return bridged() ? fromV1("finishArtworkUpload", [input], finishArtworkUploadHere, async () => ({ ok: false as const, error: await message("artworkFailed") })) : finishArtworkUploadHere(input);
+  return shopAction("finishArtworkUpload", [input], finishArtworkUploadHere, async () => ({ ok: false as const, error: await message("artworkFailed") }));
 }

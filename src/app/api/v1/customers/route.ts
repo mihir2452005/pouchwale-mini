@@ -2,7 +2,7 @@ import { listCustomers, listParamsFrom } from "@/server/queries";
 import { json, paging, requireRead, resolveCaller, route } from "@/server/http";
 
 /**
- * GET /api/v1/customers — customers with their order count and spend. Needs customers:read.
+ * GET /api/v1/customers — customers with their order count and spend. Needs customers:read. Staff notes are left out.
  * Filters: ?q (name, mobile, email) ?status=ordered|enquiry_only ?from ?to ?sort=recent|spent|orders ?limit ?offset.
  */
 export const GET = route(async req => {
@@ -16,7 +16,7 @@ export const GET = route(async req => {
     sort: sort === "spent" || sort === "orders" ? sort : "recent",
   });
   return json({
-    data: rows.map(r => ({ ...r.customer, orders: r.orders, spentPaise: r.spent, lastOrderAt: r.lastOrderAt, enquiries: r.enquiries })),
+    data: rows.map(({ customer: { notes: _n, ...customer }, ...r }) => ({ ...customer, orders: r.orders, spentPaise: r.spent, lastOrderAt: r.lastOrderAt, enquiries: r.enquiries })),
     meta: { total, limit, offset },
   });
 });

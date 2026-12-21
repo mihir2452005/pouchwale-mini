@@ -39,6 +39,8 @@ export const adminUsers = pgTable("admin_users", {
   totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
   /** The last 30-second code step used, so the same code can't log in twice. */
   totpLastStep: bigint("totp_last_step", { mode: "number" }),
+  /** A starting or reset password, shown to another admin: it must be changed before anything else. */
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   createdAt: created(),
   updatedAt: updated(),
 }, t => [uniqueIndex("admin_users_email_uq").on(sql`lower(${t.email})`), index("admin_users_role_idx").on(t.roleId)]);
@@ -49,6 +51,8 @@ export const adminSessions = pgTable("admin_sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   ip: text("ip"),
   userAgent: text("user_agent"),
+  /** Last request with this session (updated every few minutes); 12 hours without use ends it. */
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   createdAt: created(),
 }, t => [index("admin_sessions_admin_idx").on(t.adminId), index("admin_sessions_expires_idx").on(t.expiresAt)]);
 
@@ -61,6 +65,8 @@ export const apiKeys = pgTable("api_keys", {
   createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  /** After this the key stops working (keys are made for 90 days at most). */
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
   createdAt: created(),
 });
 

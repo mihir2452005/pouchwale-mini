@@ -1,6 +1,8 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { bridgeUrl, sealRequest, type Visitor } from "./bridge";
+import { bridgeContext, bridged, bridgeUrl, sealRequest, type Visitor } from "./bridge";
+import { blockedFor2fa, getAdmin } from "./auth";
+import { hasDatabase } from "./db";
 import { clientIpFrom } from "./client-ip";
 import { CUSTOMER_COOKIE, CUSTOMER_COOKIE_OPTIONS } from "./customer";
 import { log } from "./errors";
@@ -102,4 +104,32 @@ export async function fromV1<F extends (...args: any[]) => Promise<unknown>>(
     log("error", "bridge unavailable", { action, err: String(err) });
     return fallback();
   }
+}
+
+/**
+ * v1 on the internet is not a second public shop (see src/proxy.ts): its shop actions run only for calls that came
+ * through the sealed bridge, or for a signed-in admin trying the shop there. The proxy's redirect only looks for an
+ * admin cookie's name; this is the check that counts.
+ */
+export async function shopClosedHere() {
+  if (process.env.NODE_ENV !== "production" || !hasDatabase() || process.env.V1_PUBLIC_SHOP === "true") return false;
+  if (!process.env.LIVE_SITE_URL?.trim()) return false;
+  if (bridgeContext()) return false;
+  const admin = await getAdmin();
+  return !admin || blockedFor2fa(admin);
+}
+
+/**
+ * A shop action: on the live website it runs on v1 over the bridge; on v1 it runs here, unless v1's shop is closed
+ * to this caller. Either way a failure gets `fallback`, the action's usual "try again" answer.
+ */
+export async function shopAction<F extends (...args: any[]) => Promise<unknown>>(
+  action: BridgeAction, args: Parameters<F>, local: F, fallback: () => Promise<Awaited<ReturnType<F>>> | Awaited<ReturnType<F>>,
+): Promise<Awaited<ReturnType<F>>> {
+  if (bridged()) return fromV1(action, args, local, fallback);
+  if (await shopClosedHere()) {
+    log("warn", "shop action refused on v1: not from the live website", { action });
+    return fallback();
+  }
+  return local(...args) as Promise<Awaited<ReturnType<F>>>;
 }

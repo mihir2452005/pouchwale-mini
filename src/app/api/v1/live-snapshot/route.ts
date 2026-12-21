@@ -10,5 +10,6 @@ import { json, route } from "@/server/http";
 export const GET = route(async () => {
   await connection();
   const snap = hasDatabase() ? await readLiveSnapshot() : EMPTY_SNAPSHOT;
-  return json(snap, { headers: { "cache-control": "no-store" } });
+  // who published stays in the admin panel: a public answer shouldn't name a team member to phish
+  return json({ ...snap, publishedBy: null }, { headers: { "cache-control": "no-store" } });
 });

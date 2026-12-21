@@ -101,7 +101,10 @@ export async function login(_: unknown, form: FormData): Promise<LoginResult> {
   const { ip } = await clientInfo();
   try {
     await rateLimit(`login:ip:${ip}`, 20, 600);
-    await rateLimit(`login:email:${sha256(email)}`, 8, 600);
+    // per email and IP: a stranger who knows an admin's email can't lock that admin out from elsewhere;
+    // per email alone (higher): password guessing spread over many IPs still stops
+    await rateLimit(`login:ip-email:${sha256(`${ip}|${email}`)}`, 8, 600);
+    await rateLimit(`login:email:${sha256(email)}`, 40, 600);
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 
   const [user] = await getDb().select().from(schema.adminUsers).where(sql`lower(${schema.adminUsers.email}) = ${email}`).limit(1);
@@ -137,7 +140,8 @@ export async function changeOwnPassword(_: unknown, form: FormData): Promise<Res
       .refine(x => x.password === x.confirm, "The two new passwords don't match.").parse(Object.fromEntries(form));
     const [me] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, admin.id));
     if (!(await verifyPassword(v.current, me.passwordHash))) throw badRequest("Your current password is not right.");
-    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(v.password), updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
+    if (await verifyPassword(v.password, me.passwordHash)) throw badRequest("Choose a new password, not the one you have now.");
+    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(v.password), mustChangePassword: false, updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
     // sign out every other device
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, admin.id));
     await createSession(admin.id);
@@ -157,6 +161,8 @@ async function myTotp(adminId: string) {
 /** Step 1: a new secret for the admin's authenticator app (not switched on until a code from it is confirmed). */
 export async function startTwoFactor(): Promise<Result<{ secret: string; uri: string }>> {
   return act(null, async admin => {
+    // a starting or reset password was seen by someone else: whoever holds it mustn't be able to tie the account to their phone
+    if (admin.mustChangePassword) throw forbidden("Choose your own password first.");
     if ((await myTotp(admin.id))?.enabledAt) throw badRequest("Two-step login is already on.");
     const secret = newTotpSecret();
     await getDb().update(schema.adminUsers).set({ totpSecret: encryptSecret(secret), totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() })
@@ -168,6 +174,7 @@ export async function startTwoFactor(): Promise<Result<{ secret: string; uri: st
 /** Step 2: a code from the app proves it is set up; two-step login is on, and other devices are logged out. */
 export async function confirmTwoFactor(code: unknown): Promise<Result> {
   return act(null, async admin => {
+    if (admin.mustChangePassword) throw forbidden("Choose your own password first.");
     await rateLimit(`totp:${admin.id}`, 10, 600);
     const me = await myTotp(admin.id);
     if (me?.enabledAt) throw badRequest("Two-step login is already on.");
@@ -203,7 +210,8 @@ export async function resetAdminTwoFactor(id: string): Promise<Result> {
     const [user] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
     if (!user) throw notFound();
     if (user.id === admin.id) throw badRequest("Change your own two-step login under Your account.");
-    if (user.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can reset a superadmin's two-step login.");
+    // a reset plus a password reset is a way to sign in as someone: superadmins only, who can do everything anyway
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can reset someone's two-step login.");
     await assertCanGiveRole(admin, user.roleId);
     await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
@@ -716,7 +724,7 @@ export async function createAdminUser(data: unknown): Promise<Result<{ password:
     // a one-time password the new admin changes after logging in
     const password = randomToken(9);
     try {
-      await getDb().insert(schema.adminUsers).values({ ...v, passwordHash: await hashPassword(password) });
+      await getDb().insert(schema.adminUsers).values({ ...v, passwordHash: await hashPassword(password), mustChangePassword: true });
     } catch (e) {
       if (String(e).includes("admin_users_email_uq")) throw conflict("An admin with that email already exists.");
       throw e;
@@ -752,11 +760,12 @@ export async function resetAdminPassword(id: string): Promise<Result<{ password:
   return act("users.manage", async admin => {
     const [user] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
     if (!user) throw notFound();
-    if (user.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can reset a superadmin's password.");
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can reset someone's password.");
+    if (user.id === admin.id) throw badRequest("Change your own password under Your account.");
     // resetting a password means being able to log in as that admin: only for admins who can't do more than you
     await assertCanGiveRole(admin, user.roleId);
     const password = randomToken(9);
-    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(password), updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
+    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(password), mustChangePassword: true, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
     await audit(admin, "admin.password_reset", user.email);
     return { password };
@@ -801,6 +810,9 @@ export async function deleteRole(id: string): Promise<Result> {
 
 /* ---------- API keys (read-only) ---------- */
 
+/** A key works this long; then a new one is made (and anyone who left the team loses access by then at the latest). */
+const API_KEY_DAYS = 90;
+
 export async function createApiKey(data: unknown): Promise<Result<{ key: string }>> {
   return act("apikeys.manage", async admin => {
     const v = z.object({
@@ -811,7 +823,8 @@ export async function createApiKey(data: unknown): Promise<Result<{ key: string 
     const beyond = v.scopes.filter(s => { const need = SCOPE_NEEDS[s as ApiScope]; return need && !admin.isSuperadmin && !admin.permissions.includes(need); });
     if (beyond.length) throw forbidden(`You can't give a key access you don't have yourself (${beyond.join(", ")}).`);
     const key = `pwk_${randomToken(24)}`;
-    await getDb().insert(schema.apiKeys).values({ name: v.name, prefix: key.slice(0, 10), keyHash: sha256(key), scopes: v.scopes, createdBy: admin.id });
+    const expiresAt = new Date(Date.now() + API_KEY_DAYS * 864e5);
+    await getDb().insert(schema.apiKeys).values({ name: v.name, prefix: key.slice(0, 10), keyHash: sha256(key), scopes: v.scopes, createdBy: admin.id, expiresAt });
     await audit(admin, "apikey.create", v.name, undefined, { scopes: v.scopes });
     return { key };
   });

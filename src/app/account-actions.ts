@@ -1,8 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { bridged } from "@/server/bridge";
-import { fromV1 } from "@/server/v1-client";
+import { shopAction } from "@/server/v1-client";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
@@ -106,13 +105,13 @@ async function confirmExtraPaymentHere(input: unknown) {
 }
 
 export async function customerLogin(mobile: unknown, proof: unknown) {
-  return bridged() ? fromV1("customerLogin", [mobile, proof], customerLoginHere, async () => ({ ok: false as const, error: await message("somethingWrong") })) : customerLoginHere(mobile, proof);
+  return shopAction("customerLogin", [mobile, proof], customerLoginHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
 }
 
 export async function startExtraPayment(code: unknown) {
-  return bridged() ? fromV1("startExtraPayment", [code], startExtraPaymentHere, async () => ({ ok: false as const, error: await message("payStartFailed") })) : startExtraPaymentHere(code);
+  return shopAction("startExtraPayment", [code], startExtraPaymentHere, async () => ({ ok: false as const, error: await message("payStartFailed") }));
 }
 
 export async function confirmExtraPayment(input: unknown) {
-  return bridged() ? fromV1("confirmExtraPayment", [input], confirmExtraPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }) })) : confirmExtraPaymentHere(input);
+  return shopAction("confirmExtraPayment", [input], confirmExtraPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }) }));
 }

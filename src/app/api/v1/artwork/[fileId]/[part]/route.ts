@@ -5,7 +5,7 @@ import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { PART_BYTES, savePart } from "@/server/artwork";
 import { BRIDGE_HEADERS, bridged, openRequest, runBridged } from "@/server/bridge";
-import { forwardArtworkPart } from "@/server/v1-client";
+import { forwardArtworkPart, shopClosedHere } from "@/server/v1-client";
 
 /**
  * PUT /api/v1/artwork/:fileId/:part — one piece (up to 4 MB) of an artwork file the customer is sending.
@@ -37,6 +37,8 @@ export const PUT = route<{ params: Promise<{ fileId: string; part: string }> }>(
     });
   }
 
+  // v1's shop is closed to visitors who didn't come through the live website
+  if (await shopClosedHere()) throw notFound();
   if (Number(req.headers.get("content-length")) > PART_BYTES) throw badRequest("Each piece is at most 4 MB.");
   const body = Buffer.from(await req.arrayBuffer());
   await receive(fileId, part, req.headers.get("x-order") ?? "", req.headers.get("x-artwork-pass"), body);

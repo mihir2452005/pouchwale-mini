@@ -1,8 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { bridged } from "@/server/bridge";
-import { fromV1 } from "@/server/v1-client";
+import { shopAction } from "@/server/v1-client";
 import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
 import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
@@ -189,13 +188,13 @@ async function trackOrderHere(input: unknown) {
 }
 
 export async function placeOrder(input: unknown) {
-  return bridged() ? fromV1("placeOrder", [input], placeOrderHere, async () => ({ ok: false as const, error: await message("orderFailed") })) : placeOrderHere(input);
+  return shopAction("placeOrder", [input], placeOrderHere, async () => ({ ok: false as const, error: await message("orderFailed") }));
 }
 
 export async function confirmPayment(input: unknown) {
-  return bridged() ? fromV1("confirmPayment", [input], confirmPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }), paidPending: true as const })) : confirmPaymentHere(input);
+  return shopAction("confirmPayment", [input], confirmPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { code?: unknown } | null)?.code ?? "") }), paidPending: true as const }));
 }
 
 export async function trackOrder(input: unknown) {
-  return bridged() ? fromV1("trackOrder", [input], trackOrderHere, async () => (null)) : trackOrderHere(input);
+  return shopAction("trackOrder", [input], trackOrderHere, async () => (null));
 }

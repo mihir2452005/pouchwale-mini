@@ -12,12 +12,16 @@ import { ALL_PERMISSIONS, isPermission, type Permission } from "./permissions";
 
 export const ADMIN_COOKIE = "pwm_admin";
 const SESSION_DAYS = 7;
+/** a session unused this long ends, even inside its 7 days */
+const IDLE_HOURS = 12;
 
 export type Admin = {
   id: string; email: string; name: string; isSuperadmin: boolean;
   roleId: string | null; roleName: string | null; permissions: Permission[];
   /** two-step login (an authenticator app code) is switched on for this admin */
   twoFactor: boolean;
+  /** signed in with a starting or reset password that someone else saw: must choose their own first */
+  mustChangePassword: boolean;
 };
 
 /**
@@ -25,7 +29,13 @@ export type Admin = {
  * "Your account" (to set it up), change their password and log out.
  */
 export const twoFactorRequired = () => process.env.ADMIN_REQUIRE_2FA === "true";
-export const blockedFor2fa = (admin: Admin) => twoFactorRequired() && !admin.twoFactor;
+/**
+ * Not allowed past "Your account" yet: a starting or reset password still to change, or two-step login still to
+ * switch on while it is required.
+ */
+export const blockedFor2fa = (admin: Admin) => admin.mustChangePassword || (twoFactorRequired() && !admin.twoFactor);
+/** Where an admin who is blocked is sent, and why. */
+const setupPage = (admin: Admin) => admin.mustChangePassword ? "/admin/account?password=1" : "/admin/account?setup2fa=1";
 
 export async function clientInfo() {
   // a call bridged from the live website: the visitor's details came with it (see bridge.ts)
@@ -62,18 +72,27 @@ export async function adminFromToken(token: string | undefined): Promise<Admin |
   if (!token) return null;
   const db = getDb();
   const [row] = await db
-    .select({ u: schema.adminUsers, role: schema.roles })
+    .select({ u: schema.adminUsers, role: schema.roles, s: schema.adminSessions })
     .from(schema.adminSessions)
     .innerJoin(schema.adminUsers, eq(schema.adminUsers.id, schema.adminSessions.adminId))
     .leftJoin(schema.roles, eq(schema.roles.id, schema.adminUsers.roleId))
-    .where(and(eq(schema.adminSessions.tokenHash, sha256(token)), gt(schema.adminSessions.expiresAt, sql`now()`))) // the database's clock: no Date read while a page is pre-rendered
+    .where(and(
+      eq(schema.adminSessions.tokenHash, sha256(token)),
+      gt(schema.adminSessions.expiresAt, sql`now()`), // the database's clock: no Date read while a page is pre-rendered
+      sql`coalesce(${schema.adminSessions.lastSeenAt}, ${schema.adminSessions.createdAt}) > now() - make_interval(hours => ${IDLE_HOURS})`,
+    ))
     .limit(1);
   if (!row || !row.u.enabled) return null;
+  // in use: keep it alive (written at most every 5 minutes)
+  await db.update(schema.adminSessions).set({ lastSeenAt: sql`now()` })
+    .where(and(eq(schema.adminSessions.tokenHash, row.s.tokenHash),
+      sql`coalesce(${schema.adminSessions.lastSeenAt}, ${schema.adminSessions.createdAt}) < now() - interval '5 minutes'`));
   const permissions = row.u.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
   return {
     id: row.u.id, email: row.u.email, name: row.u.name, isSuperadmin: row.u.isSuperadmin,
     roleId: row.u.roleId, roleName: row.u.isSuperadmin ? "Superadmin" : row.role?.name ?? null, permissions,
     twoFactor: Boolean(row.u.totpEnabledAt),
+    mustChangePassword: row.u.mustChangePassword,
   };
 }
 
@@ -86,7 +105,7 @@ export const can = (admin: Admin | null, perm: Permission) => Boolean(admin?.per
 export async function requireAdminPage(perm?: Permission, { allowWithout2fa = false } = {}) {
   const admin = await getAdmin();
   if (!admin) redirect("/admin/login");
-  if (!allowWithout2fa && blockedFor2fa(admin)) redirect("/admin/account?setup2fa=1");
+  if (!allowWithout2fa && blockedFor2fa(admin)) redirect(setupPage(admin));
   if (perm && !can(admin, perm)) redirect("/admin?denied=" + encodeURIComponent(perm));
   return admin;
 }
@@ -95,7 +114,9 @@ export async function requireAdminPage(perm?: Permission, { allowWithout2fa = fa
 export async function requireAdminAction(perm?: Permission, { allowWithout2fa = false } = {}) {
   const admin = await getAdmin();
   if (!admin) throw unauthorized();
-  if (!allowWithout2fa && blockedFor2fa(admin)) throw forbidden("Switch on two-step login first (Your account).");
+  if (!allowWithout2fa && blockedFor2fa(admin)) {
+    throw forbidden(admin.mustChangePassword ? "Choose your own password first (Your account)." : "Switch on two-step login first (Your account).");
+  }
   if (perm && !can(admin, perm)) throw forbidden();
   return admin;
 }

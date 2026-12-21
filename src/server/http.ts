@@ -7,7 +7,8 @@ import { getDb, schema } from "./db";
 import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, type Admin } from "./auth";
 import { sha256 } from "./crypto";
 import { AppError, forbidden, log, unauthorized } from "./errors";
-import type { ApiScope, Permission } from "./permissions";
+import { ALL_PERMISSIONS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "./permissions";
+import { clientIpFrom } from "./client-ip";
 
 /**
  * Who is calling an /api/v1 endpoint:
@@ -23,13 +24,26 @@ export async function resolveCaller(req: Request): Promise<Caller> {
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) {
     const key = auth.slice(7).trim();
-    const [row] = await getDb().select().from(schema.apiKeys)
-      .where(and(eq(schema.apiKeys.keyHash, sha256(key)), isNull(schema.apiKeys.revokedAt))).limit(1);
-    if (!row) throw unauthorized("That API key is not valid or has been revoked.");
+    const k = schema.apiKeys, u = schema.adminUsers;
+    const [row] = await getDb().select({ key: k, maker: u, role: schema.roles }).from(k)
+      .leftJoin(u, eq(u.id, k.createdBy))
+      .leftJoin(schema.roles, eq(schema.roles.id, u.roleId))
+      .where(and(eq(k.keyHash, sha256(key)), isNull(k.revokedAt), sql`(${k.expiresAt} is null or ${k.expiresAt} > now())`)).limit(1);
+    // a key is only as good as the admin who made it: gone or disabled, and it stops working
+    if (!row || !row.maker || !row.maker.enabled) throw unauthorized("That API key is not valid, has expired or has been revoked.");
+    // and it reads only what its maker can still see today (a demoted admin's keys shrink with them)
+    const makerPerms = row.maker.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
+    const scopes = (row.key.scopes as ApiScope[]).filter(sc => { const need = SCOPE_NEEDS[sc]; return !need || makerPerms.includes(need); });
     // record use at most once a minute per key
-    await getDb().update(schema.apiKeys).set({ lastUsedAt: new Date() })
-      .where(and(eq(schema.apiKeys.id, row.id), sql`(${schema.apiKeys.lastUsedAt} is null or ${schema.apiKeys.lastUsedAt} < now() - interval '1 minute')`));
-    return { kind: "apikey", keyId: row.id, name: row.name, scopes: row.scopes as ApiScope[] };
+    await getDb().update(k).set({ lastUsedAt: new Date() })
+      .where(and(eq(k.id, row.key.id), sql`(${k.lastUsedAt} is null or ${k.lastUsedAt} < now() - interval '1 minute')`));
+    // every read with a key is written down: which key, what, from where
+    const url = new URL(req.url);
+    await getDb().insert(schema.auditLog).values({
+      actorId: row.maker.id, actorEmail: row.maker.email, action: "apikey.read", target: `${url.pathname}${url.search}`.slice(0, 300),
+      after: { key: row.key.name, prefix: row.key.prefix, ip: clientIpFrom(req.headers) },
+    });
+    return { kind: "apikey", keyId: row.key.id, name: row.key.name, scopes };
   }
   const admin = await adminFromToken((await cookies()).get(ADMIN_COOKIE)?.value);
   // an admin who still has to switch on required two-step login gets no API access with their cookie

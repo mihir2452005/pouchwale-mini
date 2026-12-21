@@ -14,14 +14,25 @@ export default async function AccountPage() {
   return (
     <>
       <PageHeader eyebrow="You" title={admin.name} intro={`${admin.email} · ${admin.isSuperadmin ? "Superadmin" : admin.roleName ?? "No role"}`} />
-      {required && !admin.twoFactor && (
+      {admin.mustChangePassword && (
+        <p role="alert" className="mb-6 rounded-xl border-2 border-ink bg-yellow px-4 py-3 font-bold">
+          You signed in with a starting or reset password that someone else has seen. Choose your own password below to use the admin panel.
+        </p>
+      )}
+      {!admin.mustChangePassword && required && !admin.twoFactor && (
         <p role="alert" className="mb-6 rounded-xl border-2 border-ink bg-yellow px-4 py-3 font-bold">
           This site requires two-step login for every admin. Set it up below to use the rest of the admin panel.
         </p>
       )}
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card><h2 className="pw-h4 mb-4">Two-step login</h2><TwoFactorCard on={admin.twoFactor} required={required} /></Card>
-        <Card><h2 className="pw-h4 mb-4">Change password</h2><ChangePasswordForm /></Card>
+        {admin.mustChangePassword ? (
+          <Card><h2 className="pw-h4 mb-4">Choose your password</h2><ChangePasswordForm /></Card>
+        ) : (
+          <>
+            <Card><h2 className="pw-h4 mb-4">Two-step login</h2><TwoFactorCard on={admin.twoFactor} required={required} /></Card>
+            <Card><h2 className="pw-h4 mb-4">Change password</h2><ChangePasswordForm /></Card>
+          </>
+        )}
         <Card>
           <h2 className="pw-h4">What you can do</h2>
           <ul className="mt-4 grid gap-1.5 text-[15px] font-semibold">

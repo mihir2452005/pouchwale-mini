@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { bridged } from "@/server/bridge";
-import { viaV1 } from "@/server/v1-client";
+import { viaV1, shopClosedHere } from "@/server/v1-client";
 import { after } from "next/server";
 import { CALLBACK_TOPICS } from "@/lib/forms";
 import { createLead, trackStep } from "@/server/store";
@@ -100,7 +100,10 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
 }
 
 export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadState> {
-  if (!bridged()) return submitLeadHere(kind, data);
+  if (!bridged()) {
+    if (await shopClosedHere()) return { status: "error", errors: { form: [await message("somethingWrong")] } };
+    return submitLeadHere(kind, data);
+  }
   // the live website: the form goes to v1 as plain fields
   const fields = Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === "string"));
   try {
