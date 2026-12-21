@@ -24,14 +24,14 @@ export default async function AccountPage() {
   const { account: t } = await getContent();
   return (
     <>
-      <section className="border-b-2 border-ink bg-pink">
+      <section data-move="account.page" className="border-b-2 border-ink bg-pink">
         <div className="container-pw pb-8 pt-10 md:pb-12 md:pt-14">
           <p className="chip !bg-yellow">{t.chip}</p>
           <h1 className="pw-mega mt-4 text-white max-sm:!text-[44px]">{t.title}</h1>
           <p className="mt-3 max-w-[60ch] text-[16px] font-bold leading-[1.45] md:mt-5 md:text-[20px]">{t.lead}</p>
         </div>
       </section>
-      <section className="bg-white">
+      <section data-move="account.list" className="bg-white">
         <div className="container-pw min-h-[50vh] pb-24 pt-10 md:pt-14">
           <Suspense fallback={<p className="meta" role="status">…</p>}>
             <Account />

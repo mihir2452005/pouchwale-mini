@@ -10,7 +10,7 @@ export default function Footer() {
   const { brand, legal } = useContent();
   const legalLabel = (doc: string) => ({ privacy: legal.privacyLabel, cookies: legal.cookiesLabel, terms: legal.termsLabel } as Record<string, string>)[doc] ?? doc;
   return (
-    <footer className="border-t-2 border-ink bg-ink text-white">
+    <footer data-move="footer.all" className="border-t-2 border-ink bg-ink text-white">
       <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-8">
         <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-10" /></span>
       </div>

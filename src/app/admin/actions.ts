@@ -19,8 +19,8 @@ import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission }
 import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
-import { CONTENT } from "@/content/registry";
 import { tidyLayout } from "@/content/layout";
+import { TEXT_KEY, setTextAt } from "@/content/textKeys";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
@@ -287,16 +287,18 @@ export async function saveVisualEdits(data: unknown): Promise<Result<{ sections:
     const input = z.object({
       theme: z.record(z.string(), z.string()).optional(),
       layout: z.record(z.string(), z.unknown()).optional(),
-      texts: z.record(z.string().max(80), z.string().max(5000)).optional(),
+      texts: z.record(z.string().regex(TEXT_KEY).max(80), z.string().max(20000)).optional(),
     }).parse(data);
     const changes: Record<string, Record<string, unknown>> = {};
     if (input.theme) changes.theme = input.theme;
     if (input.layout) changes.layout = { elements: tidyLayout(input.layout as never) };
+    // words, by "section.field", "section.lines.3" or "section.items.0.field" (src/content/textKeys.ts)
+    const words = new Map<string, [string, string][]>();
     for (const [key, value] of Object.entries(input.texts ?? {})) {
-      const [section, field, ...rest] = key.split(".");
-      const f = isContentKey(section) && !rest.length ? (CONTENT[section].fields as Record<string, { type: string }>)[field] : undefined;
-      if (!f || (f.type !== "text" && f.type !== "textarea")) throw badRequest("Those words can’t be changed here.");
-      (changes[section] ??= {})[field] = value;
+      const section = key.split(".")[0];
+      if (!isContentKey(section)) throw badRequest("Those words can’t be changed here.");
+      words.set(section, [...(words.get(section) ?? []), [key, value]]);
+      changes[section] ??= {};
     }
     const db = getDb();
     const saved: string[] = [];
@@ -304,7 +306,13 @@ export async function saveVisualEdits(data: unknown): Promise<Result<{ sections:
       if (!isContentKey(section)) continue;
       const [row] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
       const current = mergeContent({ [section]: row?.draft ?? row?.data ?? {} })[section] as Record<string, unknown>;
-      const next = parseSection(section, { ...current, ...patch });
+      let merged: Record<string, unknown> = { ...current, ...patch };
+      for (const [key, value] of words.get(section) ?? []) {
+        const r = setTextAt(merged, key, value);
+        if (!r) throw badRequest("Those words can’t be changed here.");
+        merged = r.values;
+      }
+      const next = parseSection(section, merged);
       if (JSON.stringify({ ...current, ...next }) === JSON.stringify(current)) continue;
       await saveDraft(admin, section, { ...current, ...next }, "content.visual");
       saved.push(section);

@@ -106,7 +106,7 @@ export default function Header() {
   return (
     <header className="loud">
       {/* top bar */}
-      <div className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
+      <div data-move="header.bar" className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
         <div className="container-pw flex h-[76px] items-center gap-6">
           <Link href="/" aria-label={nav.homeLabel} data-move="header.logo" className="hidden shrink-0 min-[860px]:block">
             <Logo onColor className="h-10" tag="text-[14px] px-2.5 py-[4px]" preload />
