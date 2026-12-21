@@ -156,7 +156,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
               <input {...common} defaultValue={undefined} inputMode="numeric" maxLength={6} value={pincode} onChange={e => setPincode(e.target.value.replace(/\D/g, ""))} />
             ) : f.role === "city" ? (
               <>
-                <input {...common} defaultValue={undefined} aria-describedby={[described, `${fid}-pin`].filter(Boolean).join(" ")} aria-busy={pin.finding || undefined}
+                <input {...common} defaultValue={undefined} aria-describedby={[described, pin.note && !err && `${fid}-pin`].filter(Boolean).join(" ") || undefined} aria-busy={pin.finding || undefined}
                   value={city} onChange={e => setCity(e.target.value)} />
                 <CityChoices choices={pin.choices} value={city} label={f.label} onPick={setCity} compact={compact} />
                 {pin.note && !err && (
