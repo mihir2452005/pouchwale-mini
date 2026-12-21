@@ -106,6 +106,13 @@
       "when": 1798310000000,
       "tag": "0014_customer_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798410000000,
+      "tag": "0015_order_email",
+      "breakpoints": true
     }
   ]
 }

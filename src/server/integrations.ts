@@ -30,14 +30,14 @@ type Stored = {
   };
 };
 
-export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork"] as const;
+export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "customerOrder"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
 export type MailProvider = "google" | "resend";
 
 const EMPTY: Stored = {
   otp: { enabled: false, customerKey: "", apiKey: null, phonePrefix: "+91" },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true } },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true } },
 };
 
 /**
@@ -120,7 +120,8 @@ export const IntegrationsInput = z.object({
     apiKey: secretInput,
     // Google shows the app password as "abcd efgh ijkl mnop": the spaces are not part of it
     appPassword: secretInput.transform(v => v?.replace(/\s+/g, "")),
-    notify: z.object({ orders: z.boolean(), sampleKit: z.boolean(), callback: z.boolean(), artwork: z.boolean() }),
+    // customerOrder: the order confirmation email to the customer (not the team)
+    notify: z.object({ orders: z.boolean(), sampleKit: z.boolean(), callback: z.boolean(), artwork: z.boolean(), customerOrder: z.boolean().default(true) }),
     // "Pouchwale Mini <orders@yourdomain.com>" or a bare address
     from: z.string().trim().max(200).refine(v => v === "" || EMAIL_RE.test(v.replace(/^.*<([^>]+)>\s*$/, "$1")), "Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
     to: z.string().trim().max(500).refine(v => v === "" || v.split(",").every(a => EMAIL_RE.test(a.trim())), "Enter the team's email addresses, separated by commas."),
@@ -207,8 +208,9 @@ export async function getEmailConfig({ requireEnabled = true, event }: { require
 
 type MailResult = { ok: true } | { ok: false; httpStatus?: number; message: string };
 
-/** Sends one plain-text email to the team, from the Google Workspace mailbox or with Resend. */
-export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, mail: { subject: string; text: string; replyTo?: string }): Promise<MailResult> {
+/** Sends one plain-text email to the team (or to `mail.to`, e.g. a customer), from the Google Workspace mailbox or with Resend. */
+export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, mail: { subject: string; text: string; replyTo?: string; to?: string[] }): Promise<MailResult> {
+  if (mail.to) cfg = { ...cfg, to: mail.to };
   if (cfg.provider === "google") return sendWithGoogle(cfg, mail);
   // https://resend.com/docs/api-reference/emails/send-email
   const res = await fetch("https://api.resend.com/emails", {

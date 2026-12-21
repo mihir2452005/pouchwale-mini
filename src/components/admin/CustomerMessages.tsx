@@ -6,7 +6,7 @@ import { sendCustomerUpdate } from "@/app/admin/actions";
 import { useSave } from "./useSave";
 import { Status, fmtDateTime } from "./ui";
 
-type Message = { id: string; createdAt: Date | string; event: string; status: string; error: string | null; template: string; params: string[] };
+type Message = { id: string; createdAt: Date | string; event: string; status: string; error: string | null; template: string; params: string[]; channel?: string; to?: string };
 
 /**
  * On the order page: every WhatsApp update sent (or tried) to this customer, with its delivery status, and a way to send
@@ -29,14 +29,14 @@ export function CustomerMessages({ orderId, messages, moments, canSend, enabled,
             <li key={m.id} className="flex gap-3">
               <Status value={m.status} />
               <div className="min-w-0">
-                <p className="text-[14px] font-bold">{label(m.event)} · {fmtDateTime(m.createdAt)}</p>
+                <p className="text-[14px] font-bold">{m.channel === "email" ? `Email to ${m.to}` : label(m.event)} · {fmtDateTime(m.createdAt)}</p>
                 <p className="meta break-words font-mono">{m.template}{m.params.length ? `: ${m.params.join(" | ")}` : ""}</p>
                 {m.error && <p className="meta break-words">{m.error}</p>}
               </div>
             </li>
           ))}
         </ol>
-      ) : <p className="meta">No WhatsApp messages yet.</p>}
+      ) : <p className="meta">No WhatsApp messages or emails yet.</p>}
       {canSend && enabled && (
         <div className="grid gap-2 border-t-2 border-ink pt-4">
           <div className="flex flex-wrap items-end gap-3">
