@@ -85,7 +85,7 @@ async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, l
 }
 
 export async function getArtworkState(code: unknown, pass: unknown) {
-  return bridged() ? fromV1("getArtworkState", [code, pass], getArtworkStateHere, async () => ({ ok: false as const, error: await message("artworkFailed") })) : getArtworkStateHere(code, pass);
+  return bridged() ? fromV1("getArtworkState", [code, pass], getArtworkStateHere, async () => ({ ok: false as const, error: await message("artworkLoadFailed") })) : getArtworkStateHere(code, pass);
 }
 
 export async function startArtworkUpload(input: unknown) {

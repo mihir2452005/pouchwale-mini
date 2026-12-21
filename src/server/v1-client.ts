@@ -37,13 +37,20 @@ async function visitorHeaders() {
  */
 export async function viaV1<T>(action: BridgeAction, args: unknown[], { setCookie = true } = {}): Promise<T> {
   const { url } = bridgeTarget();
-  const res = await fetch(`${url}/api/v1/bridge`, {
+  const send = async () => fetch(`${url}/api/v1/bridge`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(await visitorHeaders()) },
     body: JSON.stringify({ action, args }),
     cache: "no-store",
-    signal: AbortSignal.timeout(30_000), // covers miniOrange and Razorpay calls made by v1
+    // v1 on Render's free plan takes about a minute to wake from sleep; this also covers miniOrange and Razorpay calls
+    signal: AbortSignal.timeout(75_000),
   });
+  let res = await send();
+  // 502/503: Render's front door could not reach v1 (still waking, or restarting), so the action never ran: one more try
+  if (res.status === 502 || res.status === 503) {
+    await new Promise(r => setTimeout(r, 4_000));
+    res = await send();
+  }
   if (!res.ok) {
     log("error", "bridge call failed", { action, httpStatus: res.status });
     throw new Error(`v1 answered ${res.status} to ${action}`);

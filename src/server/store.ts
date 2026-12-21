@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
@@ -36,6 +36,22 @@ export type OrderInput = {
   mobile: string; name: string; address: string; city: string; pincode: string; gst?: string;
   acks: Record<string, boolean>;
 };
+
+/**
+ * The same unpaid order from the same mobile in the last 10 minutes, if there is one. A retry (the customer pressing
+ * Pay again after a slow answer, while the first try was still being saved) gets that order back instead of a second one.
+ */
+export async function findRecentSameOrder(input: OrderInput, paymentStatus: PaymentStatus) {
+  const o = schema.orders;
+  const rows = await getDb().select().from(o)
+    .where(and(eq(o.mobile, input.mobile), eq(o.paymentStatus, paymentStatus), ne(o.status, "cancelled"), gt(o.placedAt, sql`now() - interval '10 minutes'`)))
+    .orderBy(desc(o.placedAt)).limit(5);
+  const key = (items: { product: string; finish: string; size: string; qty: number; variants?: number }[]) =>
+    JSON.stringify(items.map(i => [i.product, i.finish, i.size, i.qty, variantsOf(i as Config)]));
+  const want = key(input.items);
+  return rows.find(r => r.contactName === input.name && r.address === input.address && r.pincode === input.pincode
+    && (r.gstin ?? "") === (input.gst ?? "") && key(r.items) === want) ?? null;
+}
 
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
 export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid") {

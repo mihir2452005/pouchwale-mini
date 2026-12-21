@@ -39,9 +39,10 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
   useEffect(() => {
     if (initial || !pass) return;
     let gone = false;
-    getArtworkState(code, pass).then(r => { if (!gone) { if (r.ok) setState(r.state); else setLoadError(r.error); } }).catch(() => {});
+    getArtworkState(code, pass).then(r => { if (!gone) { if (r.ok) setState(r.state); else setLoadError(r.error); } })
+      .catch(() => { if (!gone) setLoadError(m.artworkLoadFailed); }); // never "Reading your file…" for ever
     return () => { gone = true; };
-  }, [code, pass, initial]);
+  }, [code, pass, initial, m.artworkLoadFailed]);
 
   const box = (children: React.ReactNode, tone = "bg-white") => (
     <section aria-labelledby={`art-${code}`} className={`rounded-[20px] border-[3px] border-ink ${tone} p-5 shadow-pw-lg md:p-8`}>{children}</section>

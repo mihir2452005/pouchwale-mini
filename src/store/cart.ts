@@ -53,7 +53,8 @@ const actions = {
     update(s => ({ items: s.items.filter(i => quantities.includes(i.qty)) }));
   },
   clear: () => update(() => ({ items: [] })),
-  saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders] })),
+  // the same order number again (a retried order the server matched to the first one) replaces its entry
+  saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders.filter(x => x.id !== o.id)] })),
 };
 
 export function useCart() {

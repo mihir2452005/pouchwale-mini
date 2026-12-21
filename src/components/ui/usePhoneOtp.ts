@@ -50,8 +50,13 @@ export function usePhoneOtp() {
     setProof(r.proof);
   });
 
+  /** The server no longer accepts the proof (it is over 2 hours old): back to "Send OTP" for the same number, with `why` shown. */
+  const reverify = (why: string) => {
+    setTicket(null); setProof(null); setCode(""); setWait(0); setError(why);
+  };
+
   return {
-    mobile, setMobile, mobileOk, code, setCode: (v: string) => setCode(v.replace(/\D/g, "").slice(0, 8)),
+    reverify, mobile, setMobile, mobileOk, code, setCode: (v: string) => setCode(v.replace(/\D/g, "").slice(0, 8)),
     sent: ticket !== null, verified: proof !== null, proof, error, pending, wait,
     canVerify: code.length >= 4, send, verify,
   };

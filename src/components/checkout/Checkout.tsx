@@ -75,7 +75,14 @@ export default function Checkout() {
     if (!order) {
       const res = await placeOrder(input).catch(() => null);
       if (!res) return setError(fm.offline);
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) {
+        // the OTP check ran out (over 2 hours): the mobile step opens again with the message, the address stays as typed
+        if ("reverify" in res && res.reverify) {
+          otp.reverify(res.error);
+          return panel.current?.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return setError(res.error);
+      }
       if (res.mode === "demo") return done(res); // payments switched off in the admin: demo order, no money taken
       order = res;
       setStarted({ key, order });
@@ -89,7 +96,13 @@ export default function Checkout() {
     if ("closed" in outcome) return setError(fill(t.payNotFinished, { id: order.id }));
     if ("failed" in outcome) return setError(fill(t.payFailed, { reason: outcome.failed, id: order.id }));
     const confirmed = await confirmPayment({ code: order.id, mobile, ...outcome.paid }).catch(() => null);
-    if (!confirmed) return setError(fill(t.payUnconfirmed, { id: order.id }));
+    // Razorpay says it is paid but our site could not be told (yet): the order is the customer's, so it is saved on this
+    // device and the cart emptied (no paying twice), with the message on the thank-you screen
+    if (!confirmed || (!confirmed.ok && "paidPending" in confirmed && confirmed.paidPending)) {
+      const why = confirmed && !confirmed.ok ? confirmed.error : fill(t.payUnconfirmed, { id: order.id });
+      done(order);
+      return setError(why);
+    }
     if (!confirmed.ok) return setError(confirmed.error);
     done(confirmed);
   });
@@ -141,6 +154,7 @@ export default function Checkout() {
       {placed ? (
         <div className="container-pw pb-24 pt-10 md:pt-14">
           <p className="pw-h2">{t.thanksTitle}</p>
+          {error && <p role="alert" className="mt-4 max-w-[60ch] rounded-xl border-2 border-ink bg-yellow-tint p-4 text-[15px] font-bold">{error}</p>}
           <p className="lead mt-3 max-w-[60ch]">{fill(t.thanksBody)}</p>
           <div className="mt-8"><ArtworkUpload code={placed.id} pass={placed.artworkPass} look={placed.items[0]} /></div>
           <div className="mt-8"><OrderCard order={placed} defaultOpen /></div>
