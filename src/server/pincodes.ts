@@ -47,13 +47,18 @@ export async function findPincode(pin: string): Promise<{ city: string; state: s
   if (!hasDatabase() || !PIN_RE.test(pin)) return null;
   const [row] = await getDb().select({ city: schema.pincodes.city, state: schema.pincodes.state, town: schema.pincodes.town, urban: schema.pincodes.urban })
     .from(schema.pincodes).where(eq(schema.pincodes.pincode, pin)).limit(1);
-  if (!row || row.urban || pin[3] !== "0") return row ?? null;
-  // inside a city even when filed under the next district (700091, Salt Lake, is Kolkata): the city pincodes
-  // sharing its first four digits say which city (lists saved before this rule get it here)
-  const [near] = await getDb().select({ city: schema.pincodes.city, n: sql<number>`count(*)::int` }).from(schema.pincodes)
-    .where(sql`${schema.pincodes.pincode} like ${pin.slice(0, 4) + "%"} and ${schema.pincodes.urban}`)
-    .groupBy(schema.pincodes.city).orderBy(sql`count(*) desc`).limit(1);
-  return near ? { ...row, city: near.city, urban: true } : row;
+  return row ?? null;
+}
+
+/**
+ * For a pincode missing from the list (700098): the city its neighbours belong to, when the list's plain city
+ * pincodes with the same first four digits all say one city. India Post alone can't tell.
+ */
+export async function nearbyCity(pin: string): Promise<string | null> {
+  if (!hasDatabase() || !PIN_RE.test(pin)) return null;
+  const rows = await getDb().selectDistinct({ city: schema.pincodes.city }).from(schema.pincodes)
+    .where(sql`${schema.pincodes.pincode} like ${pin.slice(0, 4) + "%"} and ${schema.pincodes.urban} and ${schema.pincodes.town} is null`).limit(2);
+  return rows.length === 1 ? rows[0].city : null;
 }
 
 /* ---------- the government list ---------- */

@@ -17,13 +17,13 @@ export function tidyName(s: string) {
     .replace(/\(([a-z]{1,3})\)/gi, (_, c: string) => `(${c.toUpperCase()})`);
 }
 
-/** "KADI S.O" → "Kadi", "Piplod (Surat) S.O" → "Piplod", "Mansa SO Gandhi Nagar" → "Mansa", "Ahmedabad G.P.O." → "Ahmedabad" */
+/** "KADI S.O" → "Kadi", "Disa Mukhya Dak Ghar" → "Disa", "Piplod (Surat) S.O" → "Piplod", "Mansa SO Gandhi Nagar" → "Mansa", "Ahmedabad G.P.O." → "Ahmedabad" */
 export function officeTown(name: string) {
   return tidyName(name)
     .replace(/\s*\([^)]*\)\s*/g, " ")
-    .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o)\b\.?.*$/i, "")
-    // post office shorthand after the place name: "Morbi Mdg", "Kolhapur Rs", "Nadiad I.E.", "Palanpur City"
-    .replace(/(\s+(mdg|mdy|rs|r\.s\.?|rly\.?\s?stn|railway station|i\.?\s?e\.?|ind\.?\s?estate|city|cantt\.?|mkt\.?\s?yard|market yard|bazar|bazaar))+$/i, "")
+    .replace(/\s+(g\.?\s?p\.?\s?o|h\.?\s?o|s\.?\s?o|b\.?\s?o|p\.?\s?o|(mukhya|up|upa|shakha)?\s*dak\s*ghar)\b\.?.*$/i, "")
+    // post office shorthand after the place name: "Morbi Mdg", "Kolhapur Rs", "Nadiad I.E." (not "City": Electronics City)
+    .replace(/(\s+(mdg|mdy|rs|r\.s\.?|rly\.?\s?stn|railway station|i\.?\s?e\.?|ind\.?\s?estate|cantt\.?|mkt\.?\s?yard|market yard))+$/i, "")
     .replace(/\s+/g, " ").trim();
 }
 

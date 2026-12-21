@@ -2,7 +2,7 @@
 
 import { bridged } from "@/server/bridge";
 import { fromV1 } from "@/server/v1-client";
-import { findPincode } from "@/server/pincodes";
+import { findPincode, nearbyCity } from "@/server/pincodes";
 import { log } from "@/server/errors";
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
@@ -24,7 +24,7 @@ const answer = (e: Parameters<typeof cityChoices>[0]): PincodeReply => {
 };
 
 /** Backup for pincodes our directory doesn't have yet (or before it is loaded): India Post's public service. */
-async function fromIndiaPost(pin: string): Promise<PincodeReply> {
+async function fromIndiaPost(pin: string, nearby: string | null = null): Promise<PincodeReply> {
   try {
     const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error(`India Post answered ${res.status}`);
@@ -34,8 +34,10 @@ async function fromIndiaPost(pin: string): Promise<PincodeReply> {
     for (const o of offices) tally.add(pin, o.District, o.State, o.Name, o.BranchType, o.DeliveryStatus);
     const [row] = tally.rows();
     if (!row) return { ok: false, reason: "notFound" };
-    // one pincode alone can't be matched to its city's head office: village branch offices mean a town pincode
-    const villages = offices.some(o => /^branch/i.test(o.BranchType ?? "") && !/non/i.test(o.DeliveryStatus ?? ""));
+    // one pincode alone can't be matched to its city's head office: several village branch offices mean a town
+    // pincode; otherwise the city its neighbours in our list belong to, if they agree, with the area as a choice
+    const villages = offices.filter(o => /^branch/i.test(o.BranchType ?? "") && !/non/i.test(o.DeliveryStatus ?? "")).length >= 3;
+    if (nearby && !villages) return answer({ ...row, city: nearby, urban: true });
     return answer({ ...row, urban: row.urban || !villages });
   } catch (err) {
     log("warn", "India Post pincode lookup failed", { err: String(err) });
@@ -48,7 +50,8 @@ async function lookupHere(pin: string): Promise<PincodeReply> {
   // a visitor types a few pincodes at most; a bot walking through all of them is stopped here
   try { await rateLimit(`pincode:${(await clientInfo()).ip}`, 60, 600); } catch { return { ok: false, reason: "offline" }; }
   const own = await findPincode(pin).catch(err => { log("warn", "pincode directory read failed", { err: String(err) }); return null; });
-  return own ? answer(own) : fromIndiaPost(pin);
+  if (own) return answer(own);
+  return fromIndiaPost(pin, await nearbyCity(pin).catch(() => null));
 }
 
 /**
