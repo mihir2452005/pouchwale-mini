@@ -24,7 +24,7 @@ export async function housekeeping() {
       const closed = await tx.execute(sql`
         with stale as (
           update orders set status = 'cancelled', payment_status = 'failed', updated_at = now()
-          where payment_status = 'pending' and status = 'placed' and placed_at < now() - make_interval(hours => ${PENDING_HOURS})
+          where payment_status in ('pending', 'failed') and status = 'placed' and placed_at < now() - make_interval(hours => ${PENDING_HOURS})
           returning id)
         insert into order_events (order_id, status, note) select id, 'cancelled', ${AUTO_CANCEL_NOTE} from stale`);
       const events = await tx.execute(sql`delete from events where created_at < now() - make_interval(days => ${EVENT_DAYS})`);

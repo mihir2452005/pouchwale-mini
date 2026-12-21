@@ -138,7 +138,7 @@ export default function Header() {
           {/* phones: one yellow pill with the menu, the logo, your orders and the cart */}
           <div ref={root} className="relative flex-1 min-[860px]:hidden">
             <div data-move="header.phoneBar" className="grid h-[56px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
-              <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls="site-menu"
+              <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls={open ? "site-menu" : undefined}
                 aria-label={open ? nav.menuClose : nav.menuOpen} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
                 {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}
               </button>

@@ -47,6 +47,8 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   const { describe } = useNames();
   const STAGES = tracking.stages.map(s => ({ title: fill(s.title), body: fill(s.body) }));
   const [open, setOpen] = useState(defaultOpen);
+  // the extra detail (e.g. the artwork upload) stays mounted once opened, so "Hide" never cuts off a file being sent
+  const [shown, setShown] = useState(defaultOpen);
   const [now] = useState(() => Date.now());
   // live status from the server, refreshed whenever the tracker is opened
   const [fetched, setLive] = useState<Tracking | null>(null);
@@ -98,7 +100,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={reorder} className="btn btn-outline"><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> {tracking.reorder}</button>
-          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls={`track-${order.id}`} className="btn btn-ink">
+          <button type="button" onClick={() => { setOpen(o => !o); setShown(true); }} aria-expanded={open} aria-controls={`track-${order.id}`} className="btn btn-ink">
             {open ? tracking.hide : tracking.track}
             <ChevronDown size={16} strokeWidth={2.4} aria-hidden className={`transition-transform duration-300 ease-pw ${open ? "rotate-180" : ""}`} />
           </button>
@@ -182,10 +184,15 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                 {tracking.demoNote && <p className="meta mt-3">{tracking.demoNote}</p>}
               </div>
             </div>
-            {children && <div className="border-t-2 border-ink p-6 md:p-8">{children}</div>}
           </motion.div>
         )}
       </AnimatePresence>
+      {children && shown && (
+        <motion.div initial={defaultOpen ? false : { height: 0, opacity: 0 }} animate={open ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }}
+          transition={{ duration: 0.45, ease: EASE }} className="overflow-hidden" inert={!open}>
+          <div className="border-t-2 border-ink p-6 md:p-8">{children}</div>
+        </motion.div>
+      )}
     </article>
   );
 }

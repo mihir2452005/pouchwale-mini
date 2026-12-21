@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { PRODUCTS, FINISHES, SIZES, MAX_VARIANTS, variantsOf, type Config } from "./catalog";
-import { getPricing, priceKey } from "@/server/site";
+import { pricingForOrder, priceKey } from "@/server/site";
 import { ShopError } from "@/server/messages";
 
 /**
@@ -25,9 +25,15 @@ export type Quote = {
   gstRate: number; isSample: boolean;
 };
 
+/** One line of a cart or order: shipping is charged once per order, so a line carries none. */
+export const withoutShipping = (q: Quote): Quote => ({ ...q, shipping: 0, total: q.total - q.shipping });
+
+/** Shipping for a whole order (Admin → Prices: "Shipping per order"). */
+export const orderShipping = async () => (await pricingForOrder()).shippingPaise;
+
 export async function priceFor(input: unknown): Promise<Quote> {
   const c = ConfigSchema.parse(input) as Config;
-  const p = await getPricing();
+  const p = await pricingForOrder();
   const perPiece = p.perPiece[priceKey(c)];
   if (!p.quantities.includes(c.qty) || !perPiece) throw new ShopError("qtyGone");
   const subtotal = perPiece * c.qty * variantsOf(c); // each variant is a full run of qty pieces

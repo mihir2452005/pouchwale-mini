@@ -5,7 +5,8 @@ import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
-import { fetchLiveSnapshot, isLiveMirror } from "./live";
+import { fetchLiveSnapshot, isLiveMirror, readLiveSnapshot } from "./live";
+import { bridgeContext } from "./bridge";
 import { DEFAULT_DIMS, DEFAULT_RULES, FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type ShopRules, type SizeDims } from "@/lib/catalog";
 import { mergeContent } from "@/content/validate";
 import type { Content } from "@/content/registry";
@@ -22,7 +23,9 @@ export const priceKeysFor = (quantities: readonly number[]) => PRODUCTS.flatMap(
   priceKey({ product: p.id, finish: f.id, size: s.id, qty: q })))));
 export const ALL_PRICE_KEYS = priceKeysFor(QUANTITIES);
 
-export type PricingData = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims; isSample: boolean } & ShopRules;
+export type PricingData = { perPiece: Record<string, number>; gstRate: number; shippingPaise: number; dims: SizeDims; isSample: boolean;
+  /** the database could not be read: the sample list stands in for showing prices, but nothing may be charged from it */
+  unavailable?: true } & ShopRules;
 
 const mm = (label: string, min: number, max: number) =>
   z.number({ error: `Enter the ${label} in mm.` }).int(`The ${label} is a whole number of mm.`).min(min, `The ${label} is at least ${min} mm.`).max(max, `The ${label} is at most ${max} mm.`);
@@ -123,8 +126,8 @@ export async function getPricing(): Promise<PricingData> {
     return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
   } catch (err) {
     log("warn", "pricing: database unavailable, using the sample list", { err: String(err) });
-    cacheLife("minutes");
-    return DEFAULT_PRICING;
+    cacheLife("seconds");
+    return { ...DEFAULT_PRICING, unavailable: true };
   }
 }
 
@@ -133,6 +136,22 @@ export async function getPricing(): Promise<PricingData> {
  * In preview (an admin's draft mode) saved drafts win, so the whole shop can be checked before publishing.
  * Cached, and refreshed the moment an admin publishes; falls back to the built-in wording without a database.
  */
+/**
+ * The price list an order is charged from. A call bridged from the live shop is priced from what the live shop
+ * shows (the last "Publish to live site", or the sample list when nothing was published), so the customer pays
+ * exactly what they saw there, even when Admin → Prices has newer prices that are not published to it yet.
+ */
+export async function pricingForOrder(): Promise<PricingData> {
+  if (hasDatabase() && bridgeContext()) {
+    const parsed = PricingSchema.safeParse((await readLiveSnapshot()).pricing);
+    return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
+  }
+  const p = await getPricing();
+  // never charge from the stand-in list a database hiccup produced
+  if (p.unavailable) throw new Error("pricing: the price list could not be read");
+  return p;
+}
+
 export async function getContent(): Promise<Content> {
   "use cache";
   cacheTag(TAGS.content);

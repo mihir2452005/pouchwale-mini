@@ -151,6 +151,8 @@ const VisitorSchema = z.object({
 /**
  * v1: opens a sealed request from the live website. null when anything is wrong (no secret here, unknown key,
  * stale or future timestamp, changed bytes, a nonce already used): the caller answers 404.
+ * The live website counts on that: a 404 means no action ran, so it may try once more with a fresh seal (v1-client.ts).
+ * Errors from the action itself must go back sealed (reply), never as a plain 404.
  */
 export async function openRequest(req: Request, path: string, maxBytes: number) {
   if (!hasDatabase()) return null;

@@ -81,7 +81,16 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
     if (blocked) return;
     const data = new FormData(e.currentTarget);
     // a failed call to the site (offline, or a page left open across an update) shows the "couldn't reach us" line
-    start(async () => setState(await submitLead(kind, data).catch((): LeadState => ({ status: "error", errors: { form: [fm.offline] } }))));
+    start(async () => {
+      const res = await submitLead(kind, data).catch((): LeadState => ({ status: "error", errors: { form: [fm.offline] } }));
+      // the OTP check expired: back to "Send OTP" for the same number, the reason shown beside it (not twice under the field)
+      if (res.status === "error" && res.reverify) {
+        const { phone, ...rest } = res.errors;
+        otp.reverify(phone?.[0] ?? "");
+        return setState({ status: "error", errors: rest });
+      }
+      setState(res);
+    });
   }
 
   if (state.status === "ok") {
@@ -128,7 +137,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
             ) : f.otp ? (
               <>
                 <div className="flex gap-2">
-                  <input {...common} type="tel" inputMode="numeric" maxLength={10} placeholder={fm.mobilePlaceholder} value={otp.mobile} readOnly={otp.verified}
+                  <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} readOnly={otp.verified}
                     onChange={e => otp.setMobile(e.target.value)} />
                   {!otp.sent && (
                     <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>
@@ -141,10 +150,13 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
                     <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
                   </div>
                 )}
-                <p className={`meta mt-2 ${compact ? "!mt-1.5 text-[12px] leading-[1.35]" : ""}`} aria-live="polite">
-                  {otp.verified ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> {fill(fm.verified, { mobile: otp.mobile })}</span>
-                    : otp.error ? <span className="inline-flex items-center gap-1.5 font-bold text-ink"><CircleAlert size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink-shade" />{otp.error}</span>
-                    : otp.sent ? fill(fm.otpSent, { mobile: otp.mobile }) : fm.otpHint}
+                {/* only the status is announced: the resend countdown ticks every second and stays out of the live region */}
+                <p className={`meta mt-2 ${compact ? "!mt-1.5 text-[12px] leading-[1.35]" : ""}`}>
+                  <span aria-live="polite">
+                    {otp.verified ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> {fill(fm.verified, { mobile: otp.mobile })}</span>
+                      : otp.error ? <span className="inline-flex items-center gap-1.5 font-bold text-ink"><CircleAlert size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink-shade" />{otp.error}</span>
+                      : otp.sent ? fill(fm.otpSent, { mobile: otp.mobile }) : fm.otpHint}
+                  </span>
                   {otp.sent && !otp.verified && (otp.wait > 0
                     ? <span> {fill(fm.resendIn, { n: otp.wait })}</span>
                     : <> <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button></>)}
@@ -153,7 +165,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
                 <input type="hidden" name="otpProof" value={otp.proof ?? ""} />
               </>
             ) : f.role === "pincode" ? (
-              <input {...common} defaultValue={undefined} inputMode="numeric" maxLength={6} value={pincode} onChange={e => setPincode(e.target.value.replace(/\D/g, ""))} />
+              <input {...common} defaultValue={undefined} inputMode="numeric" value={pincode} onChange={e => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
             ) : f.role === "city" ? (
               <>
                 <input {...common} defaultValue={undefined} aria-describedby={[described, pin.note && !err && `${fid}-pin`].filter(Boolean).join(" ") || undefined} aria-busy={pin.finding || undefined}

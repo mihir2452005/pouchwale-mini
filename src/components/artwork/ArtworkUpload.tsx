@@ -34,6 +34,8 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
   const [loadError, setLoadError] = useState("");
   // the design whose files are being picked (null = none open)
   const [active, setActive] = useState<number | null>(null);
+  // a design's files are being sent: the other designs' buttons wait, so the upload can't be closed halfway
+  const [busy, setBusy] = useState(false);
 
   // an order placed from this browser: ask the server how its artwork stands
   useEffect(() => {
@@ -69,7 +71,7 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
     return box(<>
       <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.approvedTitle}</p>
       <p className="mt-3 text-[16px] font-semibold">{fill(t.approvedBody, { date: fmtDay(state.approvedAt) })}</p>
-      <DesignList />
+      {designList()}
     </>);
   }
   if (state.waitingForPayment) return box(<>{heading}<p className="mt-3 max-w-[60ch] text-[16px] font-semibold">{fill(m.artworkNotYet)}</p></>);
@@ -79,7 +81,7 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
     return box(<>
       <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.sentTitle}</p>
       <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.sentBody)}</p>
-      <DesignList />
+      {designList()}
     </>, "bg-yellow-tint");
   }
 
@@ -93,11 +95,15 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
     {heading}
     <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{many ? fill(t.leadMany, { n: designs.length }) : fill(t.lead)}</p>
     {many && left > 0 && <p className="chip mt-4 !bg-orange-tint">{fill(t.left, { left, total: designs.length })}</p>}
-    <DesignList />
+    {designList()}
   </>);
 
-  /** Every design: its files (or that none came yet), with the picker opened under the one being uploaded. */
-  function DesignList() {
+  /**
+   * Every design: its files (or that none came yet), with the picker opened under the one being uploaded.
+   * Called as a plain function, not rendered as <DesignList />: a component declared in here would be a new type on
+   * every render, and React would remount it, wiping the picked files and the upload in progress.
+   */
+  function designList() {
     return (
       <ol className="mt-5 grid gap-4">
         {designs.map(d => {
@@ -112,21 +118,21 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
                   </div>
                   {!d.files.length && !picking && <span className="chip !bg-orange-tint">{t.notYet}</span>}
                   {state!.canUpload && !state!.approvedAt && !picking && (
-                    <button type="button" className="btn btn-outline !py-2 text-[14px]" onClick={() => setActive(d.slot)}>
+                    <button type="button" className="btn btn-outline !py-2 text-[14px]" disabled={busy} onClick={() => setActive(d.slot)}>
                       <Upload size={15} strokeWidth={2.4} aria-hidden /> {d.files.length ? t.replace : t.upload}
                     </button>
                   )}
                 </div>
               )}
-              {d.files.length > 0 && !picking && <Files d={d} />}
+              {d.files.length > 0 && !picking && filesOf(d)}
               {!many && complete && !picking && state!.canUpload && !state!.approvedAt && (
-                <button type="button" className="btn btn-outline mt-5" onClick={() => setActive(d.slot)}><Upload size={16} strokeWidth={2.4} aria-hidden /> {t.replace}</button>
+                <button type="button" className="btn btn-outline mt-5" disabled={busy} onClick={() => setActive(d.slot)}><Upload size={16} strokeWidth={2.4} aria-hidden /> {t.replace}</button>
               )}
               {picking && (
                 <Picker code={code} pass={pass} maxMb={artworkMaxMb} slot={d.slot}
                   look={{ product: d.product as never, finish: d.finish as never, size: d.size as never }}
                   onCancel={d.files.length ? () => setActive(null) : undefined}
-                  onDone={s => { setState(s); setActive(null); }} />
+                  onBusy={setBusy} onDone={s => { setState(s); setActive(null); }} />
               )}
             </li>
           );
@@ -135,7 +141,7 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
     );
   }
 
-  function Files({ d }: { d: ArtworkDesign }) {
+  function filesOf(d: ArtworkDesign) {
     return (
       <div className={many ? "mt-3" : "mt-5"}>
         {d.receivedAt && <p className="eyebrow">{fill(t.received, { date: fmtDay(d.receivedAt) })}</p>}
@@ -155,9 +161,11 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
 }
 
 /** Choosing the files, the 3D preview, and sending them. */
-function Picker({ code, pass, maxMb, slot, look, onDone, onCancel }: {
+function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
   code: string; pass?: string; maxMb: number; slot: number; look?: Look;
   onDone: (s: ArtworkState) => void; onCancel?: () => void;
+  /** told when sending starts and stops (and stops when the picker goes away) */
+  onBusy?: (sending: boolean) => void;
 }) {
   const { artwork: t, messages: m, forms: fm } = useContent();
   const fill = useFill();
@@ -200,8 +208,12 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel }: {
     return () => { alive = false; };
   }, [files, opts]);
 
-  const read = (side: Side, file: File) => {
-    void readArtwork(file).then(a => setFiles(cur => (cur[side]?.file === file ? { ...cur, [side]: { file, art: a } } : cur)));
+  // stored on whichever side holds this file by then (Swap may have moved it while it was being read)
+  const read = (file: File) => {
+    void readArtwork(file).then(a => setFiles(cur => {
+      const side = (["front", "back"] as const).find(s => cur[s]?.file === file);
+      return side ? { ...cur, [side]: { file, art: a } } : cur;
+    }));
   };
   // a file for one side; two files dropped at once go to the front and the back
   const choose = (side: Side, list: FileList | null) => {
@@ -216,10 +228,10 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel }: {
     setOpts(null);
     if (chosen.length === 2) {
       setFiles({ front: { file: chosen[0], art: null }, back: { file: chosen[1], art: null } });
-      read("front", chosen[0]); read("back", chosen[1]);
+      read(chosen[0]); read(chosen[1]);
     } else {
       setFiles(cur => ({ ...cur, [side]: { file: chosen[0], art: null } }));
-      read(side, chosen[0]);
+      read(chosen[0]);
     }
     showBack(chosen.length === 2 ? "front" : side);
   };
@@ -268,6 +280,8 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel }: {
   };
 
   const sending = percent !== null;
+  useEffect(() => { onBusy?.(sending); }, [sending, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
   const sides: [Side, string][] = [["front", t.front], ["back", t.back]];
 
   return (

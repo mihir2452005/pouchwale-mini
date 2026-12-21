@@ -47,8 +47,9 @@ async function Account() {
   let view: Awaited<ReturnType<typeof accountView>> | null = null;
   if (hasDatabase()) view = await accountView();
   else if (bridged()) {
-    // the live website: the orders are on v1 (see src/server/bridge.ts)
-    view = await viaV1<Awaited<ReturnType<typeof accountView>>>("accountView", [], { setCookie: false }).catch(err => {
+    // the live website: the orders are on v1 (see src/server/bridge.ts). At most 20 s, so the page never hangs
+    // while v1 wakes; after that the visitor sees the orders kept in this browser.
+    view = await viaV1<Awaited<ReturnType<typeof accountView>>>("accountView", [], { setCookie: false, timeoutMs: 20_000 }).catch(err => {
       log("error", "bridge unavailable", { action: "accountView", err: String(err) });
       return null;
     });

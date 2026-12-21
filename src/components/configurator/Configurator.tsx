@@ -155,7 +155,7 @@ export default function Configurator() {
           {STEPS.map((s, i) => (
             <li key={s}>
               <button onClick={() => go(i)} aria-current={i === step ? "step" : undefined} aria-label={fill(d.stepLabel, { n: i + 1, name: s })}
-                className="group block w-full pt-2 text-left">
+                className="group -mb-2 block w-full py-2 text-left sm:mb-0 sm:pb-0">
                 <span className={`block h-3 rounded-full border-2 border-ink transition-colors ${i < step ? "bg-ink" : i === step ? "bg-pink" : "bg-white group-hover:bg-pink-tint"}`} />
                 <span className={`mt-2 hidden text-[12px] font-extrabold uppercase tracking-[0.04em] sm:block ${i === step ? "text-ink" : "text-fg2"}`}>{s}</span>
               </button>

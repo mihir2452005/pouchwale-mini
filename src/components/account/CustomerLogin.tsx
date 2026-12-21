@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CircleAlert, Smartphone } from "lucide-react";
 import { useContent, useFill } from "@/content/SiteProvider";
@@ -16,7 +16,6 @@ export default function CustomerLogin({ open }: { open: boolean }) {
   const fill = useFill();
   const router = useRouter();
   const otp = usePhoneOtp();
-  const [error, setError] = useState("");
   const [signing, start] = useTransition();
 
   // the OTP was verified: sign in with its proof, then show the orders
@@ -24,13 +23,14 @@ export default function CustomerLogin({ open }: { open: boolean }) {
     if (!otp.proof) return;
     start(async () => {
       const r = await customerLogin(otp.mobile, otp.proof).catch(() => null);
-      if (!r) return setError(fm.offline);
-      if (!r.ok) return setError(r.error);
+      // not signed in: unlock the form and offer a new OTP, with the reason shown
+      if (!r) return otp.reverify(fm.offline);
+      if (!r.ok) return otp.reverify(r.error);
       router.refresh();
     });
   }, [otp.proof]); // eslint-disable-line react-hooks/exhaustive-deps -- only when a new proof arrives
 
-  const problem = error || otp.error;
+  const problem = otp.error;
 
   return (
     <div className="stamp mx-auto max-w-[560px] p-6 md:p-10">
@@ -48,8 +48,8 @@ export default function CustomerLogin({ open }: { open: boolean }) {
             <span className="field-label">{t.mobileLabel}</span>
             <span className="flex gap-2">
               <span className="field !w-auto shrink-0 font-bold">+91</span>
-              <input className="field tabular-nums" inputMode="numeric" autoComplete="tel-national" placeholder={fm.mobilePlaceholder} maxLength={10}
-                value={otp.mobile} onChange={e => { setError(""); otp.setMobile(e.target.value); }} disabled={otp.verified} autoFocus />
+              <input className="field tabular-nums" inputMode="numeric" autoComplete="tel-national" placeholder={fm.mobilePlaceholder}
+                value={otp.mobile} onChange={e => otp.setMobile(e.target.value)} disabled={otp.verified} autoFocus />
             </span>
           </label>
 
@@ -61,18 +61,22 @@ export default function CustomerLogin({ open }: { open: boolean }) {
                 <span className="field-label">{fm.otpLabel}</span>
                 <span className="flex gap-2">
                   <input className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} placeholder={fm.otpPlaceholder}
-                    value={otp.code} onChange={e => { setError(""); otp.setCode(e.target.value); }} disabled={otp.verified} autoFocus />
+                    value={otp.code} onChange={e => otp.setCode(e.target.value)} disabled={otp.verified} autoFocus />
                   <button className="btn btn-ink shrink-0" disabled={!otp.canVerify || otp.pending || otp.verified || signing}>
                     {otp.pending ? fm.checking : signing ? t.signingIn : fm.verify}
                   </button>
                 </span>
               </label>
-              <p className="meta" aria-live="polite">
-                {otp.verified
-                  ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> {fill(fm.verified, { mobile: otp.mobile })}</span>
-                  : <>{fill(fm.otpSent, { mobile: otp.mobile })}{" "}
-                    {otp.wait > 0 ? fill(fm.resendIn, { n: otp.wait })
-                      : <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button>}</>}
+              {/* only the status is announced: the resend countdown ticks every second and stays out of the live region */}
+              <p className="meta">
+                <span aria-live="polite">
+                  {otp.verified
+                    ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> {fill(fm.verified, { mobile: otp.mobile })}</span>
+                    : fill(fm.otpSent, { mobile: otp.mobile })}
+                </span>
+                {!otp.verified && <>{" "}
+                  {otp.wait > 0 ? fill(fm.resendIn, { n: otp.wait })
+                    : <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button>}</>}
               </p>
             </>
           )}

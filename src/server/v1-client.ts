@@ -32,22 +32,35 @@ async function visitor(): Promise<Visitor> {
   };
 }
 
-/** Sends one sealed message to v1 and opens its sealed answer. Throws when v1 can't be reached or the answer doesn't open. */
+/**
+ * Sends one sealed message to v1 and opens its sealed answer. Throws when v1 can't be reached or the answer doesn't open.
+ * `timeoutMs` is the whole call's budget: a second try only gets what is left of it.
+ */
 async function exchange<T>(method: "POST" | "PUT", path: string, meta: Record<string, unknown>, tail: Buffer | undefined, timeoutMs: number) {
   const v = await visitor();
+  const deadline = Date.now() + timeoutMs;
   const send = async () => {
     // a fresh nonce, timestamp and keys for every attempt
     const msg = sealRequest(method, path, { ...meta, visitor: v }, tail);
     const res = await fetch(`${bridgeUrl()}${path}`, {
-      method, headers: msg.headers, body: new Uint8Array(msg.body), cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
+      method, headers: msg.headers, body: new Uint8Array(msg.body), cache: "no-store",
+      signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
     });
     return { res, msg };
   };
   let { res, msg } = await send();
-  // 502/503: Render's front door could not reach v1 (still waking, or restarting), so the action never ran: one more try
-  if (res.status === 502 || res.status === 503) {
-    await new Promise(r => setTimeout(r, 4_000));
-    ({ res, msg } = await send());
+  // Two answers mean the action never ran, so one more try (freshly sealed) can't run it twice:
+  //  - 404: v1 refused the message before opening the call (see openRequest and the bridge routes). Most often v1 was
+  //    asleep and Render held the request while it woke, so the timestamp was over 60 s old when v1 read it.
+  //  - 502/503: Render's front door could not reach v1 (still waking, or restarting).
+  // The retry only happens if enough of the budget is left for it to be worth it.
+  if (res.status === 404 || res.status === 502 || res.status === 503) {
+    const wait = res.status === 404 ? 0 : 4_000;
+    if (deadline - Date.now() > wait + 5_000) {
+      await res.body?.cancel().catch(() => {});
+      if (wait) await new Promise(r => setTimeout(r, wait));
+      ({ res, msg } = await send());
+    }
   }
   if (res.status !== 200) throw new Error(`v1 answered ${res.status}`);
   // throws if the answer was changed or did not come from a server holding the secret
@@ -57,10 +70,11 @@ async function exchange<T>(method: "POST" | "PUT", path: string, meta: Record<st
 /**
  * Runs a shop action on v1. Throws when v1 can't be reached; the caller answers the visitor with its usual message.
  * `setCookie: false` for page renders, where cookies can't be changed (only Server Functions sign in or out).
+ * `timeoutMs`: the whole call's budget, retries included; page renders pass less so a page never hangs for long.
  */
-export async function viaV1<T>(action: BridgeAction, args: unknown[], { setCookie = true } = {}): Promise<T> {
+export async function viaV1<T>(action: BridgeAction, args: unknown[], { setCookie = true, timeoutMs = 75_000 } = {}): Promise<T> {
   // v1 on Render's free plan takes about a minute to wake from sleep; this also covers miniOrange and Razorpay calls
-  const reply = await exchange<{ result: T; customer?: string }>("POST", "/api/v1/bridge", { call: { action, args } }, undefined, 75_000)
+  const reply = await exchange<{ result: T; customer?: string }>("POST", "/api/v1/bridge", { call: { action, args } }, undefined, timeoutMs)
     .catch(err => { log("error", "bridge call failed", { action, err: String(err) }); throw err; });
   if (reply.status !== 200) {
     log("error", "bridge call failed", { action, httpStatus: reply.status });

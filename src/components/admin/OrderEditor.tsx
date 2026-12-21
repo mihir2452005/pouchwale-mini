@@ -5,20 +5,29 @@ import { updateOrder } from "@/app/admin/actions";
 import { statusLabel } from "./ui";
 import { useSave } from "./useSave";
 
-export function OrderEditor({ id, statuses, initial, canEdit }: {
+/** Statuses with their own button (Cancel order, Approve artwork), which do more than change the status. */
+const OWN_BUTTON = ["cancelled", "artwork_approved"];
+
+export function OrderEditor({ id, statuses, initial, revision, canEdit }: {
   id: string; statuses: readonly string[]; canEdit: boolean;
   initial: { status: string; courier: string; awb: string; internalNotes: string };
+  /** changes whenever the order is saved (status and last update): the form then shows what the server has */
+  revision: string;
 }) {
   const [v, setV] = useState({ ...initial, note: "" });
+  const [seen, setSeen] = useState(revision);
+  // another button on the page (approve, ask for changes, cancel) changed the order: start again from the saved values,
+  // keeping the "Order updated." notice when it was this form that saved
+  if (seen !== revision) { setSeen(revision); setV({ ...initial, note: "" }); }
   const { run, pending, Notice } = useSave();
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }));
 
   return (
-    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); run(() => updateOrder(id, v), "Order updated.", () => setV(s => ({ ...s, note: "" }))); }}>
+    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); run(() => updateOrder(id, { ...v, expectedStatus: initial.status }), "Order updated.", () => setV(s => ({ ...s, note: "" }))); }}>
       <fieldset disabled={!canEdit || pending} className="grid gap-4">
         <label><span className="field-label">Status</span>
           <select className="field capitalize" value={v.status} onChange={set("status")}>
-            {statuses.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
+            {statuses.filter(s => s === initial.status || !OWN_BUTTON.includes(s)).map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
           </select>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">

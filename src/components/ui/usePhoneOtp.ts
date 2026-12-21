@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { requestOtp, verifyOtp } from "@/app/otp-actions";
 import { useContent } from "@/content/SiteProvider";
 
@@ -27,15 +27,27 @@ export function usePhoneOtp() {
   }, [wait]);
 
   const mobileOk = /^[6-9]\d{9}$/.test(mobile);
+  // bumped whenever the number changes: a reply for the old number must not attach its ticket or proof to the new one
+  const round = useRef(0);
 
   const setMobile = (v: string) => {
-    setMobileRaw(v.replace(/\D/g, "").slice(0, 10));
-    setTicket(null); setProof(null); setCode(""); setError("");
+    // a pasted "+91 98765 43210" or "098765 43210": drop the country code or leading 0, then keep 10 digits
+    let d = v.replace(/\D/g, "");
+    if (d.length >= 12 && d.startsWith("91")) d = d.slice(2);
+    while (d.length > 10 && d.startsWith("0")) d = d.slice(1);
+    if (d.length >= 12 && d.startsWith("91")) d = d.slice(2); // "0091 …"
+    d = d.slice(0, 10);
+    if (d === mobile) return; // an extra digit typed past the 10th changes nothing (and keeps the OTP already sent)
+    round.current++;
+    setMobileRaw(d);
+    setTicket(null); setProof(null); setCode(""); setError(""); setWait(0);
   };
 
   const send = () => start(async () => {
+    const mine = round.current;
     setError(""); setCode("");
     const r = await requestOtp(mobile).catch(() => null);
+    if (mine !== round.current) return;
     if (!r) return setError(forms.offline);
     if (!r.ok) return setError(r.error);
     setTicket(r.ticket); setWait(RESEND_AFTER);
@@ -43,15 +55,18 @@ export function usePhoneOtp() {
 
   const verify = () => start(async () => {
     if (!ticket) return;
+    const mine = round.current;
     setError("");
     const r = await verifyOtp(ticket, code).catch(() => null);
+    if (mine !== round.current) return;
     if (!r) return setError(forms.offline);
     if (!r.ok) return setError(r.error);
     setProof(r.proof);
   });
 
-  /** The server no longer accepts the proof (it is over 2 hours old): back to "Send OTP" for the same number, with `why` shown. */
+  /** The server did not accept the proof (expired, or the sign-in failed): back to "Send OTP" for the same number, with `why` shown. */
   const reverify = (why: string) => {
+    round.current++;
     setTicket(null); setProof(null); setCode(""); setWait(0); setError(why);
   };
 

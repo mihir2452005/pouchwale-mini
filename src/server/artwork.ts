@@ -176,6 +176,9 @@ export async function startUpload(code: string, pass: string | null | undefined,
   const af = schema.artworkFiles;
   // pieces of uploads abandoned more than a day ago free their space
   await db.delete(af).where(and(eq(af.complete, false), lt(af.createdAt, sql`now() - interval '1 day'`)));
+  // a new try for this design replaces its own unfinished one (a failed send being retried), so that one stops
+  // counting against the order's space. Only files never finished: sent versions are never touched.
+  await db.delete(af).where(and(eq(af.orderId, order.id), eq(af.slot, slot), eq(af.complete, false), isNull(af.submission)));
   const incoming = files.reduce((a, f) => a + f.size, 0);
   // this order's files so far (sent, or still arriving today), plus these, must fit its share
   const [{ mine }] = await db.select({ mine: sql<string>`coalesce(sum(${af.size}), 0)::bigint` }).from(af)
@@ -255,7 +258,10 @@ export async function finishUpload(code: string, pass: string | null | undefined
     const sent = await tx.selectDistinct({ slot: af.slot }).from(af).where(and(eq(af.orderId, order.id), eq(af.complete, true)));
     const complete = designs.every(d => sent.some(x => x.slot === d.slot));
     const status = complete ? "artwork_pending" : order.status;
-    await tx.update(schema.orders).set({ status, ...(complete ? { artworkFeedback: null } : {}), updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
+    // one design: its new version answers the team's note, so the note goes. Several designs: the note may be about
+    // others still to change, and nothing records which, so it stays until the team approves or writes a new one.
+    const answered = complete && designs.length === 1;
+    await tx.update(schema.orders).set({ status, ...(answered ? { artworkFeedback: null } : {}), updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
     const list = files.map(f => `${f.name} (${mb(f.size)})`).join(", ");
     const which = designs.length > 1 ? ` for variant ${slot} of ${designs.length}` : "";
     const left = designs.length - designs.filter(d => sent.some(x => x.slot === d.slot)).length;

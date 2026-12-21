@@ -286,12 +286,12 @@ export async function publishContent(sections?: string[]): Promise<Result<{ coun
     if (sections?.some(s => !isContentKey(s))) throw notFound("No such section.");
     const db = getDb();
     const where = sections ? and(isNotNull(schema.contentSections.draft), inArray(schema.contentSections.section, sections)) : isNotNull(schema.contentSections.draft);
-    const rows = await db.select().from(schema.contentSections).where(where);
-    for (const r of rows) {
-      await db.update(schema.contentSections).set({ data: r.draft, draft: null, updatedBy: admin.id, updatedAt: new Date() })
-        .where(eq(schema.contentSections.section, r.section));
-      await audit(admin, "content.publish", r.section, r.data, r.draft);
-    }
+    const live = new Map((await db.select().from(schema.contentSections).where(where)).map(r => [r.section, r.data]));
+    // one statement copies each draft as it is at that moment, so a draft saved meanwhile is published, never lost
+    const rows = await db.update(schema.contentSections)
+      .set({ data: sql`${schema.contentSections.draft}`, draft: null, updatedBy: admin.id, updatedAt: new Date() })
+      .where(where).returning();
+    for (const r of rows) await audit(admin, "content.publish", r.section, live.get(r.section), r.data);
     updateTag(TAGS.content);
     return { count: rows.length };
   });
@@ -406,12 +406,21 @@ export async function savePricing(data: unknown): Promise<Result> {
 
 export async function publishPricing(): Promise<Result> {
   return act("catalog.edit", async admin => {
-    const db = getDb();
-    const [draft] = await db.select().from(schema.settings).where(eq(schema.settings.key, "pricing_draft"));
-    if (!draft) throw badRequest("There are no unpublished price changes.");
-    await saveSetting(admin, "pricing", PricingSchema.parse(draft.value));
-    await db.delete(schema.settings).where(eq(schema.settings.key, "pricing_draft"));
-    await audit(admin, "pricing.publish", "pricing", undefined, draft.value);
+    const s = schema.settings;
+    // the draft row stays locked until the live list is saved and the draft removed, so a draft saved meanwhile
+    // waits and is kept as the next draft instead of being deleted unpublished
+    const { before, value } = await getDb().transaction(async tx => {
+      const [draft] = await tx.select().from(s).where(eq(s.key, "pricing_draft")).for("update");
+      if (!draft) throw badRequest("There are no unpublished price changes.");
+      const value = PricingSchema.parse(draft.value);
+      const [before] = await tx.select().from(s).where(eq(s.key, "pricing"));
+      await tx.insert(s).values({ key: "pricing", value, updatedBy: admin.id })
+        .onConflictDoUpdate({ target: s.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+      await tx.delete(s).where(eq(s.key, "pricing_draft"));
+      return { before, value };
+    });
+    await audit(admin, "pricing.update", "pricing", before?.value, value);
+    await audit(admin, "pricing.publish", "pricing", undefined, value);
     updateTag(TAGS.pricing);
     return {};
   });
@@ -578,6 +587,8 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
   return act("orders.update", async admin => {
     const v = z.object({
       status: z.enum(ORDER_STATUSES),
+      // the status the form was opened with: a change made meanwhile (approve, ask for changes, cancel) is never undone
+      expectedStatus: z.enum(ORDER_STATUSES),
       courier: z.string().trim().max(80),
       awb: z.string().trim().max(80),
       internalNotes: z.string().max(5000),
@@ -587,16 +598,21 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
     await db.transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
-      await tx.update(schema.orders).set({ status: v.status, courier: v.courier || null, awb: v.awb || null, internalNotes: v.internalNotes, updatedAt: new Date() })
+      if (before.status !== v.expectedStatus) throw badRequest("This order changed. Reload the page.");
+      // the status changes only when it was picked in the form
+      const status = v.status !== v.expectedStatus ? v.status : before.status;
+      if (status !== before.status && status === "cancelled") throw badRequest("Use Cancel order below to cancel: it also withdraws unpaid payment requests.");
+      if (status !== before.status && status === "artwork_approved") throw badRequest("Use Approve artwork in the Artwork section: it also saves the dispatch date.");
+      await tx.update(schema.orders).set({ status, courier: v.courier || null, awb: v.awb || null, internalNotes: v.internalNotes, updatedAt: new Date() })
         .where(eq(schema.orders.id, id));
-      if (before.status !== v.status || v.note) {
-        await tx.insert(schema.orderEvents).values({ orderId: id, status: v.status, note: v.note ?? "", actorId: admin.id });
+      if (before.status !== status || v.note) {
+        await tx.insert(schema.orderEvents).values({ orderId: id, status, note: v.note ?? "", actorId: admin.id });
       }
       await audit(admin, "order.update", before.code,
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
-        { status: v.status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
+        { status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
       // a new status that has a customer update (Admin → Customer updates) sends it once the change is saved
-      const event = before.status !== v.status ? STATUS_EVENT[v.status] : undefined;
+      const event = before.status !== status ? STATUS_EVENT[status] : undefined;
       if (event) after(() => notifyCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
     });
     return {};

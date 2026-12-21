@@ -45,7 +45,8 @@ export async function getSummary(range: Range) {
     db.execute(sql`select status, count(*)::int as n from orders where placed_at between ${from} and ${to} group by status order by n desc`),
     db.execute(sql`
       select i->>'product' as product, i->>'finish' as finish, i->>'size' as size,
-             count(*)::int as lines, sum((i->>'qty')::int)::bigint as pieces, sum((i->>'total')::bigint)::bigint as revenue
+             count(*)::int as lines, sum(case when coalesce((i->>'perPiece')::numeric, 0) > 0 then round((i->>'subtotal')::numeric / (i->>'perPiece')::numeric)
+                      else (i->>'qty')::bigint * greatest(coalesce((i->>'variants')::int, 1), 1) end)::bigint as pieces, sum((i->>'total')::bigint)::bigint as revenue
       from orders, jsonb_array_elements(items) i
       where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}
       group by 1,2,3 order by revenue desc limit 12`),

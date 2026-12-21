@@ -67,7 +67,8 @@ async function startExtraPaymentHere(code: unknown) {
     const mobile = await getCustomerMobile();
     if (!mobile) return { ok: false as const, error: await message("loginAgain") };
     const found = await findRequestForCustomer(z.string().max(20).parse(code), mobile);
-    if (!found || found.request.status !== "open") return { ok: false as const, error: await message("requestGone") };
+    // a cancelled order takes no more money, even if a request on it was left open
+    if (!found || found.request.status !== "open" || found.order.status === "cancelled") return { ok: false as const, error: await message("requestGone") };
     const pay = await getPaymentConfig();
     if (!pay) return { ok: false as const, error: await message("payOff") };
     const { ip } = await clientInfo();

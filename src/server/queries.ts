@@ -25,7 +25,7 @@ export async function listOrders(p: ListParams = {}) {
   const cond = where.length ? and(...where) : undefined;
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
-    db.select().from(o).where(cond).orderBy(desc(o.placedAt)).limit(page(p).limit).offset(page(p).offset),
+    db.select().from(o).where(cond).orderBy(desc(o.placedAt), desc(o.id)).limit(page(p).limit).offset(page(p).offset),
     db.select({ total: sql<number>`count(*)::int` }).from(o).where(cond),
   ]);
   return { rows, total };
@@ -66,7 +66,7 @@ export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" 
   const order = p.sort === "spent" ? desc(customerStats.spent) : p.sort === "orders" ? desc(customerStats.orders) : desc(c.lastActivityAt);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
-    db.select({ customer: c, ...customerStats }).from(c).where(cond).orderBy(order).limit(page(p).limit).offset(page(p).offset),
+    db.select({ customer: c, ...customerStats }).from(c).where(cond).orderBy(order, desc(c.id)).limit(page(p).limit).offset(page(p).offset),
     db.select({ total: sql<number>`count(*)::int` }).from(c).where(cond),
   ]);
   return { rows, total };
@@ -96,7 +96,7 @@ export async function listLeads(p: ListParams = {}) {
   const cond = where.length ? and(...where) : undefined;
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
-    db.select().from(l).where(cond).orderBy(desc(l.createdAt)).limit(page(p).limit).offset(page(p).offset),
+    db.select().from(l).where(cond).orderBy(desc(l.createdAt), desc(l.id)).limit(page(p).limit).offset(page(p).offset),
     db.select({ total: sql<number>`count(*)::int` }).from(l).where(cond),
   ]);
   return { rows, total };

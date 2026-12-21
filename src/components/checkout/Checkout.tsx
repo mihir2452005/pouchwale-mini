@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Lock, X } from "lucide-react";
-import { confirmPayment, placeOrder } from "@/app/actions";
+import { confirmPayment, placeOrder, quoteCart } from "@/app/actions";
+import { inr } from "@/lib/catalog";
 import { payWithRazorpay } from "./razorpay";
 import { useCart } from "@/store/cart";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
@@ -49,6 +50,16 @@ export default function Checkout() {
   const left = POINTS.filter(p => !acks[p.id]).length;
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  // a new design added after an order: the thank-you screen gives way to a fresh checkout
+  const [hadItems, setHadItems] = useState(items.length > 0);
+  if ((items.length > 0) !== hadItems) {
+    setHadItems(items.length > 0);
+    if (items.length > 0 && placedId) { setPlacedId(null); setError(""); }
+  }
+  // the amount to pay, priced on the server, shown before Razorpay opens (null while it loads or if it failed)
+  const sig = JSON.stringify(items.map(({ product, finish, size, qty, variants }) => [product, finish, size, qty, variants ?? 1]));
+  const [quoted, setQuoted] = useState<{ for: string; total: number | null } | null>(null);
+  const total = quoted?.for === sig ? quoted.total : null;
 
   const gstOk = form.gst === "" || isValidGstin(form.gst);
   // flag a wrong number only once all 15 characters are in
@@ -72,7 +83,7 @@ export default function Checkout() {
 
   const pay = () => start(async () => {
     setError("");
-    const input = { items: items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })), mobile, ...form, email: form.email.trim(), acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined };
+    const input = { items: items.map(({ product, finish, size, qty, variants, artworkName }) => ({ product, finish, size, qty, variants: variants ?? 1, ...(artworkName ? { artworkName } : {}) })), mobile, ...form, email: form.email.trim(), acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined };
     const key = JSON.stringify([input.items, mobile, form]);
     let order = started?.key === key ? started.order : null;
     if (!order) {
@@ -86,7 +97,8 @@ export default function Checkout() {
         }
         return setError(res.error);
       }
-      if (res.mode === "demo") return done(res); // payments switched off in the admin: demo order, no money taken
+      // payments switched off in the admin (demo order, no money taken), or this exact order was already paid
+      if (res.mode !== "razorpay") return done(res);
       order = res;
       setStarted({ key, order });
     }
@@ -118,12 +130,31 @@ export default function Checkout() {
   const [built, setBuilt] = useState(false);
   if (open && !built) setBuilt(true);
   useEffect(() => {
+    if (!open || !items.length) return;
+    let stale = false;
+    quoteCart(items.map(({ product, finish, size, qty, variants }) => ({ product, finish, size, qty, variants: variants ?? 1 })))
+      .then(q => { if (!stale) setQuoted({ for: sig, total: q.lines.every(Boolean) ? q.total : null }); }, () => { if (!stale) setQuoted({ for: sig, total: null }); });
+    return () => { stale = true; };
+    // sig stands for items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, sig]);
+  useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
     lockScroll(true);
     panel.current?.scrollTo(0, 0);
     const f = window.setTimeout(() => panel.current?.focus({ preventScroll: true }), 30);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeCheckout(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return closeCheckout();
+      // keep Tab inside the panel: the page behind it is covered
+      if (e.key !== "Tab" || !panel.current) return;
+      const all = [...panel.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")]
+        .filter(el => el.offsetParent !== null);
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1], at = document.activeElement;
+      if (e.shiftKey && (at === first || at === panel.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (at === last || !panel.current.contains(at))) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener("keydown", onKey);
     return () => {
       clearTimeout(f);
@@ -179,13 +210,14 @@ export default function Checkout() {
           {/* 1. Mobile + OTP */}
           <Panel n={1} title={t.step1} done={verified}>
             {verified ? (
-              <p className="text-[16px] font-semibold">{fill(fm.verified, { mobile })}</p>
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[16px] font-semibold">{fill(fm.verified, { mobile })}
+                <button type="button" className="link-line font-bold" onClick={() => otp.setMobile("")}>{fm.changeNumber}</button></p>
             ) : (
               <>
                 <div className="flex flex-wrap items-end gap-4">
                   <label className="min-w-[220px] flex-1">
                     <span className="field-label">{t.mobileLabel}</span>
-                    <input className="field" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} placeholder={fm.mobilePlaceholder} value={mobile}
+                    <input className="field" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={16} placeholder={fm.mobilePlaceholder} value={mobile}
                       onChange={e => otp.setMobile(e.target.value)} />
                   </label>
                   {!otp.sent && <button type="button" className="btn btn-yellow" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>}
@@ -232,7 +264,7 @@ export default function Checkout() {
                 <textarea className="field min-h-[96px]" autoComplete="street-address" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} /></label>
               {/* pincode first: the city fills itself in from it */}
               <label><span className="field-label">{t.pincodeLabel}</span>
-                <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "") }))} /></label>
+                <input className="field" inputMode="numeric" autoComplete="postal-code" maxLength={12} value={form.pincode} onChange={e => setForm(f => ({ ...f, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) }))} /></label>
               <div>
                 <label><span className="field-label">{t.cityLabel}</span>
                   <input className="field" autoComplete="address-level2" value={form.city} aria-describedby="city-note" aria-busy={pin.finding || undefined}
@@ -281,6 +313,8 @@ export default function Checkout() {
             <h3 className="pw-h3">{t.summaryTitle}</h3>
             <ul className="mt-4 divide-y-2 divide-ink">
               {items.map(i => <li key={i.key} className="py-3 text-[16px] font-bold">{describe(i)}</li>)}
+              {items.length > 0 && <li className="flex items-baseline justify-between gap-4 py-3"><span className="text-[14px] font-bold text-fg2">{t.summaryTotal}</span>
+                <span className="h-display text-[24px] tabular-nums">{total !== null ? inr(total) : "—"}</span></li>}
               {!items.length && <li className="py-3 text-[16px] font-semibold">{t.nothingYet} <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">{t.designAbove}</button></li>}
             </ul>
             <button className="btn btn-pink btn-pop mt-6 w-full" disabled={!canPay || pending} onClick={pay}>

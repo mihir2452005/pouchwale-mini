@@ -31,7 +31,7 @@ export async function listAudit(p: { q?: string; limit: number; offset: number }
   const cond = where.length ? and(...where) : undefined;
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
-    db.select().from(a).where(cond).orderBy(desc(a.createdAt)).limit(p.limit).offset(p.offset),
+    db.select().from(a).where(cond).orderBy(desc(a.createdAt), desc(a.id)).limit(p.limit).offset(p.offset),
     db.select({ total: sql<number>`count(*)::int` }).from(a).where(cond),
   ]);
   return { rows, total };

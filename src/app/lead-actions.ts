@@ -51,7 +51,8 @@ export type LeadKind = keyof typeof SCHEMAS;
 export type LeadState =
   | { status: "idle" }
   | { status: "ok"; ref: string }
-  | { status: "error"; errors: Record<string, string[] | undefined> };
+  /** `reverify`: the OTP proof was not accepted (expired), so the form shows "Send OTP" again for the number */
+  | { status: "error"; errors: Record<string, string[] | undefined>; reverify?: boolean };
 
 /**
  * Server Function behind the enquiry forms (the free sample kit, and the call-back form if it is used again):
@@ -82,11 +83,11 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
   try {
     // the sample kit needs a verified mobile: a signed proof from the OTP check (once OTP is switched on in the admin)
     if (kind === "sampleKit" && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
-      return { status: "error", errors: { phone: [await message("verifyAgain")] } };
+      return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
     // a call-back needs no OTP form, but once OTP is on its number must be checked too
     if (kind === "callback" && (await getOtpConfig()) && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
-      return { status: "error", errors: { phone: [await message("verifyAgain")] } };
+      return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
     const { ip } = await clientInfo();
     await rateLimit(`lead:${ip}`, 5, 600);

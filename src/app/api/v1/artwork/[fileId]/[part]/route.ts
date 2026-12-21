@@ -29,7 +29,12 @@ export const PUT = route<{ params: Promise<{ fileId: string; part: string }> }>(
   const origin = req.headers.get("origin");
   // browsers always send Origin on a PUT; only v1's sealed messages from the live website come without one
   if (!origin && !req.headers.has(BRIDGE_HEADERS.nonce)) throw forbidden();
-  if (origin && new URL(origin).host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) throw forbidden();
+  if (origin) {
+    // "Origin: null" (sandboxed pages, some redirects) or a malformed value is not this site: 403, not a crash
+    let host: string;
+    try { host = new URL(origin).host; } catch { throw forbidden(); }
+    if (host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) throw forbidden();
+  }
   const path = `/api/v1/artwork/${fileId}/${part}`;
   // the live website keeps no files: the piece goes on to v1, sealed (see src/server/bridge.ts)
   if (bridged()) {

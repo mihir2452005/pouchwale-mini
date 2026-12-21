@@ -121,7 +121,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           </Card>
           <Card>
             <h2 className="pw-h4 mb-4">Update</h2>
-            <OrderEditor id={o.id} statuses={ORDER_STATUSES} canEdit={can(admin, "orders.update")}
+            <OrderEditor id={o.id} statuses={ORDER_STATUSES} canEdit={can(admin, "orders.update")} revision={`${o.status}|${o.updatedAt.toISOString()}`}
               initial={{ status: o.status, courier: o.courier ?? "", awb: o.awb ?? "", internalNotes: o.internalNotes ?? "" }} />
           </Card>
           {can(admin, "orders.update") && (

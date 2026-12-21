@@ -4,7 +4,7 @@ import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
 import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
-import { priceFor, ConfigSchema, type Quote } from "@/lib/pricing";
+import { priceFor, ConfigSchema, orderShipping, withoutShipping, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
 import { createOrder, findOrderForPayment, findRecentSameOrder, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
@@ -12,7 +12,7 @@ import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPai
 import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
-import { fieldMessage, message, visitorMessage } from "@/server/messages";
+import { fieldMessage, message, ShopError, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
 import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, limitUncheckedOrder } from "@/server/otp";
 import { artworkPass } from "@/server/artwork";
@@ -32,14 +32,22 @@ export async function getQuote(config: unknown): Promise<Quote> {
 /** Server Function: price a whole cart (re-priced on the server, never trusted from the browser). */
 export async function quoteCart(items: unknown) {
   const parsed = z.array(ConfigSchema).max(20).parse(items);
-  const lines = await Promise.all(parsed.map(c => priceFor(c)));
-  const sum = (k: keyof Quote) => lines.reduce((a, l) => a + (l[k] as number), 0);
+  // shipping is charged once per order (Admin → Prices: "Shipping per order"), so it sits on the cart, not on each line
+  // a design whose size or quantity is no longer sold gets no price (null) instead of failing the whole cart
+  const lines = await Promise.all(parsed.map(c => priceFor(c).then(withoutShipping, (err: unknown) => {
+    if (err instanceof ShopError && err.key === "qtyGone") return null;
+    throw err;
+  })));
+  const priced = lines.filter((l): l is Quote => l !== null);
+  const sum = (k: keyof Quote) => priced.reduce((a, l) => a + (l[k] as number), 0);
+  const shipping = priced.length ? await orderShipping() : 0;
   if (parsed.length > 0) after(() => trackStep("add_to_cart"));
-  return { lines, subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total") };
+  return { lines, subtotal: sum("subtotal"), gst: sum("gst"), shipping, total: sum("total") + shipping };
 }
 
 const CheckoutSchema = z.object({
-  items: z.array(ConfigSchema).min(1).max(20),
+  // the artwork file name the customer gave in the cart travels with its line, so the team sees it on the order
+  items: z.array(ConfigSchema.extend({ artworkName: z.string().trim().max(200).optional() })).min(1).max(20),
   mobile: z.string().regex(/^[6-9]\d{9}$/),
   name: z.string().trim().min(2).max(160),
   address: z.string().trim().min(10).max(600),
@@ -95,6 +103,12 @@ async function placeOrderHere(input: unknown) {
     const pay = await getPaymentConfig();
     // the same order again within 10 minutes (a retry after a slow answer): the first one, not a second
     const again = await findRecentSameOrder(data, pay ? "pending" : "demo_unpaid");
+    // already paid (the page was reloaded after paying, before this device heard back): show that order, never charge twice
+    const paidAlready = pay && !again ? await findRecentSameOrder(data, "paid") : null;
+    if (paidAlready) {
+      return { ok: true as const, mode: "paid" as const, id: paidAlready.code, total: paidAlready.total, placedAt: paidAlready.placedAt.toISOString(),
+        ...(phoneChecked ? { artworkPass: artworkPass(paidAlready.code, paidAlready.mobile) } : {}) };
+    }
     if (!pay && again) {
       // a repeat of an order whose mobile was never checked may come from someone else: no artwork pass for it
       return { ok: true as const, mode: "demo" as const, id: again.code, total: again.total, placedAt: again.placedAt.toISOString(), ...(phoneChecked ? { artworkPass: artworkPass(again.code, again.mobile) } : {}) };

@@ -61,6 +61,11 @@ export async function capturedPayment(cfg: { keyId: string; keySecret: string },
         body: JSON.stringify({ amount: amountPaise, currency: "INR" }), signal: AbortSignal.timeout(15_000),
       });
       if (cap.ok) p = await cap.json() as P;
+      else {
+        // Razorpay may have captured it itself a moment earlier (auto-capture): ask again rather than give up
+        const again = await fetch(`${API}/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(15_000) });
+        if (again.ok) p = await again.json() as P;
+      }
     }
     return p.status === "captured" ? "captured" as const : "unknown" as const;
   } catch (err) {
@@ -107,6 +112,13 @@ export async function markOrderPaid(razorpayOrderId: string, paymentId: string, 
     await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: paidNote });
     return order;
   });
+}
+
+/** The order a Razorpay order id belongs to, if it is ours and not paid yet: what a payment.authorized webhook captures. */
+export async function unpaidOrderFor(razorpayOrderId: string) {
+  const [o] = await getDb().select({ total: schema.orders.total }).from(schema.orders)
+    .where(and(eq(schema.orders.razorpayOrderId, razorpayOrderId), ne(schema.orders.paymentStatus, "paid"))).limit(1);
+  return o ?? null;
 }
 
 /** A payment attempt failed. The customer can still retry on the same Razorpay order, so a later success wins. */

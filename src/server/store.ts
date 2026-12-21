@@ -1,13 +1,13 @@
 import "server-only";
-import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
 import { log } from "./errors";
-import { priceFor } from "@/lib/pricing";
+import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
-import { getContent, getPricing } from "./site";
+import { getContent, pricingForOrder } from "./site";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
@@ -51,29 +51,34 @@ export type OrderInput = {
 export async function findRecentSameOrder(input: OrderInput, paymentStatus: PaymentStatus) {
   const o = schema.orders;
   const rows = await getDb().select().from(o)
-    .where(and(eq(o.mobile, input.mobile), eq(o.paymentStatus, paymentStatus), ne(o.status, "cancelled"), gt(o.placedAt, sql`now() - interval '10 minutes'`)))
+    .where(and(eq(o.mobile, input.mobile),
+      // a payment that failed can be tried again on the same order: that order, not a second one
+      paymentStatus === "pending" ? inArray(o.paymentStatus, ["pending", "failed"]) : eq(o.paymentStatus, paymentStatus), ne(o.status, "cancelled"), gt(o.placedAt, sql`now() - interval '10 minutes'`)))
     .orderBy(desc(o.placedAt)).limit(5);
   const key = (items: { product: string; finish: string; size: string; qty: number; variants?: number }[]) =>
     JSON.stringify(items.map(i => [i.product, i.finish, i.size, i.qty, variantsOf(i as Config)]));
   const want = key(input.items);
-  return rows.find(r => r.contactName === input.name && r.address === input.address && r.pincode === input.pincode
-    && (r.gstin ?? "") === (input.gst ?? "") && key(r.items) === want) ?? null;
+  // every detail the customer can change: a corrected city or email is a new order, not the old one with the typo
+  return rows.find(r => r.contactName === input.name && r.address === input.address && r.pincode === input.pincode && r.city === input.city
+    && (r.gstin ?? "") === (input.gst ?? "") && (r.email ?? "") === (input.email ?? "") && r.whatsappUpdates === (input.whatsapp !== false)
+    && key(r.items) === want) ?? null;
 }
 
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
 export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid", phoneChecked = true) {
   // the item wording the customer saw (Admin → Website content → Pouches, finishes & sizes)
-  const [content, { dims }] = await Promise.all([getContent(), getPricing()]);
+  const [content, { dims, shippingPaise }] = await Promise.all([getContent(), pricingForOrder()]);
   const { describe } = namesFrom(content);
   const lines: OrderItem[] = [];
   for (const it of input.items) {
-    const q = await priceFor(it);
+    const q = withoutShipping(await priceFor(it)); // shipping once per order, below
     lines.push({
       product: it.product, finish: it.finish, size: it.size, qty: it.qty, variants: variantsOf(it), artworkName: it.artworkName ?? null,
       description: describe(it as Config), dims: dims[it.size as Config["size"]], perPiece: q.perPiece, subtotal: q.subtotal, gst: q.gst, shipping: q.shipping, total: q.total,
     });
   }
-  const sum = (k: "subtotal" | "gst" | "shipping" | "total") => lines.reduce((a, l) => a + l[k], 0);
+  const sum = (k: "subtotal" | "gst" | "total") => lines.reduce((a, l) => a + l[k], 0);
+  const shipping = lines.length ? shippingPaise : 0;
 
   return getDb().transaction(async tx => {
     const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", input.email, phoneChecked);
@@ -82,7 +87,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
       const code = shortRef("PWM");
       const inserted = await tx.insert(schema.orders).values({
         code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
-        subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"),
+        subtotal: sum("subtotal"), gst: sum("gst"), shipping, total: sum("total") + shipping,
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
         gstin: input.gst || null, email: input.email || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked,
       }).onConflictDoNothing({ target: schema.orders.code }).returning();

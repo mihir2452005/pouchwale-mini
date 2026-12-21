@@ -1,6 +1,6 @@
 import { after, connection } from "next/server";
 import { getPaymentConfig } from "@/server/integrations";
-import { markOrderFailed, markOrderPaid, webhookSignatureOk } from "@/server/payments";
+import { capturedPayment, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
@@ -13,7 +13,7 @@ type Event = { event?: string; payload?: { payment?: { entity?: PaymentEntity } 
 
 /**
  * POST /api/v1/payments/razorpay/webhook — set this URL in Razorpay → Account & Settings → Webhooks
- * (events: payment.captured, order.paid, payment.failed). Every call must carry X-Razorpay-Signature, an HMAC of the
+ * (events: payment.authorized, payment.captured, order.paid, payment.failed). Every call must carry X-Razorpay-Signature, an HMAC of the
  * raw body with the Webhook Secret saved in Admin → Payments & OTP; anything else is refused.
  * Razorpay may send an event twice or out of order: marking paid only happens once, and a failure never undoes "paid".
  */
@@ -30,6 +30,12 @@ export const POST = route(async req => {
   let evt: Event;
   try { evt = JSON.parse(raw); } catch { return json({ error: { code: "bad_json", message: "Body is not JSON." } }, { status: 400 }); }
   const p = evt.payload?.payment?.entity;
+  if (p?.id && p.order_id && evt.event === "payment.authorized") {
+    // authorized but not captured (the checkout tab closed before confirmPayment ran, and the account captures by
+    // hand): capture it here, for the exact amount of our order, so the money is not refunded by Razorpay later
+    const unpaid = await unpaidOrderFor(p.order_id);
+    if (unpaid && (await capturedPayment(cfg, p.id, p.order_id, unpaid.total)) === "captured") evt.event = "payment.captured";
+  }
   if (p?.id && p.order_id) {
     if (evt.event === "payment.captured" || evt.event === "order.paid") {
       // an order's own payment, or an extra payment an admin asked for (Your orders → Pay)
