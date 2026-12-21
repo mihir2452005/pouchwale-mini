@@ -18,6 +18,8 @@ import { ShopError, type MessageKey } from "./messages";
 
 const TICKET = "otp-ticket", PROOF = "otp-proof";
 const DEMO = "demo";
+/** Real SMS the whole shop may send in an hour (OTP_SENDS_PER_HOUR; default 500). */
+const OTP_SENDS_PER_HOUR = Number(process.env.OTP_SENDS_PER_HOUR) || 500;
 
 /** An OTP problem for the visitor; the wording is in Admin → Website content → Error messages. */
 export class OtpError extends ShopError {
@@ -29,6 +31,11 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
   const cfg = await getOtpConfig();
   if (!cfg) return { ticket: DEMO, demo: true };
+  // a ceiling on real SMS for the whole shop, so a bot cycling through numbers can't run up the SMS bill
+  await rateLimit("otp-send:all", OTP_SENDS_PER_HOUR, 3600).catch(err => {
+    log("error", "OTP: the shop-wide hourly SMS limit was reached", { limit: OTP_SENDS_PER_HOUR });
+    throw err;
+  });
   const r = await sendOtp(cfg, mobile).catch(err => { log("error", "miniOrange send failed", { err: String(err) }); return null; });
   if (!r?.ok || !r.txId) {
     if (r) log("warn", "miniOrange refused to send", { httpStatus: r.httpStatus, message: r.message });

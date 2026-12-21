@@ -70,7 +70,13 @@ async function placeOrderHere(input: unknown) {
   try {
     const { otpProof, ...data } = result.data;
     if (!hasDatabase()) {
-      // the live site (no database yet): the same demo order as before, nothing saved, no money taken
+      // No database and no bridge to v1: nothing can be saved. On the internet that is a misconfiguration
+      // (LIVE_REFRESH_SECRET missing on the live site), so the customer gets an error, never a made-up order number.
+      if (process.env.NODE_ENV === "production") {
+        log("error", "placeOrder: no database and no bridge to v1; order refused (check LIVE_SOURCE_URL and LIVE_REFRESH_SECRET)");
+        return { ok: false as const, error: await message("orderFailed") };
+      }
+      // a developer's computer without a database: a demo order, nothing saved, no money taken
       const quote = await quoteCart(data.items);
       const id = "PWM-" + Math.floor(100000 + Math.random() * 900000);
       return { ok: true as const, mode: "demo" as const, id, total: quote.total, placedAt: new Date().toISOString() };

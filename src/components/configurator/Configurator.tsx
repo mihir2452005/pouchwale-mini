@@ -56,12 +56,21 @@ export default function Configurator() {
   // Price always comes from the server: each line priced there, then added up.
   useEffect(() => {
     const ls = JSON.parse(linesKey) as Config[];
+    // an answer for a design the visitor has already changed is dropped, so a slow reply never shows an old price
+    let stale = false;
     startTransition(async () => {
-      const qs = await Promise.all(ls.map(l => getQuote(l)));
-      const sum = (k: "subtotal" | "gst" | "shipping" | "total") => qs.reduce((a, q) => a + q[k], 0);
-      const pcs = ls.reduce((a, l) => a + l.qty, 0);
-      setQuote({ ...qs[0], subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"), perPiece: Math.round(sum("subtotal") / pcs) });
+      try {
+        const qs = await Promise.all(ls.map(l => getQuote(l)));
+        if (stale) return;
+        const sum = (k: "subtotal" | "gst" | "shipping" | "total") => qs.reduce((a, q) => a + q[k], 0);
+        const pcs = ls.reduce((a, l) => a + l.qty, 0);
+        setQuote({ ...qs[0], subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"), perPiece: Math.round(sum("subtotal") / pcs) });
+      } catch {
+        // offline, a redeploy, or a quantity just taken off sale: no price (Add to cart waits) instead of an error page
+        if (!stale) setQuote(null);
+      }
     });
+    return () => { stale = true; };
   }, [linesKey]);
 
   // Each step turns the pouch to show something different.
