@@ -8,11 +8,12 @@ type View = {
   secretReady: boolean;
   otp: { enabled: boolean; customerKey: string; phonePrefix: string; apiKey: string | null };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
-  email: { enabled: boolean; provider: "google" | "resend"; from: string; to: string; notify: Record<Notify, boolean>; apiKey: string | null; appPassword: string | null };
+  email: { enabled: boolean; provider: "google" | "resend"; from: string; to: string; notify: Record<Notify, boolean>; routes: Record<TeamNotify, string>; apiKey: string | null; appPassword: string | null };
 };
 
 type Notify = "orders" | "sampleKit" | "callback" | "artwork" | "customerOrder";
-const NOTIFY: [Notify, string][] = [
+type TeamNotify = Exclude<Notify, "customerOrder">;
+const NOTIFY: [TeamNotify, string][] = [
   ["orders", "A new order comes in (online orders once they are paid)"],
   ["sampleKit", "Someone asks for a free sample kit"],
   ["callback", "Someone asks for a call back"],
@@ -103,7 +104,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             <div className="grid gap-1">
               <span className="field-label">Webhook URL to add in Razorpay</span>
               <code className="field select-all break-all !text-[13px]">{webhookUrl}</code>
-              <span className="meta">Account &amp; Settings → Webhooks → Add New Webhook. Events: payment.captured, payment.failed, order.paid. Must be your public https address (not localhost).</span>
+              <span className="meta">Account &amp; Settings → Webhooks → Add New Webhook. Events: payment.authorized, payment.captured, payment.failed, order.paid. Must be your public https address (not localhost).</span>
             </div>
           </div>
         </section>
@@ -145,18 +146,26 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
               <span className="meta">{mail.provider === "google" ? "The Google mailbox the app password belongs to. The name before it is optional." : "An address on the domain you verified in Resend."}</span></label>
             <label className="grid gap-1 sm:col-span-2"><span className="field-label">Team email addresses</span>
               <input className="field" autoComplete="off" spellCheck={false} placeholder="sales@pouchwale.com, owner@pouchwale.com" value={mail.to} onChange={e => setMail(m => ({ ...m, to: e.target.value }))} />
-              <span className="meta">Everyone here gets the emails ticked below. Separate several with commas.</span></label>
+              <span className="meta">They get every email ticked below, unless you choose other people for it. Separate several with commas.</span></label>
           </div>
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Email the team when</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {NOTIFY.map(([id, label]) => (
-                <label key={id} className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.notify[id]} onChange={e => setMail(m => ({ ...m, notify: { ...m.notify, [id]: e.target.checked } }))} />
-                  <span>{label}</span>
-                </label>
+                <div key={id} className="grid content-start gap-2">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.notify[id]} onChange={e => setMail(m => ({ ...m, notify: { ...m.notify, [id]: e.target.checked } }))} />
+                    <span>{label}</span>
+                  </label>
+                  {/* who gets this kind: blank means the team addresses above */}
+                  <label className="grid gap-1 pl-6"><span className="sr-only">Send to, for: {label}</span>
+                    <input className="field" autoComplete="off" spellCheck={false} disabled={!mail.notify[id]} placeholder="Send to: the team addresses above"
+                      value={mail.routes[id]} onChange={e => setMail(m => ({ ...m, routes: { ...m.routes, [id]: e.target.value } }))} />
+                  </label>
+                </div>
               ))}
             </div>
+            <span className="meta">Type who gets each kind of email, e.g. orders to the person who handles orders and sample kits to sales. Left blank, it goes to the team addresses.</span>
           </fieldset>
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Email customers</legend>

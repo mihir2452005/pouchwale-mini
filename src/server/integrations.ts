@@ -27,17 +27,23 @@ type Stored = {
   email: {
     enabled: boolean; provider: MailProvider; apiKey: string | null; appPassword: string | null; from: string; to: string;
     notify: Record<MailEvent, boolean>;
+    /** who gets each kind of team email ("a@x.com, b@x.com"); a kind left out goes to `to` */
+    routes: Partial<Record<TeamEvent, string>>;
   };
 };
 
 export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "customerOrder"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
+/** The team emails (customerOrder goes to the customer, not the team). */
+export const TEAM_EVENTS = ["orders", "sampleKit", "callback", "artwork"] as const;
+export type TeamEvent = (typeof TEAM_EVENTS)[number];
+const addressesOf = (list: string | undefined) => (list ?? "").split(",").map(a => a.trim()).filter(Boolean);
 export type MailProvider = "google" | "resend";
 
 const EMPTY: Stored = {
   otp: { enabled: false, customerKey: "", apiKey: null, phonePrefix: "+91" },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true } },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true }, routes: {} },
 };
 
 /**
@@ -70,7 +76,7 @@ async function readStoredNow(): Promise<Stored> {
     await getDb().execute(sql`update settings set value = jsonb_set(value, '{otp,customerKey}', to_jsonb(${sealStored(otp.customerKey!)}::text)) where key = 'integrations'`)
       .catch(err => log("warn", "could not encrypt the saved customer key", { err: String(err) }));
   }
-  return { otp: { ...EMPTY.otp, ...otp, customerKey: openStored(otp.customerKey), phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify } } };
+  return { otp: { ...EMPTY.otp, ...otp, customerKey: openStored(otp.customerKey), phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify }, routes: { ...v.email?.routes } } };
 }
 
 /** Last 4 characters only, so an admin can tell which key is saved. */
@@ -93,6 +99,7 @@ export async function getIntegrationsView() {
     },
     email: {
       enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify,
+      routes: Object.fromEntries(TEAM_EVENTS.map(k => [k, s.email.routes[k] ?? ""])) as Record<TeamEvent, string>,
       apiKey: hint(s.email.apiKey), appPassword: hint(s.email.appPassword),
     },
   };
@@ -101,6 +108,8 @@ export type IntegrationsView = Awaited<ReturnType<typeof getIntegrationsView>>;
 
 const secretInput = z.string().trim().max(200).optional(); // empty = keep the saved one
 const EMAIL_RE = /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/;
+/** "a@x.com, b@x.com", or blank */
+const addressList = (error: string) => z.string().trim().max(500).refine(v => v === "" || v.split(",").every(a => EMAIL_RE.test(a.trim())), error);
 export const IntegrationsInput = z.object({
   otp: z.object({
     enabled: z.boolean(),
@@ -124,7 +133,14 @@ export const IntegrationsInput = z.object({
     notify: z.object({ orders: z.boolean(), sampleKit: z.boolean(), callback: z.boolean(), artwork: z.boolean(), customerOrder: z.boolean().default(true) }),
     // "Pouchwale Mini <orders@yourdomain.com>" or a bare address
     from: z.string().trim().max(200).refine(v => v === "" || EMAIL_RE.test(v.replace(/^.*<([^>]+)>\s*$/, "$1")), "Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
-    to: z.string().trim().max(500).refine(v => v === "" || v.split(",").every(a => EMAIL_RE.test(a.trim())), "Enter the team's email addresses, separated by commas."),
+    to: addressList("Enter the team's email addresses, separated by commas."),
+    // who gets each kind (blank: the team addresses above)
+    routes: z.object({
+      orders: addressList("New orders: enter email addresses, separated by commas.").default(""),
+      sampleKit: addressList("Sample kits: enter email addresses, separated by commas.").default(""),
+      callback: addressList("Call backs: enter email addresses, separated by commas.").default(""),
+      artwork: addressList("Artwork: enter email addresses, separated by commas.").default(""),
+    }).default({ orders: "", sampleKit: "", callback: "", artwork: "" }),
   }),
 });
 
@@ -144,6 +160,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     },
     email: {
       enabled: input.email.enabled, provider: input.email.provider, from: input.email.from, to: input.email.to, notify: input.email.notify,
+      routes: Object.fromEntries(TEAM_EVENTS.filter(k => input.email.routes[k]).map(k => [k, addressesOf(input.email.routes[k]).join(", ")])),
       apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
     },
   };
@@ -164,7 +181,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       webhookSecret: s.payments.webhookSecret ? (changed?.webhook ? "changed" : "saved") : "none",
     },
     email: {
-      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify,
+      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify, routes: s.email.routes,
       apiKey: s.email.apiKey ? (changed?.emailKey ? "changed" : "saved") : "none",
       appPassword: s.email.appPassword ? (changed?.appPassword ? "changed" : "saved") : "none",
     },
@@ -203,7 +220,13 @@ export async function getEmailConfig({ requireEnabled = true, event }: { require
   if ((requireEnabled && !e.enabled) || (event && !e.notify[event]) || !e.from || !e.to) return null;
   const secret = e.provider === "google" ? e.appPassword : e.apiKey;
   if (!secret) return null;
-  return { provider: e.provider, secret: decryptSecret(secret), from: e.from, to: e.to.split(",").map(a => a.trim()).filter(Boolean) };
+  // the people chosen for this kind of email, else the team addresses
+  const routed = event && event !== "customerOrder" ? addressesOf(e.routes[event]) : [];
+  return {
+    provider: e.provider, secret: decryptSecret(secret), from: e.from, to: routed.length ? routed : addressesOf(e.to),
+    /** every address any team email can go to (the test email reaches them all) */
+    everyone: [...new Set([...addressesOf(e.to), ...TEAM_EVENTS.flatMap(k => addressesOf(e.routes[k]))])],
+  };
 }
 
 type MailResult = { ok: true } | { ok: false; httpStatus?: number; message: string };

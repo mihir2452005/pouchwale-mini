@@ -492,6 +492,7 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
     const via = cfg?.provider === "google" ? "Google Workspace" : "Resend";
     if (!cfg) throw badRequest("Save the app password or API key, the sender and the team's email first.");
     const r = await sendEmail(cfg, {
+      to: cfg.everyone,
       subject: "Test email from Pouchwale Mini",
       text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email, through ${via}. New orders, sample kit and call-back requests, and artwork will be emailed like this.`,
     });
@@ -499,7 +500,7 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
       if (cfg.provider === "resend" && (r.httpStatus === 401 || r.httpStatus === 403)) throw badRequest(`Resend refused: ${r.message}. Check the API key, and that the sender's domain is verified in Resend.`);
       throw badRequest(cfg.provider === "google" ? r.message : `Resend: ${r.message}`);
     }
-    return { message: `Sent to ${cfg.to.join(", ")}. Check the inbox (and spam).` };
+    return { message: `Sent to ${cfg.everyone.join(", ")}. Check the inbox (and spam).` };
   });
 }
 
