@@ -15,7 +15,7 @@ import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@
 import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
-import { setupTokenOk } from "@/server/admin-state";
+import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
@@ -64,19 +64,35 @@ export async function setupFirstAdmin(_: unknown, form: FormData): Promise<Resul
   try { await rateLimit(`setup:${ip}`, 5, 600); } catch (e) { return { ok: false, error: (e as Error).message }; }
   // on the internet an empty admin table (a new or moved database) must not hand the panel to the first visitor:
   // the setup token from the hosting settings (ADMIN_SETUP_TOKEN) is needed as well
-  if (!setupTokenOk(parsed.data.token)) return { ok: false, error: "The setup token is not right. It is ADMIN_SETUP_TOKEN in the hosting settings." };
+  // once admins exist, only the one-time recovery token (ADMIN_RECOVERY_TOKEN) can add another superadmin here
+  const recovering = !(await needsSetup());
+  if (recovering) {
+    if (!(await recoveryOpen())) return { ok: false, error: "Setup is already done. Log in instead." };
+    if (!recoveryTokenOk(parsed.data.token)) return { ok: false, error: "The recovery token is not right. It is ADMIN_RECOVERY_TOKEN in the hosting settings." };
+  } else if (!setupTokenOk(parsed.data.token)) return { ok: false, error: "The setup token is not right. It is ADMIN_SETUP_TOKEN in the hosting settings." };
 
   const hash = await hashPassword(parsed.data.password);
+  const fp = recoveryFingerprint();
   const db = getDb();
   const id = await db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(727002)`);
     const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers);
-    if (n > 0) return null;
+    if (recovering) {
+      if (!fp || n === 0) return null;
+      const [row] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, RECOVERY_KEY));
+      const used = (row?.value as { used?: string[] } | undefined)?.used ?? [];
+      if (used.includes(fp)) return null;
+      const [taken] = await tx.select({ id: schema.adminUsers.id }).from(schema.adminUsers).where(eq(schema.adminUsers.email, parsed.data.email));
+      if (taken) return "taken" as const;
+      await tx.insert(schema.settings).values({ key: RECOVERY_KEY, value: { used: [...used, fp] } })
+        .onConflictDoUpdate({ target: schema.settings.key, set: { value: { used: [...used, fp] }, updatedAt: new Date() } });
+    } else if (n > 0) return null;
     const [row] = await tx.insert(schema.adminUsers).values({ name: parsed.data.name, email: parsed.data.email, passwordHash: hash, isSuperadmin: true }).returning({ id: schema.adminUsers.id });
     return row.id;
   });
+  if (id === "taken") return { ok: false, error: "An admin with that email already exists. Use a different email." };
   if (!id) return { ok: false, error: "Setup is already done. Log in instead." };
-  await audit({ id, email: parsed.data.email }, "admin.setup", parsed.data.email);
+  await audit({ id, email: parsed.data.email }, recovering ? "admin.recovery" : "admin.setup", parsed.data.email);
   await createSession(id);
   redirect("/admin");
 }
