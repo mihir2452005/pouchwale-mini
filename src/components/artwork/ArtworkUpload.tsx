@@ -173,7 +173,8 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
   const [files, setFiles] = useState<Record<Side, Picked | null>>({ front: null, back: null });
   const [opts, setOpts] = useState<CutOptions | null>(null);
   const [art, setArt] = useState<Record<Side, string | null>>({ front: null, back: null });
-  const [over, setOver] = useState<Side | null>(null);
+  const [over, setOver] = useState(false);
+  const [side, setSide] = useState<Side>("front");
   const [error, setError] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
   const spin = useRef(0);
@@ -215,8 +216,11 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
       return side ? { ...cur, [side]: { file, art: a } } : cur;
     }));
   };
-  // a file for one side; two files dropped at once go to the front and the back
-  const choose = (side: Side, list: FileList | null) => {
+  /**
+   * Files from the big box: two files are the front, then the back; one file goes to the front first, then the back,
+   * and replaces the side being looked at once both are filled. `target` (a side's own Add) sends it to that side.
+   */
+  const choose = (list: FileList | null, target?: Side) => {
     const chosen = Array.from(list ?? []);
     if (!chosen.length) return;
     setError("");
@@ -226,14 +230,16 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
     const empty = chosen.find(f => f.size === 0);
     if (empty) return setError(fill(m.artworkEmpty, { name: empty.name }));
     setOpts(null);
-    if (chosen.length === 2) {
+    if (chosen.length === 2 && !target) {
       setFiles({ front: { file: chosen[0], art: null }, back: { file: chosen[1], art: null } });
       read(chosen[0]); read(chosen[1]);
-    } else {
-      setFiles(cur => ({ ...cur, [side]: { file: chosen[0], art: null } }));
-      read(chosen[0]);
+      face("front");
+      return;
     }
-    showBack(chosen.length === 2 ? "front" : side);
+    const s: Side = target ?? (!files.front ? "front" : !files.back ? "back" : side);
+    setFiles(cur => ({ ...cur, [s]: { file: chosen[0], art: null } }));
+    read(chosen[0]);
+    face(s);
   };
   const clear = (side: Side) => { setFiles(cur => ({ ...cur, [side]: null })); setOpts(null); };
   const swap = () => { setFiles(cur => ({ front: cur.back, back: cur.front })); setOpts(null); };
@@ -241,7 +247,8 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
   const single = onlyFront ? files.front!.art : null;
   const canSplit = !!single?.exact && (!!single.page2 || !!single.found);
   const cur = single ? opts ?? single.auto : null;
-  function showBack(s: Side) { spin.current = s === "back" ? Math.PI : 0; }
+  /** look at one side: the pouch turns to it, and the next single file from the big box replaces it once both are full */
+  function face(s: Side) { setSide(s); spin.current = s === "back" ? Math.PI : 0; }
 
   const send = async () => {
     setError("");
@@ -287,55 +294,61 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1fr] lg:items-start">
       <div className="grid content-start gap-4">
-        {/* one box for the front, one for the back */}
-        <div className="grid gap-3 sm:grid-cols-2">
+        {/* one box for every file: the first is the front, the second the back */}
+        <label
+          onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+          onDrop={e => { e.preventDefault(); setOver(false); if (!sending) choose(e.dataTransfer.files); }}
+          className={`flex cursor-pointer flex-col items-center gap-3 rounded-[20px] border-[3px] border-dashed border-ink px-6 py-6 text-center transition-colors sm:py-8 ${over ? "bg-yellow" : "bg-yellow-tint hover:bg-yellow"} ${sending ? "pointer-events-none opacity-60" : ""}`}>
+          <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-pink text-white"><Upload size={22} strokeWidth={2.4} aria-hidden /></span>
+          <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{picked.length ? t.chooseAgain : t.choose}</span>
+          <span className="meta text-[13px]">{t.drop}</span>
+          <span className="meta max-w-[46ch] text-[13px]">{fill(t.types)}</span>
+          <input type="file" multiple className="sr-only" disabled={sending}
+            onChange={e => { choose(e.target.files); e.target.value = ""; }} />
+        </label>
+
+        {/* one card per side: pick a card to turn the pouch to it */}
+        <div className="grid grid-cols-2 gap-3">
           {sides.map(([s, label]) => {
             const p = files[s];
             const a = p?.art;
-            // the back box, empty, while the front file already shows a back
+            // the back, empty, while the front file already shows a back
             const fromFront = s === "back" && !p && onlyFront && !!art.back;
+            const thumb = art[s] && (p || fromFront) ? art[s] : null;
+            const on = side === s;
             return (
-              <div key={s} className="grid content-start gap-2">
-                <p className="text-[13px] font-extrabold uppercase tracking-[0.04em]">{label}</p>
-                <label
-                  onDragOver={e => { e.preventDefault(); setOver(s); }} onDragLeave={() => setOver(null)}
-                  onDrop={e => { e.preventDefault(); setOver(null); if (!sending) choose(s, e.dataTransfer.files); }}
-                  onClick={() => showBack(s)}
-                  className={`relative flex min-h-[176px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] border-[3px] border-dashed border-ink px-4 py-5 text-center transition-colors ${over === s ? "bg-yellow" : p ? "bg-white hover:bg-yellow-tint" : "bg-yellow-tint hover:bg-yellow"} ${sending ? "pointer-events-none opacity-60" : ""}`}>
-                  {art[s] && (p || fromFront)
+              <div key={s} className={`relative flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[16px] border-2 border-ink p-3 transition-colors ${on ? "bg-yellow shadow-[4px_4px_0_0_var(--pw-ink)]" : "bg-white hover:bg-yellow-tint"}`}>
+                <button type="button" onClick={() => face(s)} aria-pressed={on} className="absolute inset-0 rounded-[14px]" aria-label={fill(t.showSide, { side: label })} />
+                <span className="pointer-events-none grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-2 border-ink bg-white">
+                  {thumb
                     // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
-                    ? <img src={art[s]!} alt="" className="h-20 w-14 rounded-[6px] border-2 border-ink object-cover" />
-                    : <span className="grid h-11 w-11 place-items-center rounded-full border-2 border-ink bg-pink text-white">
-                        {p && !a ? <FileUp size={20} strokeWidth={2.4} aria-hidden className="animate-pulse" /> : <Upload size={20} strokeWidth={2.4} aria-hidden />}
-                      </span>}
-                  {p ? (
-                    <>
-                      <span className="block max-w-full truncate text-[14px] font-bold">{p.file.name}</span>
-                      <span className="block text-[12px] font-semibold text-fg2">{!a ? t.reading : a.exact ? fill(t.onPouch, { kind: a.kind }) : t.teamOpens}</span>
-                      <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] underline">{t.changeFile}</span>
-                    </>
-                  ) : fromFront ? (
-                    <span className="meta text-[13px]">{t.backFromFront}</span>
-                  ) : (
-                    <>
-                      <span className="text-[14px] font-extrabold uppercase tracking-[0.04em]">{fill(t.chooseSide, { side: label })}</span>
-                      <span className="meta text-[13px]">{t.dropOne}</span>
-                    </>
-                  )}
-                  <input type="file" multiple={s === "front"} className="sr-only" disabled={sending} aria-label={fill(t.chooseSide, { side: label })}
-                    onChange={e => { choose(s, e.target.files); e.target.value = ""; }} />
-                </label>
-                {s === "back" && !p && !fromFront && <p className="meta text-[12px] leading-[1.35]">{t.backOptional}</p>}
-                {p && !sending && (
-                  <button type="button" className="justify-self-start text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2 underline hover:text-ink" onClick={() => clear(s)}>
-                    <X size={12} strokeWidth={3} aria-hidden className="mr-1 inline" />{t.remove}
-                  </button>
+                    ? <img src={thumb} alt="" className="h-full w-full object-cover" />
+                    : <FileUp size={16} strokeWidth={2.4} aria-hidden className={p && !a ? "animate-pulse" : ""} />}
+                </span>
+                <span className="pointer-events-none min-w-0 flex-1">
+                  <span className="block text-[13px] font-extrabold uppercase tracking-[0.04em]">{label}</span>
+                  <span className="block text-[14px] font-bold leading-[1.3] max-sm:line-clamp-2 max-sm:break-all sm:truncate">{p ? p.file.name : fromFront ? t.fromFrontShort : t.noFile}</span>
+                  {p && <span className="block text-[12px] font-semibold leading-[1.3] text-fg2 sm:truncate">{!a ? t.reading : a.exact ? fill(t.onPouch, { kind: a.kind }) : t.teamOpens}</span>}
+                  {s === "back" && !p && !fromFront && <span className="block text-[12px] font-semibold leading-[1.3] text-fg2">{t.backOptional}</span>}
+                </span>
+                {p ? (
+                  !sending && (
+                    <button type="button" onClick={() => clear(s)} aria-label={fill(t.removeSide, { side: label })}
+                      className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-white hover:bg-pink hover:text-white">
+                      <X size={15} strokeWidth={2.8} aria-hidden />
+                    </button>
+                  )
+                ) : (
+                  <label className={`relative shrink-0 cursor-pointer rounded-full border-2 border-ink bg-white px-3 py-1 text-center text-[12px] font-extrabold uppercase hover:bg-pink hover:text-white max-sm:basis-full max-sm:py-1.5 max-sm:text-[13px] ${sending ? "pointer-events-none opacity-60" : ""}`}>
+                    {t.addSide}
+                    <input type="file" className="sr-only" disabled={sending} aria-label={fill(t.chooseSide, { side: label })}
+                      onChange={e => { choose(e.target.files, s); e.target.value = ""; }} />
+                  </label>
                 )}
               </div>
             );
           })}
         </div>
-        <p className="meta text-[13px]">{fill(t.types)}</p>
 
         {(canSplit || picked.length === 2 || cur?.split) && (
           <div className="flex flex-wrap gap-2">

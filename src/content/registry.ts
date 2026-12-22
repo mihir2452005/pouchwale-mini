@@ -438,7 +438,12 @@ export const CONTENT = {
     fields: {
       title: text("Title", "Send your artwork"),
       lead: textarea("Text under the title", "Upload the print file for this order. Our artwork team checks every file, and the {days}-day clock starts the day we approve it."),
-      types: textarea("File types and size", "Any file works — PDF, AI, PSD, CDR, EPS, TIFF, PNG, JPG or ZIP — up to {maxMb} MB each. Add the front and the back separately, or one file with both sides in the front box.", "{maxMb} is the limit set in Prices & sizes."),
+      types: textarea("File types and size", "Any file works — PDF, AI, PSD, CDR, EPS, TIFF, PNG, JPG or ZIP — up to {maxMb} MB each. The first file is the front and the second the back; one file with both sides fills both.", "{maxMb} is the limit set in Prices & sizes."),
+      addSide: text("Side card: add button", "Add"),
+      noFile: text("Side card: no file yet", "No file yet"),
+      fromFrontShort: text("Back card: taken from the front file", "From your front file"),
+      showSide: text("Side card: screen-reader label", "Show the {side} on the pouch", "{side} is Front or Back."),
+      removeSide: text("Side card: remove (screen-reader label)", "Remove the {side} file", "{side} is Front or Back."),
       choose: text("Choose button", "Choose files"),
       chooseAgain: text("Choose button when files are picked", "Choose different files"),
       drop: text("Drop hint", "or drop them here"),
