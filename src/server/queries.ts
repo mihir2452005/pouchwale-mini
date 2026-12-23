@@ -52,6 +52,8 @@ const customerStats = {
   spent: sql<number>`(select coalesce(sum(total), 0)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
   lastOrderAt: sql<Date | null>`(select max(placed_at) from orders where orders.customer_id = customers.id)`,
   enquiries: sql<number>`(select count(*)::int from leads where leads.customer_id = customers.id)`,
+  signIns: sql<number>`(select count(*)::int from customer_sessions where customer_sessions.mobile = customers.mobile)`,
+  otpsSent: sql<number>`(select count(*)::int from customer_otps where customer_otps.mobile = customers.mobile and customer_otps.result = 'sent')`,
 };
 
 export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" | "orders" } = {}) {

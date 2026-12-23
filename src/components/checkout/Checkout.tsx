@@ -40,7 +40,7 @@ export default function Checkout() {
   const [placedId, setPlacedId] = useState<string | null>(null);
   const placed = orders.find(o => o.id === placedId);
   // mobile + OTP: a real SMS once switched on in Admin → Payments & OTP, otherwise the demo
-  const otp = usePhoneOtp();
+  const otp = usePhoneOtp("checkout");
   const { mobile, verified } = otp;
   const [form, setForm] = useState({ name: "", email: "", address: "", city: "", pincode: "", gst: "" });
   const pin = usePincodeCity(form.pincode, form.city, city => setForm(f => ({ ...f, city })));

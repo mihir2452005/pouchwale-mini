@@ -31,7 +31,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         ))}
       </div>
       {rows.length ? (
-        <Table head={["Customer", "Mobile", "Orders", "Spent", "Kit requests", "Last activity"]}>
+        <Table head={["Customer", "Mobile", "Orders", "Spent", "Kit requests", "Signed in", "OTPs sent", "Last activity"]}>
           {rows.map(r => (
             <tr key={r.customer.id} className="hover:bg-yellow-tint">
               <td><Link href={`/admin/customers/${r.customer.id}`} className="link-line font-extrabold">{r.customer.name || "No name yet"}</Link>
@@ -40,6 +40,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               <td className="tabular-nums">{r.orders}</td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(r.spent)}</td>
               <td className="tabular-nums">{r.enquiries}</td>
+              <td className="tabular-nums">{r.signIns}</td>
+              <td className="tabular-nums">{r.otpsSent}</td>
               <td className="whitespace-nowrap">{fmtDateTime(r.customer.lastActivityAt)}</td>
             </tr>
           ))}

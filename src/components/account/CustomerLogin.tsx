@@ -15,7 +15,7 @@ export default function CustomerLogin({ open }: { open: boolean }) {
   const { account: t, forms: fm, messages } = useContent();
   const fill = useFill();
   const router = useRouter();
-  const otp = usePhoneOtp();
+  const otp = usePhoneOtp("sign_in");
   const [signing, start] = useTransition();
 
   // the OTP was verified: sign in with its proof, then show the orders

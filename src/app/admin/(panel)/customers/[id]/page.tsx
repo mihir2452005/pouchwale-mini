@@ -8,7 +8,9 @@ import { AppError } from "@/server/errors";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { CustomerEditor, CustomerLogins } from "@/components/admin/SmallEditors";
+import { AccessHistory, deviceOf } from "@/components/admin/AccessHistory";
 import { customerSessionsOf } from "@/server/customer";
+import { accessHistory } from "@/server/otp-history";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -16,33 +18,28 @@ async function load(id: string) {
   try { return await getCustomer(id); } catch (e) { if (e instanceof AppError && e.status === 404) notFound(); throw e; }
 }
 
-/** "Chrome on Android" from a browser's user agent; enough to tell a customer's devices apart. */
-function deviceOf(ua: string | null) {
-  if (!ua) return "Unknown device";
-  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung Internet"
-    : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "A browser";
-  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Windows/.test(ua) ? "Windows"
-    : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "an unknown system";
-  return `${browser} on ${os}`;
-}
-
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdminPage("customers.view");
   const c = await load((await params).id);
   const p = c.customer;
-  const logins = (await customerSessionsOf(p.mobile)).map(s => ({
+  const [open, history] = await Promise.all([customerSessionsOf(p.mobile), accessHistory(p.mobile)]);
+  const logins = open.map(s => ({
     id: s.id, createdAt: fmtDateTime(s.createdAt), lastSeenAt: fmtDateTime(s.lastSeenAt), ip: s.ip, device: deviceOf(s.userAgent),
   }));
-  const stat = (label: string, value: string) => (
-    <div className="rounded-[16px] border-2 border-ink bg-white p-4 shadow-pw-md"><p className="text-[12px] font-extrabold uppercase tracking-[0.05em]">{label}</p><p className="h-display mt-2 text-[30px] leading-none tabular-nums">{value}</p></div>
-  );
+  const box = "rounded-[16px] border-2 border-ink bg-white p-4 shadow-pw-md";
+  const stat = (label: string, value: string, jump?: string) => {
+    const inside = <><span className="block text-[12px] font-extrabold uppercase tracking-[0.05em]">{label}</span><span className="h-display mt-2 block text-[30px] leading-none tabular-nums">{value}</span></>;
+    return jump
+      ? <a href={jump} className={`${box} hover:bg-yellow-tint`}>{inside}<span className="mt-2 block text-[14px] font-bold underline underline-offset-4">See history</span></a>
+      : <div className={box}>{inside}</div>;
+  };
 
   return (
     <>
       <Link href="/admin/customers" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All customers</Link>
       <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : "a call-back request"}`} />
-      <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">
-        {stat("Orders", String(c.orders))}{stat("Spent", inr(c.spent))}{stat("Kit requests", String(c.enquiries))}{stat("Last order", c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—")}
+      <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-4">
+        {stat("Orders", String(c.orders))}{stat("Spent", inr(c.spent))}{stat("Kit requests", String(c.enquiries))}{stat("Times signed in", history.totals.signIns.toLocaleString("en-IN"), "#sign-ins")}{stat("OTPs sent", history.totals.sent.toLocaleString("en-IN"), "#otps")}{stat("Last order", c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—")}
       </div>
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="grid content-start gap-6">
@@ -75,11 +72,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <CustomerEditor id={p.id} canEdit={can(admin, "customers.update")} initial={{ name: p.name ?? "", email: p.email ?? "", notes: p.notes ?? "" }} />
           </Card>
           <Card>
-            <h2 className="pw-h4 mb-4">Your orders logins</h2>
+            <h2 className="pw-h4 mb-4">Signed in now</h2>
             <CustomerLogins id={p.id} canEdit={can(admin, "customers.update")} sessions={logins} />
           </Card>
         </div>
       </div>
+      <AccessHistory h={history} />
     </>
   );
 }
