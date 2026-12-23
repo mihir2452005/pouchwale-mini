@@ -9,7 +9,7 @@ import { ShopError, type MessageKey } from "./messages";
 /**
  * Mobile number checks for the shop (checkout and the free sample kit form).
  *
- * Live (Admin → Payments & OTP switched on): Fast2SMS or miniOrange sends a real SMS. The browser gets a signed "ticket"
+ * Live (Admin → Payments & OTP switched on): MSG91, Fast2SMS or miniOrange sends a real SMS. The browser gets a signed "ticket"
  * (mobile + OTP transaction, 10 minutes), and after the right code a signed "proof" (mobile, 2 hours).
  * Orders and kit requests are only accepted with a proof for the same mobile.
  *
