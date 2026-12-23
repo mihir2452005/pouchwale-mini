@@ -31,7 +31,7 @@ export default async function SampleKit() {
     { name: "product", label: t.productLabel, optional: true, hint: fill(t.productHint) || undefined },
   ];
   return (
-    <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-pink">
+    <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden bg-pink">
       <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(16px,2svh)] py-[min(18px,2.2svh)] sm:gap-[min(28px,3svh)] sm:py-[min(36px,4svh)] lg:grid-cols-[0.82fr_1.18fr] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-12 xl:gap-16">
         <div className="min-w-0">
           <p data-move="sampleKit.chip" data-edit="sampleKit.chip" className="loud-chip bg-yellow [@media(max-height:760px)]:hidden">{t.chip}</p>

@@ -106,8 +106,8 @@ export default function Header() {
   return (
     <header className="loud">
       {/* top bar */}
-      <div data-move="header.bar" className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-pink">
-        <div className="container-pw flex h-[76px] items-center gap-6">
+      <div data-move="header.bar" className="fixed inset-x-0 top-0 z-50 bg-pink">
+        <div className="container-pw flex h-[78px] items-center gap-6">
           <Link href="/" aria-label={nav.homeLabel} data-move="header.logo" className="hidden shrink-0 min-[860px]:block">
             <Logo onColor className="h-10" tag="text-[14px] px-2.5 py-[4px]" preload />
           </Link>
@@ -119,7 +119,7 @@ export default function Header() {
               const on = active === id;
               return (
                 <Link key={id} href={`/#${id}`} onClick={jump(id)} aria-current={on ? "location" : undefined}
-                  className="loud-caps group relative whitespace-nowrap py-3 text-[14px] leading-5 text-ink">
+                  className="loud-display group relative whitespace-nowrap py-3 text-[18px] !leading-5 !tracking-[0.02em] text-ink">
                   {label}
                   {on
                     ? <motion.span layoutId="pill-here" transition={{ type: "spring", stiffness: 380, damping: 34 }} className="absolute inset-x-0 bottom-1.5 h-[3px] rounded-full bg-ink" />

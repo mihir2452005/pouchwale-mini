@@ -11,7 +11,7 @@ export default async function OrderSlide() {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.order;
   return (
-    <section id="order" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-white">
+    <section id="order" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden bg-white">
       <div className="shrink-0 border-b-2 border-ink bg-yellow">
         <div className="container-pw flex flex-wrap items-end justify-between gap-x-10 gap-y-1 py-[min(22px,2.4svh)]">
           <div className="flex min-w-0 items-center gap-x-4 gap-y-2 max-sm:flex-wrap">
