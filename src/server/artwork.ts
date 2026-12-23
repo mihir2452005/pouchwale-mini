@@ -285,6 +285,29 @@ export async function artworkForAdmin(orderId: string) {
     .from(af).where(and(eq(af.orderId, orderId), eq(af.complete, true))).orderBy(desc(af.submission), asc(af.createdAt));
 }
 
+/**
+ * Artwork files to attach to the team's email, up to `budget` bytes in all: one submission's, or (without one) the current
+ * files of every design. A file that doesn't fit is only listed, and never read from the database.
+ */
+export async function artworkToAttach(order: Pick<Order, "id" | "code">, submission: number | null, budget: number) {
+  const all = (await artworkForAdmin(order.id)).sort((a, b) => a.slot - b.slot);
+  const current = currentBySlot(all);
+  const wanted = submission === null ? [...new Set(all.map(f => f.slot))].flatMap(current) : all.filter(f => f.submission === submission);
+  const several = new Set(all.map(f => f.slot)).size > 1;
+  const files: { name: string; size: number; slot: number; content: Buffer | null }[] = [];
+  let left = budget;
+  for (const f of wanted) {
+    const fits = f.size <= left;
+    const opened = fits ? await openArtworkFile(f.id) : null;
+    const content = opened ? Buffer.from(await new Response(opened.stream).arrayBuffer()) : null;
+    if (content) left -= content.length;
+    // the order (and variant) in front, so files from different orders don't get mixed up in the designer's downloads
+    const name = `${order.code}-${several ? `variant-${f.slot}-` : ""}${f.name.replace(/[\u0000-\u001f\u007f"\\/:*?<>|]/g, "_")}`;
+    files.push({ name, size: f.size, slot: f.slot, content });
+  }
+  return files;
+}
+
 /** Orders whose artwork is waiting for the team. */
 export async function artworkWaitingCount() {
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(eq(schema.orders.status, "artwork_pending"));

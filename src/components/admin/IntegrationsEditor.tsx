@@ -199,7 +199,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
                 </div>
               ))}
             </div>
-            <span className="meta">Type who gets each kind of email, e.g. orders to the person who handles orders and sample kits to sales. Left blank, it goes to the team addresses.</span>
+            <span className="meta">Type who gets each kind of email, e.g. orders to the person who handles orders and sample kits to sales. Left blank, it goes to the team addresses. For artwork, type your designers&apos; addresses: the files are attached to the email, up to 17 MB in all; bigger ones are listed with a link to the order.</span>
           </fieldset>
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Email customers</legend>

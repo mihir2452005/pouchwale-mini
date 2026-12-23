@@ -275,7 +275,10 @@ export async function getEmailConfig({ requireEnabled = true, event }: { require
 
 type MailResult = { ok: true } | { ok: false; httpStatus?: number; message: string };
 
-type Mail = { subject: string; text: string; replyTo?: string; to?: string[] };
+type Mail = { subject: string; text: string; replyTo?: string; to?: string[]; attachments?: { filename: string; content: Buffer }[] };
+
+/** Attachments of one email, in all. Gmail takes 25 MB once encoded, which makes files about 37% bigger. */
+export const ATTACH_MAX_BYTES = 17 * 1024 * 1024;
 
 /**
  * Sends one plain-text email to the team (or to `mail.to`, e.g. a customer). When the main way fails, the backup
@@ -303,8 +306,10 @@ export async function sendWith(sender: Sender, to: string[], mail: Omit<Mail, "t
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${sender.secret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: sender.from, to, subject: mail.subject, text: mail.text, ...(mail.replyTo && { reply_to: mail.replyTo }) }),
-      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({ from: sender.from, to, subject: mail.subject, text: mail.text, ...(mail.replyTo && { reply_to: mail.replyTo }),
+        ...(mail.attachments?.length && { attachments: mail.attachments.map(a => ({ filename: a.filename, content: a.content.toString("base64") })) }),
+      }),
+      signal: AbortSignal.timeout(mail.attachments?.length ? 60_000 : 10_000),
     });
     if (res.ok) return { ok: true };
     const body = await res.json().catch(() => null) as { message?: string } | null;
@@ -324,10 +329,10 @@ async function sendWithSmtp(s: Extract<Sender, { kind: "smtp" }>, to: string[], 
   const transport = createTransport({
     host: s.host, port: s.port, secure, requireTLS: !secure,
     auth: { user: s.user, pass: s.secret },
-    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: mail.attachments?.length ? 60_000 : 15_000,
   });
   try {
-    const info = await transport.sendMail({ from: s.from, to, subject: mail.subject, text: mail.text, replyTo: mail.replyTo });
+    const info = await transport.sendMail({ from: s.from, to, subject: mail.subject, text: mail.text, replyTo: mail.replyTo, attachments: mail.attachments });
     if (info.rejected?.length) log("warn", "email: the mail server refused some addresses", { sender: s.name, refused: info.rejected.length, of: to.length });
     return { ok: true };
   } catch (err) {

@@ -8,7 +8,8 @@ import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { message, visitorMessage } from "@/server/messages";
-import { artworkStateFor, finishUpload, mb, startUpload } from "@/server/artwork";
+import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from "@/server/artwork";
+import { ATTACH_MAX_BYTES } from "@/server/integrations";
 import { adminLink, tellTeam } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
 
@@ -66,20 +67,33 @@ async function finishArtworkUploadHere(input: unknown) {
   }
 }
 
-/** Emails the team (Admin → Payments, OTP & email) once every design of the order has artwork. Never fails the upload. */
+/**
+ * Emails the team or the designers (Admin → Payments, OTP & email) once every design of the order has artwork, with the
+ * files attached: all of them the first time, only the new ones when a design is replaced. Files too big for an email
+ * are listed with the admin link instead. Never fails the upload.
+ */
 async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, link: string | null) {
   if (!done.complete) return; // more designs to come: one email when they're all in
-  const { order: o, replaced, files, slot, designs } = done;
+  const { order: o, replaced, submission, slot, designs } = done;
   const which = designs > 1 ? `variant ${slot} of ${designs}` : "the artwork";
-  await tellTeam("artwork", {
-    subject: `${replaced ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`,
-    text: [
+  const subject = `${replaced ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`;
+  await tellTeam("artwork", async () => {
+    let files: Awaited<ReturnType<typeof artworkToAttach>>;
+    try {
+      files = await artworkToAttach(o, replaced ? submission : null, ATTACH_MAX_BYTES);
+    } catch (err) {
+      log("warn", "artwork could not be read for the email, sending it without the files", { order: o.code, err: String(err) });
+      files = done.files.map(f => ({ name: f.name, size: f.size, slot, content: null }));
+    }
+    const attachments = files.flatMap(f => (f.content ? [{ filename: f.name, content: f.content }] : []));
+    const text = (attached: boolean) => [
       `${o.contactName} (${o.mobile}) sent ${replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} variants (${which})` : "the artwork"} for order ${o.code}:`,
       "",
-      ...files.map(f => `- ${f.name} (${mb(f.size)})`),
+      ...files.map(f => `- ${f.name} (${mb(f.size)})${attached && f.content ? "" : ": not attached, download it from the order"}`),
       "",
       link ? `Check it and approve it here: ${link}` : "Check it in the admin panel under Orders.",
-    ].join("\n"),
+    ].join("\n");
+    return { mail: { subject, text: text(true), attachments }, plain: { subject, text: text(false) } };
   });
 }
 
