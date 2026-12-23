@@ -1,7 +1,8 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { bridgeContext, bridged, bridgeUrl, sealRequest, type Visitor } from "./bridge";
-import { blockedFor2fa, getAdmin } from "./auth";
+import { ADMIN_COOKIE, adminDetour, blockedFor2fa, getAdmin } from "./auth";
 import { hasDatabase } from "./db";
 import { clientIpFrom } from "./client-ip";
 import { CUSTOMER_COOKIE, CUSTOMER_COOKIE_OPTIONS } from "./customer";
@@ -136,6 +137,15 @@ export async function shopClosedHere() {
 }
 
 /**
+ * After shopClosedHere() refused: an admin whose login ended (or is unfinished) while the page was open goes to the
+ * login page, not to a "something went wrong". Returns for everyone else. Call it outside try/catch: redirect() throws.
+ */
+export async function sendAdminToLogin() {
+  const detour = (await cookies()).has(ADMIN_COOKIE) ? adminDetour(await getAdmin()) : null;
+  if (detour) redirect(detour);
+}
+
+/**
  * A shop action: on the live website it runs on v1 over the bridge; on v1 it runs here, unless v1's shop is closed
  * to this caller. Either way a failure gets `fallback`, the action's usual "try again" answer.
  */
@@ -145,6 +155,7 @@ export async function shopAction<F extends (...args: any[]) => Promise<unknown>>
   if (bridged()) return fromV1(action, args, local, fallback);
   if (await shopClosedHere()) {
     log("warn", "shop action refused on v1: not from the live website", { action });
+    await sendAdminToLogin();
     return fallback();
   }
   return local(...args) as Promise<Awaited<ReturnType<F>>>;

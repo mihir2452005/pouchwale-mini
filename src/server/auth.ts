@@ -36,6 +36,8 @@ export const twoFactorRequired = () => process.env.ADMIN_REQUIRE_2FA === "true";
 export const blockedFor2fa = (admin: Admin) => admin.mustChangePassword || (twoFactorRequired() && !admin.twoFactor);
 /** Where an admin who is blocked is sent, and why. */
 const setupPage = (admin: Admin) => admin.mustChangePassword ? "/admin/account?password=1" : "/admin/account?setup2fa=1";
+/** Where someone trying v1's shop with this admin login is sent first, or null when the login is good. */
+export const adminDetour = (admin: Admin | null) => !admin ? "/admin/login?ended=1" : blockedFor2fa(admin) ? setupPage(admin) : null;
 
 export async function clientInfo() {
   // a call bridged from the live website: the visitor's details came with it (see bridge.ts)

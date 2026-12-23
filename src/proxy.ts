@@ -1,7 +1,8 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { deviceOf, isVisitorId, recordEvent, VISITOR_COOKIE } from "@/server/store";
 import { hasDatabase } from "@/server/db";
-import { ADMIN_COOKIE } from "@/server/auth";
+import { ADMIN_COOKIE, adminDetour, adminFromToken } from "@/server/auth";
+import { log } from "@/server/errors";
 
 /**
  * On v1 on the internet (a database, and LIVE_SITE_URL naming the live website): where shop visitors are sent.
@@ -33,7 +34,7 @@ function wakeV1(event: NextFetchEvent) {
  * each browser gets a random visitor id in a first-party cookie, and every full page load of the shop
  * is counted once. Never a name, number or IP. Admin pages, the API and files are left alone.
  */
-export function proxy(req: NextRequest, event: NextFetchEvent) {
+export async function proxy(req: NextRequest, event: NextFetchEvent) {
   // the live site has no database and no admin panel: /admin is answered "not found" before any page runs
   if (req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/")) {
     return hasDatabase() ? NextResponse.next() : new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain" } });
@@ -44,6 +45,13 @@ export function proxy(req: NextRequest, event: NextFetchEvent) {
   if (live && !req.cookies.has(ADMIN_COOKIE) && !req.cookies.has("__prerender_bypass")) {
     if (req.method === "GET" || req.method === "HEAD") return NextResponse.redirect(new URL(req.nextUrl.pathname + req.nextUrl.search, live), 307);
     return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+  }
+  // the cookie is there, but the login behind it may have ended or be unfinished (two-step, starting password): send
+  // the admin to fix that, instead of a shop whose buttons all fail. Buttons pressed later are checked in shopAction.
+  if (live && (req.method === "GET" || req.method === "HEAD")) {
+    const detour = await adminFromToken(req.cookies.get(ADMIN_COOKIE)?.value).then(adminDetour)
+      .catch(err => { log("warn", "could not check the admin login for v1's shop", { err: String(err) }); return null; });
+    if (detour) return NextResponse.redirect(new URL(detour, req.nextUrl), 307);
   }
   const res = NextResponse.next();
   // no database (the live site): no visit counting, so no visitor cookie either; wake v1 for the shop's actions
