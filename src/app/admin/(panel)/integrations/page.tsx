@@ -20,7 +20,7 @@ export default async function IntegrationsPage() {
   return (
     <>
       <PageHeader eyebrow="Connections" title="Payments, OTP & email"
-        intro="Keys for Razorpay (payments), Fast2SMS or miniOrange (mobile OTP), and the email account (SMTP, Google Workspace or Resend) that tells the team about new orders, sample kit requests and artwork. Secrets are stored encrypted and never shown again." />
+        intro="Keys for Razorpay (payments), MSG91, Fast2SMS or miniOrange (mobile OTP), and the email account (SMTP, Google Workspace or Resend) that tells the team about new orders, sample kit requests and artwork. Secrets are stored encrypted and never shown again." />
       {otpDemo() && (
         <p role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow px-4 py-3 text-[15px] font-bold">
           OTP demo mode is on (OTP_DEMO=true): no SMS is sent and any 6 digits pass at checkout. Payments are not affected.
