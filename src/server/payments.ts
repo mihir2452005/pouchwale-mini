@@ -121,6 +121,15 @@ export async function unpaidOrderFor(razorpayOrderId: string) {
   return o ?? null;
 }
 
+/** The order or extra payment a Razorpay order id belongs to, paid or not; null when this shop never made it. */
+export async function codeForRazorpayOrder(razorpayOrderId: string) {
+  const [o] = await getDb().select({ code: schema.orders.code }).from(schema.orders).where(eq(schema.orders.razorpayOrderId, razorpayOrderId)).limit(1);
+  if (o) return o.code;
+  const r = schema.paymentRequests;
+  const [q] = await getDb().select({ code: r.code }).from(r).where(eq(r.razorpayOrderId, razorpayOrderId)).limit(1);
+  return q?.code ?? null;
+}
+
 /** A payment attempt failed. The customer can still retry on the same Razorpay order, so a later success wins. */
 export async function markOrderFailed(razorpayOrderId: string, paymentId: string, reason: string) {
   const [order] = await getDb().update(schema.orders).set({ paymentStatus: "failed", updatedAt: new Date() })
