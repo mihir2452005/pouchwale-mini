@@ -6,6 +6,7 @@ import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { finishPhoneCheck, startPhoneCheck } from "@/server/otp";
+import { OTP_PURPOSES, type OtpPurpose } from "@/server/db/schema";
 
 export type OtpReply<T> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -23,11 +24,12 @@ async function reply<T extends object>(fn: () => Promise<T>): Promise<OtpReply<T
 }
 
 /** Server Function: sends the OTP (a real SMS when Admin → Payments & OTP is on, otherwise the demo). */
-async function requestOtpHere(mobile: unknown) {
+async function requestOtpHere(mobile: unknown, purpose?: unknown) {
   return reply(async () => {
     const m = z.object({ mobile: Mobile }).parse({ mobile }).mobile;
     const { ip } = await clientInfo();
-    return startPhoneCheck(m, ip);
+    // only for the history in Admin → Customers: anything unknown is kept as "not known"
+    return startPhoneCheck(m, ip, z.enum(OTP_PURPOSES).nullable().catch(null).parse(purpose ?? null));
   });
 }
 
@@ -39,8 +41,8 @@ async function verifyOtpHere(ticket: unknown, code: unknown) {
   });
 }
 
-export async function requestOtp(mobile: unknown) {
-  return shopAction("requestOtp", [mobile], requestOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
+export async function requestOtp(mobile: unknown, purpose?: OtpPurpose) {
+  return shopAction("requestOtp", [mobile, purpose ?? null], requestOtpHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
 }
 
 export async function verifyOtp(ticket: unknown, code: unknown) {

@@ -72,7 +72,7 @@ Never commit real values; `.env.local` is ignored by git.
 |---|---|---|
 | Dashboard | `dashboard.view` | Sales, orders, visitors, conversion, funnel, best sellers, pincodes, enquiry types, devices (7/30/90/365 days) |
 | Orders | `orders.view` / `orders.update` | Search and filter, open an order, change status, courier and AWB, history notes, internal notes |
-| Customers | `customers.view` / `customers.update` | Everyone who ordered or asked for a sample kit (matched by mobile), totals, their orders and requests |
+| Customers | `customers.view` / `customers.update` | Everyone who ordered or asked for a sample kit (matched by mobile), totals, their orders and requests, every sign-in to Your orders and every OTP (time, use, device, IP; never the code; kept 400 days) |
 | Sample kits | `leads.view` / `leads.update` | Kit requests with the posting address; mark contacted or closed |
 | Excel | `export.download` | The Excel button on Orders, Customers and Sample kits downloads exactly what the filters show |
 | Website content | `content.edit`, `media.manage` | Every word on the shop, the logo, product names, company details and the three policies (see below) |

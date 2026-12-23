@@ -8,6 +8,7 @@ import { log } from "./errors";
  * only the one that gets the lock does the work each time.
  *  - Orders still waiting for their Razorpay payment after 48 hours are closed (a later payment reopens them).
  *  - Anonymous visit counts older than 400 days go (the dashboard shows at most a year).
+ *  - The OTP history and ended customer logins older than 400 days go.
  *  - Old rate-limit windows and expired admin sessions go.
  */
 
@@ -28,9 +29,11 @@ export async function housekeeping() {
           returning id)
         insert into order_events (order_id, status, note) select id, 'cancelled', ${AUTO_CANCEL_NOTE} from stale`);
       const events = await tx.execute(sql`delete from events where created_at < now() - make_interval(days => ${EVENT_DAYS})`);
+      const otps = await tx.execute(sql`delete from customer_otps where created_at < now() - make_interval(days => ${EVENT_DAYS})`);
+      const logins = await tx.execute(sql`delete from customer_sessions where expires_at < now() - make_interval(days => ${EVENT_DAYS})`);
       const limits = await tx.execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
       const sessions = await tx.execute(sql`delete from admin_sessions where expires_at < now()`);
-      return { closedOrders: closed.rowCount ?? 0, events: events.rowCount ?? 0, rateLimits: limits.rowCount ?? 0, sessions: sessions.rowCount ?? 0 };
+      return { closedOrders: closed.rowCount ?? 0, events: events.rowCount ?? 0, otps: otps.rowCount ?? 0, customerLogins: logins.rowCount ?? 0, rateLimits: limits.rowCount ?? 0, sessions: sessions.rowCount ?? 0 };
     });
     if (done && Object.values(done).some(n => n > 0)) log("info", "housekeeping", done);
   } catch (err) {

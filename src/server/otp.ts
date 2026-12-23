@@ -3,6 +3,8 @@ import { checkOtp, getOtpConfig, sendOtp } from "./integrations";
 import { openToken, signToken } from "./secrets";
 import { giveBack, rateLimit, testingUnlimited } from "./rate-limit";
 import { limit } from "./limits";
+import { recordBlocked, recordOtp, recordOtpTry } from "./otp-history";
+import type { OtpPurpose } from "./db/schema";
 import { sha256 } from "./crypto";
 import { log, TooManyError } from "./errors";
 import { ShopError, type MessageKey } from "./messages";
@@ -50,7 +52,7 @@ export class OtpError extends ShopError {
   constructor(key: MessageKey) { super(key); }
 }
 
-export async function startPhoneCheck(mobile: string, ip: string) {
+export async function startPhoneCheck(mobile: string, ip: string, purpose: OtpPurpose | null = null) {
   const unlimited = testingUnlimited();
   if (!unlimited) {
     await limited("otpMany", `otp-send:ip:${ip}`, limit("OTP_VISITOR_MAX"), limit("OTP_VISITOR_MINUTES") * 60);
@@ -59,7 +61,12 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   }
   if (!unlimited && !otpDemo()) { // no SMS goes out in demo mode, so one phone may test all day
     // the longer one keeps a phone from being flooded, without locking a customer out for the rest of the day
-    for (const c of mobileCounters(mobile)) await limited("otpMany", c.key, c.max, c.seconds);
+    for (const c of mobileCounters(mobile)) {
+      await limited("otpMany", c.key, c.max, c.seconds).catch(async err => {
+        if (err instanceof ShopError) await recordBlocked(mobile, purpose);
+        throw err;
+      });
+    }
   }
   const cfg = await shopOtpConfig();
   if (!cfg) {
@@ -73,6 +80,7 @@ export async function startPhoneCheck(mobile: string, ip: string) {
     throw err;
   });
   const r = await sendOtp(cfg, mobile).catch(err => { log("error", "OTP send failed", { provider: cfg.name, err: String(err) }); return null; });
+  await recordOtp(mobile, r?.ok && r.txId ? "sent" : "failed", { purpose, provider: cfg.name, tx: r?.txId ?? undefined });
   if (!r?.ok || !r.txId) {
     // the provider said no, so no SMS went out: it doesn't use up this number's sends (the limits per visitor still count
     // it, so a bot can't keep trying). With no answer at all the SMS may be on its way, and it stays counted.
@@ -99,6 +107,7 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   await limited("otpManyWrong", wrong, limit("OTP_WRONG_MAX"), wrongSeconds);
   const r = await checkOtp(cfg, t.tx, code).catch(err => { log("error", "OTP check failed", { provider: cfg.name, err: String(err) }); return null; });
   if (!r) throw new OtpError("otpCheckFailed");
+  await recordOtpTry(t.m, t.tx, r.ok);
   if (!r.ok) throw new OtpError("otpWrong");
   // only wrong codes use up a number's tries
   await giveBack(wrong, wrongSeconds);

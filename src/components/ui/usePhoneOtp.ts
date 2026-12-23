@@ -8,9 +8,9 @@ const RESEND_AFTER = 30; // seconds
 
 /**
  * Mobile number + OTP state for the shop's forms. The server decides between a real SMS (miniOrange, when
- * switched on in the admin) and the demo; `proof` goes with the order or kit request so the server can check it.
+ * switched on in the admin) and the demo; `purpose` is kept with the OTP history in Admin → Customers; `proof` goes with the order or kit request so the server can check it.
  */
-export function usePhoneOtp() {
+export function usePhoneOtp(purpose: "sign_in" | "checkout" | "form") {
   const { forms } = useContent();
   const [mobile, setMobileRaw] = useState("");
   const [code, setCode] = useState("");
@@ -46,7 +46,7 @@ export function usePhoneOtp() {
   const send = () => start(async () => {
     const mine = round.current;
     setError(""); setCode("");
-    const r = await requestOtp(mobile).catch(() => null);
+    const r = await requestOtp(mobile, purpose).catch(() => null);
     if (mine !== round.current) return;
     if (!r) return setError(forms.offline);
     if (!r.ok) return setError(r.error);

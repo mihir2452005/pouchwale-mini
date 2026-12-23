@@ -52,7 +52,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
   const errors = state.status === "error" ? state.errors : {};
   // OTP check for the mobile field: a real SMS once switched on in Admin → Payments & OTP, otherwise the demo
   const needsOtp = fields.some(f => f.otp);
-  const otp = usePhoneOtp();
+  const otp = usePhoneOtp("form");
   const blocked = needsOtp && !otp.verified;
   // pincode first, then the city fills itself in
   const [pincode, setPincode] = useState("");

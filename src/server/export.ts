@@ -50,14 +50,14 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Name", key: "name", width: 26 }, { header: "Mobile", key: "mobile", width: 14 }, { header: "Email", key: "email", width: 26 },
       { header: "First seen via", key: "source", width: 14 }, { header: "Orders", key: "orders", width: 9 },
       { header: "Total spent", key: "spent", width: 14, style: money }, { header: "Last order", key: "lastOrderAt", width: 18, style: date },
-      { header: "Call-backs", key: "enquiries", width: 10 }, { header: "First seen", key: "createdAt", width: 18, style: date },
+      { header: "Call-backs", key: "enquiries", width: 10 }, { header: "Times signed in", key: "signIns", width: 15 }, { header: "OTPs sent", key: "otpsSent", width: 11 }, { header: "First seen", key: "createdAt", width: 18, style: date },
       { header: "Last activity", key: "lastActivityAt", width: 18, style: date }, { header: "Notes", key: "notes", width: 40 },
     ]);
     for await (const r of pages(offset => listCustomers({ ...params, limit: PAGE, offset }))) {
       ws.addRow({
         name: r.customer.name ?? "", mobile: r.customer.mobile, email: r.customer.email ?? "", source: r.customer.source,
         orders: r.orders, spent: rupees(r.spent), lastOrderAt: ist(r.lastOrderAt ? new Date(r.lastOrderAt) : null),
-        enquiries: r.enquiries, createdAt: ist(r.customer.createdAt), lastActivityAt: ist(r.customer.lastActivityAt), notes: r.customer.notes,
+        enquiries: r.enquiries, signIns: r.signIns, otpsSent: r.otpsSent, createdAt: ist(r.customer.createdAt), lastActivityAt: ist(r.customer.lastActivityAt), notes: r.customer.notes,
       });
     }
   }

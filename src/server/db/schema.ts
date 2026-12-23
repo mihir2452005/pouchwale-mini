@@ -139,6 +139,27 @@ export const customerSessions = pgTable("customer_sessions", {
   revokedBy: uuid("revoked_by").references(() => adminUsers.id, { onDelete: "set null" }),
 }, t => [index("customer_sessions_mobile_idx").on(t.mobile)]);
 
+/** Where on the shop the code was asked for: Your orders, checkout, or the sample kit / call-back form. */
+export const OTP_PURPOSES = ["sign_in", "checkout", "form"] as const;
+export type OtpPurpose = (typeof OTP_PURPOSES)[number];
+/** sent: the SMS company took it; failed: it refused or didn't answer; blocked: the number had reached its limit. */
+export type OtpResult = "sent" | "failed" | "blocked";
+
+/** Every OTP asked for on the shop (never the code itself), for the history in Admin → Customers. */
+export const customerOtps = pgTable("customer_otps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  mobile: text("mobile").notNull(),
+  purpose: text("purpose").$type<OtpPurpose>(),
+  result: text("result").$type<OtpResult>().notNull(),
+  provider: text("provider"),
+  txHash: text("tx_hash"), // finds the row again when the code is typed in
+  wrongTries: integer("wrong_tries").notNull().default(0),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: created(),
+}, t => [index("customer_otps_mobile_idx").on(t.mobile, t.createdAt)]);
+
 export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "dispatched", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PAYMENT_STATUSES = ["demo_unpaid", "pending", "paid", "failed"] as const;
