@@ -41,7 +41,7 @@ export function ColumnChart({ data, color, format, title }: { data: Point[]; col
         const r = Math.min(4, barW / 2, h);
         const path = h <= 0 ? "" : `M${x},${padT + plotH} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${padT + plotH} Z`;
         return (
-          <g key={d.label}>
+          <g key={i}>
             {/* hit target taller and wider than the bar */}
             <rect x={x - 1} y={padT} width={step} height={plotH} fill="transparent"><title>{d.tip}</title></rect>
             {path && <path d={path} fill={color} pointerEvents="none" />}

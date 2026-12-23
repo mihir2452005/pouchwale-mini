@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Eye, IndianRupee, Package, UserPlus, type LucideIcon } from "lucide-react";
 import { getSummary, rangeFromDays } from "@/server/analytics";
 import { requireAdminPage, can } from "@/server/auth";
-import { inr, finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
+import { finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
 import { PERMISSIONS, isPermission } from "@/server/permissions";
 import { ORDER_STATUSES, type OrderStatus } from "@/server/db/schema";
 import { Card, Empty, PageHeader, readParams } from "@/components/admin/ui";
@@ -19,40 +20,54 @@ const shortInr = (paise: number) => {
   return r >= 1e7 ? `₹${(r / 1e7).toFixed(1)}Cr` : r >= 1e5 ? `₹${(r / 1e5).toFixed(1)}L` : r >= 1e3 ? `₹${(r / 1e3).toFixed(1)}k` : `₹${Math.round(r)}`;
 };
 
-type KpiProps = { label: string; value: string; note?: string; tone?: string; href?: string };
+/** A quiet white box: thin line, no heavy shadow, so the numbers stand out. */
+const BOX = "min-w-0 rounded-2xl border border-ink/20 bg-white text-ink";
 
-/** One figure: what it is, the number, and a line that explains it. With `href` the whole card opens that screen. */
-function Kpi({ label, value, note, tone = "bg-white", href }: KpiProps) {
+/** One of the four main figures. */
+function Kpi({ icon: Icon, tint, label, value, note, trend, href }: { icon: LucideIcon; tint: string; label: string; value: string; note: string; trend: string | null; href?: string }) {
   const body = (
     <>
-      <p className="text-[15px] font-extrabold leading-[1.3]">{label}</p>
-      <p className="h-display mt-3 break-words text-[25px] !leading-none tabular-nums sm:text-[34px] md:text-[38px]">{value}</p>
-      {note && <p className="mt-3 break-words text-[15px] font-semibold leading-[1.4]">{note}</p>}
+      <span className={`grid size-11 shrink-0 place-items-center rounded-full max-sm:hidden ${tint}`}><Icon size={21} strokeWidth={2.3} aria-hidden /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-[15px] font-bold">{label}
+          {trend && <span className="text-[14px] font-extrabold" title="Compared with the same number of days before">{trend}</span>}</span>
+        <span className="mt-0.5 block break-words text-[24px] font-extrabold leading-[1.15] tabular-nums sm:text-[28px]">{value}</span>
+        <span className="mt-0.5 block text-[14px] font-semibold text-fg2">{note}</span>
+      </span>
     </>
   );
-  const box = `block h-full min-w-0 rounded-[16px] border-2 border-ink p-4 text-ink sm:p-5 shadow-pw-md ${tone}`;
-  return href
-    ? <Link href={href} className={`${box} transition-transform duration-150 hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-pw-sm`}>{body}</Link>
-    : <div className={box}>{body}</div>;
+  const box = `${BOX} flex items-center gap-3 px-4 py-3`;
+  return href ? <Link href={href} className={`${box} hover:border-ink`}>{body}</Link> : <div className={box}>{body}</div>;
 }
 
-function KpiGroup({ title, items }: { title: string; items: KpiProps[] }) {
+/** Sales over the period as plain bars; long periods are added up into about 30 bars. */
+function SalesBars({ days, label }: { days: { day: string; revenue: number; orders: number }[]; label: (d: string) => string }) {
+  const size = Math.ceil(days.length / 31);
+  const bars = Array.from({ length: Math.ceil(days.length / size) }, (_, i) => {
+    const part = days.slice(i * size, (i + 1) * size);
+    return { from: part[0].day, to: part[part.length - 1].day, revenue: part.reduce((t, d) => t + d.revenue, 0), orders: part.reduce((t, d) => t + d.orders, 0) };
+  });
+  const best = bars.reduce((a, b) => (b.revenue > a.revenue ? b : a), bars[0]);
+  if (!best?.revenue) return <p className="grid min-h-[120px] flex-1 place-items-center text-[15px] font-semibold">No sales in this period yet.</p>;
+  const span = (b: (typeof bars)[number]) => (b.from === b.to ? label(b.from) : `${label(b.from)} to ${label(b.to)}`);
   return (
-    <section className="mt-9 first-of-type:mt-0">
-      <h2 className="pw-h4 mb-4">{title}</h2>
-      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">{items.map(i => <Kpi key={i.label} {...i} />)}</div>
-    </section>
+    <>
+      <p className="mt-1 text-[14px] font-semibold text-fg2">Best: {money(best.revenue)} ({span(best)})</p>
+      <div className="mt-3 flex min-h-[110px] flex-1 items-stretch gap-[3px] border-b-2 border-ink">
+        {bars.map(b => (
+          <div key={b.from} title={`${span(b)}: ${money(b.revenue)}, ${b.orders} order${b.orders === 1 ? "" : "s"}`} className="group flex min-w-0 flex-1 flex-col justify-end">
+            <div className="rounded-t-[4px] bg-pink group-hover:bg-ink" style={{ height: `${(b.revenue / best.revenue) * 100}%` }} />
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 flex justify-between text-[14px] font-semibold"><span>{label(days[0].day)}</span><span>Today</span></p>
+    </>
   );
 }
 
-const STATUS_CARDS: Record<OrderStatus, { label: string; note: string }> = {
-  placed: { label: "Placed", note: "Waiting for artwork files" },
-  artwork_pending: { label: "Artwork to check", note: "Waiting for your team" },
-  artwork_approved: { label: "Artwork approved", note: "Ready for production" },
-  in_production: { label: "In production", note: "Being made now" },
-  dispatched: { label: "Dispatched", note: "On the way to the customer" },
-  delivered: { label: "Delivered", note: "Completed" },
-  cancelled: { label: "Cancelled", note: "Not counted in sales" },
+const STAGES: Record<OrderStatus, string> = {
+  placed: "Placed", artwork_pending: "Check artwork", artwork_approved: "Approved", in_production: "In production",
+  dispatched: "Dispatched", delivered: "Delivered", cancelled: "Cancelled",
 };
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -73,11 +88,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const s = await getSummary(rangeFromDays(days));
   const k = s.kpis;
   const change = (now: number, before: number) => {
-    if (!before) return now ? `0 in the ${days} days before` : "None yet";
-    const pct = Math.round(((now - before) / before) * 100);
-    return pct === 0 ? `Same as the ${days} days before` : `${pct > 0 ? "▲ Up" : "▼ Down"} ${Math.abs(pct)}% on the ${days} days before`;
+    const pct = before ? Math.round(((now - before) / before) * 100) : 0;
+    return pct ? `${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}%` : null;
   };
-  const share = (part: number, of: number) => (of ? `${((part / of) * 100).toFixed(part && part / of < 0.1 ? 1 : 0)}% of visitors` : "No visits yet");
   const today = s.daily.at(-1);
   const since = s.daily[0]?.day;
   const seesOrders = can(admin, "orders.view"), seesLeads = can(admin, "leads.view"), seesCustomers = can(admin, "customers.view");
@@ -85,90 +98,107 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const unpaid = s.byStatus.filter(b => b.status !== "cancelled").reduce((t, b) => t + b.unpaid, 0);
   const pouchName = (t: { product: string; finish: string; size: string }) =>
     `${productOf(t.product as ProductId)?.short ?? t.product} · ${finishOf(t.finish as FinishId)?.name ?? t.finish} · ${sizeOf(t.size as SizeId)?.name ?? t.size}`;
-  const best = s.topConfigs[0], pin = s.topPincodes[0], topic = s.enquiryTopics.toSorted((a, b) => b.enquiries - a.enquiries)[0], device = s.devices[0], page = s.topPages[0];
-  const [, designed, carted, ordered] = s.funnel.map(f => f.visitors);
+  const best = s.topConfigs[0], pin = s.topPincodes[0];
+  const more = get("more") === "1";
+  const ref = (d: number, m = more) => `?days=${d}${m ? "&more=1" : ""}`;
   const dayLabel = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
   return (
     <>
-      <PageHeader eyebrow={`Hello, ${admin.name.split(" ")[0]}`} title="Dashboard"
-        intro="Cancelled orders are left out of sales. Visits are counted anonymously on our own site."
-        actions={
-          <div role="group" aria-label="Period" className="flex rounded-full border-2 border-ink bg-white p-[3px]">
+      {/* everything important fits one laptop screen; the last row grows to fill a taller one */}
+      <div className="flex flex-col gap-3 lg:-my-3 lg:min-h-[calc(100dvh-40px)]">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="pw-h3">Dashboard</h1>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Link href={ref(days, !more)} className="text-[15px] font-bold underline underline-offset-4">{more ? "Hide details" : "More details"}</Link>
+          <div role="group" aria-label="Period" className="flex rounded-full border border-ink/30 bg-white p-1">
             {RANGES.map(d => (
-              <Link key={d} href={`?days=${d}`} aria-current={d === days ? "true" : undefined}
-                className={`rounded-full px-4 py-2 text-[13px] font-extrabold uppercase ${d === days ? "bg-ink text-white" : "hover:bg-yellow"}`}>
+              <Link key={d} href={ref(d)} aria-current={d === days ? "true" : undefined}
+                className={`rounded-full px-3.5 py-1.5 text-[14px] font-bold ${d === days ? "bg-ink text-white" : "hover:bg-yellow"}`}>
                 {d === 365 ? "1 year" : `${d} days`}
               </Link>
             ))}
           </div>
-        } />
+        </div>
+      </header>
 
       {denied && isPermission(denied) && (
-        <p role="alert" className="mb-6 rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 font-bold">That screen needs “{PERMISSIONS[denied].label}”. Ask a superadmin for access.</p>
+        <p role="alert" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 font-bold">That screen needs “{PERMISSIONS[denied].label}”. Ask a superadmin for access.</p>
       )}
 
-      <KpiGroup title="Sales" items={[
-        { label: "Sales today", value: money(today?.revenue ?? 0), note: `${n(today?.orders ?? 0)} order${today?.orders === 1 ? "" : "s"} today`, tone: "bg-yellow" },
-        { label: `Sales in ${days} days`, value: money(k.revenue), note: change(k.revenue, k.previous.revenue), tone: "bg-yellow" },
-        { label: "Average order", value: money(k.averageOrder), note: "Including GST" },
-        { label: "Pieces ordered", value: n(k.pieces), note: `In ${n(k.orders)} order${k.orders === 1 ? "" : "s"}` },
-      ]} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Kpi icon={IndianRupee} tint="bg-yellow" label="Sales" value={money(k.revenue)} note={`${money(today?.revenue ?? 0)} today`} trend={change(k.revenue, k.previous.revenue)} />
+        <Kpi icon={Package} tint="bg-pink-tint" label="Orders" value={n(k.orders)} note={`${n(k.pieces)} pieces`} trend={change(k.orders, k.previous.orders)} href={seesOrders ? "/admin/orders" : undefined} />
+        <Kpi icon={Eye} tint="bg-blue-tint" label="Visitors" value={n(k.visitors)} note={`${n(today?.visitors ?? 0)} today`} trend={change(k.visitors, k.previous.visitors)} />
+        <Kpi icon={UserPlus} tint="bg-orange-tint" label="New customers" value={n(k.newCustomers)} note={`${n(k.buyers)} placed an order`} trend={change(k.newCustomers, k.previous.newCustomers)} href={seesCustomers ? "/admin/customers" : undefined} />
+      </div>
 
-      <KpiGroup title="Orders" items={[
-        { label: "Orders", value: n(k.orders), note: change(k.orders, k.previous.orders), tone: "bg-yellow", href: seesOrders ? "/admin/orders" : undefined },
-        ...ORDER_STATUSES.map(status => ({
-          ...STATUS_CARDS[status], value: n(inStatus(status)),
-          tone: status === "artwork_pending" && inStatus(status) ? "bg-pink-tint" : undefined,
-          href: seesOrders ? `/admin/orders?status=${status}${since ? `&from=${since}` : ""}` : undefined,
-        })),
-      ]} />
+      <section className={`${BOX} px-4 py-3`}>
+        <h2 className="text-[16px] font-extrabold">Orders from the last {days === 365 ? "year" : `${days} days`}, by stage</h2>
+        <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          {ORDER_STATUSES.map(status => {
+            const count = inStatus(status), todo = status === "artwork_pending" && count > 0;
+            const cell = `flex h-full items-center justify-between gap-2 rounded-xl px-3 py-2 xl:flex-col-reverse xl:items-start xl:justify-end xl:gap-0.5 ${todo ? "bg-pink-tint" : "bg-[#F5F5F2]"}`;
+            const body = <><span className="text-[14px] font-semibold leading-[1.25]">{STAGES[status]}</span><span className="text-[24px] font-extrabold leading-[1.15] tabular-nums">{n(count)}</span></>;
+            return (
+              <li key={status} className="min-w-0">
+                {seesOrders ? <Link href={`/admin/orders?status=${status}${since ? `&from=${since}` : ""}`} className={`${cell} outline-ink hover:outline-2`}>{body}</Link> : <div className={cell}>{body}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
-      <KpiGroup title="Visitors" items={[
-        { label: "Visitors", value: n(k.visitors), note: change(k.visitors, k.previous.visitors), tone: "bg-blue-tint" },
-        { label: "Changed the design", value: n(designed), note: share(designed, k.visitors) },
-        { label: "Had items in the cart", value: n(carted), note: share(carted, k.visitors) },
-        { label: "Placed an order", value: n(ordered), note: share(ordered, k.visitors) },
-        { label: "Most used device", value: device ? device.device[0].toUpperCase() + device.device.slice(1) : "—", note: device ? `${n(device.visitors)} visitors` : "No visits yet" },
-        { label: "Most viewed page", value: page ? `${n(page.views)} views` : "—", note: page ? (page.path === "/" ? "Home page" : page.path) : "No visits yet" },
-      ]} />
+      <div className="grid flex-1 gap-3 *:min-w-0 md:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1.25fr]">
+        <section className={`${BOX} flex flex-col px-4 py-3 md:max-xl:col-span-2`}>
+          <h2 className="text-[16px] font-extrabold">Sales over time</h2>
+          <SalesBars days={s.daily} label={dayLabel} />
+        </section>
 
-      <KpiGroup title="Customers and products" items={[
-        { label: "New customers", value: n(k.newCustomers), note: change(k.newCustomers, k.previous.newCustomers), href: seesCustomers ? "/admin/customers" : undefined },
-        { label: "Customers who bought", value: n(k.buyers), note: "Placed at least one order" },
-        { label: "Sample kits and enquiries", value: n(k.enquiries), note: change(k.enquiries, k.previous.enquiries), href: seesLeads ? "/admin/enquiries" : undefined },
-        { label: "Enquiries not answered", value: n(k.openEnquiries), note: k.openEnquiries ? "Still marked new" : "All answered", tone: k.openEnquiries ? "bg-pink-tint" : undefined, href: seesLeads ? "/admin/enquiries?status=new" : undefined },
-        { label: "Best-selling pouch", value: best ? money(best.revenue) : "—", note: best ? `${pouchName(best)}, ${n(best.pieces)} pcs` : "No orders yet" },
-        { label: "Top pincode", value: pin ? pin.pincode : "—", note: pin ? `${n(pin.orders)} order${pin.orders === 1 ? "" : "s"}, ${money(pin.revenue)}` : "No orders yet" },
-        { label: "Payment not finished", value: n(unpaid), note: "Started at checkout, not paid" },
-        { label: "Most asked about", value: topic ? n(topic.enquiries) : "—", note: topic ? topic.topic : "No requests yet" },
-      ]} />
+        <section className={`${BOX} px-4 py-3`}>
+          <h2 className="text-[16px] font-extrabold">From visit to order</h2>
+          <ul className="mt-3 grid gap-3">
+            {s.funnel.map((f, i) => {
+              const pct = k.visitors ? (f.visitors / k.visitors) * 100 : 0;
+              return (
+                <li key={f.step}>
+                  <p className="flex justify-between gap-3 text-[15px] font-semibold"><span>{f.step}</span>
+                    <span className="shrink-0 font-extrabold tabular-nums">{n(f.visitors)}{i > 0 && <span className="ml-1.5 font-semibold text-fg2">{pct.toFixed(pct && pct < 10 ? 1 : 0)}%</span>}</span></p>
+                  <div className="mt-1.5 h-2 rounded-full bg-[#ECECE8]"><div className="h-full rounded-full bg-blue" style={{ width: `${Math.min(pct, 100)}%` }} /></div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-      <h2 className="pw-h4 mt-9">Day by day</h2>
-      <div className="mt-4 grid gap-6 *:min-w-0 2xl:grid-cols-2">
-        <Card>
-          <h3 className="pw-h4">Sales per day</h3>
-          <p className="meta mt-1">Order totals including GST, India time. Hover a day for its figure.</p>
-          <div className="mt-4"><ColumnChart title="Sales per day" color="var(--pw-pink)" format={shortInr}
-            data={s.daily.map(d => ({ label: dayLabel(d.day), value: d.revenue, tip: `${dayLabel(d.day)}: ${inr(d.revenue)} from ${d.orders} order${d.orders === 1 ? "" : "s"}` }))} /></div>
-        </Card>
+        <section className={`${BOX} px-4 py-3`}>
+          <h2 className="text-[16px] font-extrabold">Other details</h2>
+          <dl className="mt-1.5 divide-y divide-ink/10 text-[15px]">
+            {([
+              ["Average order", money(k.averageOrder)],
+              ["Best-selling pouch", best ? pouchName(best) : "None yet"],
+              ["Top pincode", pin ? `${pin.pincode} (${n(pin.orders)} order${pin.orders === 1 ? "" : "s"})` : "None yet"],
+              ["Payment not finished", n(unpaid)],
+              ["Enquiries to answer", `${n(k.openEnquiries)} of ${n(k.enquiries)}`],
+            ] as [string, string][]).map(([label, value]) => (
+              <div key={label} className="flex items-baseline justify-between gap-4 py-[7px]">
+                <dt className="shrink-0 font-semibold">{label === "Enquiries to answer" && seesLeads ? <Link href="/admin/enquiries?status=new" className="underline underline-offset-4">{label}</Link> : label}</dt>
+                <dd className="min-w-0 text-right font-extrabold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+      </div>
+
+      {more && (
+      <div className="mt-10">
         <Card>
           <h3 className="pw-h4">Visitors per day</h3>
-          <p className="meta mt-1">Different browser sessions that opened the shop.</p>
           <div className="mt-4"><ColumnChart title="Visitors per day" color="var(--pw-blue)" format={v => n(Math.round(v))}
             data={s.daily.map(d => ({ label: dayLabel(d.day), value: d.visitors, tip: `${dayLabel(d.day)}: ${n(d.visitors)} visitors` }))} /></div>
         </Card>
-      </div>
-
-      <details className="mt-9">
-        <summary className="btn btn-yellow">Show the full lists</summary>
-      <div className="mt-6 grid gap-6 *:min-w-0 xl:grid-cols-3">
-        <Card>
-          <h3 className="pw-h4">From visit to order</h3>
-          <p className="meta mt-1 mb-5">Visitors who reached each step at least once.</p>
-          <BarList color="var(--pw-orange)" format={n}
-            rows={s.funnel.map((f, i) => ({ label: f.step, value: f.visitors, note: i && s.funnel[0].visitors ? `${Math.round((f.visitors / s.funnel[0].visitors) * 100)}%` : undefined }))} />
-        </Card>
+      <div className="mt-6 grid gap-6 *:min-w-0 md:grid-cols-2">
         <Card>
           <h3 className="pw-h4">Best-selling pouches</h3>
           <p className="meta mt-1 mb-5">By sales, with pieces ordered.</p>
@@ -202,7 +232,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           ) : <p className="meta">No visits recorded yet.</p>}
         </Card>
       </div>
-      </details>
+      </div>
+      )}
     </>
   );
 }
