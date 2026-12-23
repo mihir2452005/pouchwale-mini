@@ -1,0 +1,55 @@
+import "server-only";
+import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { getDb, schema } from "./db";
+import { leadMail, tellTeam } from "./team-mail";
+import { mailKitRequested } from "./customer-mail";
+
+/**
+ * The sample kit is free; its shipping (Admin → Prices, GST included) is paid with Razorpay. The request is saved as
+ * "pending" with its Razorpay order, and becomes "paid" the same way an order does (see payments.ts): by the checkout's
+ * signed reply or by the webhook, whichever comes first. The team and the customer are emailed only then.
+ */
+
+const l = schema.leads;
+export type Kit = typeof l.$inferSelect;
+type Asked = { phone: string; name: string; email?: string; address?: string; pincode?: string; product?: string };
+
+/**
+ * The same request again: one still to be paid (the customer closed the payment window and came back), or one paid in the
+ * last 10 minutes (the page was reloaded). That one is used, so nobody is charged twice.
+ */
+export async function findSameKit(d: Asked, amount: number) {
+  const rows = await getDb().select().from(l)
+    .where(and(eq(l.kind, "sampleKit"), eq(l.phone, d.phone), eq(l.amount, amount), inArray(l.paymentStatus, ["pending", "paid"]), ne(l.status, "closed"), gt(l.createdAt, sql`now() - interval '48 hours'`)))
+    .orderBy(desc(l.createdAt)).limit(10);
+  const same = rows.filter(r => r.name === d.name && (r.email ?? "") === (d.email ?? "") && r.address === d.address && r.pincode === d.pincode && (r.product ?? "") === (d.product ?? ""));
+  return same.find(r => r.paymentStatus === "paid" && Date.now() - (r.paidAt?.getTime() ?? 0) < 10 * 60_000)
+    ?? same.find(r => r.paymentStatus === "pending") ?? null;
+}
+
+export async function setKitRazorpayOrder(id: string, razorpayOrderId: string) {
+  await getDb().update(l).set({ razorpayOrderId, updatedAt: new Date() }).where(eq(l.id, id));
+}
+
+export async function findKitForPayment(ref: string, phone: string) {
+  const [row] = await getDb().select().from(l).where(and(eq(l.ref, ref.toUpperCase()), eq(l.phone, phone), eq(l.kind, "sampleKit"))).limit(1);
+  return row ?? null;
+}
+
+/** Marks the kit's shipping paid (once). Returns the request if this call changed it. A request closed for not being paid is new again. */
+export async function markKitPaid(razorpayOrderId: string, paymentId: string) {
+  const [row] = await getDb().update(l).set({ paymentStatus: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, status: "new", updatedAt: new Date() })
+    .where(and(eq(l.razorpayOrderId, razorpayOrderId), ne(l.paymentStatus, "paid"))).returning();
+  return row ?? null;
+}
+
+/** The kit request a Razorpay order id belongs to, paid or not. */
+export async function kitByRazorpayOrder(razorpayOrderId: string) {
+  const [row] = await getDb().select({ ref: l.ref, amount: l.amount, paymentStatus: l.paymentStatus }).from(l).where(eq(l.razorpayOrderId, razorpayOrderId)).limit(1);
+  return row ?? null;
+}
+
+/** The emails about a kit request that is ready to send: to the team, and to the customer. Run it in after(). */
+export async function announceKit(kit: Kit, link: string | null) {
+  await Promise.all([tellTeam("sampleKit", leadMail(kit, link)), mailKitRequested(kit)]);
+}

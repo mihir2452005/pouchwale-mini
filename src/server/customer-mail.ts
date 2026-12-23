@@ -126,12 +126,13 @@ export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
     const cfg = await getEmailConfig({ event: "customerKit" });
     if (!cfg) return;
     // the mobile was not really checked (demo OTP), so anyone could type any address: only the team's own ones, for testing
-    if (!lead.phoneVerified && !cfg.everyone.some(a => a.toLowerCase() === lead.email!.toLowerCase())) return;
+    if (!lead.phoneVerified && lead.paymentStatus !== "paid" && !cfg.everyone.some(a => a.toLowerCase() === lead.email!.toLowerCase())) return;
     const [content, pricing, team] = await Promise.all([getContent(), getPricing(), getEmailConfig({ event: "sampleKit" })]);
     const t = content.kitEmail;
     const vars = {
       name: lead.name, ref: lead.ref, phone: lead.phone, product: lead.product ?? "",
       address: [lead.address, lead.pincode].filter(Boolean).join(" "),
+      shipping: lead.amount ? `${inr(lead.amount)}, ${lead.paymentStatus === "paid" ? content.orderEmail.paid : content.orderEmail.unpaid}` : content.orderPdf.free,
     };
     const fill = (s: string) => fillTokens(s, content, vars, rulesOf(pricing));
     const subject = fill(t.subject).replace(/\s+/g, " ").trim();

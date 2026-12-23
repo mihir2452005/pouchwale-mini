@@ -72,10 +72,12 @@ export const MAX_VARIANTS = 100;
  * the largest artwork file, the pieces each design needs, and the days the artwork must be approved within for the
  * dispatch time to be guaranteed.
  */
-export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number; artworkMaxMb: number; variantPcs: number; approvalDays: number };
+export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number; artworkMaxMb: number; variantPcs: number; approvalDays: number;
+  /** what the free sample kit costs to send, in paise, GST included; 0 = nothing to pay */
+  kitShippingPaise: number };
 export const DEFAULT_RULES: ShopRules = {
   quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS, artworkMaxMb: ARTWORK_MAX_MB,
-  variantPcs: VARIANT_PCS, approvalDays: APPROVAL_DAYS,
+  variantPcs: VARIANT_PCS, approvalDays: APPROVAL_DAYS, kitShippingPaise: 199_00,
 };
 
 /** The designs of an order line: 1 when not given. */

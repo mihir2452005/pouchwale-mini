@@ -104,6 +104,8 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
 export type LeadInput = {
   kind: "callback" | "sampleKit"; name: string; phone: string; topic?: string; message?: string;
   email?: string; address?: string; pincode?: string; product?: string; phoneVerified?: boolean;
+  /** the kit's shipping, when it is paid online */
+  amount?: number; paymentStatus?: PaymentStatus;
 };
 
 export async function createLead(input: LeadInput) {
@@ -117,6 +119,7 @@ export async function createLead(input: LeadInput) {
         topic: isKit ? "Free sample kit" : input.topic ?? null, message: input.message || null,
         email: input.email || null, address: input.address || null, pincode: input.pincode || null,
         product: input.product || null, phoneVerified: input.phoneVerified ?? false,
+        amount: input.amount ?? null, paymentStatus: input.paymentStatus ?? null,
       }).onConflictDoNothing({ target: schema.leads.ref }).returning();
       if (row) return row;
       if (attempt > 5) throw new Error("Could not allocate a reference");

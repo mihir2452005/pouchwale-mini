@@ -18,6 +18,8 @@ export default async function SampleKit() {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const t = content.sampleKit;
   const fill = (s: string) => fillTokens(s, content, {}, rulesOf(pricing));
+  // the kit is free; sending it may cost something (Admin → Prices), paid in Razorpay's window when the form is sent
+  const paid = pricing.kitShippingPaise > 0;
   const IN_KIT = t.kit.map((k, i) => ({ ...KIT_LOOK[i % KIT_LOOK.length], title: fill(k.title), body: fill(k.body) }));
   const FIELDS: LeadField[] = [
     { name: "name", label: t.nameLabel, autoComplete: "name" },
@@ -29,7 +31,7 @@ export default async function SampleKit() {
     { name: "product", label: t.productLabel, optional: true, hint: fill(t.productHint) || undefined },
   ];
   return (
-    <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden border-t-2 border-ink bg-pink">
+    <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden bg-pink">
       <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(16px,2svh)] py-[min(18px,2.2svh)] sm:gap-[min(28px,3svh)] sm:py-[min(36px,4svh)] lg:grid-cols-[0.82fr_1.18fr] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-12 xl:gap-16">
         <div className="min-w-0">
           <p data-move="sampleKit.chip" data-edit="sampleKit.chip" className="loud-chip bg-yellow [@media(max-height:760px)]:hidden">{t.chip}</p>
@@ -61,10 +63,10 @@ export default async function SampleKit() {
                 <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>
                 <h3 className="pw-h3 !text-[clamp(22px,3.4svh,30px)]">{t.formTitle}</h3>
               </div>
-              <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden">{fill(t.formNote)}</p>
+              <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden">{fill(paid ? t.formNotePaid : t.formNote)}</p>
             </div>
             <div data-scroll-box className="min-h-0 overflow-y-auto px-5 pb-[min(22px,2.4svh)] pt-[min(16px,1.8svh)] sm:px-6 lg:px-7">
-              <LeadForm kind="sampleKit" fields={FIELDS} submit={t.submit} compact
+              <LeadForm kind="sampleKit" fields={FIELDS} submit={fill(paid ? t.submitPaid : t.submit)} note={paid ? fill(t.payNote) : undefined} compact
                 done={{ title: fill(t.doneTitle), body: fill(t.doneBody), note: fill(t.doneNote) }} />
             </div>
           </div>

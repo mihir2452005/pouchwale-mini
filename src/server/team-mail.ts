@@ -97,6 +97,7 @@ export function leadMail(l: Lead, link: string | null): Mail {
       ...(l.email ? [`Email:    ${l.email}`] : []),
       ...(l.address ? [`Address:  ${l.address}${l.pincode ? ` ${l.pincode}` : ""}`] : []),
       ...(l.product ? [`Interested in: ${l.product}`] : []),
+      ...(l.amount ? [`Shipping: ${inr(l.amount)}, ${(PAYMENT[l.paymentStatus ?? ""] ?? "not paid").toLowerCase()}${l.razorpayPaymentId ? ` (Razorpay ${l.razorpayPaymentId})` : ""}`] : []),
       ...(!kit && l.topic ? [`Topic:    ${l.topic}`] : []),
       ...(l.message ? ["", "Message:", l.message] : []),
       "",

@@ -282,16 +282,16 @@ html.motion-ok [data-reveal] { visibility: hidden; }
   --r: 3px;
   position: relative; display: inline-flex; align-items: center; height: 40px; padding: 0 26px 0 14px;
   background: var(--pw-yellow); color: var(--pw-ink);
-  font: 800 12px/1 var(--pw-font-body); text-transform: uppercase; letter-spacing: var(--pw-tracking-caps); white-space: nowrap;
+  font: 900 18px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;
   -webkit-mask: radial-gradient(var(--r) at 100% 50%, #0000 97%, #000) 0 0 / 100% calc(2.6 * var(--r)) repeat-y;
           mask: radial-gradient(var(--r) at 100% 50%, #0000 97%, #000) 0 0 / 100% calc(2.6 * var(--r)) repeat-y;
-  transition: background-color var(--pw-dur-fast) var(--pw-ease), transform var(--pw-dur-fast) var(--pw-ease);
+  transition: background-color 160ms var(--pw-ease), transform 160ms var(--pw-ease);
 }
 .pw-ticket::after { content: ""; position: absolute; right: 11px; top: 11px; bottom: 11px; width: 4px; border-radius: 2px; background: var(--pw-blue); }
 .pw-ticket:hover { background: var(--pw-yellow-shade); }
 .pw-ticket:active { transform: translateY(2px); }
 .pw-ticket:focus-visible { outline: 3px solid var(--pw-pink); outline-offset: 2px; }
-@media (max-width: 400px) { .pw-ticket { height: 36px; padding: 0 22px 0 11px; font-size: 11px; } .pw-ticket::after { right: 9px; } }
+@media (max-width: 400px) { .pw-ticket { height: 36px; padding: 0 22px 0 11px; font-size: 16px; } .pw-ticket::after { right: 9px; } }
 }
 
 /* guarantee sticker: the starburst turns slowly behind still words */

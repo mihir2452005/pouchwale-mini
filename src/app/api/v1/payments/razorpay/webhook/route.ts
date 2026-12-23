@@ -2,6 +2,7 @@ import { after, connection } from "next/server";
 import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, codeForRazorpayOrder, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
+import { announceKit, kitByRazorpayOrder, markKitPaid } from "@/server/kit-payment";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
 import { adminLink, tellTeamOrder } from "@/server/team-mail";
@@ -34,7 +35,9 @@ export const POST = route(async req => {
     // authorized but not captured (the checkout tab closed before confirmPayment ran, and the account captures by
     // hand): capture it here, for the exact amount of our order, so the money is not refunded by Razorpay later
     const unpaid = await unpaidOrderFor(p.order_id);
-    if (unpaid && (await capturedPayment(cfg, p.id, p.order_id, unpaid.total)) === "captured") evt.event = "payment.captured";
+    const kit = unpaid ? null : await kitByRazorpayOrder(p.order_id);
+    const due = unpaid?.total ?? (kit?.paymentStatus !== "paid" ? kit?.amount : null);
+    if (due && (await capturedPayment(cfg, p.id, p.order_id, due)) === "captured") evt.event = "payment.captured";
   }
   if (p?.id && p.order_id) {
     if (evt.event === "payment.captured" || evt.event === "order.paid") {
@@ -49,11 +52,17 @@ export const POST = route(async req => {
         }
       }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
-      const code = order?.code ?? request?.code;
+      // or the shipping of a sample kit
+      const kit = order || request ? null : await markKitPaid(p.order_id, p.id);
+      if (kit) {
+        const link = await adminLink("/admin/enquiries");
+        after(() => announceKit(kit, link));
+      }
+      const code = order?.code ?? request?.code ?? kit?.ref;
       if (code) log("info", "razorpay webhook: paid", { event: evt.event, order: code, payment: p.id });
       else {
         // Razorpay sends every payment of the account, other shops' and payment links' included: say which case this is
-        const known = await codeForRazorpayOrder(p.order_id);
+        const known = (await codeForRazorpayOrder(p.order_id)) ?? (await kitByRazorpayOrder(p.order_id))?.ref ?? null;
         log("info", known ? "razorpay webhook: already paid" : "razorpay webhook: payment is not from this shop", { event: evt.event, order: known, razorpayOrder: p.order_id, payment: p.id });
       }
     } else if (evt.event === "payment.failed") {

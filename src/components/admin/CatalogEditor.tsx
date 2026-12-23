@@ -34,6 +34,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
   const [approvalDays, setApprovalDays] = useState(String(initial.approvalDays));
   const [gst, setGst] = useState(String(Math.round(initial.gstRate * 10000) / 100));
   const [ship, setShip] = useState(String(initial.shippingPaise / 100));
+  const [kitShip, setKitShip] = useState(String(initial.kitShippingPaise / 100));
   const { run, pending, Notice } = useSave();
 
   const addCol = () => setCols(c => [...c, { id: nextId.current++, qty: "" }]);
@@ -50,7 +51,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
     run(() => savePricing({
       perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes,
       quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days), artworkMaxMb: num(maxMb),
-      variantPcs: num(variantPcs), approvalDays: num(approvalDays),
+      variantPcs: num(variantPcs), approvalDays: num(approvalDays), kitShippingPaise: Math.round(num(kitShip) * 100),
     }), "Draft saved. Preview the prices in the designer, then publish.");
   };
 
@@ -142,6 +143,8 @@ export function PricingForm({ initial }: { initial: Initial }) {
         <label><span className="field-label">GST (%)</span><input className="field" type="number" step="0.01" min={0} max={50} value={gst} onChange={e => setGst(e.target.value)} required /></label>
         <label><span className="field-label">Shipping per order (₹)</span><input className="field" type="number" step="0.01" min={0} value={ship} onChange={e => setShip(e.target.value)} required />
           <span className="meta mt-1 block">0 shows as free shipping.</span></label>
+        <label><span className="field-label">Sample kit shipping, GST included (₹)</span><input className="field" type="number" step="0.01" min={0} value={kitShip} onChange={e => setKitShip(e.target.value)} required />
+          <span className="meta mt-1 block">The kit is free; customers pay this online before it is sent. 0 = nothing to pay.</span></label>
       </section>
       <div className="flex flex-wrap items-center gap-3"><button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button><Notice /></div>
     </form>

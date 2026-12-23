@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { bridged } from "@/server/bridge";
-import { sendAdminToLogin, shopClosedHere, viaV1 } from "@/server/v1-client";
+import { bridgeContext, bridged } from "@/server/bridge";
+import { sendAdminToLogin, shopAction, shopClosedHere, viaV1 } from "@/server/v1-client";
 import { after } from "next/server";
 import { CALLBACK_TOPICS } from "@/lib/forms";
 import { createLead, trackStep } from "@/server/store";
@@ -11,8 +11,11 @@ import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
 import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
-import { mailKitRequested } from "@/server/customer-mail";
-import { isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
+import { announceKit, findKitForPayment, findSameKit, markKitPaid, setKitRazorpayOrder } from "@/server/kit-payment";
+import { getPaymentConfig } from "@/server/integrations";
+import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
+import { pricingForOrder } from "@/server/site";
+import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
 import { sha256 } from "@/server/crypto";
 import { adminLink, leadMail, tellTeam } from "@/server/team-mail";
@@ -51,7 +54,10 @@ const FIELD_MESSAGES: Record<string, MessageKey> = {
 export type LeadKind = keyof typeof SCHEMAS;
 export type LeadState =
   | { status: "idle" }
-  | { status: "ok"; ref: string }
+  /** `paid`: the shipping paid, in paise; `notice`: paid, but we could not confirm it yet */
+  | { status: "ok"; ref: string; paid?: number; notice?: string }
+  /** the kit's shipping is to be paid: the form opens Razorpay's window, then calls confirmKitPayment */
+  | { status: "pay"; ref: string; razorpay: { keyId: string; orderId: string; amount: number; currency: string } }
   /** `reverify`: the OTP proof was not accepted (expired), so the form shows "Send OTP" again for the number */
   | { status: "error"; errors: Record<string, string[] | undefined>; reverify?: boolean };
 
@@ -90,25 +96,95 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     if (kind === "callback" && (await shopOtpConfig()) && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
       return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
+    const address = d.city ? `${d.address}, ${d.city}` : d.address;
+    // the kit is free, its shipping is not (Admin → Prices). A live website still on the version without payment does not
+    // send kitPay, so its form keeps working as before; the browser can't leave it out (submitLead below sets it)
+    const fee = kind === "sampleKit" && (!bridgeContext() || data.get("kitPay") === "1") ? (await pricingForOrder()).kitShippingPaise : 0;
+    const pay = fee ? await getPaymentConfig() : null;
+    if (fee && !pay && !demoOrdersAllowed()) {
+      log("error", "sample kit refused: its shipping can't be paid while payments are switched off (Admin → Payments & OTP)");
+      const text = await message("leadFailed");
+      return { status: "error", errors: { form: [text] } };
+    }
+    const same = pay ? await findSameKit({ phone: d.phone!, name: d.name!, email: d.email, address, pincode: d.pincode, product: d.product }, fee) : null;
+    if (same?.paymentStatus === "paid") return { status: "ok", ref: same.ref, paid: fee };
     const { ip } = await clientInfo();
+    if (pay && same) {
+      await visitorLimit(`kit-pay:${ip}`, 20, 600);
+      return await startKitPayment(pay, same.id, same.ref, fee, same.razorpayOrderId);
+    }
     await visitorLimit(`lead:${ip}`, limit("LEADS_PER_VISITOR"), 600);
     // per number and for the whole shop per day, so strangers' numbers can't flood the list and the team's inbox
     await visitorLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, limit("LEADS_PER_MOBILE"), 86400);
     await rateLimit(`lead:all:${kind}`, Math.max(1, Number(process.env.LEADS_PER_DAY) || 100), 86400);
     const lead = await createLead({
       kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
-      email: d.email, address: d.city ? `${d.address}, ${d.city}` : d.address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
+      email: d.email, address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
+      ...(fee ? { amount: fee, paymentStatus: pay ? "pending" as const : "demo_unpaid" as const } : {}),
     });
+    // nobody is told about a kit until its shipping is paid
+    if (pay) return await startKitPayment(pay, lead.id, lead.ref, fee, null);
     if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
     const link = await adminLink("/admin/enquiries");
-    after(() => tellTeam(kind, leadMail(lead, link)));
-    if (kind === "sampleKit") after(() => mailKitRequested(lead));
+    after(() => (kind === "sampleKit" ? announceKit(lead, link) : tellTeam(kind, leadMail(lead, link))));
     return { status: "ok", ref: lead.ref };
   } catch (err) {
     if (!(err instanceof AppError)) log("error", "submitLead failed", { kind, err: String(err) });
     const text = await visitorMessage(err, "leadFailed");
     return { status: "error", errors: { form: [text], phone: [text] } };
   }
+}
+
+/** The Razorpay order for a kit's shipping (made once per request), for the browser to open. */
+async function startKitPayment(pay: { keyId: string; keySecret: string }, id: string, ref: string, amount: number, made: string | null): Promise<LeadState> {
+  const orderId = made ?? await createRazorpayOrder(pay, { amountPaise: amount, receipt: ref, notes: { kit: ref } });
+  if (!orderId) return { status: "error", errors: { form: [await message("payStartFailed")] } };
+  if (!made) await setKitRazorpayOrder(id, orderId);
+  return { status: "pay", ref, razorpay: { keyId: pay.keyId, orderId, amount, currency: "INR" } };
+}
+
+const ConfirmKit = z.object({
+  ref: z.string().regex(/^PWM-KIT-[A-Z0-9-]{3,40}$/i),
+  mobile: z.string().regex(/^[6-9]\d{9}$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
+  razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
+});
+type KitConfirmed = { ok: true; paid: number } | { ok: false; error: string; paidPending?: true };
+
+/** Razorpay's window said the kit's shipping was paid: checked with our Key Secret and with Razorpay before it counts. */
+async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
+  const parsed = ConfirmKit.safeParse(input);
+  if (!parsed.success) return { ok: false, error: await message("payCheckFailed") };
+  const v = parsed.data;
+  try {
+    const { ip } = await clientInfo();
+    await rateLimit(`pay-confirm:${ip}`, 20, 600);
+    const [pay, kit] = await Promise.all([getPaymentConfig({ requireEnabled: false }), findKitForPayment(v.ref, v.mobile)]);
+    if (!pay || !kit?.razorpayOrderId || !kit.amount || kit.razorpayOrderId !== v.razorpay_order_id
+      || !checkoutSignatureOk(pay.keySecret, kit.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
+      log("warn", "sample kit payment confirmation rejected", { ref: v.ref, paymentId: v.razorpay_payment_id });
+      return { ok: false, error: await message("payRejected", { id: v.ref }) };
+    }
+    const money = kit.paymentStatus === "paid" ? "captured" : await capturedPayment(pay, v.razorpay_payment_id, kit.razorpayOrderId, kit.amount);
+    if (money === "mismatch") return { ok: false, error: await message("payRejected", { id: v.ref }) };
+    if (money === "unknown") return { ok: false, error: await message("payUpdateFailed", { id: v.ref }), paidPending: true };
+    const paid = await markKitPaid(kit.razorpayOrderId, v.razorpay_payment_id);
+    if (paid) {
+      const link = await adminLink("/admin/enquiries");
+      after(() => trackStep("sample_kit", false));
+      after(() => announceKit(paid, link));
+    }
+    return { ok: true, paid: kit.amount };
+  } catch (err) {
+    log("error", "confirmKitPayment failed", { err: String(err), ref: v.ref });
+    // Razorpay took the money; the webhook finishes it
+    return { ok: false, error: await message("payUpdateFailed", { id: v.ref }), paidPending: true };
+  }
+}
+
+export async function confirmKitPayment(input: unknown): Promise<KitConfirmed> {
+  return shopAction("confirmKitPayment", [input], confirmKitPaymentHere, async () => ({ ok: false as const, error: await message("payUpdateFailed", { id: String((input as { ref?: unknown } | null)?.ref ?? "") }), paidPending: true as const }));
 }
 
 export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadState> {
@@ -121,6 +197,7 @@ export async function submitLead(kind: LeadKind, data: FormData): Promise<LeadSt
   }
   // the live website: the form goes to v1 as plain fields
   const fields = Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === "string"));
+  fields.kitPay = "1"; // this version can take the kit's shipping payment (set here, never by the browser)
   try {
     return await viaV1<LeadState>("submitLead", [kind, fields]);
   } catch (err) {
