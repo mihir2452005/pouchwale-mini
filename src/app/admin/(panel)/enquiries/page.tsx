@@ -4,6 +4,7 @@ import { requireAdminPage, can } from "@/server/auth";
 import { listLeads, listParamsFrom } from "@/server/queries";
 import { LEAD_STATUSES } from "@/server/db/schema";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
+import { kitEmails, kitEmailsOn } from "@/server/kit-payment";
 import { inr } from "@/lib/catalog";
 import { LeadEditor } from "@/components/admin/SmallEditors";
 
@@ -14,12 +15,19 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   const admin = await requireAdminPage("leads.view");
   const { get, qs, offset } = await readParams(searchParams);
   const { rows, total } = await listLeads({ ...listParamsFrom(get), limit: LIMIT, offset });
+  const [emails, on] = await Promise.all([kitEmails(rows), kitEmailsOn()]);
   const exportHref = can(admin, "export.download") ? `/api/v1/admin/export/leads?${qs}` : undefined;
   const edit = can(admin, "leads.update");
 
   return (
     <>
       <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. Mark each one contacted or closed once it is handled." />
+      {(!on.team || !on.customer) && (
+        <div role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
+          {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>, and check that emails are switched on.</p>}
+          {!on.customer && <p><strong>Customers get no sample kit email.</strong> Tick it under &ldquo;Email customers&rdquo; in <Link className="link-line font-bold" href="/admin/integrations">Payments, OTP & email</Link>.</p>}
+        </div>
+      )}
       <Filters q={get("q")} status={get("status")} statuses={LEAD_STATUSES} from={get("from")} to={get("to")} placeholder="Name, phone, reference, pincode or product" exportHref={exportHref} />
       {rows.length ? (
         <Table head={["Request", "Person", "About", "Status", "Follow-up"]}>
@@ -35,7 +43,10 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
                 {l.message && <span className="mt-1 block whitespace-pre-line text-[14px] text-fg2">{l.message}</span>}</td>
               <td><Status value={l.status} />
                 {l.amount && <span className="mt-2 block text-[14px]"><span className="font-bold">Shipping {inr(l.amount)}: {l.paymentStatus === "paid" ? "Paid" : l.paymentStatus === "pending" ? "Not paid yet" : "Not paid online"}</span>
-                  {l.razorpayPaymentId && <span className="meta block">{l.razorpayPaymentId}</span>}</span>}</td>
+                  {l.razorpayPaymentId && <span className="meta block">{l.razorpayPaymentId}</span>}</span>}
+                {emails.has(l.ref) && l.paymentStatus !== "pending" && <span className="mt-2 block text-[14px]">
+                  <span className="block">Team email: {emails.get(l.ref)?.team ?? "not sent"}</span>
+                  <span className="block">Customer email: {emails.get(l.ref)?.customer ?? "not sent"}</span></span>}</td>
               <td className="min-w-[240px]"><LeadEditor id={l.id} statuses={LEAD_STATUSES} canEdit={edit} initial={{ status: l.status, internalNotes: l.internalNotes ?? "" }} /></td>
             </tr>
           ))}

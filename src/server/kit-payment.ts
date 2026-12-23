@@ -1,6 +1,8 @@
 import "server-only";
-import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
+import { log } from "./errors";
+import { getEmailConfig, TEAM_CHANNEL } from "./integrations";
 import { leadMail, tellTeam } from "./team-mail";
 import { mailKitRequested } from "./customer-mail";
 
@@ -51,5 +53,29 @@ export async function kitByRazorpayOrder(razorpayOrderId: string) {
 
 /** The emails about a kit request that is ready to send: to the team, and to the customer. Run it in after(). */
 export async function announceKit(kit: Kit, link: string | null) {
+  const on = await kitEmailsOn().catch(() => null);
+  if (on && (!on.team || !on.customer)) log("warn", "sample kit: an email is switched off (Admin → Payments, OTP & email, Team emails)", { ref: kit.ref, ...on });
   await Promise.all([tellTeam("sampleKit", leadMail(kit, link)), mailKitRequested(kit)]);
+}
+
+/** Whether the two kit emails are switched on: to the team, and to the customer. */
+export async function kitEmailsOn() {
+  const [team, customer] = await Promise.all([getEmailConfig({ event: "sampleKit" }), getEmailConfig({ event: "customerKit" })]);
+  return { team: Boolean(team), customer: Boolean(customer) };
+}
+
+/** What became of the emails about these kit requests (Admin → Sample kits): "sent" or "failed", by reference. */
+export async function kitEmails(kits: Pick<Kit, "ref" | "kind" | "createdAt">[]) {
+  const found = new Map<string, { team?: string; customer?: string }>();
+  const refs = kits.filter(k => k.kind === "sampleKit");
+  if (!refs.length) return found;
+  const m = schema.customerMessages;
+  const rows = await getDb().select({ channel: m.channel, status: m.status, template: m.template, params: m.params }).from(m)
+    .where(and(eq(m.event, "sampleKit"), inArray(m.channel, [TEAM_CHANNEL, "email"]), or(...refs.map(k => sql`${m.params}->>0 = ${k.ref} or position(${`${k.ref}:`} in ${m.template}) > 0`))))
+    .orderBy(m.createdAt);
+  for (const { ref } of refs) {
+    const mine = rows.filter(r => (r.channel === TEAM_CHANNEL ? r.template?.includes(`${ref}:`) : r.params?.[0] === ref));
+    found.set(ref, { team: mine.findLast(r => r.channel === TEAM_CHANNEL)?.status, customer: mine.findLast(r => r.channel === "email")?.status });
+  }
+  return found;
 }
