@@ -8,7 +8,7 @@ import { badRequest, log } from "./errors";
 import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 
 /**
- * Payment (Razorpay), phone OTP (miniOrange) and team email (Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
+ * Payment (Razorpay), phone OTP (miniOrange) and team email (SMTP, Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
  * Stored in `settings` under "integrations"; every secret is encrypted (see secrets.ts) and never sent back to the browser.
  */
 
@@ -21,11 +21,16 @@ type Stored = {
   otp: { enabled: boolean; customerKey: string; apiKey: string | null; phonePrefix: string };
   payments: { enabled: boolean; keyId: string; keySecret: string | null; webhookSecret: string | null };
   /**
-   * Emails to the team, sent from a Google Workspace mailbox (app password) or with Resend (API key).
+   * Emails to the team, sent over SMTP (any mail server), from a Google Workspace mailbox (app password) or with
+   * Resend (API key). With `backup`, an email SMTP or Google can't send goes out with Resend instead.
    * `notify` says which events send one; artwork emails existed first, so a missing value means on.
    */
   email: {
     enabled: boolean; provider: MailProvider; apiKey: string | null; appPassword: string | null; from: string; to: string;
+    smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null;
+    backup: boolean;
+    /** the sender Resend uses as the backup; blank = `from` */
+    backupFrom: string;
     notify: Record<MailEvent, boolean>;
     /** who gets each kind of team email ("a@x.com, b@x.com"); a kind left out goes to `to` */
     routes: Partial<Record<TeamEvent, string>>;
@@ -38,12 +43,14 @@ export type MailEvent = (typeof MAIL_EVENTS)[number];
 export const TEAM_EVENTS = ["orders", "sampleKit", "callback", "artwork"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
 const addressesOf = (list: string | undefined) => (list ?? "").split(",").map(a => a.trim()).filter(Boolean);
-export type MailProvider = "google" | "resend";
+export type MailProvider = "smtp" | "google" | "resend";
+/** 465 and 2465 start with TLS; the others must switch to it (STARTTLS) before the password is sent. */
+export const SMTP_PORTS = [587, 465, 2525, 2587, 2465] as const;
 
 const EMPTY: Stored = {
   otp: { enabled: false, customerKey: "", apiKey: null, phonePrefix: "+91" },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true }, routes: {} },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true }, routes: {} },
 };
 
 /**
@@ -101,6 +108,8 @@ export async function getIntegrationsView() {
       enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify,
       routes: Object.fromEntries(TEAM_EVENTS.map(k => [k, s.email.routes[k] ?? ""])) as Record<TeamEvent, string>,
       apiKey: hint(s.email.apiKey), appPassword: hint(s.email.appPassword),
+      smtpHost: s.email.smtpHost, smtpPort: s.email.smtpPort, smtpUser: s.email.smtpUser, smtpPassword: hint(s.email.smtpPassword),
+      backup: s.email.backup, backupFrom: s.email.backupFrom,
     },
   };
 }
@@ -108,6 +117,11 @@ export type IntegrationsView = Awaited<ReturnType<typeof getIntegrationsView>>;
 
 const secretInput = z.string().trim().max(200).optional(); // empty = keep the saved one
 const EMAIL_RE = /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/;
+/** "Pouchwale Mini <orders@yourdomain.com>", a bare address, or blank */
+const senderInput = (error: string) => z.string().trim().max(200).refine(v => v === "" || EMAIL_RE.test(v.replace(/^.*<([^>]+)>\s*$/, "$1")), error);
+/** A public mail server's name: never an IP address or a name inside our own network. */
+const SMTP_HOST_RE = /^(?=.{4,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+const PRIVATE_HOST_RE = /\.(local|localhost|internal|lan|home|arpa)$/;
 /** "a@x.com, b@x.com", or blank */
 const addressList = (error: string) => z.string().trim().max(500).refine(v => v === "" || v.split(",").every(a => EMAIL_RE.test(a.trim())), error);
 export const IntegrationsInput = z.object({
@@ -125,14 +139,19 @@ export const IntegrationsInput = z.object({
   }),
   email: z.object({
     enabled: z.boolean(),
-    provider: z.enum(["google", "resend"]),
+    provider: z.enum(["smtp", "google", "resend"]),
+    smtpHost: z.string().trim().toLowerCase().refine(v => v === "" || (SMTP_HOST_RE.test(v) && !PRIVATE_HOST_RE.test(v)), "Enter the SMTP server as a name, e.g. smtp.yourprovider.com.").default(""),
+    smtpPort: z.coerce.number().refine(p => (SMTP_PORTS as readonly number[]).includes(p), `The SMTP port must be one of ${SMTP_PORTS.join(", ")}.`).default(587),
+    smtpUser: z.string().trim().max(200).default(""),
+    smtpPassword: secretInput,
+    backup: z.boolean().default(true),
+    backupFrom: senderInput("Enter the backup sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>.").default(""),
     apiKey: secretInput,
     // Google shows the app password as "abcd efgh ijkl mnop": the spaces are not part of it
     appPassword: secretInput.transform(v => v?.replace(/\s+/g, "")),
     // customerOrder: the order confirmation email to the customer (not the team)
     notify: z.object({ orders: z.boolean(), sampleKit: z.boolean(), callback: z.boolean(), artwork: z.boolean(), customerOrder: z.boolean().default(true) }),
-    // "Pouchwale Mini <orders@yourdomain.com>" or a bare address
-    from: z.string().trim().max(200).refine(v => v === "" || EMAIL_RE.test(v.replace(/^.*<([^>]+)>\s*$/, "$1")), "Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
+    from: senderInput("Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
     to: addressList("Enter the team's email addresses, separated by commas."),
     // who gets each kind (blank: the team addresses above)
     routes: z.object({
@@ -162,13 +181,21 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       enabled: input.email.enabled, provider: input.email.provider, from: input.email.from, to: input.email.to, notify: input.email.notify,
       routes: Object.fromEntries(TEAM_EVENTS.filter(k => input.email.routes[k]).map(k => [k, addressesOf(input.email.routes[k]).join(", ")])),
       apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
+      smtpHost: input.email.smtpHost, smtpPort: input.email.smtpPort, smtpUser: input.email.smtpUser,
+      smtpPassword: seal(input.email.smtpPassword, before.email.smtpPassword),
+      backup: input.email.backup, backupFrom: input.email.backupFrom,
     },
   };
+  // the saved password only ever goes to the server it was entered for: a new server or user needs it typed again
+  if (before.email.smtpPassword && !input.email.smtpPassword && (next.email.smtpHost !== before.email.smtpHost || next.email.smtpUser !== before.email.smtpUser)) {
+    throw badRequest("You changed the SMTP server or username, so type the SMTP password again.");
+  }
   if (next.otp.enabled && (!next.otp.customerKey || !next.otp.apiKey)) throw badRequest("Add the miniOrange Customer Key and API Key before switching OTP on.");
   if (next.payments.enabled && (!next.payments.keyId || !next.payments.keySecret || !next.payments.webhookSecret)) {
     throw badRequest("Add the Razorpay Key Id, Key Secret and Webhook Secret before switching payments on.");
   }
   if (next.email.enabled) {
+    if (next.email.provider === "smtp" && (!next.email.smtpHost || !next.email.smtpUser || !next.email.smtpPassword)) throw badRequest("Add the SMTP server, username and password before switching emails on.");
     if (next.email.provider === "google" && !next.email.appPassword) throw badRequest("Add the Google app password before switching emails on.");
     if (next.email.provider === "resend" && !next.email.apiKey) throw badRequest("Add the Resend API key before switching emails on.");
     if (!next.email.from || !next.email.to) throw badRequest("Add the sender and the team's email addresses before switching emails on.");
@@ -184,12 +211,15 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify, routes: s.email.routes,
       apiKey: s.email.apiKey ? (changed?.emailKey ? "changed" : "saved") : "none",
       appPassword: s.email.appPassword ? (changed?.appPassword ? "changed" : "saved") : "none",
+      smtpHost: s.email.smtpHost, smtpPort: s.email.smtpPort, smtpUser: s.email.smtpUser,
+      smtpPassword: s.email.smtpPassword ? (changed?.smtpPassword ? "changed" : "saved") : "none",
+      backup: s.email.backup, backupFrom: s.email.backupFrom,
     },
   });
   return {
     value: { ...next, otp: { ...next.otp, customerKey: sealStored(next.otp.customerKey) } },
     auditBefore: summary(before),
-    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword }),
+    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword, smtpPassword: !!input.email.smtpPassword }),
   };
 }
 
@@ -211,6 +241,20 @@ export async function getPaymentConfig({ requireEnabled = true } = {}) {
 /** The bare address in "Pouchwale Mini <orders@pouchwale.com>" (or the value itself when it is just an address). */
 const addressOf = (from: string) => from.replace(/^.*<([^>]+)>\s*$/, "$1").trim();
 
+type Sender =
+  | { kind: "smtp"; name: string; host: string; port: number; user: string; secret: string; from: string }
+  | { kind: "resend"; name: string; secret: string; from: string };
+
+/** The ways to send, in the order they are tried: the chosen one, then Resend as the backup. One with no readable key is left out. */
+function sendersOf(e: Stored["email"]): Sender[] {
+  const resend = (from: string): Sender => ({ kind: "resend", name: "Resend", secret: openStored(e.apiKey ?? ""), from });
+  if (e.provider === "resend") return [resend(e.from)].filter(s => s.secret);
+  const main: Sender = e.provider === "google"
+    ? { kind: "smtp", name: "Google", host: "smtp.gmail.com", port: 465, user: addressOf(e.from), secret: openStored(e.appPassword ?? ""), from: e.from }
+    : { kind: "smtp", name: "SMTP", host: e.smtpHost, port: e.smtpPort, user: e.smtpUser, secret: openStored(e.smtpPassword ?? ""), from: e.from };
+  return [...(main.secret && main.host && main.user ? [main] : []), ...(e.backup ? [resend(e.backupFrom || e.from)].filter(s => s.secret) : [])];
+}
+
 /**
  * Decrypted email settings, or null when team emails are not set up. With `event`, also null when the admin switched
  * that kind of email off.
@@ -218,12 +262,12 @@ const addressOf = (from: string) => from.replace(/^.*<([^>]+)>\s*$/, "$1").trim(
 export async function getEmailConfig({ requireEnabled = true, event }: { requireEnabled?: boolean; event?: MailEvent } = {}) {
   const { email: e } = await readStored();
   if ((requireEnabled && !e.enabled) || (event && !e.notify[event]) || !e.from || !e.to) return null;
-  const secret = e.provider === "google" ? e.appPassword : e.apiKey;
-  if (!secret) return null;
+  const senders = sendersOf(e);
+  if (!senders.length) return null;
   // the people chosen for this kind of email, else the team addresses
   const routed = event && event !== "customerOrder" ? addressesOf(e.routes[event]) : [];
   return {
-    provider: e.provider, secret: decryptSecret(secret), from: e.from, to: routed.length ? routed : addressesOf(e.to),
+    senders, to: routed.length ? routed : addressesOf(e.to),
     /** every address any team email can go to (the test email reaches them all) */
     everyone: [...new Set([...addressesOf(e.to), ...TEAM_EVENTS.flatMap(k => addressesOf(e.routes[k]))])],
   };
@@ -231,38 +275,80 @@ export async function getEmailConfig({ requireEnabled = true, event }: { require
 
 type MailResult = { ok: true } | { ok: false; httpStatus?: number; message: string };
 
-/** Sends one plain-text email to the team (or to `mail.to`, e.g. a customer), from the Google Workspace mailbox or with Resend. */
-export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, mail: { subject: string; text: string; replyTo?: string; to?: string[] }): Promise<MailResult> {
-  if (mail.to) cfg = { ...cfg, to: mail.to };
-  if (cfg.provider === "google") return sendWithGoogle(cfg, mail);
-  // https://resend.com/docs/api-reference/emails/send-email
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cfg.secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: mail.subject, text: mail.text, ...(mail.replyTo && { reply_to: mail.replyTo }) }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (res.ok) return { ok: true };
-  const body = await res.json().catch(() => null) as { message?: string } | null;
-  return { ok: false, httpStatus: res.status, message: body?.message ?? `Resend answered ${res.status}` };
+type Mail = { subject: string; text: string; replyTo?: string; to?: string[] };
+
+/**
+ * Sends one plain-text email to the team (or to `mail.to`, e.g. a customer). When the main way fails, the backup
+ * sends it instead; the failure is still logged, so a broken SMTP connection doesn't go unnoticed.
+ */
+export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, mail: Mail): Promise<MailResult> {
+  const to = mail.to ?? cfg.to;
+  const failed: Extract<MailResult, { ok: false }>[] = [];
+  for (const sender of cfg.senders) {
+    const r = await sendWith(sender, to, mail);
+    if (r.ok) {
+      if (failed.length) log("warn", "email sent with the backup, the main sender failed", { backup: sender.name, httpStatus: failed[0].httpStatus, message: failed[0].message });
+      return r;
+    }
+    failed.push(r);
+  }
+  return { ok: false, httpStatus: failed.at(-1)?.httpStatus, message: failed.map(f => f.message).join(" · ") };
 }
 
-/** Google Workspace / Gmail over SMTP (smtp.gmail.com, TLS), signed in as the sender's mailbox with an app password. */
-async function sendWithGoogle(cfg: { secret: string; from: string; to: string[] }, mail: { subject: string; text: string; replyTo?: string }): Promise<MailResult> {
+/** One try with one sender. Never throws. */
+export async function sendWith(sender: Sender, to: string[], mail: Omit<Mail, "to">): Promise<MailResult> {
+  if (sender.kind === "smtp") return sendWithSmtp(sender, to, mail);
+  try {
+    // https://resend.com/docs/api-reference/emails/send-email
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${sender.secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: sender.from, to, subject: mail.subject, text: mail.text, ...(mail.replyTo && { reply_to: mail.replyTo }) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { ok: true };
+    const body = await res.json().catch(() => null) as { message?: string } | null;
+    const why = body?.message ?? `it answered ${res.status}`;
+    return {
+      ok: false, httpStatus: res.status,
+      message: res.status === 401 || res.status === 403 ? `Resend refused: ${why}. Check the API key, and that the sender's domain is verified in Resend.` : `Resend: ${why}`,
+    };
+  } catch (err) {
+    return { ok: false, message: `Resend could not be reached: ${String((err as Error).message ?? err).slice(0, 200)}` };
+  }
+}
+
+/** Any mail server over SMTP, always encrypted: TLS from the start on 465/2465, required STARTTLS on the other ports. */
+async function sendWithSmtp(s: Extract<Sender, { kind: "smtp" }>, to: string[], mail: Omit<Mail, "to">): Promise<MailResult> {
+  const secure = s.port === 465 || s.port === 2465;
   const transport = createTransport({
-    host: "smtp.gmail.com", port: 465, secure: true,
-    auth: { user: addressOf(cfg.from), pass: cfg.secret },
+    host: s.host, port: s.port, secure, requireTLS: !secure,
+    auth: { user: s.user, pass: s.secret },
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
   });
   try {
-    await transport.sendMail({ from: cfg.from, to: cfg.to, subject: mail.subject, text: mail.text, replyTo: mail.replyTo });
+    const info = await transport.sendMail({ from: s.from, to, subject: mail.subject, text: mail.text, replyTo: mail.replyTo });
+    if (info.rejected?.length) log("warn", "email: the mail server refused some addresses", { sender: s.name, refused: info.rejected.length, of: to.length });
     return { ok: true };
   } catch (err) {
     const e = err as { code?: string; responseCode?: number; message?: string };
+    const why = String(e.message ?? err).slice(0, 200);
     if (e.code === "EAUTH") {
-      return { ok: false, httpStatus: e.responseCode, message: "Google refused the sign-in. Check that the sender is the Google mailbox the app password was made for, and that the app password is right." };
+      return {
+        ok: false, httpStatus: e.responseCode,
+        message: s.name === "Google"
+          ? "Google refused the sign-in. Check that the sender is the Google mailbox the app password was made for, and that the app password is right."
+          : "The SMTP server refused the sign-in. Check the username and password.",
+      };
     }
-    return { ok: false, httpStatus: e.responseCode, message: `Google did not take the email: ${String(e.message ?? err).slice(0, 200)}` };
+    if (e.responseCode === undefined && ["ETIMEDOUT", "ECONNECTION", "ESOCKET", "ECONNREFUSED", "EDNS"].includes(e.code ?? "")) {
+      const blocked = s.port === 465 || s.port === 587;
+      return {
+        ok: false,
+        message: `${s.name} could not connect to ${s.host} on port ${s.port} (${why}).${blocked ? " Render's free servers block ports 465 and 587: use port 2525 if your mail provider has it, or a paid Render plan." : ""}`,
+      };
+    }
+    return { ok: false, httpStatus: e.responseCode, message: `${s.name} did not take the email: ${why}` };
   } finally {
     transport.close();
   }
