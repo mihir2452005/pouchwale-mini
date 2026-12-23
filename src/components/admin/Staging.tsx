@@ -23,9 +23,9 @@ export function DraftBadge({ drafted }: { drafted: boolean }) {
 
 /**
  * The staging bar of one content section or of the price list: what is live, preview, publish, discard.
- * `drafted` is whether a saved draft differs from what is live.
+ * `drafted` is whether a saved draft differs from what is live. `preview` is off where the screen shows its own preview.
  */
-export function StagingBar({ target, drafted }: { target: { section: string } | "pricing"; drafted: boolean }) {
+export function StagingBar({ target, drafted, preview = true }: { target: { section: string } | "pricing"; drafted: boolean; preview?: boolean }) {
   const { run, pending, Notice, clear } = useSave();
   const pricing = target === "pricing";
   // a new draft makes an earlier "Published" message out of date
@@ -42,10 +42,10 @@ export function StagingBar({ target, drafted }: { target: { section: string } | 
       <DraftBadge drafted={drafted} />
       <p className="min-w-[16ch] flex-1 text-[15px] font-semibold">
         {drafted
-          ? "Saved as a draft. Visitors still see the live version — preview it, then publish."
+          ? preview ? "Saved as a draft. Visitors still see the live version — preview it, then publish." : "Saved as a draft. Customers still get the live version until you publish."
           : "Saving keeps changes as a draft until you publish them."}
       </p>
-      <PreviewLink to={pricing ? "/#order" : "/"} />
+      {preview && <PreviewLink to={pricing ? "/#order" : "/"} />}
       {drafted && <>
         <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={publish}><Upload size={16} strokeWidth={2.4} aria-hidden /> Publish</button>
         <button type="button" className="btn btn-outline" disabled={pending} onClick={discard}><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Discard changes</button>

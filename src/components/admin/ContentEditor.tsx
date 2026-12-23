@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImageUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { Field, ItemSubField, Section } from "@/content/fields";
 import { resetContentSection, saveContentSection, uploadMedia } from "@/app/admin/actions";
@@ -50,10 +50,18 @@ function ImageInput({ f, value, onChange, canUpload, id }: { f: Extract<Field, {
   );
 }
 
-export default function ContentEditor({ sectionKey, section, initial, canUpload }: { sectionKey: string; section: Section; initial: Values; canUpload: boolean }) {
+/**
+ * `groups` puts related fields together in one card, short ones side by side; fields in no group are left out.
+ * `onValues` hears every change before it is saved, for a preview beside the form.
+ */
+export default function ContentEditor({ sectionKey, section, initial, canUpload, groups, onValues, savedText = "Draft saved. Preview it on the shop, then publish." }: {
+  sectionKey: string; section: Section; initial: Values; canUpload: boolean;
+  groups?: { title: string; help?: string; fields: string[] }[]; onValues?: (v: Values) => void; savedText?: string;
+}) {
   const [v, setV] = useState<Values>(initial);
   const { run, pending, Notice } = useSave();
   const set = (k: string, val: unknown) => setV(s => ({ ...s, [k]: val }));
+  useEffect(() => { onValues?.(v); }, [v, onValues]);
   const clean = () => Object.fromEntries(Object.entries(section.fields).map(([k, f]) => {
     const val = v[k];
     if (f.type === "lines") return [k, (val as string[]).map(s => s.trim()).filter(Boolean)];
@@ -62,35 +70,48 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload 
     return [k, val];
   }));
 
+  const field = (k: string, f: Field) => {
+    const id = `f-${k}`;
+    return (
+      <>
+        <label htmlFor={id} className="field-label !text-[13px]">{f.label}</label>
+        {f.help && <p className="meta mb-2">{f.help}</p>}
+        {f.type === "lines" && <p className="meta mb-2">One per line.</p>}
+        {f.type === "textarea" && !groups && <p className="meta mb-2">{HELP}</p>}
+        {f.type === "image" ? <ImageInput f={f} id={id} value={(v[k] as string | null) ?? null} onChange={val => set(k, val)} canUpload={canUpload} />
+          : f.type === "items" ? <ItemsInput f={f} value={(v[k] as Values[]) ?? []} onChange={val => set(k, val)} />
+          : f.type === "color" ? (
+            <div className="flex items-center gap-3">
+              <input id={id} type="color" className="h-11 w-14 cursor-pointer rounded-lg border-2 border-ink bg-white p-0.5" value={String(v[k] ?? f.default).toLowerCase()} onChange={e => set(k, e.target.value)} />
+              <code className="text-[14px] font-bold uppercase">{String(v[k] ?? f.default)}</code>
+              {String(v[k] ?? f.default).toLowerCase() !== f.default.toLowerCase() && <button type="button" className="link-action text-[13px]" onClick={() => set(k, f.default)}>Original</button>}
+            </div>)
+          : f.type === "layout" ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-[15px] font-semibold">{Object.keys((v[k] as object) ?? {}).length} parts changed.</p>
+              <Link href="/admin/visual" className="btn btn-yellow">Open Visual editor</Link>
+              {Object.keys((v[k] as object) ?? {}).length > 0 && <button type="button" className="btn btn-outline" onClick={() => set(k, {})}>Put every part back</button>}
+            </div>)
+          : <Sub f={f} id={id} value={v[k]} onChange={val => set(k, val)} />}
+      </>
+    );
+  };
+
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); run(() => saveContentSection(sectionKey, clean()), "Draft saved. Preview it on the shop, then publish."); }}>
-      {Object.entries(section.fields).map(([k, f]) => {
-        const id = `f-${k}`;
-        return (
-          <section key={k} className="stamp p-5 md:p-6">
-            <label htmlFor={id} className="field-label !text-[13px]">{f.label}</label>
-            {f.help && <p className="meta mb-2">{f.help}</p>}
-            {f.type === "lines" && <p className="meta mb-2">One per line.</p>}
-            {f.type === "textarea" && <p className="meta mb-2">{HELP}</p>}
-            {f.type === "image" ? <ImageInput f={f} id={id} value={(v[k] as string | null) ?? null} onChange={val => set(k, val)} canUpload={canUpload} />
-              : f.type === "items" ? <ItemsInput f={f} value={(v[k] as Values[]) ?? []} onChange={val => set(k, val)} />
-              : f.type === "color" ? (
-                <div className="flex items-center gap-3">
-                  <input id={id} type="color" className="h-11 w-14 cursor-pointer rounded-lg border-2 border-ink bg-white p-0.5" value={String(v[k] ?? f.default).toLowerCase()} onChange={e => set(k, e.target.value)} />
-                  <code className="text-[14px] font-bold uppercase">{String(v[k] ?? f.default)}</code>
-                  {String(v[k] ?? f.default).toLowerCase() !== f.default.toLowerCase() && <button type="button" className="link-action text-[13px]" onClick={() => set(k, f.default)}>Original</button>}
-                </div>)
-              : f.type === "layout" ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-[15px] font-semibold">{Object.keys((v[k] as object) ?? {}).length} parts changed.</p>
-                  <Link href="/admin/visual" className="btn btn-yellow">Open Visual editor</Link>
-                  {Object.keys((v[k] as object) ?? {}).length > 0 && <button type="button" className="btn btn-outline" onClick={() => set(k, {})}>Put every part back</button>}
-                </div>)
-              : <Sub f={f} id={id} value={v[k]} onChange={val => set(k, val)} />}
-          </section>
-        );
-      })}
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t-2 border-ink bg-yellow px-4 py-4 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10">
+    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); run(() => saveContentSection(sectionKey, clean()), savedText); }}>
+      {groups ? groups.map(g => (
+        <section key={g.title} className="stamp p-5 md:p-6">
+          <h2 className="pw-h4">{g.title}</h2>
+          {g.help && <p className="meta mt-2">{g.help}</p>}
+          <div className="mt-5 grid items-end gap-5 sm:grid-cols-2">
+            {g.fields.map(k => {
+              const f = section.fields[k];
+              return <div key={k} className={f.type === "text" || f.type === "color" ? "" : "sm:col-span-2"}>{field(k, f)}</div>;
+            })}
+          </div>
+        </section>
+      )) : Object.entries(section.fields).map(([k, f]) => <section key={k} className="stamp p-5 md:p-6">{field(k, f)}</section>)}
+      <div className={`sticky z-10 flex flex-wrap items-center gap-3 ${groups ? "stamp bottom-3 !bg-yellow p-4" : "bottom-0 -mx-4 border-t-2 border-ink bg-yellow px-4 py-4 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10"}`}>
         <button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button>
         <button type="button" className="btn btn-outline" disabled={pending}
           onClick={() => { if (confirm("Put the original wording for this whole section into the draft? It goes live only when you publish.")) run(() => resetContentSection(sectionKey), "Original wording saved as a draft. Publish to make it live.", () => location.reload()); }}>

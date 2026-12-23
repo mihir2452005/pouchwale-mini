@@ -351,7 +351,7 @@ export const CONTENT = {
   },
   orderPdf: {
     label: "Order confirmation PDF",
-    description: "The PDF attached to the order confirmation email once an order is paid online. It uses the logo and stamp from Logo & company details.",
+    description: "The PDF attached to the order confirmation email once an order is paid online. Edit it in Admin → Order PDF, with a preview.",
     fields: {
       headline: textarea("Headline", "Sealed. Paid.\nConfirmed.", "One or two lines."),
       stamp: text("Paid stamp", "Paid", "Leave empty to hide."),
@@ -379,8 +379,12 @@ export const CONTENT = {
         { title: "We dispatch", body: "Within {days} working days of artwork approval." },
       ], { fixedCount: true }),
       button: text("Button", "Send your artwork", "Opens Your orders. Leave empty to hide."),
-      note: textarea("Small print", "Quantities can vary by ±{tolerance} pieces. This is an order confirmation, not a tax invoice."),
+      note: textarea("Small print", "Quantities can vary by ±{tolerance} pieces.\nThis is an order confirmation, not a tax invoice."),
       page: text("Page number (long orders)", "Page {n} of {total}", "{n} and {total} are filled in."),
+      colorBackground: color("Behind the pouch", "#149EDA"),
+      colorTop: color("Top of the pouch", "#F3E33F"),
+      colorTable: color("Table heading", "#149EDA"),
+      colorAccent: color("Paid stamp and button", "#FE4587"),
     },
   },
   kitEmail: {

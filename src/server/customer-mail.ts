@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { inr, linePieces, variantsOf } from "@/lib/catalog";
+import { inr, linePieces, variantsOf, type ShopRules } from "@/lib/catalog";
 import { fillTokens, namesFrom } from "@/content/text";
 import type { Content } from "@/content/registry";
 import { getDb, hasDatabase, schema } from "./db";
@@ -20,38 +20,37 @@ import { orderPdf } from "./order-pdf";
 
 const accountLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "")}/account`;
 
-/** The confirmation PDF of a paid order, worded in Admin → Website content. Null when it can't be made: the email goes without it. */
-async function pdfOf(o: typeof schema.orders.$inferSelect, content: Content, fill: (s: string, vars?: Record<string, string | number>) => string) {
-  try {
-    const t = content.orderPdf;
-    const names = namesFrom(content);
-    const designsLine = (it: (typeof o.items)[number]) => {
-      const n = variantsOf(it);
-      return n === 1 ? t.designOne : fill(t.designMany, { n, each: Math.round(linePieces(it) / n).toLocaleString("en-IN") });
-    };
-    // an uploaded logo when the PDF can hold it (PNG or JPEG), else the built-in wordmark
-    const [custom] = content.brand.logo
-      ? await getDb().select({ data: schema.media.data }).from(schema.media)
-        .where(and(eq(schema.media.id, content.brand.logo), inArray(schema.media.mime, ["image/png", "image/jpeg"]))).limit(1)
-      : [];
-    return await orderPdf({
-      code: o.code, paymentId: o.razorpayPaymentId ?? "", link: accountLink(), company: content.brand.legal, logo: custom?.data ?? null, tag: content.brand.tag,
-      date: o.placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
-      name: o.contactName, mobile: `+91 ${o.mobile}`, address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","), gstin: o.gstin,
-      items: o.items.map(it => ({
-        name: names.product(it.product).name,
-        // orders from before sizes were recorded have no measurements
-        detail: it.dims ? fill(t.detail, { size: names.size(it.size), finish: names.finish(it.finish).name, ...it.dims }) : `${names.size(it.size)}, ${names.finish(it.finish).name}`,
-        pieces: names.pcs(linePieces(it)), designs: designsLine(it), rate: inr(it.perPiece), amount: inr(it.subtotal),
-      })),
-      sums: [[t.subtotal, inr(o.subtotal)], [t.gst, inr(o.gst)], [t.shipping, o.shipping ? inr(o.shipping) : t.free]],
-      total: inr(o.total),
-      text: { ...t, note: fill(t.note), steps: t.steps.map(s => ({ title: fill(s.title), body: fill(s.body) })) },
-    });
-  } catch (err) {
-    log("warn", "order confirmation PDF not made, the email goes without it", { order: o.code, err: String(err) });
-    return null;
-  }
+type PdfOrder = Pick<typeof schema.orders.$inferSelect, "code" | "razorpayPaymentId" | "placedAt" | "contactName" | "mobile" | "address" | "city" | "pincode" | "gstin" | "items" | "subtotal" | "gst" | "shipping" | "total">;
+
+/** The confirmation PDF of a paid order, worded and coloured in Admin → Order PDF. */
+export async function confirmationPdf(o: PdfOrder, content: Content, rules: ShopRules) {
+  const fill = (s: string, vars?: Record<string, string | number>) => fillTokens(s, content, vars, rules);
+  const t = content.orderPdf;
+  const names = namesFrom(content);
+  const designsLine = (it: (typeof o.items)[number]) => {
+    const n = variantsOf(it);
+    return n === 1 ? t.designOne : fill(t.designMany, { n, each: Math.round(linePieces(it) / n).toLocaleString("en-IN") });
+  };
+  // an uploaded logo when the PDF can hold it (PNG or JPEG), else the built-in wordmark
+  const [custom] = content.brand.logo
+    ? await getDb().select({ data: schema.media.data }).from(schema.media)
+      .where(and(eq(schema.media.id, content.brand.logo), inArray(schema.media.mime, ["image/png", "image/jpeg"]))).limit(1)
+    : [];
+  return orderPdf({
+    code: o.code, paymentId: o.razorpayPaymentId ?? "", link: accountLink(), company: content.brand.legal, logo: custom?.data ?? null, tag: content.brand.tag,
+    colors: { background: t.colorBackground, top: t.colorTop, table: t.colorTable, accent: t.colorAccent },
+    date: o.placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
+    name: o.contactName, mobile: `+91 ${o.mobile}`, address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","), gstin: o.gstin,
+    items: o.items.map(it => ({
+      name: names.product(it.product).name,
+      // orders from before sizes were recorded have no measurements
+      detail: it.dims ? fill(t.detail, { size: names.size(it.size), finish: names.finish(it.finish).name, ...it.dims }) : `${names.size(it.size)}, ${names.finish(it.finish).name}`,
+      pieces: names.pcs(linePieces(it)), designs: designsLine(it), rate: inr(it.perPiece), amount: inr(it.subtotal),
+    })),
+    sums: [[t.subtotal, inr(o.subtotal)], [t.gst, inr(o.gst)], [t.shipping, o.shipping ? inr(o.shipping) : t.free]],
+    total: inr(o.total),
+    text: { ...t, note: fill(t.note), steps: t.steps.map(s => ({ title: fill(s.title), body: fill(s.body) })) },
+  });
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -93,7 +92,10 @@ export async function mailOrderConfirmed(orderId: string) {
     // paid orders get the PDF and the animated header; the others the plain email, as nothing is paid yet
     const paid = o.paymentStatus === "paid";
     const [pdf, header] = paid ? await Promise.all([
-      pdfOf(o, content, (s, more) => fillTokens(s, content, more, rules)),
+      confirmationPdf(o, content, rules).catch(err => {
+        log("warn", "order confirmation PDF not made, the email goes without it", { order: o.code, err: String(err) });
+        return null;
+      }),
       readFile(join(process.cwd(), "assets/pdf/order-confirmed.gif")).catch(() => null),
     ]) : [null, null];
     const fill = (s: string) => fillTokens(s, content, { ...vars, pdf: pdf ? t.pdf : "" }, rules);

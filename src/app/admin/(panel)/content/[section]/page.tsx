@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdminPage, can } from "@/server/auth";
 import { CONTENT } from "@/content/registry";
@@ -17,6 +17,7 @@ export default async function ContentSectionPage({ params }: { params: Promise<{
   const admin = await requireAdminPage("content.edit");
   const key = (await params).section;
   if (!isContentKey(key)) notFound();
+  if (key === "orderPdf") redirect("/admin/order-pdf"); // the same fields, with a preview beside them
   const { draft, drafted } = await getContentForAdmin();
   const section = CONTENT[key] as Section;
   return (
