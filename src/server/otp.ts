@@ -28,6 +28,12 @@ const OTP_SENDS_PER_HOUR = Number(process.env.OTP_SENDS_PER_HOUR) || 120;
  */
 export const otpDemo = () => process.env.OTP_DEMO?.trim().toLowerCase() === "true";
 
+/**
+ * OTP_NO_SEND_LIMITS=true, for testing: any number of OTPs to one mobile or from one visitor. The shop-wide hourly ceiling
+ * (OTP_SENDS_PER_HOUR) and the limits on wrong codes stay, because they protect the SMS balance and customers' accounts.
+ */
+export const otpSendsUnlimited = () => process.env.OTP_NO_SEND_LIMITS?.trim().toLowerCase() === "true";
+
 /** The SMS provider the shop checks mobiles with, or null in demo mode. */
 export const shopOtpConfig = async () => (otpDemo() ? null : getOtpConfig());
 
@@ -40,10 +46,13 @@ export class OtpError extends ShopError {
 }
 
 export async function startPhoneCheck(mobile: string, ip: string) {
-  await rateLimit(`otp-send:ip:${ip}`, 8, 600);
-  // and per hour: a few visitors alone can't use up the shop-wide SMS ceiling (IPv6 is counted per /64)
-  await rateLimit(`otp-send:ip-hour:${ip}`, 15, 3600);
-  if (!otpDemo()) { // no SMS goes out in demo mode, so one phone may test all day
+  const unlimited = otpSendsUnlimited();
+  if (!unlimited) {
+    await rateLimit(`otp-send:ip:${ip}`, 8, 600);
+    // and per hour: a few visitors alone can't use up the shop-wide SMS ceiling (IPv6 is counted per /64)
+    await rateLimit(`otp-send:ip-hour:${ip}`, 15, 3600);
+  }
+  if (!unlimited && !otpDemo()) { // no SMS goes out in demo mode, so one phone may test all day
     await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
     // a day's ceiling per number: one phone can't be flooded, and codes for it can't be fished for all day
     await rateLimit(`otp-send:mobile-day:${sha256(mobile)}`, 10, 86400);
@@ -63,7 +72,7 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   if (!r?.ok || !r.txId) {
     // the provider said no, so no SMS went out: it doesn't use up this number's sends (the limits per visitor still count
     // it, so a bot can't keep trying). With no answer at all the SMS may be on its way, and it stays counted.
-    if (r) await Promise.all([giveBack(`otp-send:mobile:${sha256(mobile)}`, 600), giveBack(`otp-send:mobile-day:${sha256(mobile)}`, 86400)]);
+    if (r && !unlimited) await Promise.all([giveBack(`otp-send:mobile:${sha256(mobile)}`, 600), giveBack(`otp-send:mobile-day:${sha256(mobile)}`, 86400)]);
     if (r) log("warn", "OTP provider refused to send", { provider: cfg.name, httpStatus: r.httpStatus, message: r.message });
     throw new OtpError("otpSendFailed");
   }
@@ -83,11 +92,13 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   await rateLimit(`otp-check:${sha256(t.tx)}`, 5, 600);
   // wrong guesses are also counted per number, across every code sent to it, so asking for new codes doesn't reset them
   const who = sha256(t.m);
-  await rateLimit(`otp-check:mobile:${who}`, 10, 3600);
-  await rateLimit(`otp-check:mobile-day:${who}`, 20, 86400);
+  await rateLimit(`otp-wrong:mobile:${who}`, 10, 3600);
+  await rateLimit(`otp-wrong:mobile-day:${who}`, 20, 86400);
   const r = await checkOtp(cfg, t.tx, code).catch(err => { log("error", "OTP check failed", { provider: cfg.name, err: String(err) }); return null; });
   if (!r) throw new OtpError("otpCheckFailed");
   if (!r.ok) throw new OtpError("otpWrong");
+  // only wrong codes use up a number's tries
+  await Promise.all([giveBack(`otp-wrong:mobile:${who}`, 3600), giveBack(`otp-wrong:mobile-day:${who}`, 86400)]);
   return { proof: signToken(PROOF, { m: t.m }, 2 * 3600) };
 }
 

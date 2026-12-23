@@ -33,6 +33,7 @@ import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
 import { TeamAlertsInput, saveTeamAlerts, sendTestAlert } from "@/server/team-alerts";
 import { ALERT_KINDS } from "@/lib/team-alerts";
+import { otpSendsUnlimited } from "@/server/otp";
 import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -481,7 +482,7 @@ export async function testRazorpay(): Promise<Result<{ message: string }>> {
 export async function sendTestOtp(mobile: unknown): Promise<Result<{ txId: string; message: string }>> {
   return act("integrations.manage", async admin => {
     const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
-    await rateLimit(`otp-test:${admin.id}`, 5, 600);
+    if (!otpSendsUnlimited()) await rateLimit(`otp-test:${admin.id}`, 5, 600);
     const cfg = await getOtpConfig({ requireEnabled: false });
     if (!cfg) throw badRequest("Save the OTP keys first.");
     const r = await sendOtp(cfg, m);

@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/admin/ui";
 import { IntegrationsForm } from "@/components/admin/IntegrationsEditor";
 import { PincodeDirectory } from "@/components/admin/PincodeDirectory";
 import { getPincodeView } from "@/server/pincodes";
-import { otpDemo } from "@/server/otp";
+import { otpDemo, otpSendsUnlimited } from "@/server/otp";
 
 export const metadata: Metadata = { title: "Payments, OTP & email" };
 
@@ -25,6 +25,12 @@ export default async function IntegrationsPage() {
         <p role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow px-4 py-3 text-[15px] font-bold">
           OTP demo mode is on (OTP_DEMO=true): no SMS is sent and any 6 digits pass at checkout. Payments are not affected.
           Customers can&rsquo;t sign in to Your orders meanwhile. Remove OTP_DEMO from the server&rsquo;s environment before real customers order.
+        </p>
+      )}
+      {otpSendsUnlimited() && (
+        <p role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow px-4 py-3 text-[15px] font-bold">
+          OTP sending limits are off for testing (OTP_NO_SEND_LIMITS=true): anyone can request as many OTPs as they like, and each one uses SMS balance.
+          Remove OTP_NO_SEND_LIMITS from the server&rsquo;s environment before real customers order.
         </p>
       )}
       <IntegrationsForm initial={view} webhookUrl={`${proto}://${host}/api/v1/payments/razorpay/webhook`} />
