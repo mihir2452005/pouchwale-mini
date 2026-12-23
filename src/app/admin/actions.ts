@@ -31,6 +31,8 @@ import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
+import { TeamAlertsInput, saveTeamAlerts, sendTestAlert } from "@/server/team-alerts";
+import { ALERT_KINDS } from "@/lib/team-alerts";
 import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -541,6 +543,26 @@ export async function testWhatsApp(event: unknown, mobile: unknown): Promise<Res
     await rateLimit(`whatsapp-test:${admin.id}`, 10, 600);
     await audit(admin, "whatsapp.test_send", m, undefined, { event });
     return { message: await sendTestUpdate(event, m) };
+  });
+}
+
+/* ---------- WhatsApp alerts to the team's own numbers (Admin → Team alerts) ---------- */
+
+export async function saveTeamAlertSettings(data: unknown): Promise<Result> {
+  return act("updates.manage", async admin => {
+    const { before, after: next } = await saveTeamAlerts(TeamAlertsInput.parse(data), admin.id);
+    await audit(admin, "team_alerts.update", "teamAlerts", before, next);
+    return {};
+  });
+}
+
+export async function testTeamAlert(kind: unknown, mobile: unknown): Promise<Result<{ message: string }>> {
+  return act("updates.manage", async admin => {
+    const k = z.enum(ALERT_KINDS).parse(kind);
+    const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
+    await rateLimit(`whatsapp-test:${admin.id}`, 10, 600);
+    await audit(admin, "team_alerts.test_send", m, undefined, { kind: k });
+    return { message: await sendTestAlert(k, m) };
   });
 }
 

@@ -214,11 +214,21 @@ type SendResult = { ok: true; id: string | null; params: string[] } | { ok: fals
 async function sendTemplate(s: Stored, mobile: string, ev: EventSetting, vars: UpdateVars): Promise<SendResult> {
   const body = bodyParameters(ev.body, vars);
   const params = body.map(p => p.text);
-  if (!s.accessToken || !s.phoneNumberId) return { ok: false, error: "WhatsApp isn't set up: add the Phone number ID and access token.", params };
   const components: object[] = [];
   if (ev.header) components.push({ type: "header", parameters: [{ type: "text", text: fill(ev.header, vars).slice(0, 60) }] });
   if (body.length) components.push({ type: "body", parameters: body });
   if (ev.button) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: fill(ev.button, vars) }] });
+  return postTemplate(s, mobile, ev.template, ev.language, components, params);
+}
+
+/** A template whose body's {{1}}, {{2}}… are filled with these values (Admin → Team alerts). Uses the saved keys, whether or not customer updates are on. */
+export async function sendTemplateValues(mobile: string, template: string, language: string, values: string[]): Promise<SendResult> {
+  const s = await readStored();
+  return postTemplate(s, mobile, template, language, values.length ? [{ type: "body", parameters: values.map(text => ({ type: "text", text })) }] : [], values);
+}
+
+async function postTemplate(s: Stored, mobile: string, template: string, language: string, components: object[], params: string[]): Promise<SendResult> {
+  if (!s.accessToken || !s.phoneNumberId) return { ok: false, error: "WhatsApp isn't set up: add the Phone number ID and access token.", params };
   try {
     // https://developers.facebook.com/docs/whatsapp/cloud-api/guides/send-message-templates
     const res = await fetch(`https://graph.facebook.com/${s.apiVersion}/${s.phoneNumberId}/messages`, {
@@ -226,7 +236,7 @@ async function sendTemplate(s: Stored, mobile: string, ev: EventSetting, vars: U
       headers: { Authorization: `Bearer ${decryptSecret(s.accessToken)}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         messaging_product: "whatsapp", recipient_type: "individual", to: `91${mobile}`, type: "template",
-        template: { name: ev.template, language: { code: ev.language }, ...(components.length && { components }) },
+        template: { name: template, language: { code: language }, ...(components.length && { components }) },
       }),
       signal: AbortSignal.timeout(15_000),
     });

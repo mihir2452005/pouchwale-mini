@@ -17,6 +17,7 @@ import { hasDatabase } from "@/server/db";
 import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, limitUncheckedOrder } from "@/server/otp";
 import { artworkPass } from "@/server/artwork";
 import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
+import { alertTeam } from "@/server/team-alerts";
 import { notifyCustomer } from "@/server/whatsapp";
 import { mailOrderConfirmed } from "@/server/customer-mail";
 
@@ -130,6 +131,7 @@ async function placeOrderHere(input: unknown) {
       const link = await adminLink(`/admin/orders/${order.code}`);
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(order, link)));
+      after(() => alertTeam("orders", order, link));
       after(() => notifyCustomer("orderConfirmed", order.id));
       after(() => mailOrderConfirmed(order.id));
       return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code, order.mobile) };
@@ -187,6 +189,7 @@ async function confirmPaymentHere(input: unknown) {
       const link = await adminLink(`/admin/orders/${changed.code}`);
       after(() => trackStep("order_placed", false));
       after(() => tellTeam("orders", orderMail(changed, link)));
+      after(() => alertTeam("orders", changed, link));
       // a cancelled order paid anyway: the team sorts it out (refund or reopen); no "order confirmed" to the customer
       if (changed.status !== "cancelled") {
         after(() => notifyCustomer("orderConfirmed", changed.id));

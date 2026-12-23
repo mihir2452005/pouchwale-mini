@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, ne } from "drizzle-orm";
 import { requireAdminPage } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
+import { TEAM_CHANNEL } from "@/server/team-alerts";
 import { UPDATE_EVENTS, UPDATE_EVENT_KEYS, UPDATE_VARIABLES, getWhatsAppView } from "@/server/whatsapp";
 import { PageHeader, Status, Table, fmtDateTime } from "@/components/admin/ui";
 import { UpdatesForm } from "@/components/admin/UpdatesEditor";
@@ -20,7 +21,7 @@ export default async function UpdatesPage() {
   const [view, recent] = await Promise.all([
     getWhatsAppView(),
     getDb().select({ id: m.id, createdAt: m.createdAt, event: m.event, to: m.to, status: m.status, error: m.error, template: m.template, code: schema.orders.code })
-      .from(m).leftJoin(schema.orders, eq(m.orderId, schema.orders.id)).orderBy(desc(m.createdAt)).limit(30),
+      .from(m).leftJoin(schema.orders, eq(m.orderId, schema.orders.id)).where(ne(m.channel, TEAM_CHANNEL)).orderBy(desc(m.createdAt)).limit(30),
   ]);
   const label = (e: string) => view.events[e as keyof typeof view.events]?.label ?? e;
   return (

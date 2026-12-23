@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  BellRing, FileText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
@@ -19,6 +19,7 @@ export const NAV = [
   { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },
   { href: "/admin/integrations", label: "Payments, OTP & email", icon: Plug, perm: "integrations.manage" },
   { href: "/admin/updates", label: "Customer updates", icon: MessageCircle, perm: "updates.manage" },
+  { href: "/admin/team-alerts", label: "Team alerts", icon: BellRing, perm: "updates.manage" },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText, perm: "audit.view" },
 ] as const;
 

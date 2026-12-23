@@ -11,6 +11,7 @@ import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from "@/server/artwork";
 import { ATTACH_MAX_BYTES } from "@/server/integrations";
 import { adminLink, tellTeam } from "@/server/team-mail";
+import { alertTeam } from "@/server/team-alerts";
 import { notifyCustomer } from "@/server/whatsapp";
 
 /**
@@ -57,6 +58,12 @@ async function finishArtworkUploadHere(input: unknown) {
     const done = await finishUpload(v.code, v.pass, v.fileIds);
     const link = await adminLink(`/admin/orders/${done.order.code}`);
     after(() => tellTeamArtwork(done, link));
+    // the team's WhatsApp alert (Admin → Team alerts), at the same moments as the email
+    if (done.complete) {
+      const { designs, slot, replaced } = done;
+      const artwork = replaced ? `New version of ${designs > 1 ? `variant ${slot} of ${designs}` : "the artwork"}` : designs > 1 ? `Artwork for all ${designs} variants` : "The artwork";
+      after(() => alertTeam("artwork", done.order, link, { artwork }));
+    }
     // the customer's WhatsApp update, once every design has its artwork (Admin → Customer updates)
     if (done.complete) after(() => notifyCustomer("artworkReceived", done.order.id));
     revalidatePath("/account");

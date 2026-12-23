@@ -53,7 +53,7 @@ export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ m
 type Order = typeof schema.orders.$inferSelect;
 type Lead = typeof schema.leads.$inferSelect;
 
-const PAYMENT: Record<string, string> = {
+export const PAYMENT: Record<string, string> = {
   paid: "Paid online",
   demo_unpaid: "Not paid online (online payments are switched off)",
   pending: "Waiting for the online payment",
