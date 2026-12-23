@@ -18,7 +18,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 /**
  * The menu bar, laid out like the main Pouchwale site's header.
  *  Pink, so it never blends into the blue intro below it.
- *  - Desktop: a pink bar with the white logo, section links, a yellow "Free samples" ticket, your orders and the cart.
+ *  - Desktop: a pink bar with the white logo, section links (Free samples last), your orders and the cart; each turns yellow under the mouse.
  *  - Phone: a yellow pill in the pink bar with the menu, logo, orders and cart; the menu drops down from it.
  * Every link is one of the three slides, so one click glides there; an underline marks the section you are reading.
  */
@@ -112,26 +112,24 @@ export default function Header() {
             <Logo onColor className="h-10" tag="text-[14px] px-2.5 py-[4px]" preload />
           </Link>
 
-          <nav data-move="header.links" className="hidden min-w-0 flex-1 items-center justify-end gap-[30px] min-[860px]:flex" aria-label={nav.sectionsLabel}>
-            {/* the free sample kit has its own ticket button, so it is not repeated here */}
-            {SECTIONS.filter(([id]) => id !== "sample-kit").map(([id]) => {
-              const label = sectionLabel(id);
+          <nav data-move="header.links" className="hidden min-w-0 flex-1 items-center justify-end gap-1 min-[860px]:flex" aria-label={nav.sectionsLabel}>
+            {/* Free samples comes last, after the other sections */}
+            {[...SECTIONS].sort((a, b) => Number(a[0] === "sample-kit") - Number(b[0] === "sample-kit")).map(([id]) => {
+              const kit = id === "sample-kit";
               const on = active === id;
               return (
                 <Link key={id} href={`/#${id}`} onClick={jump(id)} aria-current={on ? "location" : undefined}
-                  className="loud-display group relative whitespace-nowrap py-3 text-[18px] !leading-5 !tracking-[0.02em] text-ink">
-                  {label}
-                  {on
-                    ? <motion.span layoutId="pill-here" transition={{ type: "spring", stiffness: 380, damping: 34 }} className="absolute inset-x-0 bottom-1.5 h-[3px] rounded-full bg-ink" />
-                    : <span aria-hidden className="absolute inset-x-0 bottom-1.5 h-0.5 origin-left scale-x-0 bg-ink transition-transform duration-200 group-hover:scale-x-100" />}
+                  {...(kit && { "data-move": "header.ticket", "data-edit": "nav.freeSamples" })}
+                  className="loud-display relative whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-[18px] transition-colors hover:bg-yellow !leading-5 !tracking-[0.02em] text-ink">
+                  {kit ? nav.freeSamples : sectionLabel(id)}
+                  {on && <motion.span layoutId="pill-here" transition={{ type: "spring", stiffness: 380, damping: 34 }} className="absolute inset-x-3.5 bottom-1 h-[3px] rounded-full bg-ink" />}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="ml-2 hidden shrink-0 items-center gap-3 min-[860px]:flex">
-            <Link href="/#sample-kit" onClick={jump("sample-kit")} data-move="header.ticket" data-edit="nav.freeSamples" className="pw-ticket">{nav.freeSamples}</Link>
-            {orders("text-ink hover:bg-white/30")}
+          <div className="-ml-3 hidden shrink-0 items-center gap-3 min-[860px]:flex">
+            {orders("text-ink hover:bg-yellow")}
             {cart}
           </div>
 

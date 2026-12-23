@@ -39,7 +39,7 @@ export const CONTENT = {
       intro: text("Slide 1 link", "Intro"),
       sampleKit: text("Slide 2 link (phone menu)", "Free sample kit"),
       order: text("Slide 3 link", "Order"),
-      freeSamples: text("Yellow ticket: free samples", "Free samples"),
+      freeSamples: text("Menu: free samples", "Free samples"),
       orderNow: text("Phone menu: order button", "Order now"),
       freeKit: text("Phone menu: sample kit button", "Free sample kit"),
       homeLabel: text("Logo link (screen readers)", "Pouchwale Mini home"),

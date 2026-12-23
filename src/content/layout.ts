@@ -69,7 +69,7 @@ export const ColorSchema = z.string().regex(HEX);
 export const MOVABLE: Record<string, string> = {
   "header.logo": "Menu bar: logo",
   "header.links": "Menu bar: slide links",
-  "header.ticket": "Menu bar: free samples ticket",
+  "header.ticket": "Menu bar: free samples link",
   "header.phoneBar": "Phone menu bar",
   "hero.kicker": "Slide 1: small label",
   "hero.line1": "Slide 1: headline line 1",
