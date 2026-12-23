@@ -10,7 +10,7 @@ import { createOrder, findOrderForPayment, findRecentSameOrder, getOrderTracking
 import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
 import { clientInfo } from "@/server/auth";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, ShopError, visitorMessage } from "@/server/messages";
 import { hasDatabase } from "@/server/db";
@@ -97,7 +97,7 @@ async function placeOrderHere(input: unknown) {
     // the browser shows the OTP box again for this number (reverify)
     if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: await message("verifyAgain"), reverify: true as const };
     const { ip } = await clientInfo();
-    await rateLimit(`order:${ip}`, 10, 600);
+    await visitorLimit(`order:${ip}`, 10, 600);
     // a demo phone check proves nothing: such orders are few, get no WhatsApp and can't rename a customer
     const phoneChecked = await isPhoneProven(data.mobile, otpProof);
     const pay = await getPaymentConfig();

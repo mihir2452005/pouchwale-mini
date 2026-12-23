@@ -20,6 +20,17 @@ export async function rateLimit(key: string, max: number, windowSeconds: number)
   if (Number(res.rows[0]?.count ?? 0) > max) throw tooMany(Number(res.rows[0]?.left) || undefined);
 }
 
+/**
+ * OTP_NO_SEND_LIMITS=true, for testing: one person can ask for any number of OTPs, sample kits, orders and so on. The
+ * shop-wide ceilings stay (they protect the SMS balance and the inbox), and so do the limits on wrong codes and passwords.
+ */
+export const testingUnlimited = () => process.env.OTP_NO_SEND_LIMITS?.trim().toLowerCase() === "true";
+
+/** rateLimit for what one visitor or mobile may do; lifted while testing. Never use it for guessing codes or passwords. */
+export async function visitorLimit(key: string, max: number, windowSeconds: number) {
+  if (!testingUnlimited()) await rateLimit(key, max, windowSeconds);
+}
+
 /** Takes back one use counted by rateLimit in the current window, when what it was for did not happen. */
 export async function giveBack(key: string, windowSeconds: number) {
   if (!hasDatabase()) return;

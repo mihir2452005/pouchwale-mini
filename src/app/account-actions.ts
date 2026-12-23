@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { sha256 } from "@/server/crypto";
 import { hasDatabase, getDb, schema } from "@/server/db";
 import { eq } from "drizzle-orm";
@@ -30,7 +30,7 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
     if (!hasDatabase()) return { ok: false as const, error: await message("loginOff") };
     const m = Mobile.parse(mobile);
     const { ip } = await clientInfo();
-    await rateLimit(`customer-login:${ip}`, 20, 600);
+    await visitorLimit(`customer-login:${ip}`, 20, 600);
     if (!(await shopOtpConfig()) && !(await mobileFromLoginProof(m, "demo"))) return { ok: false as const, error: await message("loginOff") };
     const verified = await mobileFromLoginProof(m, typeof proof === "string" ? proof : null);
     if (!verified) return { ok: false as const, error: await message("loginFailed") };

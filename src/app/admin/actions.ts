@@ -13,7 +13,7 @@ import { decryptSecret, encryptSecret } from "@/server/secrets";
 import { matchTotp, newTotpSecret, totpUri } from "@/server/totp";
 import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
 import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
@@ -31,7 +31,6 @@ import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
-import { otpSendsUnlimited } from "@/server/otp";
 import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
 import { IntegrationsInput, TeamEmailsInput, buildIntegrations, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
@@ -481,7 +480,7 @@ export async function testRazorpay(): Promise<Result<{ message: string }>> {
 export async function sendTestOtp(mobile: unknown): Promise<Result<{ txId: string; message: string }>> {
   return act("integrations.manage", async admin => {
     const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
-    if (!otpSendsUnlimited()) await rateLimit(`otp-test:${admin.id}`, 5, 600);
+    await visitorLimit(`otp-test:${admin.id}`, 5, 600);
     const cfg = await getOtpConfig({ requireEnabled: false });
     if (!cfg) throw badRequest("Save the OTP keys first.");
     const r = await sendOtp(cfg, m);
@@ -505,7 +504,7 @@ export async function checkTestOtp(txId: unknown, code: unknown): Promise<Result
 /** Sends a test email to the team's addresses from the saved Google mailbox or Resend key. */
 export async function testEmail(): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
-    await rateLimit(`email-test:${admin.id}`, 5, 600);
+    await visitorLimit(`email-test:${admin.id}`, 5, 600);
     const cfg = await getEmailConfig({ requireEnabled: false });
     if (!cfg) throw badRequest("Save the SMTP details, app password or API key, and the sender first.");
     if (!cfg.everyone.length) throw badRequest("Add someone in Admin → Team emails first: the test goes to them.");
@@ -539,7 +538,7 @@ export async function saveTeamEmailSettings(data: unknown): Promise<Result> {
 export async function testTeamEmail(kind: unknown): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
     const k = z.enum(WORDED).parse(kind);
-    await rateLimit(`email-test:${admin.id}`, 5, 600);
+    await visitorLimit(`email-test:${admin.id}`, 5, 600);
     const cfg = await getEmailConfig({ requireEnabled: false, event: k });
     if (!cfg) throw badRequest(`Set up the sending mailbox in Payments, OTP & email, and tick “${TEAM_EVENT_LABEL[k]}” for someone first.`);
     const mail = fillWording((await getTeamEmails()).wording[k], samplesFor(k));

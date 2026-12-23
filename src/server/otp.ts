@@ -1,7 +1,7 @@
 import "server-only";
 import { checkOtp, getOtpConfig, sendOtp } from "./integrations";
 import { openToken, signToken } from "./secrets";
-import { giveBack, rateLimit } from "./rate-limit";
+import { giveBack, rateLimit, testingUnlimited } from "./rate-limit";
 import { sha256 } from "./crypto";
 import { log } from "./errors";
 import { ShopError, type MessageKey } from "./messages";
@@ -28,12 +28,6 @@ const OTP_SENDS_PER_HOUR = Number(process.env.OTP_SENDS_PER_HOUR) || 120;
  */
 export const otpDemo = () => process.env.OTP_DEMO?.trim().toLowerCase() === "true";
 
-/**
- * OTP_NO_SEND_LIMITS=true, for testing: any number of OTPs to one mobile or from one visitor. The shop-wide hourly ceiling
- * (OTP_SENDS_PER_HOUR) and the limits on wrong codes stay, because they protect the SMS balance and customers' accounts.
- */
-export const otpSendsUnlimited = () => process.env.OTP_NO_SEND_LIMITS?.trim().toLowerCase() === "true";
-
 /** The SMS provider the shop checks mobiles with, or null in demo mode. */
 export const shopOtpConfig = async () => (otpDemo() ? null : getOtpConfig());
 
@@ -46,7 +40,7 @@ export class OtpError extends ShopError {
 }
 
 export async function startPhoneCheck(mobile: string, ip: string) {
-  const unlimited = otpSendsUnlimited();
+  const unlimited = testingUnlimited();
   if (!unlimited) {
     await rateLimit(`otp-send:ip:${ip}`, 8, 600);
     // and per hour: a few visitors alone can't use up the shop-wide SMS ceiling (IPv6 is counted per /64)
