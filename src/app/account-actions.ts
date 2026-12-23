@@ -11,8 +11,8 @@ import { rateLimit } from "@/server/rate-limit";
 import { sha256 } from "@/server/crypto";
 import { hasDatabase, getDb, schema } from "@/server/db";
 import { eq } from "drizzle-orm";
-import { getOtpConfig, getPaymentConfig } from "@/server/integrations";
-import { mobileFromLoginProof } from "@/server/otp";
+import { getPaymentConfig } from "@/server/integrations";
+import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
 import { message, visitorMessage } from "@/server/messages";
@@ -31,7 +31,7 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
     const m = Mobile.parse(mobile);
     const { ip } = await clientInfo();
     await rateLimit(`customer-login:${ip}`, 20, 600);
-    if (!(await getOtpConfig()) && !(await mobileFromLoginProof(m, "demo"))) return { ok: false as const, error: await message("loginOff") };
+    if (!(await shopOtpConfig()) && !(await mobileFromLoginProof(m, "demo"))) return { ok: false as const, error: await message("loginOff") };
     const verified = await mobileFromLoginProof(m, typeof proof === "string" ? proof : null);
     if (!verified) return { ok: false as const, error: await message("loginFailed") };
     // a proof signs in once: after "Sign out everywhere" the same proof can't open a new login

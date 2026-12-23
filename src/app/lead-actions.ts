@@ -10,9 +10,8 @@ import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
-import { isPhoneProven, isPhoneVerified } from "@/server/otp";
+import { isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
-import { getOtpConfig } from "@/server/integrations";
 import { sha256 } from "@/server/crypto";
 import { adminLink, leadMail, tellTeam } from "@/server/team-mail";
 
@@ -86,7 +85,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
       return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
     // a call-back needs no OTP form, but once OTP is on its number must be checked too
-    if (kind === "callback" && (await getOtpConfig()) && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
+    if (kind === "callback" && (await shopOtpConfig()) && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
       return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
     const { ip } = await clientInfo();

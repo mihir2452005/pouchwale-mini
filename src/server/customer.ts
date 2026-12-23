@@ -7,8 +7,8 @@ import { getDb, hasDatabase, schema } from "./db";
 import { openToken, signToken } from "./secrets";
 import { bridgeContext } from "./bridge";
 import { clientInfo } from "./auth";
-import { getOtpConfig, getPaymentConfig } from "./integrations";
-import { demoLoginAllowed } from "./otp";
+import { getPaymentConfig } from "./integrations";
+import { demoLoginAllowed, shopOtpConfig } from "./otp";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
 import { artworkStates, type ArtworkState } from "./artwork";
 
@@ -188,7 +188,7 @@ export async function accountView(): Promise<
   | { signedIn: true; mobile: string; name: string | null; orders: CustomerOrder[]; payOn: boolean }
 > {
   const mobile = await getCustomerMobile();
-  if (!mobile) return { signedIn: false, open: Boolean(await getOtpConfig()) || demoLoginAllowed() };
+  if (!mobile) return { signedIn: false, open: Boolean(await shopOtpConfig()) || demoLoginAllowed() };
   const [{ name, orders }, pay] = await Promise.all([getCustomerOrders(mobile), getPaymentConfig()]);
   return { signedIn: true, mobile, name, orders, payOn: Boolean(pay) };
 }
