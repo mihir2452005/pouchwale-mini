@@ -1,6 +1,6 @@
 import { after, connection } from "next/server";
 import { getPaymentConfig } from "@/server/integrations";
-import { capturedPayment, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
+import { capturedPayment, codeForRazorpayOrder, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
@@ -49,7 +49,13 @@ export const POST = route(async req => {
         }
       }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
-      log("info", "razorpay webhook: paid", { event: evt.event, order: order?.code ?? request?.code ?? "already paid or not ours", payment: p.id });
+      const code = order?.code ?? request?.code;
+      if (code) log("info", "razorpay webhook: paid", { event: evt.event, order: code, payment: p.id });
+      else {
+        // Razorpay sends every payment of the account, other shops' and payment links' included: say which case this is
+        const known = await codeForRazorpayOrder(p.order_id);
+        log("info", known ? "razorpay webhook: already paid" : "razorpay webhook: payment is not from this shop", { event: evt.event, order: known, razorpayOrder: p.order_id, payment: p.id });
+      }
     } else if (evt.event === "payment.failed") {
       await markOrderFailed(p.order_id, p.id, p.error_description ?? "");
     }

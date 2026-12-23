@@ -126,7 +126,9 @@ export async function getPricing(): Promise<PricingData> {
     return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
   } catch (err) {
     log("warn", "pricing: database unavailable, using the sample list", { err: String(err) });
-    cacheLife("seconds");
+    // asked again after 30 seconds. "expire" stays at 5 minutes: anything shorter (such as "seconds") can't be part of a
+    // prebuilt page, so a build while the database restarts would fail
+    cacheLife({ stale: 30, revalidate: 30, expire: 300 });
     return { ...DEFAULT_PRICING, unavailable: true };
   }
 }
