@@ -4,6 +4,7 @@ import { requireAdminPage, can } from "@/server/auth";
 import { listLeads, listParamsFrom } from "@/server/queries";
 import { LEAD_STATUSES } from "@/server/db/schema";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
+import { inr } from "@/lib/catalog";
 import { LeadEditor } from "@/components/admin/SmallEditors";
 
 export const metadata: Metadata = { title: "Sample kits" };
@@ -18,7 +19,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. Mark each one contacted or closed once it is handled." />
+      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. Mark each one contacted or closed once it is handled." />
       <Filters q={get("q")} status={get("status")} statuses={LEAD_STATUSES} from={get("from")} to={get("to")} placeholder="Name, phone, reference, pincode or product" exportHref={exportHref} />
       {rows.length ? (
         <Table head={["Request", "Person", "About", "Status", "Follow-up"]}>
@@ -32,7 +33,9 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
                 {l.product && <span className="mt-1 block text-[14px] text-fg2">Will pack: {l.product}</span>}
                 {l.email && <a href={`mailto:${l.email}`} className="link-line mt-1 block text-[14px]">{l.email}</a>}
                 {l.message && <span className="mt-1 block whitespace-pre-line text-[14px] text-fg2">{l.message}</span>}</td>
-              <td><Status value={l.status} /></td>
+              <td><Status value={l.status} />
+                {l.amount && <span className="mt-2 block text-[14px]"><span className="font-bold">Shipping {inr(l.amount)}: {l.paymentStatus === "paid" ? "Paid" : l.paymentStatus === "pending" ? "Not paid yet" : "Not paid online"}</span>
+                  {l.razorpayPaymentId && <span className="meta block">{l.razorpayPaymentId}</span>}</span>}</td>
               <td className="min-w-[240px]"><LeadEditor id={l.id} statuses={LEAD_STATUSES} canEdit={edit} initial={{ status: l.status, internalNotes: l.internalNotes ?? "" }} /></td>
             </tr>
           ))}

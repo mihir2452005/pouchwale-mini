@@ -1,15 +1,16 @@
-import { DEFAULT_RULES, variantsOf, type Config, type ShopRules } from "@/lib/catalog";
+import { DEFAULT_RULES, inr, variantsOf, type Config, type ShopRules } from "@/lib/catalog";
 import type { Content } from "./registry";
 
 /** Helpers for admin-edited text, usable on the server and in the browser. */
 
-/** Fills {days}, {tolerance}, {quantities}, {minQty}, {maxQty}, {maxMb}, {variantPcs}, {approvalDays}, {company} and {address} with the live values, plus any `vars` given. */
+/** Fills {days}, {tolerance}, {quantities}, {minQty}, {maxQty}, {maxMb}, {variantPcs}, {approvalDays}, {kitShipping}, {company} and {address} with the live values, plus any `vars` given. */
 export function fillTokens(text: string, c: Content, vars: Record<string, string | number> = {}, rules: ShopRules = DEFAULT_RULES) {
   const values: Record<string, string> = {
     days: String(rules.dispatchDays),
     maxMb: rules.artworkMaxMb.toLocaleString("en-IN"),
     variantPcs: rules.variantPcs.toLocaleString("en-IN"),
     approvalDays: String(rules.approvalDays),
+    kitShipping: inr(rules.kitShippingPaise),
     tolerance: rules.tolerance.toLocaleString("en-IN"),
     quantities: rules.quantities.map(q => q.toLocaleString("en-IN")).join(", "),
     minQty: (rules.quantities[0] ?? 0).toLocaleString("en-IN"),

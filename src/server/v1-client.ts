@@ -20,7 +20,7 @@ export type BridgeAction =
   | "requestOtp" | "verifyOtp"
   | "customerLogin" | "customerLogout" | "startExtraPayment" | "confirmExtraPayment" | "accountView"
   | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload"
-  | "submitLead"
+  | "submitLead" | "confirmKitPayment"
   | "lookupPincode";
 
 /** The visitor's details for v1: IP and browser for rate limits, and their customer-login cookie. */

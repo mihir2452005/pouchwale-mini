@@ -27,7 +27,7 @@ function loadCheckout(): Promise<Ctor> {
  * or with `{ closed: true }` / `{ failed: reason }` so the customer can try again on the same order.
  */
 export async function payWithRazorpay(o: {
-  keyId: string; orderId: string; amount: number; currency: string; code: string; mobile: string; name: string;
+  keyId: string; orderId: string; amount: number; currency: string; code: string; mobile: string; name: string; email?: string;
   /** words for the window, from Admin → Website content → Checkout */
   shopName: string; description: string; failedReason: string;
 }): Promise<{ paid: RazorpaySuccess } | { closed: true } | { failed: string }> {
@@ -37,7 +37,7 @@ export async function payWithRazorpay(o: {
     const rzp = new Razorpay({
       key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency,
       name: o.shopName, description: o.description,
-      prefill: { contact: `+91${o.mobile}`, name: o.name },
+      prefill: { contact: `+91${o.mobile}`, name: o.name, ...(o.email && { email: o.email }) },
       notes: { order: o.code },
       theme: { color: "#FE4587" },
       handler: (r: RazorpaySuccess) => resolve({ paid: r }),

@@ -50,6 +50,7 @@ const spec = {
         id: { type: "string" }, ref: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, topic: { type: ["string", "null"] },
         kind: { type: "string", enum: ["sampleKit", "callback"] }, email: { type: ["string", "null"] }, address: { type: ["string", "null"] },
         pincode: { type: ["string", "null"] }, product: { type: ["string", "null"] }, phoneVerified: { type: "boolean" },
+        amount: { type: ["integer", "null"] }, paymentStatus: { type: ["string", "null"] }, paidAt: { type: ["string", "null"] },
         message: { type: ["string", "null"] }, status: { type: "string", enum: ["new", "contacted", "closed"] }, createdAt: { type: "string" },
       } },
     },

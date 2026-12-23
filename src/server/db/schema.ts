@@ -334,11 +334,18 @@ export const leads = pgTable("leads", {
   pincode: text("pincode"),
   product: text("product"),
   phoneVerified: boolean("phone_verified").notNull().default(false),
+  // the kit's shipping, paid online: null when there is nothing to pay (paise, GST included)
+  paymentStatus: text("payment_status").$type<PaymentStatus>(),
+  amount: integer("amount"),
+  razorpayOrderId: text("razorpay_order_id"),
+  razorpayPaymentId: text("razorpay_payment_id"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
   status: text("status").$type<LeadStatus>().notNull().default("new"),
   internalNotes: text("internal_notes").notNull().default(""),
   createdAt: created(),
   updatedAt: updated(),
-}, t => [index("leads_created_idx").on(t.createdAt), index("leads_status_idx").on(t.status), index("leads_customer_idx").on(t.customerId)]);
+}, t => [index("leads_created_idx").on(t.createdAt), index("leads_status_idx").on(t.status), index("leads_customer_idx").on(t.customerId),
+  uniqueIndex("leads_razorpay_order_uq").on(t.razorpayOrderId)]);
 
 /* ---------- Analytics (first-party, anonymous) and rate limits ---------- */
 

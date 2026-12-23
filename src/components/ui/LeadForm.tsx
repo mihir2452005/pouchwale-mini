@@ -3,7 +3,9 @@
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown, CircleAlert } from "lucide-react";
-import { submitLead, type LeadKind, type LeadState } from "@/app/lead-actions";
+import { confirmKitPayment, submitLead, type LeadKind, type LeadState } from "@/app/lead-actions";
+import { payWithRazorpay } from "@/components/checkout/razorpay";
+import { inr } from "@/lib/catalog";
 import { ArrowGo, Roll } from "@/components/ui/Hover";
 import { scrollToY } from "@/components/layout/SmoothScroll";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
@@ -43,7 +45,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
   compact?: boolean;
 }) {
   const id = useId();
-  const { forms: fm } = useContent();
+  const { forms: fm, sampleKit: kit, checkout: co } = useContent();
   const fill = useFill();
   const form = useRef<HTMLFormElement>(null);
   const [state, setState] = useState<LeadState>({ status: "idle" });
@@ -64,7 +66,12 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
   useEffect(() => {
     if (state.status !== "error") return;
     const field = form.current?.querySelector<HTMLElement>("[aria-invalid='true']");
-    if (!field) return;
+    if (!field) {
+      // a problem about no single field is shown under the button: bring that line into view inside the slide's form
+      const alert = form.current?.querySelector<HTMLElement>("[role='alert']"), box = alert?.closest<HTMLElement>("[data-scroll-box]");
+      if (alert && box) box.scrollTo({ top: box.scrollTop + alert.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 24, behavior: "smooth" });
+      return;
+    }
     const label = form.current?.querySelector(`label[for="${field.id}"]`) ?? field;
     // the form scrolls inside its slide: bring the field into view there, without moving the page
     const box = label.closest<HTMLElement>("[data-scroll-box]");
@@ -76,13 +83,32 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
     field.focus({ preventScroll: true });
   }, [state]);
 
+  /** The kit's shipping: Razorpay's window, then our server checks the payment. Closing it leaves the form as it was, to try again. */
+  async function payShipping(p: Extract<LeadState, { status: "pay" }>, data: FormData): Promise<LeadState> {
+    const problem = (text: string): LeadState => ({ status: "error", errors: { form: [text] } });
+    const mobile = otp.mobile;
+    const outcome = await payWithRazorpay({
+      ...p.razorpay, code: p.ref, mobile, name: String(data.get("name") ?? ""), email: String(data.get("email") ?? ""),
+      shopName: co.payName, description: fill(kit.payDescription), failedReason: co.payFailedReason,
+    }).catch(() => null);
+    if (!outcome) return problem(co.payWindowFailed);
+    if ("closed" in outcome) return problem(fill(kit.payNotFinished));
+    if ("failed" in outcome) return problem(fill(co.payFailed, { reason: outcome.failed, id: p.ref }));
+    const r = await confirmKitPayment({ ref: p.ref, mobile, ...outcome.paid }).catch(() => null);
+    if (r?.ok) return { status: "ok", ref: p.ref, paid: r.paid };
+    // paid, but not confirmed yet: thank them and say so, never invite a second payment
+    if (!r || r.paidPending) return { status: "ok", ref: p.ref, notice: r ? r.error : fill(co.payUnconfirmed, { id: p.ref }) };
+    return problem(r.error);
+  }
+
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (blocked) return;
     const data = new FormData(e.currentTarget);
     // a failed call to the site (offline, or a page left open across an update) shows the "couldn't reach us" line
     start(async () => {
-      const res = await submitLead(kind, data).catch((): LeadState => ({ status: "error", errors: { form: [fm.offline] } }));
+      let res = await submitLead(kind, data).catch((): LeadState => ({ status: "error", errors: { form: [fm.offline] } }));
+      if (res.status === "pay") res = await payShipping(res, data);
       // the OTP check expired: back to "Send OTP" for the same number, the reason shown beside it (not twice under the field)
       if (res.status === "error" && res.reverify) {
         const { phone, ...rest } = res.errors;
@@ -103,6 +129,8 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
         <p className="pw-h2 mt-6">{done.title}</p>
         <p className="mt-3 max-w-[48ch] text-[18px] font-semibold leading-[1.5]">{done.body}</p>
         <p className="meta mt-6 !text-ink">{fill(fm.reference, { ref: state.ref })}</p>
+        {state.paid ? <p className="meta mt-1 !text-ink">{fill(kit.donePaid, { amount: inr(state.paid) })}</p> : null}
+        {state.notice && <p className="mt-3 max-w-[48ch] text-[15px] font-bold">{state.notice}</p>}
         {done.note && <p className="meta mt-1 !text-ink">{done.note}</p>}
       </motion.div>
     );
