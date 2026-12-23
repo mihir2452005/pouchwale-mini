@@ -8,9 +8,9 @@ import { getContent, getPricing, rulesOf } from "./site";
 import { log } from "./errors";
 
 /**
- * Emails to customers. Today one: "your order is confirmed", to the address they gave at checkout, sent with the
- * team's email settings (Admin → Payments, OTP & email, "Email customers their order confirmation") and worded in
- * Admin → Website content → Order confirmation email. Each one is logged with the order's customer messages.
+ * Emails to customers: "your order is confirmed", to the address they gave at checkout, and "we have your request"
+ * for a free sample kit. Sent with the team's email settings (switches in Admin → Payments, OTP & email → Email
+ * customers) and worded in Admin → Website content. Each one is logged with the customer messages.
  * Sent after the customer's answer, and never fails what the customer did.
  */
 
@@ -53,5 +53,32 @@ export async function mailOrderConfirmed(orderId: string) {
     if (!r.ok) log("warn", "order confirmation email not sent", { order: o.code, httpStatus: r.httpStatus, message: r.message });
   } catch (err) {
     log("warn", "order confirmation email failed", { orderId, err: String(err) });
+  }
+}
+
+/** "We have your request", to someone who just asked for a free sample kit. */
+export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
+  try {
+    if (!lead.email) return;
+    const cfg = await getEmailConfig({ event: "customerKit" });
+    if (!cfg) return;
+    // the mobile was not really checked (demo OTP), so anyone could type any address: only the team's own ones, for testing
+    if (!lead.phoneVerified && !cfg.everyone.some(a => a.toLowerCase() === lead.email!.toLowerCase())) return;
+    const [content, pricing, team] = await Promise.all([getContent(), getPricing(), getEmailConfig({ event: "sampleKit" })]);
+    const t = content.kitEmail;
+    const vars = {
+      name: lead.name, ref: lead.ref, phone: lead.phone, product: lead.product ?? "",
+      address: [lead.address, lead.pincode].filter(Boolean).join(" "),
+    };
+    const fill = (s: string) => fillTokens(s, content, vars, rulesOf(pricing));
+    const subject = fill(t.subject).replace(/\s+/g, " ").trim();
+    const r = await sendEmail(cfg, { subject, text: fill(t.body), to: [lead.email], replyTo: (team ?? cfg).to[0] });
+    if (!r.ok) log("warn", "sample kit email not sent", { ref: lead.ref, httpStatus: r.httpStatus, message: r.message });
+    await getDb().insert(schema.customerMessages).values({
+      channel: "email", event: "sampleKit", to: lead.email, template: "Sample kit email", params: [lead.ref, subject],
+      status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
+    });
+  } catch (err) {
+    log("warn", "sample kit email failed", { ref: lead.ref, err: String(err) });
   }
 }

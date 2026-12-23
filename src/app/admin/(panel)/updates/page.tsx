@@ -23,7 +23,7 @@ export default async function UpdatesPage() {
     getDb().select({ id: m.id, createdAt: m.createdAt, event: m.event, to: m.to, status: m.status, error: m.error, template: m.template, code: schema.orders.code })
       .from(m).leftJoin(schema.orders, eq(m.orderId, schema.orders.id)).where(ne(m.channel, TEAM_CHANNEL)).orderBy(desc(m.createdAt)).limit(30),
   ]);
-  const label = (e: string) => view.events[e as keyof typeof view.events]?.label ?? e;
+  const label = (e: string) => view.events[e as keyof typeof view.events]?.label ?? (e === "sampleKit" ? "Sample kit asked for" : e);
   return (
     <>
       <PageHeader eyebrow="Connections" title="Customer updates"
@@ -38,7 +38,7 @@ export default async function UpdatesPage() {
             {recent.map(r => (
               <tr key={r.id}>
                 <td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td>
-                <td>{r.code ? <Link className="link-line font-bold" href={`/admin/orders/${r.code}`}>{r.code}</Link> : <span className="meta">test</span>}</td>
+                <td>{r.code ? <Link className="link-line font-bold" href={`/admin/orders/${r.code}`}>{r.code}</Link> : <span className="meta">{r.event === "sampleKit" ? "Sample kit" : "test"}</span>}</td>
                 <td>{label(r.event)}<span className="meta block font-mono">{r.template}</span></td>
                 <td>{r.to}</td>
                 <td><Status value={r.status} />{r.error && <span className="meta block max-w-[40ch]">{r.error}</span>}</td>

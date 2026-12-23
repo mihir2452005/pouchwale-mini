@@ -10,6 +10,7 @@ import { clientInfo } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
+import { mailKitRequested } from "@/server/customer-mail";
 import { isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
 import { sha256 } from "@/server/crypto";
@@ -100,6 +101,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
     const link = await adminLink("/admin/enquiries");
     after(() => tellTeam(kind, leadMail(lead, link)));
+    if (kind === "sampleKit") after(() => mailKitRequested(lead));
     return { status: "ok", ref: lead.ref };
   } catch (err) {
     if (!(err instanceof AppError)) log("error", "submitLead failed", { kind, err: String(err) });

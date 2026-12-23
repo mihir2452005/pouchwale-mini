@@ -51,7 +51,7 @@ type Stored = {
   };
 };
 
-export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "customerOrder"] as const;
+export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "customerOrder", "customerKit"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
 /** The team emails in the log on the order (`customer_messages.channel`). */
 export const TEAM_CHANNEL = "team";
@@ -67,7 +67,7 @@ const EMPTY: Stored = {
     msg91: { widgetId: "", authKey: null },
   },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true }, routes: {} },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true, customerKit: true }, routes: {} },
 };
 
 /**
@@ -128,7 +128,7 @@ export async function getIntegrationsView() {
       keySecret: hint(s.payments.keySecret), webhookSecret: hint(s.payments.webhookSecret),
     },
     email: {
-      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, customerOrder: s.email.notify.customerOrder,
+      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, customerOrder: s.email.notify.customerOrder, customerKit: s.email.notify.customerKit,
       apiKey: hint(s.email.apiKey), appPassword: hint(s.email.appPassword),
       smtpHost: s.email.smtpHost, smtpPort: s.email.smtpPort, smtpUser: s.email.smtpUser, smtpPassword: hint(s.email.smtpPassword),
       backup: s.email.backup, backupFrom: s.email.backupFrom,
@@ -182,8 +182,8 @@ export const IntegrationsInput = z.object({
     apiKey: secretInput,
     // Google shows the app password as "abcd efgh ijkl mnop": the spaces are not part of it
     appPassword: secretInput.transform(v => v?.replace(/\s+/g, "")),
-    // customerOrder: the order confirmation email to the customer (not the team)
-    customerOrder: z.boolean().default(true),
+    // customerOrder, customerKit: the confirmation emails to the customer (not the team)
+    customerOrder: z.boolean().default(true), customerKit: z.boolean().default(true),
     from: senderInput("Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
   }),
 });
@@ -211,7 +211,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       enabled: input.email.enabled, provider: input.email.provider, from: input.email.from,
       // who gets the team's emails is set in Admin → Team emails: kept as saved
       to: before.email.to, routes: before.email.routes, people: before.email.people, wording: before.email.wording,
-      notify: { ...before.email.notify, customerOrder: input.email.customerOrder },
+      notify: { ...before.email.notify, customerOrder: input.email.customerOrder, customerKit: input.email.customerKit },
       apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
       smtpHost: input.email.smtpHost, smtpPort: input.email.smtpPort, smtpUser: input.email.smtpUser,
       smtpPassword: seal(input.email.smtpPassword, before.email.smtpPassword),
@@ -376,9 +376,10 @@ export async function getEmailConfig({ requireEnabled = true, event }: { require
   const senders = sendersOf(e);
   if (!senders.length) return null;
   // the people chosen for this kind of email, else the team addresses
-  const routed = event && event !== "customerOrder" ? addressesOf(e.routes[event]) : [];
+  const teamEvent = event && event !== "customerOrder" && event !== "customerKit" ? event : null;
+  const routed = teamEvent ? addressesOf(e.routes[teamEvent]) : [];
   const to = routed.length ? routed : addressesOf(e.to);
-  if (event && event !== "customerOrder" && !to.length) return null;
+  if (teamEvent && !to.length) return null;
   return {
     senders, to,
     /** every address any team email can go to (the test email reaches them all) */

@@ -342,6 +342,15 @@ export const CONTENT = {
       unpaid: text("Payment line: not paid online", "not paid online yet"),
     },
   },
+  kitEmail: {
+    label: "Sample kit email",
+    description: "The email a customer gets when they ask for a free sample kit. Switch it on or off in Admin → Payments, OTP & email.",
+    fields: {
+      subject: text("Subject", "We've received your sample kit request", "You can add {ref}, the reference of the request."),
+      body: textarea("Text", "Hello {name},\n\nThank you for asking for a free sample kit from Pouchwale Mini. We've received your request.\n\nReference: {ref}\nDeliver to: {address}\n\nWe'll pack your kit and send it to this address. It costs you nothing.\n\nIf the address is not right, or you have a question, just reply to this email.\n\n{company}",
+        "{name} {ref} {address} {phone} {product} are filled in, with {company} as everywhere."),
+    },
+  },
   tracking: {
     label: "Order tracking",
     fields: {
