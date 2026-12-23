@@ -22,8 +22,8 @@ export async function mailOrderConfirmed(orderId: string) {
     if (!hasDatabase()) return;
     const db = getDb();
     const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
-    // no email to it, or a demo order whose mobile was never checked by OTP (anyone could type any address)
-    if (!o?.email || o.phoneVerified === false) return;
+    // no email to it, or an unpaid order whose mobile was never checked by OTP (anyone could type any address)
+    if (!o?.email || (o.phoneVerified === false && o.paymentStatus !== "paid")) return;
     const cfg = await getEmailConfig({ event: "customerOrder" });
     if (!cfg) return;
     const m = schema.customerMessages;

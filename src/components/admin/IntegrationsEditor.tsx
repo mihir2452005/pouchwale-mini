@@ -8,7 +8,7 @@ type Fast2sms = { method: "quick" | "otp" | "dlt"; otpId: string; senderId: stri
 
 type View = {
   secretReady: boolean;
-  otp: { enabled: boolean; provider: "fast2sms" | "miniorange"; customerKey: string; phonePrefix: string; apiKey: string | null; fast2sms: Fast2sms & { apiKey: string | null } };
+  otp: { enabled: boolean; provider: "msg91" | "fast2sms" | "miniorange"; customerKey: string; phonePrefix: string; apiKey: string | null; fast2sms: Fast2sms & { apiKey: string | null }; msg91: { widgetId: string; authKey: string | null } };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
   email: { enabled: boolean; provider: "smtp" | "google" | "resend"; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null; backup: boolean; backupFrom: string; from: string; to: string; notify: Record<Notify, boolean>; routes: Record<TeamNotify, string>; apiKey: string | null; appPassword: string | null };
 };
@@ -43,7 +43,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webhookUrl: string }) {
-  const [otp, setOtp] = useState({ ...initial.otp, apiKey: "", fast2sms: { ...initial.otp.fast2sms, apiKey: "" } });
+  const [otp, setOtp] = useState({ ...initial.otp, apiKey: "", fast2sms: { ...initial.otp.fast2sms, apiKey: "" }, msg91: { ...initial.otp.msg91, authKey: "" } });
   const f2s = otp.fast2sms;
   const setF2s = (v: Partial<typeof f2s>) => setOtp(o => ({ ...o, fast2sms: { ...o.fast2sms, ...v } }));
   const [pay, setPay] = useState({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, keySecret: "", webhookSecret: "" });
@@ -58,7 +58,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
   const mode = pay.keyId.startsWith("rzp_live_") ? "live" : pay.keyId.startsWith("rzp_test_") ? "test" : null;
 
   const submit = () => save.run(() => saveIntegrations({ otp, payments: pay, email: mail }), "Saved. Secrets are stored encrypted.", () => {
-    setOtp(o => ({ ...o, apiKey: "", fast2sms: { ...o.fast2sms, apiKey: "" } }));
+    setOtp(o => ({ ...o, apiKey: "", fast2sms: { ...o.fast2sms, apiKey: "" }, msg91: { ...o.msg91, authKey: "" } }));
     setPay(p => ({ ...p, keySecret: "", webhookSecret: "" }));
     setMail(m => ({ ...m, apiKey: "", appPassword: "", smtpPassword: "" }));
   });
@@ -82,14 +82,23 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Send the SMS with</legend>
             <div className="flex flex-wrap gap-2">
-              {([["fast2sms", "Fast2SMS"], ["miniorange", "miniOrange"]] as const).map(([id, label]) => (
+              {([["msg91", "MSG91"], ["fast2sms", "Fast2SMS"], ["miniorange", "miniOrange"]] as const).map(([id, label]) => (
                 <label key={id} className={`btn ${otp.provider === id ? "btn-ink" : "btn-outline"} cursor-pointer`}>
                   <input type="radio" name="otp-provider" className="sr-only" checked={otp.provider === id} onChange={() => setOtp(o => ({ ...o, provider: id }))} />{label}
                 </label>
               ))}
             </div>
           </fieldset>
-          {otp.provider === "fast2sms" ? (
+          {otp.provider === "msg91" ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid content-start gap-1"><span className="field-label">MSG91 Widget ID</span>
+                <input className="field font-mono" autoComplete="off" spellCheck={false} value={otp.msg91.widgetId}
+                  onChange={e => setOtp(o => ({ ...o, msg91: { ...o.msg91, widgetId: e.target.value.trim() } }))} />
+                <span className="meta">MSG91 → OTP → Widgets. The code&rsquo;s length and the SMS text are set there too.</span></label>
+              <Secret label="MSG91 Auth Key" saved={initial.otp.msg91.authKey} value={otp.msg91.authKey}
+                onChange={v => setOtp(o => ({ ...o, msg91: { ...o.msg91, authKey: v.trim() } }))} help="MSG91 → your name at the top → Authkey. Not the widget's token." />
+            </div>
+          ) : otp.provider === "fast2sms" ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <Secret label="Fast2SMS API key" saved={initial.otp.fast2sms.apiKey} value={f2s.apiKey} onChange={v => setF2s({ apiKey: v.trim() })}
                 help="Fast2SMS → Settings → API Key." />

@@ -9,17 +9,30 @@ import { ShopError, type MessageKey } from "./messages";
 /**
  * Mobile number checks for the shop (checkout and the free sample kit form).
  *
- * Live (Admin → Payments & OTP switched on): Fast2SMS or miniOrange sends a real SMS. The browser gets a signed "ticket"
+ * Live (Admin → Payments & OTP switched on): MSG91, Fast2SMS or miniOrange sends a real SMS. The browser gets a signed "ticket"
  * (mobile + OTP transaction, 10 minutes), and after the right code a signed "proof" (mobile, 2 hours).
  * Orders and kit requests are only accepted with a proof for the same mobile.
  *
- * Demo (switched off): no SMS, any 6 digits pass, and orders and requests are accepted as before.
+ * Demo (switched off, or OTP_DEMO=true): no SMS, any 6 digits pass, and orders and requests are accepted as before.
  */
 
 const TICKET = "otp-ticket", PROOF = "otp-proof";
 const DEMO = "demo";
 /** Real SMS the whole shop may send in an hour (OTP_SENDS_PER_HOUR; default 120). */
 const OTP_SENDS_PER_HOUR = Number(process.env.OTP_SENDS_PER_HOUR) || 120;
+
+/**
+ * OTP_DEMO=true: only the OTP is in demo mode, even while a real SMS provider is switched on in Admin. No SMS goes out
+ * and any 6 digits pass at checkout and on the sample kit form. Payments are not touched (that is ALLOW_DEMO_ORDERS),
+ * and "Your orders" stays closed, because a demo code doesn't prove whose number it is.
+ */
+export const otpDemo = () => process.env.OTP_DEMO?.trim().toLowerCase() === "true";
+
+/** The SMS provider the shop checks mobiles with, or null in demo mode. */
+export const shopOtpConfig = async () => (otpDemo() ? null : getOtpConfig());
+
+/** May the demo phone check pass here? */
+const demoCheckAllowed = () => otpDemo() || demoOrdersAllowed();
 
 /** An OTP problem for the visitor; the wording is in Admin → Website content → Error messages. */
 export class OtpError extends ShopError {
@@ -30,13 +43,15 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   await rateLimit(`otp-send:ip:${ip}`, 8, 600);
   // and per hour: a few visitors alone can't use up the shop-wide SMS ceiling (IPv6 is counted per /64)
   await rateLimit(`otp-send:ip-hour:${ip}`, 15, 3600);
-  await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
-  // a day's ceiling per number: one phone can't be flooded, and codes for it can't be fished for all day
-  await rateLimit(`otp-send:mobile-day:${sha256(mobile)}`, 10, 86400);
-  const cfg = await getOtpConfig();
+  if (!otpDemo()) { // no SMS goes out in demo mode, so one phone may test all day
+    await rateLimit(`otp-send:mobile:${sha256(mobile)}`, 4, 600);
+    // a day's ceiling per number: one phone can't be flooded, and codes for it can't be fished for all day
+    await rateLimit(`otp-send:mobile-day:${sha256(mobile)}`, 10, 86400);
+  }
+  const cfg = await shopOtpConfig();
   if (!cfg) {
     // on the internet, OTP switched off is a misconfiguration: refuse rather than let any 6 digits through
-    if (!demoOrdersAllowed()) { log("error", "OTP is switched off on the live shop; phone checks refused (switch it on, or set ALLOW_DEMO_ORDERS=true)"); throw new OtpError("otpSendFailed"); }
+    if (!demoCheckAllowed()) { log("error", "OTP is switched off on the live shop; phone checks refused (switch it on, or set OTP_DEMO=true to test)"); throw new OtpError("otpSendFailed"); }
     return { ticket: DEMO, demo: true };
   }
   // a ceiling on real SMS for the whole shop, so a bot cycling through numbers can't run up the SMS bill
@@ -53,10 +68,10 @@ export async function startPhoneCheck(mobile: string, ip: string) {
 }
 
 export async function finishPhoneCheck(ticket: string, code: string) {
-  const cfg = await getOtpConfig();
+  const cfg = await shopOtpConfig();
   if (ticket === DEMO) {
     // a demo ticket only works while OTP is switched off
-    if (cfg || !demoOrdersAllowed()) throw new OtpError("otpSendAgain");
+    if (cfg || !demoCheckAllowed()) throw new OtpError("otpSendAgain");
     if (!/^\d{6}$/.test(code)) throw new OtpError("otpSixDigits");
     return { proof: DEMO };
   }
@@ -79,7 +94,7 @@ export async function finishPhoneCheck(ticket: string, code: string) {
  * phone check (no SMS keys, ALLOW_DEMO_ORDERS) is not, so the number may belong to someone else.
  */
 export async function isPhoneProven(mobile: string, proof: string | null | undefined) {
-  return Boolean(await getOtpConfig()) && openToken<{ m: string }>(PROOF, proof)?.m === mobile;
+  return Boolean(await shopOtpConfig()) && openToken<{ m: string }>(PROOF, proof)?.m === mobile;
 }
 
 /**
@@ -87,14 +102,16 @@ export async function isPhoneProven(mobile: string, proof: string | null | undef
  * can't fill the order list with strangers' numbers. DEMO_ORDERS_PER_DAY sets the shop-wide ceiling (default 30).
  */
 export async function limitUncheckedOrder(ip: string, mobile: string) {
-  await rateLimit(`demo-order:ip:${ip}`, 3, 3600);
-  await rateLimit(`demo-order:mobile:${sha256(mobile)}`, 2, 86400);
+  // OTP_DEMO is there to try the payment again and again with one phone
+  const testing = otpDemo();
+  await rateLimit(`demo-order:ip:${ip}`, testing ? 20 : 3, 3600);
+  await rateLimit(`demo-order:mobile:${sha256(mobile)}`, testing ? 20 : 2, 86400);
   await rateLimit("demo-order:all", Math.max(1, Number(process.env.DEMO_ORDERS_PER_DAY) || 30), 86400);
 }
 
 export async function isPhoneVerified(mobile: string, proof: string | null | undefined) {
-  const cfg = await getOtpConfig();
-  if (!cfg) return demoOrdersAllowed();
+  const cfg = await shopOtpConfig();
+  if (!cfg) return demoCheckAllowed();
   return openToken<{ m: string }>(PROOF, proof)?.m === mobile;
 }
 
@@ -104,7 +121,7 @@ export async function isPhoneVerified(mobile: string, proof: string | null | und
  * ALLOW_DEMO_LOGIN=1, the demo still signs in so the page can be tried.
  */
 export async function mobileFromLoginProof(mobile: string, proof: string | null | undefined) {
-  const cfg = await getOtpConfig();
+  const cfg = await shopOtpConfig();
   if (cfg) return openToken<{ m: string }>(PROOF, proof)?.m === mobile ? mobile : null;
   return proof === DEMO && demoLoginAllowed() ? mobile : null;
 }
