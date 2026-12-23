@@ -66,6 +66,7 @@ Never put real values in the code or in this repository.
 | `SITE_URL`, `SITE_INDEXABLE` | live | Public address, and `true` to let search engines index the site |
 | `ADMIN_URL` | v1 | Address used for links in team emails |
 | `ALLOW_DEMO_ORDERS` | v1 | `true` allows test orders without payment. **Remove before going live.** |
+| `OTP_DEMO` | v1 | `true` puts only the OTP in demo mode (no SMS, any 6 digits pass); payments stay real. **Remove before going live.** |
 | `OTP_SENDS_PER_HOUR`, `DB_POOL_MAX`, `ARTWORK_*`, `DEMO_ORDERS_PER_DAY` | optional | Limits (see `.env.example` and BACKEND.md) |
 
 Make a random secret with:
@@ -114,7 +115,7 @@ Full details in BACKEND.md → "Security and encryption".
 
 ## Before going live
 
-1. Remove `ALLOW_DEMO_ORDERS` on v1, and switch payments and OTP back on in **Admin → Payments & OTP**.
+1. Remove `ALLOW_DEMO_ORDERS` and `OTP_DEMO` on v1, and switch payments and OTP back on in **Admin → Payments & OTP**.
 2. Move the database to a paid plan (the free one expires).
 3. Keep `ADMIN_REQUIRE_2FA=true`.
 4. Add the site to Google Search Console and submit `/sitemap.xml`.
