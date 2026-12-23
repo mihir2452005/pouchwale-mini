@@ -8,6 +8,7 @@ import { CALLBACK_TOPICS } from "@/lib/forms";
 import { createLead, trackStep } from "@/server/store";
 import { clientInfo } from "@/server/auth";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
+import { limit } from "@/server/limits";
 import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
 import { mailKitRequested } from "@/server/customer-mail";
@@ -90,9 +91,9 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
       return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
     const { ip } = await clientInfo();
-    await visitorLimit(`lead:${ip}`, 5, 600);
+    await visitorLimit(`lead:${ip}`, limit("LEADS_PER_VISITOR"), 600);
     // per number and for the whole shop per day, so strangers' numbers can't flood the list and the team's inbox
-    await visitorLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, 2, 86400);
+    await visitorLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, limit("LEADS_PER_MOBILE"), 86400);
     await rateLimit(`lead:all:${kind}`, Math.max(1, Number(process.env.LEADS_PER_DAY) || 100), 86400);
     const lead = await createLead({
       kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,

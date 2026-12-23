@@ -49,7 +49,18 @@ npm run db:studio                 # browse the database
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. Required in production (the app refuses to start without it). |
 | `DB_POOL_MAX` | Optional, database connections per instance (default 10). |
-| `OTP_SENDS_PER_HOUR` | Optional, the most OTP text messages the whole shop sends in an hour (default 120). Each number is also limited to 10 codes a day and 10 wrong guesses an hour (20 a day). |
+| `OTP_SENDS_PER_HOUR` | Optional, the most OTP text messages the whole shop sends in an hour (default 120). |
+| `OTP_MOBILE_MAX`, `OTP_MOBILE_MINUTES` | Optional, OTP texts to one mobile number: 5 in 10 minutes. |
+| `OTP_MOBILE_LONG_MAX`, `OTP_MOBILE_LONG_HOURS` | Optional, and at most 8 in 3 hours. The hours (at most 24) are also the longest wait a customer can be shown. |
+| `OTP_VISITOR_MAX`, `OTP_VISITOR_MINUTES`, `OTP_VISITOR_HOURLY_MAX` | Optional, OTP texts from one internet connection: 8 in 10 minutes and 15 an hour. |
+| `OTP_WRONG_MAX`, `OTP_WRONG_HOURS` | Optional, wrong codes typed for one number: 10 in 3 hours (at most 50). |
+| `ORDERS_PER_VISITOR` | Optional, orders started from one connection in 10 minutes (default 10). |
+| `LEADS_PER_VISITOR`, `LEADS_PER_MOBILE` | Optional, sample kit and call-back requests: 5 per connection in 10 minutes, 2 per number a day. |
+
+All of these are set on v1 and read in `src/server/limits.ts`. A value that is not a whole number in range is ignored, with a warning in the logs. The wording is in **Website content → Error messages**.
+
+| Name | What it is |
+|---|---|
 | `ADMIN_REQUIRE_2FA` | `true` = every admin must switch on two-step login (Your account) before using the rest of the admin panel. Turn it on once each admin has set it up. |
 | `V1_PUBLIC_SHOP` | v1 only. By default, when `LIVE_SITE_URL` is set, visitors to v1's shop pages are sent to the live website and v1's shop actions refuse them; signed-in admins still see v1's shop. `true` keeps v1's shop open to everyone. |
 
@@ -146,7 +157,7 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 - **Payments:** before an order or extra payment is marked paid, Razorpay is asked about the payment: it must belong to our Razorpay order, be the exact amount in INR, and be captured (an authorized payment is captured then). Otherwise the order stays pending and the webhook finishes it. Money paid on a withdrawn extra-payment request is recorded with a "refund or keep" note. A cancelled order that gets paid sends no "order confirmed" WhatsApp.
 - **Artwork:** pieces are write-once; at most 400 pieces an hour per visitor (also counted in memory on the live site); bodies need a Content-Length and are cut off past 4 MB while streaming; browser uploads must carry an Origin. Artwork passes name the order's mobile, so changing the mobile ends old passes; a repeat demo order gets no pass.
 - **IPv6** visitors are counted per /64 in every per-IP limit.
-- **OTP:** also 15 sends per IP an hour. A login proof signs in once. Call-backs need an OTP once it is on, and are capped at 2 per number and `LEADS_PER_DAY` (default 100) per kind a day.
+- **OTP:** limits per number, per IP and for the shop (see Settings). A login proof signs in once. Call-backs need an OTP once it is on, and are capped at `LEADS_PER_MOBILE` (default 2) per number and `LEADS_PER_DAY` (default 100) per kind a day.
 - **v1 shop** stays closed when `LIVE_SITE_URL` is missing; opening it takes `V1_PUBLIC_SHOP=true`.
 - **Admins:** switching on two-step login needs the password; at most 5 two-step codes and 5 password checks per 10 minutes per account; resetting an admin's password or two-step login revokes their API keys; a superadmin's key can only be revoked by a superadmin or its maker; `/admin/preview?to=` only goes to this site.
 - **API keys** stop while their admin must change a password or set up required two-step login; 600 calls per 10 minutes per key; reads logged once a minute per key and address.
