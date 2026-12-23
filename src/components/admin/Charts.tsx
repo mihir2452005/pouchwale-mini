@@ -14,7 +14,7 @@ const niceMax = (v: number) => {
 
 /** Vertical bars over time. Bars end in a 4px rounded top and stand on the baseline; 2px gaps between bars. */
 export function ColumnChart({ data, color, format, title }: { data: Point[]; color: string; format: (v: number) => string; title: string }) {
-  const W = 720, H = 200, padL = 56, padB = 26, padT = 10;
+  const W = 720, H = 260, padL = 84, padB = 38, padT = 14;
   const max = niceMax(Math.max(...data.map(d => d.value), 0));
   const plotW = W - padL, plotH = H - padB - padT;
   const step = plotW / Math.max(data.length, 1);
@@ -23,15 +23,16 @@ export function ColumnChart({ data, color, format, title }: { data: Point[]; col
   const empty = data.every(d => !d.value);
   // skip a middle tick whose label would repeat another (small whole-number counts)
   const ticks = empty ? [0] : [0, max / 2, max].filter((t, i, all) => all.findIndex(o => format(o) === format(t)) === i);
-  const every = Math.ceil(data.length / 8); // at most ~8 date labels
+  const every = Math.ceil(data.length / 6); // at most ~6 date labels, so they stay large
   return (
-    <div className="relative">
-    {empty && <p className="absolute inset-x-0 top-[35%] text-center text-[14px] font-bold text-fg2">Nothing in this period yet.</p>}
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} className="block h-auto w-full">
+    // on a phone the chart scrolls sideways instead of shrinking its labels
+    <div className="relative overflow-x-auto">
+    {empty && <p className="absolute inset-x-0 top-[35%] text-center text-[16px] font-bold">Nothing in this period yet.</p>}
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} className="block h-auto w-full min-w-[540px]">
       {ticks.map(t => (
         <g key={t}>
           <line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="var(--pw-ink)" strokeOpacity={t === 0 ? 1 : 0.12} strokeWidth={t === 0 ? 2 : 1} />
-          <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fontWeight="700" fill="var(--pw-fg2)">{format(t)}</text>
+          <text x={padL - 8} y={y(t) + 6} textAnchor="end" fontSize="18" fontWeight="700" fill="var(--pw-ink)">{format(t)}</text>
         </g>
       ))}
       {data.map((d, i) => {
@@ -44,7 +45,7 @@ export function ColumnChart({ data, color, format, title }: { data: Point[]; col
             {/* hit target taller and wider than the bar */}
             <rect x={x - 1} y={padT} width={step} height={plotH} fill="transparent"><title>{d.tip}</title></rect>
             {path && <path d={path} fill={color} pointerEvents="none" />}
-            {i % every === 0 && <text x={x + barW / 2} y={H - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--pw-fg2)">{d.label}</text>}
+            {i % every === 0 && <text x={x + barW / 2} y={H - 10} textAnchor={i === 0 ? "start" : i + every >= data.length && i > data.length - 3 ? "end" : "middle"} fontSize="18" fontWeight="700" fill="var(--pw-ink)">{d.label}</text>}
           </g>
         );
       })}
@@ -60,8 +61,8 @@ export function BarList({ rows, color, format }: { rows: { label: string; value:
     <ul className="grid gap-3">
       {rows.map(r => (
         <li key={r.label}>
-          <div className="flex items-baseline justify-between gap-4 text-[14px] font-bold">
-            <span className="min-w-0 truncate">{r.label}</span>
+          <div className="flex items-baseline justify-between gap-4 text-[15px] font-bold">
+            <span className="min-w-0 break-words">{r.label}</span>
             <span className="shrink-0 tabular-nums">{format(r.value)}{r.note && <span className="ml-2 font-semibold text-fg2">{r.note}</span>}</span>
           </div>
           <div className="mt-1.5 h-3 rounded-full border-2 border-ink bg-white" title={`${r.label}: ${format(r.value)}`}>

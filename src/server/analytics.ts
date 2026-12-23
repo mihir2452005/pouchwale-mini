@@ -28,7 +28,10 @@ export async function getSummary(range: Range) {
              count(distinct customer_id)::int as buyers
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}`),
     db.execute(sql`
-      select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue
+      select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue,
+             (select count(distinct visitor_id) from events where type = 'page_view' and created_at between ${prevFrom} and ${from})::int as visitors,
+             (select count(*) from customers where created_at between ${prevFrom} and ${from})::int as customers,
+             (select count(*) from leads where created_at between ${prevFrom} and ${from})::int as leads
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${prevFrom} and ${from}`),
     db.execute(sql`
       with days as (
@@ -42,7 +45,7 @@ export async function getSummary(range: Range) {
       left join (select date_trunc('day', created_at at time zone 'Asia/Kolkata') as day, count(distinct visitor_id) as visitors
                  from events where type = 'page_view' and created_at between ${from} and ${to} group by 1) v on v.day = d.day
       order by d.day`),
-    db.execute(sql`select status, count(*)::int as n from orders where placed_at between ${from} and ${to} group by status order by n desc`),
+    db.execute(sql`select status, count(*)::int as n, count(*) filter (where payment_status in ('pending', 'failed'))::int as unpaid from orders where placed_at between ${from} and ${to} group by status order by n desc`),
     db.execute(sql`
       select i->>'product' as product, i->>'finish' as finish, i->>'size' as size,
              count(*)::int as lines, sum(case when coalesce((i->>'perPiece')::numeric, 0) > 0 then round((i->>'subtotal')::numeric / (i->>'perPiece')::numeric)
@@ -86,10 +89,10 @@ export async function getSummary(range: Range) {
       conversion: visitors ? orders / visitors : null,
       newCustomers: num((newCustomers.rows[0] as Record<string, unknown>).n),
       enquiries: num(leadTotal?.total), openEnquiries: num(leadTotal?.open),
-      previous: { orders: num(p.orders), revenue: num(p.revenue) },
+      previous: { orders: num(p.orders), revenue: num(p.revenue), visitors: num(p.visitors), newCustomers: num(p.customers), enquiries: num(p.leads) },
     },
     daily: daily.rows.map(r => ({ day: String(r.day), orders: num(r.orders), revenue: num(r.revenue), visitors: num(r.visitors) })),
-    byStatus: byStatus.rows.map(r => ({ status: String(r.status), orders: num(r.n) })),
+    byStatus: byStatus.rows.map(r => ({ status: String(r.status), orders: num(r.n), unpaid: num(r.unpaid) })),
     topConfigs: byConfig.rows.map(r => ({ product: String(r.product), finish: String(r.finish), size: String(r.size), lines: num(r.lines), pieces: num(r.pieces), revenue: num(r.revenue) })),
     funnel: [
       { step: "Visited the site", visitors: num(f.page_view) },

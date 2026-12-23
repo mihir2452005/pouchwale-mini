@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Mada, Mulish } from "next/font/google";
 import "../(site)/globals.css";
+import "./admin.css";
 
 // The same brand fonts as the shop: Mada 900 for headlines, Mulish for everything you read or press.
 const mada = Mada({ variable: "--font-mada", subsets: ["latin"], weight: ["900"] });
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 export default function AdminRoot({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${mada.variable} ${mulish.variable}`}>
-      <body className="min-h-screen bg-yellow-tint text-ink">{children}</body>
+      <body className="admin min-h-screen bg-yellow-tint text-ink">{children}</body>
     </html>
   );
 }

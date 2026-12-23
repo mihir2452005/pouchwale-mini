@@ -1,0 +1,18 @@
+/*
+ * Admin panel readability, loaded after the shop's globals.css and only in the admin.
+ * Unlayered on purpose: it wins over the shared component classes and Tailwind utilities.
+ */
+.admin {
+  /* deeper pink and grey, so white-on-pink labels and secondary text pass the 4.5:1 contrast rule */
+  --pw-pink: #CF2467;
+  --pw-pink-shade: #A91A51;
+  --pw-fg2: #333333;
+}
+.admin .meta { font-size: 15px; }
+.admin .field-label { font-size: 13px; line-height: 1.3; letter-spacing: 0.03em; }
+.admin .eyebrow { font-size: 14px; }
+.admin .chip { font-size: 13px; }
+.admin .link-action { font-size: 14px; }
+/* no text in the admin is smaller than 13px */
+.admin .text-\[11px\] { font-size: 13px; }
+.admin .text-\[12px\], .admin .text-\[13px\] { font-size: 14px; }
