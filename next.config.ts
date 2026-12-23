@@ -34,8 +34,8 @@ const nextConfig: NextConfig = {
   // one "page not found" for every unknown address (the shop and the admin have separate root layouts)
   experimental: { globalNotFound: true },
   partialPrefetching: true,
-  // server-only packages used by the backend (database, Excel downloads)
-  serverExternalPackages: ["exceljs", "pg"],
+  // server-only packages used by the backend (database, Excel downloads, order PDFs)
+  serverExternalPackages: ["exceljs", "pg", "pdfkit"],
   // don't tell visitors which framework serves the site
   poweredByHeader: false,
   // Security headers on every page, file and API answer (both sites are HTTPS-only on Render).
