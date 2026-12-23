@@ -8,7 +8,7 @@ import "server-only";
 const API = "https://api.msg91.com/api/v5/widget";
 type Config = { widgetId: string; authKey: string };
 
-async function call(path: "sendOtp" | "verifyOtp", cfg: Config, body: object) {
+async function call(path: "sendOtp" | "sendOtpMobile" | "verifyOtp", cfg: Config, body: object) {
   const res = await fetch(`${API}/${path}`, {
     method: "POST", headers: { authkey: cfg.authKey, "Content-Type": "application/json" },
     body: JSON.stringify({ widgetId: cfg.widgetId, ...body }), signal: AbortSignal.timeout(10_000), cache: "no-store",
@@ -21,8 +21,27 @@ async function call(path: "sendOtp" | "verifyOtp", cfg: Config, body: object) {
   return { ok, json, httpStatus: res.status, said, message: ok ? "" : json.code ? `${said} (code ${json.code})` : said };
 }
 
+/** The widget's switches that can block a server's request, for the admin and the log. Never the reply itself: it may hold tokens. */
+async function widgetState(cfg: Config) {
+  try {
+    const res = await fetch(`${API}/getWidgetProcess?widgetId=${encodeURIComponent(cfg.widgetId)}`, { headers: { authkey: cfg.authKey }, signal: AbortSignal.timeout(5_000), cache: "no-store" });
+    const json = await res.json() as { data?: Record<string, unknown> } & Record<string, unknown>;
+    const w = { ...json, ...(json.data && typeof json.data === "object" ? json.data : {}) };
+    const onOff = (v: unknown) => (v === undefined ? "unknown" : v && v !== "0" ? "on" : "off");
+    return ` Widget: captcha ${onOff(w.captchaValidations)}, Mobile Integration ${onOff(w.mobileIntegration)}.`;
+  } catch { return ""; }
+}
+
 export async function sendMsg91(cfg: Config, mobile: string) {
-  const r = await call("sendOtp", cfg, { identifier: `91${mobile}` });
+  const to = { identifier: `91${mobile}` };
+  let r = await call("sendOtp", cfg, to);
+  // sendOtp answers 403 "Invalid request" to a request without the web popup's captcha; MSG91's own SDKs use sendOtpMobile
+  // (Mobile Integration on). Nothing was sent by the refused call, so this can't text twice.
+  if (!r.ok && r.httpStatus === 403) {
+    const first = r.message;
+    r = await call("sendOtpMobile", cfg, to);
+    if (!r.ok) r = { ...r, message: `${r.message} (first try: ${first}).${await widgetState(cfg)}` };
+  }
   // "invisible" verification answers with an access token instead of a request id: no code was sent, so nothing to check
   if (r.ok && (r.json.invisibleVerified || r.said.split(".").length === 3)) {
     return { ok: false, httpStatus: r.httpStatus, txId: null, message: "The widget used Invisible OTP, so no SMS was sent. Turn Invisible OTP off in the MSG91 widget." };
