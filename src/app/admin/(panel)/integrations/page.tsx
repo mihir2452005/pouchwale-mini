@@ -19,7 +19,7 @@ export default async function IntegrationsPage() {
   return (
     <>
       <PageHeader eyebrow="Connections" title="Payments, OTP & email"
-        intro="Keys for Razorpay (payments), Fast2SMS or miniOrange (mobile OTP), and the email account (Google Workspace or Resend) that tells the team about new orders, sample kit requests and artwork. Secrets are stored encrypted and never shown again." />
+        intro="Keys for Razorpay (payments), Fast2SMS or miniOrange (mobile OTP), and the email account (SMTP, Google Workspace or Resend) that tells the team about new orders, sample kit requests and artwork. Secrets are stored encrypted and never shown again." />
       <IntegrationsForm initial={view} webhookUrl={`${proto}://${host}/api/v1/payments/razorpay/webhook`} />
       <Suspense fallback={<section className="stamp mt-6 p-5 md:p-6"><h2 className="pw-h4">Pincode directory</h2><p className="meta mt-2">Loading…</p></section>}>
         <Pincodes />

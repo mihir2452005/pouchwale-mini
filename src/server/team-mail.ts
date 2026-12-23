@@ -10,7 +10,7 @@ import type { schema } from "./db";
  * says who gets them and which ones are on). Sent after the customer's answer, and never fails what the customer did.
  */
 
-type Mail = { subject: string; text: string; replyTo?: string };
+type Mail = { subject: string; text: string; replyTo?: string; attachments?: { filename: string; content: Buffer }[] };
 
 /** A full link into the admin panel on this server (v1, where the admin lives), or null outside a request. */
 export async function adminLink(path: string) {
@@ -29,11 +29,21 @@ export async function adminLink(path: string) {
   }
 }
 
-export async function tellTeam(event: MailEvent, mail: Mail) {
+/**
+ * `mail` can be a function, so heavy work (reading artwork files) only happens when this kind of email is on. With
+ * `plain`, an email whose attachments were refused is sent again as that one, without them.
+ */
+export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>)) {
   try {
     const cfg = await getEmailConfig({ event });
     if (!cfg) return;
-    const r = await sendEmail(cfg, mail);
+    const made = typeof mail === "function" ? await mail() : { mail };
+    mail = made.mail;
+    let r = await sendEmail(cfg, mail);
+    if (!r.ok && made.plain && mail.attachments?.length) {
+      log("warn", "team email refused with its attachments, sending it without", { event, httpStatus: r.httpStatus, message: r.message });
+      r = await sendEmail(cfg, made.plain);
+    }
     if (!r.ok) log("warn", "team email not sent", { event, subject: mail.subject, httpStatus: r.httpStatus, message: r.message });
   } catch (err) {
     log("warn", "team email failed", { event, err: String(err) });

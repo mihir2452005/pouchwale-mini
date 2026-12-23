@@ -193,6 +193,18 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 - **Payments:** a payment counts only after the Razorpay signature checks out, and webhooks need the HMAC signature. Card and UPI details never reach this server.
 - **Database:** the replica talks to Postgres over Render's private network. External connection strings use TLS.
 
+## Email
+
+Admin → Payments, OTP & email → Team email. Sent over **SMTP** (any provider), a **Google Workspace** mailbox, or **Resend**.
+With "If it fails, send with Resend" on and a Resend key saved, an email SMTP or Google can't send goes out with Resend,
+and the log says why the main sender failed (`email sent with the backup, the main sender failed`).
+
+- SMTP is always encrypted (TLS on 465/2465, required STARTTLS on 587/2525/2587). The password is stored encrypted, and must
+  be typed again when the server or username changes, so a saved password can't be sent to another server.
+- **Render's free servers block ports 25, 465 and 587.** Use port 2525 if the provider has it, or a paid Render plan.
+  Google only offers 465/587, so on a free server every email waits for it to fail and then goes out with the backup.
+- "Send a test email" tries the main sender and the backup separately and reports each.
+
 ## API v1
 
 | Endpoint | Access |

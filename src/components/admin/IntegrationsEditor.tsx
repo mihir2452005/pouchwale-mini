@@ -10,7 +10,7 @@ type View = {
   secretReady: boolean;
   otp: { enabled: boolean; provider: "fast2sms" | "miniorange"; customerKey: string; phonePrefix: string; apiKey: string | null; fast2sms: Fast2sms & { apiKey: string | null } };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
-  email: { enabled: boolean; provider: "google" | "resend"; from: string; to: string; notify: Record<Notify, boolean>; routes: Record<TeamNotify, string>; apiKey: string | null; appPassword: string | null };
+  email: { enabled: boolean; provider: "smtp" | "google" | "resend"; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null; backup: boolean; backupFrom: string; from: string; to: string; notify: Record<Notify, boolean>; routes: Record<TeamNotify, string>; apiKey: string | null; appPassword: string | null };
 };
 
 type Notify = "orders" | "sampleKit" | "callback" | "artwork" | "customerOrder";
@@ -47,7 +47,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
   const f2s = otp.fast2sms;
   const setF2s = (v: Partial<typeof f2s>) => setOtp(o => ({ ...o, fast2sms: { ...o.fast2sms, ...v } }));
   const [pay, setPay] = useState({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, keySecret: "", webhookSecret: "" });
-  const [mail, setMail] = useState({ ...initial.email, apiKey: "", appPassword: "" });
+  const [mail, setMail] = useState({ ...initial.email, apiKey: "", appPassword: "", smtpPassword: "" });
   const save = useSave();
   const rzp = useSave();
   const mailTest = useSave();
@@ -60,7 +60,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
   const submit = () => save.run(() => saveIntegrations({ otp, payments: pay, email: mail }), "Saved. Secrets are stored encrypted.", () => {
     setOtp(o => ({ ...o, apiKey: "", fast2sms: { ...o.fast2sms, apiKey: "" } }));
     setPay(p => ({ ...p, keySecret: "", webhookSecret: "" }));
-    setMail(m => ({ ...m, apiKey: "", appPassword: "" }));
+    setMail(m => ({ ...m, apiKey: "", appPassword: "", smtpPassword: "" }));
   });
 
   return (
@@ -161,14 +161,19 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Send from</legend>
             <div className="flex flex-wrap gap-2">
-              {([["google", "Google Workspace mailbox"], ["resend", "Resend"]] as const).map(([id, label]) => (
+              {([["smtp", "SMTP"], ["google", "Google Workspace mailbox"], ["resend", "Resend"]] as const).map(([id, label]) => (
                 <label key={id} className={`btn ${mail.provider === id ? "btn-ink" : "btn-outline"} cursor-pointer`}>
                   <input type="radio" name="mail-provider" className="sr-only" checked={mail.provider === id} onChange={() => setMail(m => ({ ...m, provider: id }))} />{label}
                 </label>
               ))}
             </div>
           </fieldset>
-          {mail.provider === "google" ? (
+          {mail.provider === "smtp" ? (
+            <p className="meta">
+              Works with any mail provider. Copy the server, port, username and password from your provider&rsquo;s SMTP settings page.
+              Render&rsquo;s free servers block ports 465 and 587: choose 2525 if your provider has it, or use a paid Render plan.
+            </p>
+          ) : mail.provider === "google" ? (
             <p className="meta">
               Use a mailbox on your Google Workspace, e.g. orders@pouchwale.com. Sign in to it, turn on 2-Step Verification
               (myaccount.google.com → Security), then open myaccount.google.com/apppasswords, make an app password named
@@ -182,16 +187,45 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             </p>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            {mail.provider === "google"
+            {mail.provider === "smtp" ? <>
+              <label className="grid gap-1"><span className="field-label">SMTP server</span>
+                <input className="field font-mono" autoComplete="off" spellCheck={false} placeholder="smtp.yourprovider.com" value={mail.smtpHost} onChange={e => setMail(m => ({ ...m, smtpHost: e.target.value.trim() }))} /></label>
+              <label className="grid gap-1"><span className="field-label">Port</span>
+                <select className="field" value={mail.smtpPort} onChange={e => setMail(m => ({ ...m, smtpPort: Number(e.target.value) }))}>
+                  {[587, 465, 2525, 2587, 2465].map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+                <span className="meta">The connection is always encrypted.</span></label>
+              <label className="grid gap-1"><span className="field-label">Username</span>
+                <input className="field font-mono" autoComplete="off" spellCheck={false} value={mail.smtpUser} onChange={e => setMail(m => ({ ...m, smtpUser: e.target.value }))} />
+                <span className="meta">Often the full email address.</span></label>
+              <Secret label="SMTP password" saved={initial.email.smtpPassword} value={mail.smtpPassword} onChange={v => setMail(m => ({ ...m, smtpPassword: v }))} help="Stored encrypted. Type it again if you change the server or username." />
+            </> : mail.provider === "google"
               ? <Secret label="App password" saved={initial.email.appPassword} value={mail.appPassword} onChange={v => setMail(m => ({ ...m, appPassword: v }))} help="16 letters from Google. Spaces don't matter." />
               : <Secret label="API key" saved={initial.email.apiKey} value={mail.apiKey} onChange={v => setMail(m => ({ ...m, apiKey: v }))} help="Starts with re_." />}
             <label className="grid gap-1"><span className="field-label">Sender</span>
               <input className="field" autoComplete="off" spellCheck={false} placeholder="Pouchwale Mini <orders@pouchwale.com>" value={mail.from} onChange={e => setMail(m => ({ ...m, from: e.target.value }))} />
-              <span className="meta">{mail.provider === "google" ? "The Google mailbox the app password belongs to. The name before it is optional." : "An address on the domain you verified in Resend."}</span></label>
+              <span className="meta">{mail.provider === "smtp" ? "An address your mail provider lets you send from." : mail.provider === "google" ? "The Google mailbox the app password belongs to. The name before it is optional." : "An address on the domain you verified in Resend."}</span></label>
             <label className="grid gap-1 sm:col-span-2"><span className="field-label">Team email addresses</span>
               <input className="field" autoComplete="off" spellCheck={false} placeholder="sales@pouchwale.com, owner@pouchwale.com" value={mail.to} onChange={e => setMail(m => ({ ...m, to: e.target.value }))} />
               <span className="meta">They get every email ticked below, unless you choose other people for it. Separate several with commas.</span></label>
           </div>
+          {mail.provider !== "resend" && (
+            <fieldset className="grid gap-3">
+              <legend className="field-label mb-1">Backup</legend>
+              <Switch label="If it fails, send with Resend" checked={mail.backup} onChange={v => setMail(m => ({ ...m, backup: v }))} />
+              {mail.backup && <>
+                <p className="meta">
+                  Works once a Resend API key is saved. Make one at resend.com (API Keys → Create, &ldquo;Sending access&rdquo;) after verifying your domain there.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Secret label="Resend API key" saved={initial.email.apiKey} value={mail.apiKey} onChange={v => setMail(m => ({ ...m, apiKey: v }))} help="Starts with re_." />
+                  <label className="grid gap-1"><span className="field-label">Backup sender</span>
+                    <input className="field" autoComplete="off" spellCheck={false} placeholder="Same as the sender above" value={mail.backupFrom} onChange={e => setMail(m => ({ ...m, backupFrom: e.target.value }))} />
+                    <span className="meta">Must be on the domain you verified in Resend. Blank uses the sender above.</span></label>
+                </div>
+              </>}
+            </fieldset>
+          )}
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Email the team when</legend>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -209,7 +243,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
                 </div>
               ))}
             </div>
-            <span className="meta">Type who gets each kind of email, e.g. orders to the person who handles orders and sample kits to sales. Left blank, it goes to the team addresses.</span>
+            <span className="meta">Type who gets each kind of email, e.g. orders to the person who handles orders and sample kits to sales. Left blank, it goes to the team addresses. For artwork, type your designers&apos; addresses: the files are attached to the email, up to 17 MB in all; bigger ones are listed with a link to the order.</span>
           </fieldset>
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Email customers</legend>
@@ -258,7 +292,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             <button type="button" className="btn btn-outline" disabled={mailTest.pending} onClick={() => mailTest.run(testEmail, "")}>{mailTest.pending ? "Sending…" : "Send a test email"}</button>
             <mailTest.Notice />
           </div>
-          <span className="meta">Sends one email to the team addresses saved above, the way they are saved (press Save first after a change).</span>
+          <span className="meta">Sends a test to the team addresses saved above, one through the main sender and one through the backup, and says which worked. Press Save first after a change.</span>
         </div>
       </section>
     </div>

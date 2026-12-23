@@ -31,7 +31,7 @@ import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
-import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendEmail, sendOtp } from "@/server/integrations";
+import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -505,18 +505,20 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
     await rateLimit(`email-test:${admin.id}`, 5, 600);
     const cfg = await getEmailConfig({ requireEnabled: false });
-    const via = cfg?.provider === "google" ? "Google Workspace" : "Resend";
-    if (!cfg) throw badRequest("Save the app password or API key, the sender and the team's email first.");
-    const r = await sendEmail(cfg, {
-      to: cfg.everyone,
-      subject: "Test email from Pouchwale Mini",
-      text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email, through ${via}. New orders, sample kit and call-back requests, and artwork will be emailed like this.`,
-    });
-    if (!r.ok) {
-      if (cfg.provider === "resend" && (r.httpStatus === 401 || r.httpStatus === 403)) throw badRequest(`Resend refused: ${r.message}. Check the API key, and that the sender's domain is verified in Resend.`);
-      throw badRequest(cfg.provider === "google" ? r.message : `Resend: ${r.message}`);
-    }
-    return { message: `Sent to ${cfg.everyone.join(", ")}. Check the inbox (and spam).` };
+    if (!cfg) throw badRequest("Save the SMTP details, app password or API key, the sender and the team's email first.");
+    // every way is tried on its own, so a backup that doesn't work is found now and not when it is needed
+    const results = await Promise.all(cfg.senders.map(async (sender, i) => {
+      const name = i ? `${sender.name} (backup)` : sender.name;
+      const r = await sendWith(sender, cfg.everyone, {
+        subject: `Test email from Pouchwale Mini: ${name}`,
+        text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email, through ${name}. New orders, sample kit and call-back requests, and artwork will be emailed like this.`,
+      });
+      log(r.ok ? "info" : "warn", "test email", { sender: name, ok: r.ok, ...(!r.ok && { httpStatus: r.httpStatus, message: r.message }) });
+      return { ok: r.ok, line: r.ok ? `${name}: sent.` : `${name}: NOT sent. ${r.message}` };
+    }));
+    const lines = results.map(r => r.line).join(" ");
+    if (results.some(r => !r.ok)) throw badRequest(lines);
+    return { message: `${lines} Sent to ${cfg.everyone.join(", ")}. Check the inbox (and spam).` };
   });
 }
 
