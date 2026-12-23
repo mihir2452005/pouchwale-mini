@@ -17,7 +17,7 @@ export const PERMISSIONS = {
   "live.publish": { module: "Website", label: "Send the published words, logo and prices to the live website" },
   "users.manage": { module: "Admin", label: "Add admins, change roles and permissions" },
   "apikeys.manage": { module: "Admin", label: "Create and revoke API keys" },
-  "integrations.manage": { module: "Admin", label: "Set up payments (Razorpay) and phone OTP (miniOrange) keys" },
+  "integrations.manage": { module: "Admin", label: "Set up payments (Razorpay) and phone OTP (Fast2SMS or miniOrange) keys" },
   "audit.view": { module: "Admin", label: "See the audit log" },
   "updates.manage": { module: "Admin", label: "Set up customer WhatsApp updates: keys, which moments send one, and the templates" },
 } as const;

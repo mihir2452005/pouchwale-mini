@@ -5,10 +5,11 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
+import { FAST2SMS_METHODS, checkFast2sms, fast2smsMissing, sendFast2sms, type Fast2smsSettings } from "./fast2sms";
 import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 
 /**
- * Payment (Razorpay), phone OTP (miniOrange) and team email (Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
+ * Payment (Razorpay), phone OTP (Fast2SMS or miniOrange) and team email (Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
  * Stored in `settings` under "integrations"; every secret is encrypted (see secrets.ts) and never sent back to the browser.
  */
 
@@ -17,8 +18,14 @@ const PHONE_PREFIX = /^\+?\d{0,4}$/;
 /** settings saved before the prefix was a typed field stored a format name */
 const OLD_FORMATS: Record<string, string> = { plus91: "+91", cc91: "91", plain: "" };
 
+export type OtpProvider = "fast2sms" | "miniorange";
+
 type Stored = {
-  otp: { enabled: boolean; customerKey: string; apiKey: string | null; phonePrefix: string };
+  /** customerKey, apiKey and phonePrefix are miniOrange's; fast2sms has its own key */
+  otp: {
+    enabled: boolean; provider: OtpProvider; customerKey: string; apiKey: string | null; phonePrefix: string;
+    fast2sms: Fast2smsSettings & { apiKey: string | null };
+  };
   payments: { enabled: boolean; keyId: string; keySecret: string | null; webhookSecret: string | null };
   /**
    * Emails to the team, sent from a Google Workspace mailbox (app password) or with Resend (API key).
@@ -41,7 +48,10 @@ const addressesOf = (list: string | undefined) => (list ?? "").split(",").map(a 
 export type MailProvider = "google" | "resend";
 
 const EMPTY: Stored = {
-  otp: { enabled: false, customerKey: "", apiKey: null, phonePrefix: "+91" },
+  otp: {
+    enabled: false, provider: "fast2sms", customerKey: "", apiKey: null, phonePrefix: "+91",
+    fast2sms: { method: "quick", apiKey: null, otpId: "", senderId: "", messageId: "", variables: "" },
+  },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
   email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true }, routes: {} },
 };
@@ -76,7 +86,9 @@ async function readStoredNow(): Promise<Stored> {
     await getDb().execute(sql`update settings set value = jsonb_set(value, '{otp,customerKey}', to_jsonb(${sealStored(otp.customerKey!)}::text)) where key = 'integrations'`)
       .catch(err => log("warn", "could not encrypt the saved customer key", { err: String(err) }));
   }
-  return { otp: { ...EMPTY.otp, ...otp, customerKey: openStored(otp.customerKey), phonePrefix }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify }, routes: { ...v.email?.routes } } };
+  // settings saved before Fast2SMS was added have no provider: they are miniOrange's if its key is there
+  const provider = otp.provider ?? (otp.apiKey ? "miniorange" : EMPTY.otp.provider);
+  return { otp: { ...EMPTY.otp, ...otp, provider, customerKey: openStored(otp.customerKey), phonePrefix, fast2sms: { ...EMPTY.otp.fast2sms, ...otp.fast2sms } }, payments: { ...EMPTY.payments, ...v.payments }, email: { ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify }, routes: { ...v.email?.routes } } };
 }
 
 /** Last 4 characters only, so an admin can tell which key is saved. */
@@ -92,7 +104,10 @@ export async function getIntegrationsView() {
   const s = await readStored({ fresh: true }); // the admin screen always shows what is saved
   return {
     secretReady: hasSettingsSecret(),
-    otp: { enabled: s.otp.enabled, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: hint(s.otp.apiKey) },
+    otp: {
+      enabled: s.otp.enabled, provider: s.otp.provider, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: hint(s.otp.apiKey),
+      fast2sms: { ...s.otp.fast2sms, apiKey: hint(s.otp.fast2sms.apiKey) },
+    },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId, mode: keyMode(s.payments.keyId),
       keySecret: hint(s.payments.keySecret), webhookSecret: hint(s.payments.webhookSecret),
@@ -116,6 +131,15 @@ export const IntegrationsInput = z.object({
     customerKey: z.string().trim().max(100).regex(/^[0-9A-Za-z_-]*$/, "The miniOrange Customer Key has only letters and numbers."),
     apiKey: secretInput,
     phonePrefix: z.string().trim().regex(PHONE_PREFIX, "The prefix is digits only, with an optional + in front: +91, 91, or leave it empty."),
+    provider: z.enum(["fast2sms", "miniorange"]),
+    fast2sms: z.object({
+      method: z.enum(FAST2SMS_METHODS),
+      apiKey: secretInput.refine(v => !v || /^[\x21-\x7e]+$/.test(v), "The Fast2SMS API key has no spaces in it. Copy it again."),
+      otpId: z.string().trim().max(60).regex(/^[0-9A-Za-z_-]*$/, "The OTP Template ID has only letters and numbers."),
+      senderId: z.string().trim().max(6).regex(/^([0-9A-Za-z]{3,6})?$/, "The DLT Sender ID is 3 to 6 letters or numbers."),
+      messageId: z.string().trim().max(30).regex(/^\d*$/, "The DLT Message ID is a number."),
+      variables: z.string().trim().max(200).refine(v => v === "" || v.includes("{otp}"), "The template values must contain {otp}, where the code goes."),
+    }),
   }),
   payments: z.object({
     enabled: z.boolean(),
@@ -152,7 +176,11 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
   const before = await readStored({ fresh: true });
   const seal = (fresh: string | undefined, old: string | null) => (fresh ? encryptSecret(fresh) : old);
   const next: Stored = {
-    otp: { enabled: input.otp.enabled, customerKey: input.otp.customerKey, phonePrefix: input.otp.phonePrefix, apiKey: seal(input.otp.apiKey, before.otp.apiKey) },
+    otp: {
+      enabled: input.otp.enabled, provider: input.otp.provider,
+      customerKey: input.otp.customerKey, phonePrefix: input.otp.phonePrefix, apiKey: seal(input.otp.apiKey, before.otp.apiKey),
+      fast2sms: { ...input.otp.fast2sms, apiKey: seal(input.otp.fast2sms.apiKey, before.otp.fast2sms.apiKey) },
+    },
     payments: {
       enabled: input.payments.enabled, keyId: input.payments.keyId,
       keySecret: seal(input.payments.keySecret, before.payments.keySecret),
@@ -164,7 +192,12 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
     },
   };
-  if (next.otp.enabled && (!next.otp.customerKey || !next.otp.apiKey)) throw badRequest("Add the miniOrange Customer Key and API Key before switching OTP on.");
+  if (next.otp.enabled && next.otp.provider === "fast2sms") {
+    if (!next.otp.fast2sms.apiKey) throw badRequest("Add the Fast2SMS API key before switching OTP on.");
+    const missing = fast2smsMissing(next.otp.fast2sms);
+    if (missing) throw badRequest(missing);
+  }
+  if (next.otp.enabled && next.otp.provider === "miniorange" && (!next.otp.customerKey || !next.otp.apiKey)) throw badRequest("Add the miniOrange Customer Key and API Key before switching OTP on.");
   if (next.payments.enabled && (!next.payments.keyId || !next.payments.keySecret || !next.payments.webhookSecret)) {
     throw badRequest("Add the Razorpay Key Id, Key Secret and Webhook Secret before switching payments on.");
   }
@@ -174,7 +207,10 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     if (!next.email.from || !next.email.to) throw badRequest("Add the sender and the team's email addresses before switching emails on.");
   }
   const summary = (s: Stored, changed?: Record<string, boolean>) => ({
-    otp: { enabled: s.otp.enabled, customerKey: lastFour(s.otp.customerKey), phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none" },
+    otp: {
+      enabled: s.otp.enabled, provider: s.otp.provider, customerKey: lastFour(s.otp.customerKey), phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none",
+      fast2sms: { ...s.otp.fast2sms, apiKey: s.otp.fast2sms.apiKey ? (changed?.fast2smsKey ? "changed" : "saved") : "none" },
+    },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId,
       keySecret: s.payments.keySecret ? (changed?.keySecret ? "changed" : "saved") : "none",
@@ -189,17 +225,22 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
   return {
     value: { ...next, otp: { ...next.otp, customerKey: sealStored(next.otp.customerKey) } },
     auditBefore: summary(before),
-    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword }),
+    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, fast2smsKey: !!input.otp.fast2sms.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword }),
   };
 }
 
 /* ---------- Provider clients (used by the admin tests now, and by the shop's OTP and checkout next) ---------- */
 
-/** Decrypted miniOrange settings, or null when OTP is not set up. `requireEnabled: false` lets an admin test before switching on. */
+/** Decrypted settings of the chosen OTP provider, or null when OTP is not set up. `requireEnabled: false` lets an admin test before switching on. */
 export async function getOtpConfig({ requireEnabled = true } = {}) {
   const { otp } = await readStored();
-  if ((requireEnabled && !otp.enabled) || !otp.customerKey || !otp.apiKey) return null;
-  return { customerKey: otp.customerKey, apiKey: decryptSecret(otp.apiKey), phonePrefix: otp.phonePrefix };
+  if (requireEnabled && !otp.enabled) return null;
+  if (otp.provider === "fast2sms") {
+    const f = otp.fast2sms;
+    return f.apiKey && !fast2smsMissing(f) ? { provider: "fast2sms" as const, name: "Fast2SMS", ...f, apiKey: decryptSecret(f.apiKey) } : null;
+  }
+  if (!otp.customerKey || !otp.apiKey) return null;
+  return { provider: "miniorange" as const, name: "miniOrange", customerKey: otp.customerKey, apiKey: decryptSecret(otp.apiKey), phonePrefix: otp.phonePrefix };
 }
 
 export async function getPaymentConfig({ requireEnabled = true } = {}) {
@@ -292,13 +333,17 @@ export function formatPhone(mobile: string, prefix: string) {
   return `${prefix}${mobile}`;
 }
 
-/** Sends an SMS OTP. Returns the miniOrange transaction id to validate against. */
-export async function sendOtp(cfg: NonNullable<Awaited<ReturnType<typeof getOtpConfig>>>, mobile: string) {
+type OtpConfig = NonNullable<Awaited<ReturnType<typeof getOtpConfig>>>;
+
+/** Sends an SMS OTP. Returns the transaction to check the code against. */
+export async function sendOtp(cfg: OtpConfig, mobile: string) {
+  if (cfg.provider === "fast2sms") return sendFast2sms(cfg, mobile);
   const r = await miniOrange("challenge", cfg, { customerKey: cfg.customerKey, phone: formatPhone(mobile, cfg.phonePrefix), authType: "SMS" });
   return { ok: r.status === "SUCCESS" && !!r.txId, txId: r.txId, message: r.message, httpStatus: r.httpStatus };
 }
 
-export async function checkOtp(cfg: { customerKey: string; apiKey: string }, txId: string, code: string) {
+export async function checkOtp(cfg: OtpConfig, txId: string, code: string) {
+  if (cfg.provider === "fast2sms") return checkFast2sms(txId, code);
   const r = await miniOrange("validate", cfg, { txId, token: code });
   return { ok: r.status === "SUCCESS", message: r.message, httpStatus: r.httpStatus };
 }

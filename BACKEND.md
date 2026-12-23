@@ -101,7 +101,7 @@ Never commit real values; `.env.local` is ignored by git.
 The person button in the shop's header opens `/account`.
 
 - Customers sign in with their mobile number and an OTP, never a password. The session is a signed, httpOnly cookie that lasts 30 days.
-- Sign-in on the internet works only when SMS OTP (miniOrange) is switched on in Admin → Payments & OTP. On a developer's computer the demo OTP works. `ALLOW_DEMO_LOGIN=1` would also allow it, but don't set it on a public site.
+- Sign-in on the internet works only when SMS OTP (Fast2SMS or miniOrange) is switched on in Admin → Payments & OTP. On a developer's computer the demo OTP works. `ALLOW_DEMO_LOGIN=1` would also allow it, but don't set it on a public site.
 - The page shows every order placed with that mobile: tracking, items, sizes, totals, address and extra payments.
 - **Asking for more money:** open the order in Admin → Orders → Ask the customer to pay. Enter the extra pieces (the amount is suggested from the order's price with GST) or any amount and reason.
   - The customer sees it at the top of Your orders and pays with Razorpay.
@@ -188,7 +188,7 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
   - the server no longer names its framework
 - **Passwords:** admin passwords are stored only as scrypt hashes.
 - **Sessions and API keys:** stored only as SHA-256 hashes of random tokens. A copy of the database can't be used to log in or call the API.
-- **Provider keys:** Razorpay and miniOrange secrets are encrypted with AES-256-GCM before they're saved. The key comes from `SETTINGS_SECRET` in the environment, never from the database.
+- **Provider keys:** Razorpay, Fast2SMS and miniOrange secrets are encrypted with AES-256-GCM before they're saved. The key comes from `SETTINGS_SECRET` in the environment, never from the database.
 - **Customer and OTP tokens:** the customer login cookie and the OTP tokens are sealed with AES-256-GCM. The browser can't read the mobile number inside them or change it. They're httpOnly, Secure and SameSite=Lax.
 - **Payments:** a payment counts only after the Razorpay signature checks out, and webhooks need the HMAC signature. Card and UPI details never reach this server.
 - **Database:** the replica talks to Postgres over Render's private network. External connection strings use TLS.

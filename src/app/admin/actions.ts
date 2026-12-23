@@ -475,28 +475,28 @@ export async function testRazorpay(): Promise<Result<{ message: string }>> {
   });
 }
 
-/** Sends a real SMS OTP with the saved miniOrange keys (uses one SMS credit). */
+/** Sends a real SMS OTP with the saved OTP keys (uses one SMS credit). */
 export async function sendTestOtp(mobile: unknown): Promise<Result<{ txId: string; message: string }>> {
   return act("integrations.manage", async admin => {
     const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
     await rateLimit(`otp-test:${admin.id}`, 5, 600);
     const cfg = await getOtpConfig({ requireEnabled: false });
-    if (!cfg) throw badRequest("Save the miniOrange Customer Key and API Key first.");
+    if (!cfg) throw badRequest("Save the OTP keys first.");
     const r = await sendOtp(cfg, m);
     await audit(admin, "otp.test_send", m, undefined, { ok: r.ok });
-    if (!r.ok || !r.txId) throw badRequest(`miniOrange didn't send it: ${r.message || `HTTP ${r.httpStatus}`}`);
+    if (!r.ok || !r.txId) throw badRequest(`${cfg.name} didn't send it: ${r.message || `HTTP ${r.httpStatus}`}`);
     return { txId: r.txId, message: `OTP sent to ${m}. Enter it below.` };
   });
 }
 
 export async function checkTestOtp(txId: unknown, code: unknown): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async () => {
-    const v = z.object({ txId: z.string().min(5).max(100), code: z.string().regex(/^\d{4,8}$/, "Enter the code from the SMS.") }).parse({ txId, code });
+    const v = z.object({ txId: z.string().min(5).max(1000), code: z.string().regex(/^\d{4,8}$/, "Enter the code from the SMS.") }).parse({ txId, code });
     const cfg = await getOtpConfig({ requireEnabled: false });
-    if (!cfg) throw badRequest("Save the miniOrange Customer Key and API Key first.");
+    if (!cfg) throw badRequest("Save the OTP keys first.");
     const r = await checkOtp(cfg, v.txId, v.code);
-    if (!r.ok) throw badRequest(`miniOrange says the code is wrong or expired: ${r.message}`);
-    return { message: "Code verified. miniOrange is working." };
+    if (!r.ok) throw badRequest(`The code is wrong or expired: ${r.message}`);
+    return { message: `Code verified. ${cfg.name} is working.` };
   });
 }
 

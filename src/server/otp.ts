@@ -9,8 +9,8 @@ import { ShopError, type MessageKey } from "./messages";
 /**
  * Mobile number checks for the shop (checkout and the free sample kit form).
  *
- * Live (Admin → Payments & OTP switched on): miniOrange sends a real SMS. The browser gets a signed "ticket"
- * (mobile + miniOrange transaction, 10 minutes), and after the right code a signed "proof" (mobile, 2 hours).
+ * Live (Admin → Payments & OTP switched on): Fast2SMS or miniOrange sends a real SMS. The browser gets a signed "ticket"
+ * (mobile + OTP transaction, 10 minutes), and after the right code a signed "proof" (mobile, 2 hours).
  * Orders and kit requests are only accepted with a proof for the same mobile.
  *
  * Demo (switched off): no SMS, any 6 digits pass, and orders and requests are accepted as before.
@@ -44,9 +44,9 @@ export async function startPhoneCheck(mobile: string, ip: string) {
     log("error", "OTP: the shop-wide hourly SMS limit was reached", { limit: OTP_SENDS_PER_HOUR });
     throw err;
   });
-  const r = await sendOtp(cfg, mobile).catch(err => { log("error", "miniOrange send failed", { err: String(err) }); return null; });
+  const r = await sendOtp(cfg, mobile).catch(err => { log("error", "OTP send failed", { provider: cfg.name, err: String(err) }); return null; });
   if (!r?.ok || !r.txId) {
-    if (r) log("warn", "miniOrange refused to send", { httpStatus: r.httpStatus, message: r.message });
+    if (r) log("warn", "OTP provider refused to send", { provider: cfg.name, httpStatus: r.httpStatus, message: r.message });
     throw new OtpError("otpSendFailed");
   }
   return { ticket: signToken(TICKET, { m: mobile, tx: r.txId }, 600), demo: false };
@@ -62,12 +62,12 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   }
   const t = openToken<{ m: string; tx: string }>(TICKET, ticket);
   if (!t || !cfg) throw new OtpError("otpExpired");
-  await rateLimit(`otp-check:${t.tx}`, 5, 600);
+  await rateLimit(`otp-check:${sha256(t.tx)}`, 5, 600);
   // wrong guesses are also counted per number, across every code sent to it, so asking for new codes doesn't reset them
   const who = sha256(t.m);
   await rateLimit(`otp-check:mobile:${who}`, 10, 3600);
   await rateLimit(`otp-check:mobile-day:${who}`, 20, 86400);
-  const r = await checkOtp(cfg, t.tx, code).catch(err => { log("error", "miniOrange validate failed", { err: String(err) }); return null; });
+  const r = await checkOtp(cfg, t.tx, code).catch(err => { log("error", "OTP check failed", { provider: cfg.name, err: String(err) }); return null; });
   if (!r) throw new OtpError("otpCheckFailed");
   if (!r.ok) throw new OtpError("otpWrong");
   return { proof: signToken(PROOF, { m: t.m }, 2 * 3600) };
