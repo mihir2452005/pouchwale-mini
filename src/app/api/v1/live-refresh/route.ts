@@ -1,19 +1,24 @@
 import { revalidateTag } from "next/cache";
 import { connection } from "next/server";
-import { isLiveMirror, refreshSecretOk } from "@/server/live";
+import { openSealed } from "@/server/bridge";
+import { notFound } from "@/server/errors";
+import { isLiveMirror } from "@/server/live";
 import { TAGS } from "@/server/site";
-import { json, route } from "@/server/http";
+import { route } from "@/server/http";
+
+const PATH = "/api/v1/live-refresh";
 
 /**
- * POST /api/v1/live-refresh — on the live site: the replica's "Publish to live site" calls this (header
- * x-live-refresh = LIVE_REFRESH_SECRET) so the next visit loads the new words, logo and prices.
+ * POST /api/v1/live-refresh — on the live site: the replica's "Send to live website" calls this, sealed with
+ * BRIDGE_SECRET and good for one use (see src/server/bridge.ts), so the next visit loads the new words, logo and
+ * prices. Anything else gets 404, the same as an address that doesn't exist.
  */
 export const POST = route(async req => {
   await connection();
-  if (!isLiveMirror()) return json({ error: { code: "not_live_site", message: "This site is not set up as the live site." } }, { status: 404 });
-  if (!refreshSecretOk(req.headers.get("x-live-refresh"))) return json({ error: { code: "forbidden", message: "Wrong refresh secret." } }, { status: 403 });
+  const msg = isLiveMirror() ? await openSealed(req, PATH, 4_096) : null;
+  if (!msg) throw notFound();
   // expire: 0 = the next visit waits for the fresh copy instead of seeing the old one once more
   revalidateTag(TAGS.content, { expire: 0 });
   revalidateTag(TAGS.pricing, { expire: 0 });
-  return json({ ok: true });
+  return msg.reply(200, { ok: true });
 });

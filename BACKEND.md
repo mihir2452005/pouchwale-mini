@@ -129,7 +129,11 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
   - Anything that fails a check gets 404, the same as a path that doesn't exist.
   - To change the secret without downtime: on v1 set the new value as `BRIDGE_SECRET` and the old one as
     `BRIDGE_SECRET_PREVIOUS`; then set the new value on the live website; then remove `BRIDGE_SECRET_PREVIOUS`.
-- `LIVE_REFRESH_SECRET` now only tells the live website to reload published words, logo and prices.
+- "Send to live website" is sealed the same way: v1's "reload now" message, and the words, logo and prices the live
+  website then asks for (`src/server/live.ts`). `LIVE_REFRESH_SECRET` is no longer used and can be deleted from both services.
+  - Changing `BRIDGE_SECRET`: until the live website has the new value too, a publish reaches it within 15 minutes, not at once.
+  - First deploy of this version: v1 (`backend-v1`) first, and the live website (`main`) once v1 runs it. The live website
+    reads its prices from v1 while it builds, and an older v1 can't answer the sealed question.
 - The visitor's IP and browser go along, so v1's rate limits apply per visitor.
 - The customer-login cookie on the live website holds a token sealed by v1; only v1 can open it.
 - Razorpay's webhook points at v1 (`https://pouchwale-mini-v1.onrender.com/api/v1/payments/razorpay/webhook`).

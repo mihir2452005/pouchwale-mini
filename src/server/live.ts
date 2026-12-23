@@ -1,20 +1,23 @@
 import "server-only";
-import { timingSafeEqual } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
+import { bridgeSecretProblem, sendSealed } from "./bridge";
 import { log } from "./errors";
 
 /**
  * "Publish to live site": the replica (with the database and admin panel) decides what the live site shows.
  *
- *  Replica  (DATABASE_URL, LIVE_SITE_URL, LIVE_REFRESH_SECRET)
+ *  Replica  (DATABASE_URL, LIVE_SITE_URL, BRIDGE_SECRET)
  *    Admin → Live site → "Publish to live site" copies the replica's PUBLISHED words, logo and prices into a
- *    snapshot (settings "live_snapshot"), served at GET /api/v1/live-snapshot, then asks the live site to refresh.
- *  Live site  (no DATABASE_URL; LIVE_SOURCE_URL = the replica, LIVE_REFRESH_SECRET)
+ *    snapshot (settings "live_snapshot"), served at POST /api/v1/live-snapshot, then asks the live site to refresh.
+ *  Live site  (no DATABASE_URL; LIVE_SOURCE_URL = the replica, BRIDGE_SECRET)
  *    Reads that snapshot instead of a database, keeps the last good copy, and refreshes it in the background.
  *    A sleeping or broken replica never slows visitors down or empties the shop: they keep the last copy.
+ *
+ * Both messages are sealed like the shop's own (see bridge.ts): the secret never travels, the live site accepts a
+ * "refresh" only from the replica and only once, and it shows only words and prices the replica sealed.
  */
 
 export type LiveSnapshot = {
@@ -75,14 +78,14 @@ export async function saveLiveSnapshot(by: string): Promise<LiveSnapshot> {
 
 /**
  * Tells the live site to fetch the new snapshot now (otherwise it picks it up within 15 minutes by itself).
- * The live site may be asleep on Render's free plan, so this waits up to a minute for it to wake.
+ * The live site may be asleep on Render's free plan, so this waits a little over a minute for it to wake.
  */
 export async function pingLiveSite(): Promise<{ ok: boolean; reason?: string }> {
-  const url = liveSiteUrl(), secret = process.env.LIVE_REFRESH_SECRET;
-  if (!url || !secret) return { ok: false, reason: "LIVE_SITE_URL or LIVE_REFRESH_SECRET is not set on this site." };
+  const url = liveSiteUrl();
+  if (!url || bridgeSecretProblem()) return { ok: false, reason: "LIVE_SITE_URL or BRIDGE_SECRET is not set on this site" };
   try {
-    const r = await fetch(`${url}/api/v1/live-refresh`, { method: "POST", headers: { "x-live-refresh": secret }, signal: AbortSignal.timeout(60_000) });
-    return r.ok ? { ok: true } : { ok: false, reason: `the live site answered ${r.status}` };
+    const r = await sendSealed(url, "POST", "/api/v1/live-refresh", {}, undefined, 75_000);
+    return r.status === 200 ? { ok: true } : { ok: false, reason: `the live site answered ${r.status}` };
   } catch (err) {
     log("warn", "live site refresh failed", { err: String(err) });
     return { ok: false, reason: "the live site did not answer" };
@@ -141,9 +144,8 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
   // while building, give a sleeping replica time to wake; at run time this happens in the background anyway
   const building = process.env.NEXT_PHASE === "phase-production-build";
   try {
-    const r = await fetch(`${src}/api/v1/live-snapshot`, { cache: "no-store", signal: AbortSignal.timeout(building ? 90_000 : 20_000) });
-    if (!r.ok) throw new Error(`status ${r.status}`);
-    const body: unknown = await r.json();
+    const { status, body } = await sendSealed(src, "POST", "/api/v1/live-snapshot", {}, undefined, building ? 90_000 : 20_000);
+    if (status !== 200) throw new Error(`status ${status}`);
     if (!looksLikeSnapshot(body)) throw new Error("unexpected answer");
     const first = !g.__pwmLastSnapshot;
     g.__pwmLastSnapshot = body;
@@ -155,12 +157,4 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
     log("warn", "live snapshot: replica unreachable, keeping the last copy", { err: String(err), hasCopy: Boolean(g.__pwmLastSnapshot) });
     return g.__pwmLastSnapshot ?? null;
   }
-}
-
-/** Constant-time check of the refresh secret. */
-export function refreshSecretOk(given: string | null) {
-  const secret = process.env.LIVE_REFRESH_SECRET;
-  if (!secret || secret.length < 32 || !given) return false;
-  const a = Buffer.from(given), b = Buffer.from(secret);
-  return a.length === b.length && timingSafeEqual(a, b);
 }

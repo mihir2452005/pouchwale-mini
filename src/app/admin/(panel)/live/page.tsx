@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdminPage } from "@/server/auth";
+import { bridgeSecretProblem } from "@/server/bridge";
 import { codeVersion, currentPublished, liveCodeVersion, liveDifferences, liveSiteUrl, readLiveSnapshot } from "@/server/live";
 import { getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { CONTENT } from "@/content/registry";
@@ -23,7 +24,7 @@ export default async function LivePage() {
   const visualWaiting = liveCode.reached && !liveCode.visual && Object.entries(now.content).some(([k, v]) => (k === "theme" || k === "layout") && v && Object.keys(v).length > 0);
   const drafts = [...content.drafted.map(sectionName), ...(pricing.drafted ? ["Prices & sizes"] : [])];
   const url = liveSiteUrl();
-  const ready = Boolean(url && (process.env.LIVE_REFRESH_SECRET?.length ?? 0) >= 32);
+  const ready = Boolean(url && !bridgeSecretProblem());
 
   return (
     <>
@@ -83,7 +84,7 @@ export default async function LivePage() {
           <p className="meta mt-4">Orders, sample kit requests and the OTP on the live website stay as they are today. If the live website can&rsquo;t be reached, it picks the changes up by itself within 15 minutes.</p>
           {!ready && (
             <p className="mt-4 rounded-xl border-2 border-ink bg-pink-tint p-3 text-[14px] font-bold">
-              Not connected yet: this site needs LIVE_SITE_URL and LIVE_REFRESH_SECRET (at least 32 characters), and the live website needs LIVE_SOURCE_URL and the same LIVE_REFRESH_SECRET.
+              Not connected yet: this site needs LIVE_SITE_URL and BRIDGE_SECRET, and the live website needs LIVE_SOURCE_URL and the same BRIDGE_SECRET.
             </p>
           )}
         </Card>

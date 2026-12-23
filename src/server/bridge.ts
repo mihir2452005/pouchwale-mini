@@ -13,14 +13,17 @@ import { getDb, hasDatabase } from "./db";
  * so v1 applies the same rate limits and shows only that customer's own orders. On v1 a bridged call runs inside a
  * context (below): clientInfo() and the customer session read from it instead of the request's own headers.
  *
+ * "Send to live website" uses the same seal (see live.ts): v1's "reload now" message to the live website, and the
+ * words, logo and prices the live website then asks v1 for.
+ *
  * Protocol "pwm-bridge/2" — every message, both ways, is sealed; the secret itself never travels:
  *  - BRIDGE_SECRET: 256+ random bits (base64url), set on both services, used for nothing else.
  *  - Per message, a fresh key: HKDF-SHA-512(secret, salt = the message's 256-bit random nonce, info = direction).
  *    So no two messages share a key, and the request and the reply use different keys.
  *  - AES-256-GCM encrypts and authenticates the body (the action, its arguments, the visitor's details). The
  *    additional data binds the method, path, key id, timestamp and nonce: change any byte and it fails to open.
- *  - The timestamp must be within 60 s of v1's clock, and v1 remembers every nonce it has accepted (in Postgres,
- *    for a day), so a captured message can't be sent again.
+ *  - The timestamp must be within 60 s of the receiver's clock, and every accepted nonce is remembered (v1: in
+ *    Postgres, for a day; the live website: in memory), so a captured message can't be sent again.
  *  - The reply is sealed with the reply key of the same nonce: the live website accepts only the answer to its own
  *    request, from a server that holds the secret.
  *  - Anything that fails any check gets a plain 404, the same as a path that doesn't exist.
@@ -108,7 +111,7 @@ function unframe(buf: Buffer) {
   return { meta: JSON.parse(buf.subarray(4, 4 + n).toString("utf8")) as unknown, tail: buf.subarray(4 + n) };
 }
 
-/* ---------- the live website's side ---------- */
+/* ---------- sending ---------- */
 
 const sourceUrl = () => process.env.LIVE_SOURCE_URL?.trim().replace(/\/+$/, "") || null;
 
@@ -120,7 +123,7 @@ export const bridgeUrl = () => sourceUrl()!;
 /** The reply v1 sent: its status and JSON body. */
 export type BridgeReply<T = unknown> = { status: number; body: T };
 
-/** Seals one request to v1; `openReply` opens v1's answer to exactly this request (and throws on anything else). */
+/** Seals one request to the other site; `openReply` opens its answer to exactly this request (and throws on anything else). */
 export function sealRequest(method: string, path: string, meta: unknown, tail?: Buffer) {
   const key = currentKey();
   if (!key) throw new Error("BRIDGE_SECRET is not set");
@@ -140,7 +143,41 @@ export function sealRequest(method: string, path: string, meta: unknown, tail?: 
   };
 }
 
-/* ---------- v1's side ---------- */
+/**
+ * Sends one sealed message to the other site and opens its sealed answer. Throws when the site can't be reached or the
+ * answer doesn't open. `timeoutMs` is the whole call's budget: a second try only gets what is left of it.
+ */
+export async function sendSealed<T>(base: string, method: "POST" | "PUT", path: string, meta: Record<string, unknown>, tail: Buffer | undefined, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  const send = async () => {
+    // a fresh nonce, timestamp and keys for every attempt
+    const msg = sealRequest(method, path, meta, tail);
+    const res = await fetch(`${base}${path}`, {
+      method, headers: msg.headers, body: new Uint8Array(msg.body), cache: "no-store",
+      signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+    });
+    return { res, msg };
+  };
+  let { res, msg } = await send();
+  // Two answers mean the action never ran, so one more try (freshly sealed) can't run it twice:
+  //  - 404: the other site refused the message before opening the call (see openSealed and the bridge routes). Most often
+  //    it was asleep and Render held the request while it woke, so the timestamp was over 60 s old when it was read.
+  //  - 502/503: Render's front door could not reach the site (still waking, or restarting).
+  // The retry only happens if enough of the budget is left for it to be worth it.
+  if (res.status === 404 || res.status === 502 || res.status === 503) {
+    const wait = res.status === 404 ? 0 : 4_000;
+    if (deadline - Date.now() > wait + 5_000) {
+      await res.body?.cancel().catch(() => {});
+      if (wait) await new Promise(r => setTimeout(r, wait));
+      ({ res, msg } = await send());
+    }
+  }
+  if (res.status !== 200) throw new Error(`${new URL(base).host} answered ${res.status}`);
+  // throws if the answer was changed or did not come from a server holding the secret
+  return msg.openReply<T>(Buffer.from(await res.arrayBuffer()));
+}
+
+/* ---------- receiving ---------- */
 
 const VisitorSchema = z.object({
   ip: z.string().min(1).max(100),
@@ -148,14 +185,36 @@ const VisitorSchema = z.object({
   customer: z.string().max(2000).nullable(),
 });
 
+const g = globalThis as unknown as { __pwmBridgeNonces?: Map<string, number> };
+
+/** Remembers a nonce; false when it was already used. */
+async function firstUse(nonce: string, ts: number) {
+  if (hasDatabase()) {
+    // rows are cleared after a day; the timestamp check covers older replays
+    const fresh = await getDb().execute(sql`
+      insert into rate_limits (key, window_start, count)
+      values (${`bridge-nonce:${nonce}`}, to_timestamp(${ts / 1000}), 1)
+      on conflict (key, window_start) do nothing
+      returning count`);
+    return fresh.rows.length > 0;
+  }
+  // the live website has no database: kept in memory until the timestamp alone would refuse the message. Only messages
+  // that opened get here, so strangers can't fill it. A restart forgets them, which could at most repeat a reload.
+  const seen = (g.__pwmBridgeNonces ??= new Map());
+  const now = Date.now();
+  for (const [n, until] of seen) if (until < now) seen.delete(n);
+  if (seen.has(nonce)) return false;
+  seen.set(nonce, ts + MAX_SKEW_MS);
+  return true;
+}
+
 /**
- * v1: opens a sealed request from the live website. null when anything is wrong (no secret here, unknown key,
- * stale or future timestamp, changed bytes, a nonce already used): the caller answers 404.
- * The live website counts on that: a 404 means no action ran, so it may try once more with a fresh seal (v1-client.ts).
+ * Opens a sealed request from the other site. null when anything is wrong (no secret here, unknown key, stale or
+ * future timestamp, changed bytes, a nonce already used): the caller answers 404.
+ * The sender counts on that: a 404 means no action ran, so it may try once more with a fresh seal (sendSealed).
  * Errors from the action itself must go back sealed (reply), never as a plain 404.
  */
-export async function openRequest(req: Request, path: string, maxBytes: number) {
-  if (!hasDatabase()) return null;
+export async function openSealed(req: Request, path: string, maxBytes: number) {
   const h = req.headers;
   const kid = h.get(BRIDGE_HEADERS.kid) ?? "", ts = h.get(BRIDGE_HEADERS.ts) ?? "", nonce = h.get(BRIDGE_HEADERS.nonce) ?? "";
   if (!/^[A-Za-z0-9_-]{12}$/.test(kid) || !/^\d{13}$/.test(ts) || !/^[A-Za-z0-9_-]{43}$/.test(nonce)) return null;
@@ -175,22 +234,12 @@ export async function openRequest(req: Request, path: string, maxBytes: number) 
     return null;
   }
 
-  // one use only: remember the nonce (rows are cleared after a day; the timestamp check covers older replays)
-  const fresh = await getDb().execute(sql`
-    insert into rate_limits (key, window_start, count)
-    values (${`bridge-nonce:${nonce}`}, to_timestamp(${Number(ts) / 1000}), 1)
-    on conflict (key, window_start) do nothing
-    returning count`);
-  if (!fresh.rows.length) return null;
-
-  const visitor = VisitorSchema.safeParse((meta as { visitor?: unknown } | null)?.visitor);
-  if (!visitor.success) return null;
+  if (!(await firstUse(nonce, Number(ts)))) return null; // one use only
 
   return {
     meta: meta as Record<string, unknown>,
     tail,
-    visitor: visitor.data,
-    /** The sealed answer: only the live website that sent this request can open it. */
+    /** The sealed answer: only the site that sent this request can open it. */
     reply(status: number, body: unknown) {
       const sealed = seal(messageKey(key, nonceBuf, "response"), aad, frame({ status, body }));
       return new Response(new Uint8Array(sealed), {
@@ -199,6 +248,14 @@ export async function openRequest(req: Request, path: string, maxBytes: number) 
       });
     },
   };
+}
+
+/** v1: opens a visitor's shop action from the live website; null (answer 404) when anything is wrong, as in openSealed. */
+export async function openRequest(req: Request, path: string, maxBytes: number) {
+  if (!hasDatabase()) return null;
+  const msg = await openSealed(req, path, maxBytes);
+  const visitor = VisitorSchema.safeParse((msg?.meta as { visitor?: unknown } | null | undefined)?.visitor);
+  return msg && visitor.success ? { ...msg, visitor: visitor.data } : null;
 }
 
 /** v1: runs a bridged call with the visitor's details from the live website. */

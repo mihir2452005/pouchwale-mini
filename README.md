@@ -61,7 +61,7 @@ Never put real values in the code or in this repository.
 | `SETTINGS_SECRET` | v1 | Encrypts the payment, OTP and WhatsApp keys saved in the admin. 32+ random characters. **Keep it the same forever and keep a safe copy**: if it changes, those keys must be entered again. |
 | `LIVE_SITE_URL` | v1 | Address of the live website |
 | `LIVE_SOURCE_URL` | live | Address of v1 |
-| `LIVE_REFRESH_SECRET` | both | Same random value on both servers (32+ characters); secures the bridge and "Send to live website" |
+| `BRIDGE_SECRET` | both | Same random value on both servers (base64url, 32+ random bytes); locks everything the two sites send each other. How to make one: BACKEND.md |
 | `ADMIN_REQUIRE_2FA` | v1 | `true` makes two-step login (authenticator app) compulsory for every admin. Keep on. |
 | `SITE_URL`, `SITE_INDEXABLE` | live | Public address, and `true` to let search engines index the site |
 | `ADMIN_URL` | v1 | Address used for links in team emails |
