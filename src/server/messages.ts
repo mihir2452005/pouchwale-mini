@@ -1,5 +1,5 @@
 import "server-only";
-import { AppError } from "./errors";
+import { AppError, TooManyError } from "./errors";
 import { getContent, getPricing, rulesOf } from "./site";
 import { fillTokens } from "@/content/text";
 import type { Content } from "@/content/registry";
@@ -29,7 +29,7 @@ export async function message(key: MessageKey, vars: Record<string, string | num
  */
 export async function visitorMessage(err: unknown, fallback: MessageKey) {
   if (err instanceof ShopError) return message(err.key, err.vars);
-  if (err instanceof AppError && err.code === "rate_limited") return message("tooMany");
+  if (err instanceof TooManyError) return message("tooMany", { wait: err.wait });
   return message(fallback);
 }
 

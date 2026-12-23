@@ -1,7 +1,7 @@
 import "server-only";
 import { checkOtp, getOtpConfig, sendOtp } from "./integrations";
 import { openToken, signToken } from "./secrets";
-import { rateLimit } from "./rate-limit";
+import { giveBack, rateLimit } from "./rate-limit";
 import { sha256 } from "./crypto";
 import { log } from "./errors";
 import { ShopError, type MessageKey } from "./messages";
@@ -61,6 +61,9 @@ export async function startPhoneCheck(mobile: string, ip: string) {
   });
   const r = await sendOtp(cfg, mobile).catch(err => { log("error", "OTP send failed", { provider: cfg.name, err: String(err) }); return null; });
   if (!r?.ok || !r.txId) {
+    // the provider said no, so no SMS went out: it doesn't use up this number's sends (the limits per visitor still count
+    // it, so a bot can't keep trying). With no answer at all the SMS may be on its way, and it stays counted.
+    if (r) await Promise.all([giveBack(`otp-send:mobile:${sha256(mobile)}`, 600), giveBack(`otp-send:mobile-day:${sha256(mobile)}`, 86400)]);
     if (r) log("warn", "OTP provider refused to send", { provider: cfg.name, httpStatus: r.httpStatus, message: r.message });
     throw new OtpError("otpSendFailed");
   }
