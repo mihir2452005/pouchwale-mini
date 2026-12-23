@@ -86,7 +86,7 @@ export default function Hero() {
             </span>
           </h1>
           <div className="hero-copy">
-            <p data-move="hero.copy" data-edit="hero.copy" className="mt-[min(28px,3svh)] hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px] [@media(max-height:760px)]:hidden">
+            <p data-move="hero.copy" data-edit="hero.copy" className="mt-[min(28px,3svh)] hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px] min-[961px]:[@media(max-height:680px)]:text-[18px] max-[1100px]:[@media(max-height:680px)]:hidden max-[960px]:[@media(max-height:760px)]:hidden">
               {fill(hero.copy)}
             </p>
             <div className="mt-[min(16px,2svh)] grid gap-2.5 sm:mt-[min(32px,3.5svh)] sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
