@@ -10,7 +10,18 @@ export const unauthorized = (message = "Log in to continue.") => new AppError(40
 export const forbidden = (message = "You don't have access to this.") => new AppError(403, "forbidden", message);
 export const notFound = (message = "Not found.") => new AppError(404, "not_found", message);
 export const conflict = (message: string) => new AppError(409, "conflict", message);
-export const tooMany = (message = "Too many attempts. Wait a minute and try again.") => new AppError(429, "rate_limited", message);
+/** A limit was reached. `wait` says when to try again, in words ("8 minutes"). */
+export class TooManyError extends AppError {
+  constructor(public wait: string) { super(429, "rate_limited", `Too many attempts. Try again in ${wait}.`); }
+}
+export const tooMany = (seconds = 60) => new TooManyError(waitWords(seconds));
+
+/** 45 → "1 minute", 500 → "9 minutes", 20000 → "6 hours": always rounded up, so waiting that long is enough. */
+function waitWords(seconds: number) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  const [n, unit] = minutes <= 90 ? [minutes, "minute"] : [Math.ceil(minutes / 60), "hour"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
 
 export function log(level: "info" | "warn" | "error", msg: string, extra: Record<string, unknown> = {}) {
   const line = JSON.stringify({ level, msg, time: new Date().toISOString(), ...extra });

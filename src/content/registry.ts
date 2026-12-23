@@ -497,7 +497,7 @@ export const CONTENT = {
       pickTopic: text("Call-back topic missing", "Pick what it’s about"),
       verifyMobile: text("Mobile not verified", "Verify your mobile number with the OTP"),
       verifyAgain: text("OTP check expired", "Verify your mobile number with the OTP again."),
-      tooMany: text("Too many tries", "Too many attempts. Wait a minute and try again."),
+      tooMany: text("Too many tries", "Too many attempts. Try again in {wait}.", "{wait} is the time left, such as 8 minutes."),
       qtyGone: text("Quantity no longer offered", "That quantity is no longer offered. Pick one of the quantities shown."),
       artworkDesign: text("Artwork: design not found", "That variant isn't on this order. Reload the page and try again."),
       payStartFailed: text("Payment could not start", "We couldn't start the payment just now. Please try again in a minute."),
