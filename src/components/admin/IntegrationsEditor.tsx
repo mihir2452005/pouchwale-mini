@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { checkTestOtp, saveIntegrations, sendTestOtp, testEmail, testRazorpay } from "@/app/admin/actions";
 import { useSave } from "./useSave";
@@ -10,17 +11,8 @@ type View = {
   secretReady: boolean;
   otp: { enabled: boolean; provider: "msg91" | "fast2sms" | "miniorange"; customerKey: string; phonePrefix: string; apiKey: string | null; fast2sms: Fast2sms & { apiKey: string | null }; msg91: { widgetId: string; authKey: string | null } };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
-  email: { enabled: boolean; provider: "smtp" | "google" | "resend"; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null; backup: boolean; backupFrom: string; from: string; to: string; notify: Record<Notify, boolean>; routes: Record<TeamNotify, string>; apiKey: string | null; appPassword: string | null };
+  email: { enabled: boolean; provider: "smtp" | "google" | "resend"; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null; backup: boolean; backupFrom: string; from: string; customerOrder: boolean; apiKey: string | null; appPassword: string | null };
 };
-
-type Notify = "orders" | "sampleKit" | "callback" | "artwork" | "customerOrder";
-type TeamNotify = Exclude<Notify, "customerOrder">;
-const NOTIFY: [TeamNotify, string][] = [
-  ["orders", "A new order comes in (online orders once they are paid)"],
-  ["sampleKit", "Someone asks for a free sample kit"],
-  ["callback", "Someone asks for a call back"],
-  ["artwork", "A customer sends their artwork"],
-];
 
 /** A secret field: never shows the saved value, only its last 4 characters; leaving it blank keeps it. */
 function Secret({ label, saved, value, onChange, help }: { label: string; saved: string | null; value: string; onChange: (v: string) => void; help?: ReactNode }) {
@@ -214,9 +206,6 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             <label className="grid gap-1"><span className="field-label">Sender</span>
               <input className="field" autoComplete="off" spellCheck={false} placeholder="Pouchwale Mini <orders@pouchwale.com>" value={mail.from} onChange={e => setMail(m => ({ ...m, from: e.target.value }))} />
               <span className="meta">{mail.provider === "smtp" ? "An address your mail provider lets you send from." : mail.provider === "google" ? "The Google mailbox the app password belongs to. The name before it is optional." : "An address on the domain you verified in Resend."}</span></label>
-            <label className="grid gap-1 sm:col-span-2"><span className="field-label">Team email addresses</span>
-              <input className="field" autoComplete="off" spellCheck={false} placeholder="sales@pouchwale.com, owner@pouchwale.com" value={mail.to} onChange={e => setMail(m => ({ ...m, to: e.target.value }))} />
-              <span className="meta">They get every email ticked below, unless you choose other people for it. Separate several with commas.</span></label>
           </div>
           {mail.provider !== "resend" && (
             <fieldset className="grid gap-3">
@@ -235,30 +224,14 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
               </>}
             </fieldset>
           )}
-          <fieldset className="grid gap-2">
-            <legend className="field-label mb-1">Email the team when</legend>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {NOTIFY.map(([id, label]) => (
-                <div key={id} className="grid content-start gap-2">
-                  <label className="flex items-start gap-2">
-                    <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.notify[id]} onChange={e => setMail(m => ({ ...m, notify: { ...m.notify, [id]: e.target.checked } }))} />
-                    <span>{label}</span>
-                  </label>
-                  {/* who gets this kind: blank means the team addresses above */}
-                  <label className="grid gap-1 pl-6"><span className="sr-only">Send to, for: {label}</span>
-                    <input className="field" autoComplete="off" spellCheck={false} disabled={!mail.notify[id]} placeholder="Send to: the team addresses above"
-                      value={mail.routes[id]} onChange={e => setMail(m => ({ ...m, routes: { ...m.routes, [id]: e.target.value } }))} />
-                  </label>
-                </div>
-              ))}
-            </div>
-            <span className="meta">Type who gets each kind of email, e.g. orders to the person who handles orders and sample kits to sales. Left blank, it goes to the team addresses. For artwork, type your designers&apos; addresses: the files are attached to the email, up to 17 MB in all; bigger ones are listed with a link to the order.</span>
-          </fieldset>
+          <p className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
+            Who gets the emails (designers, sales and others) and what they say: <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>.
+          </p>
           <fieldset className="grid gap-2">
             <legend className="field-label mb-1">Email customers</legend>
             <label className="flex items-start gap-2">
-              <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.notify.customerOrder} onChange={e => setMail(m => ({ ...m, notify: { ...m.notify, customerOrder: e.target.checked } }))} />
-              <span>Their order confirmation, when the order is confirmed (paid online, or placed while online payments are off). Only to customers who give an email at checkout; sent from the sender above, and replies go to the first team address. The wording is in Website content → Order confirmation email.</span>
+              <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.customerOrder} onChange={e => setMail(m => ({ ...m, customerOrder: e.target.checked }))} />
+              <span>Their order confirmation, when the order is confirmed (paid online, or placed while online payments are off). Only to customers who give an email at checkout; sent from the sender above, and replies go to the first person in Team emails. The wording is in Website content → Order confirmation email.</span>
             </label>
           </fieldset>
         </section>
@@ -301,7 +274,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             <button type="button" className="btn btn-outline" disabled={mailTest.pending} onClick={() => mailTest.run(testEmail, "")}>{mailTest.pending ? "Sending…" : "Send a test email"}</button>
             <mailTest.Notice />
           </div>
-          <span className="meta">Sends a test to the team addresses saved above, one through the main sender and one through the backup, and says which worked. Press Save first after a change.</span>
+          <span className="meta">Sends a test to everyone in Team emails, one through the main sender and one through the backup, and says which worked. Press Save first after a change.</span>
         </div>
       </section>
     </div>

@@ -19,7 +19,7 @@ export const PERMISSIONS = {
   "apikeys.manage": { module: "Admin", label: "Create and revoke API keys" },
   "integrations.manage": { module: "Admin", label: "Set up payments (Razorpay) and phone OTP (MSG91, Fast2SMS or miniOrange) keys" },
   "audit.view": { module: "Admin", label: "See the audit log" },
-  "updates.manage": { module: "Admin", label: "Set up WhatsApp messages to customers and to the team: keys, who gets them, when, and the templates" },
+  "updates.manage": { module: "Admin", label: "Set up customer WhatsApp updates: keys, which moments send one, and the templates" },
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

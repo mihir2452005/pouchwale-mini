@@ -4,8 +4,7 @@ import { capturedPayment, codeForRazorpayOrder, markOrderFailed, markOrderPaid, 
 import { markRequestPaid } from "@/server/customer";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
-import { adminLink, orderMail, tellTeam } from "@/server/team-mail";
-import { alertTeam } from "@/server/team-alerts";
+import { adminLink, tellTeamOrder } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
 import { mailOrderConfirmed } from "@/server/customer-mail";
 
@@ -43,8 +42,7 @@ export const POST = route(async req => {
       const order = await markOrderPaid(p.order_id, p.id, "webhook");
       if (order) {
         const link = await adminLink(`/admin/orders/${order.code}`);
-        after(() => tellTeam("orders", orderMail(order, link)));
-        after(() => alertTeam("orders", order, link));
+        after(() => tellTeamOrder(order, link));
         if (order.status !== "cancelled") {
           after(() => notifyCustomer("orderConfirmed", order.id));
           after(() => mailOrderConfirmed(order.id));

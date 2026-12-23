@@ -31,10 +31,9 @@ import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
-import { TeamAlertsInput, saveTeamAlerts, sendTestAlert } from "@/server/team-alerts";
-import { ALERT_KINDS } from "@/lib/team-alerts";
 import { otpSendsUnlimited } from "@/server/otp";
-import { IntegrationsInput, buildIntegrations, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
+import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
+import { IntegrationsInput, TeamEmailsInput, buildIntegrations, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -508,7 +507,8 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
     await rateLimit(`email-test:${admin.id}`, 5, 600);
     const cfg = await getEmailConfig({ requireEnabled: false });
-    if (!cfg) throw badRequest("Save the SMTP details, app password or API key, the sender and the team's email first.");
+    if (!cfg) throw badRequest("Save the SMTP details, app password or API key, and the sender first.");
+    if (!cfg.everyone.length) throw badRequest("Add someone in Admin → Team emails first: the test goes to them.");
     // every way is tried on its own, so a backup that doesn't work is found now and not when it is needed
     const results = await Promise.all(cfg.senders.map(async (sender, i) => {
       const name = i ? `${sender.name} (backup)` : sender.name;
@@ -522,6 +522,30 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
     const lines = results.map(r => r.line).join(" ");
     if (results.some(r => !r.ok)) throw badRequest(lines);
     return { message: `${lines} Sent to ${cfg.everyone.join(", ")}. Check the inbox (and spam).` };
+  });
+}
+
+/* ---------- Who in the team gets which email (Admin → Team emails) ---------- */
+
+export async function saveTeamEmailSettings(data: unknown): Promise<Result> {
+  return act("integrations.manage", async admin => {
+    const { before, after } = await saveTeamEmails(TeamEmailsInput.parse(data), admin.id);
+    await audit(admin, "team_emails.update", "integrations", before, after);
+    return {};
+  });
+}
+
+/** The saved order or artwork email, with sample details, to the people who get that kind. */
+export async function testTeamEmail(kind: unknown): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async admin => {
+    const k = z.enum(WORDED).parse(kind);
+    await rateLimit(`email-test:${admin.id}`, 5, 600);
+    const cfg = await getEmailConfig({ requireEnabled: false, event: k });
+    if (!cfg) throw badRequest(`Set up the sending mailbox in Payments, OTP & email, and tick “${TEAM_EVENT_LABEL[k]}” for someone first.`);
+    const mail = fillWording((await getTeamEmails()).wording[k], samplesFor(k));
+    const r = await sendEmail(cfg, { subject: `Sample: ${mail.subject}`, text: `This is a sample of the ${TEAM_EMAILS[k].label.toLowerCase()}, not a real order.\n\n${mail.text}` });
+    if (!r.ok) throw badRequest(`Not sent. ${r.message}`);
+    return { message: `Sent to ${cfg.to.join(", ")}. Check the inbox (and spam).` };
   });
 }
 
@@ -544,26 +568,6 @@ export async function testWhatsApp(event: unknown, mobile: unknown): Promise<Res
     await rateLimit(`whatsapp-test:${admin.id}`, 10, 600);
     await audit(admin, "whatsapp.test_send", m, undefined, { event });
     return { message: await sendTestUpdate(event, m) };
-  });
-}
-
-/* ---------- WhatsApp alerts to the team's own numbers (Admin → Team alerts) ---------- */
-
-export async function saveTeamAlertSettings(data: unknown): Promise<Result> {
-  return act("updates.manage", async admin => {
-    const { before, after: next } = await saveTeamAlerts(TeamAlertsInput.parse(data), admin.id);
-    await audit(admin, "team_alerts.update", "teamAlerts", before, next);
-    return {};
-  });
-}
-
-export async function testTeamAlert(kind: unknown, mobile: unknown): Promise<Result<{ message: string }>> {
-  return act("updates.manage", async admin => {
-    const k = z.enum(ALERT_KINDS).parse(kind);
-    const m = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number.").parse(mobile);
-    await rateLimit(`whatsapp-test:${admin.id}`, 10, 600);
-    await audit(admin, "team_alerts.test_send", m, undefined, { kind: k });
-    return { message: await sendTestAlert(k, m) };
   });
 }
 

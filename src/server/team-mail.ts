@@ -1,13 +1,14 @@
 import "server-only";
 import { headers } from "next/headers";
 import { inr } from "@/lib/catalog";
-import { getEmailConfig, sendEmail, type MailEvent } from "./integrations";
+import { TEAM_CHANNEL, getEmailConfig, sendEmail, teamWording, type MailEvent } from "./integrations";
+import { fillWording, type Worded } from "@/lib/team-emails";
 import { log } from "./errors";
-import type { schema } from "./db";
+import { getDb, schema } from "./db";
 
 /**
- * Emails to the team about new orders, sample kit and call-back requests, and artwork (Admin → Payments, OTP & email
- * says who gets them and which ones are on). Sent after the customer's answer, and never fails what the customer did.
+ * Emails to the team about new orders, sample kit and call-back requests, and artwork (Admin → Team emails
+ * says who gets which, and what the order and artwork ones say). Sent after the customer's answer, and never fails what the customer did.
  */
 
 type Mail = { subject: string; text: string; replyTo?: string; attachments?: { filename: string; content: Buffer }[] };
@@ -33,7 +34,7 @@ export async function adminLink(path: string) {
  * `mail` can be a function, so heavy work (reading artwork files) only happens when this kind of email is on. With
  * `plain`, an email whose attachments were refused is sent again as that one, without them.
  */
-export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>)) {
+export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null) {
   try {
     const cfg = await getEmailConfig({ event });
     if (!cfg) return;
@@ -44,6 +45,10 @@ export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ m
       log("warn", "team email refused with its attachments, sending it without", { event, httpStatus: r.httpStatus, message: r.message });
       r = await sendEmail(cfg, made.plain);
     }
+    // listed on the order and in Admin → Team emails, so an email that doesn't go out is seen
+    await getDb().insert(schema.customerMessages).values({
+      orderId, channel: TEAM_CHANNEL, event, to: cfg.to.join(", "), template: mail.subject.slice(0, 300), status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
+    });
     if (!r.ok) log("warn", "team email not sent", { event, subject: mail.subject, httpStatus: r.httpStatus, message: r.message });
   } catch (err) {
     log("warn", "team email failed", { event, err: String(err) });
@@ -53,36 +58,31 @@ export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ m
 type Order = typeof schema.orders.$inferSelect;
 type Lead = typeof schema.leads.$inferSelect;
 
-export const PAYMENT: Record<string, string> = {
+const PAYMENT: Record<string, string> = {
   paid: "Paid online",
   demo_unpaid: "Not paid online (online payments are switched off)",
   pending: "Waiting for the online payment",
   failed: "Online payment failed",
 };
 
-/** A new order: sent when it is placed with payments off, or when its online payment comes in. */
-export function orderMail(o: Order, link: string | null): Mail {
-  const paid = o.paymentStatus === "paid";
+/** The details an order email can use (Admin → Team emails). */
+function orderDetails(o: Order, link: string | null): Record<string, string> {
   return {
-    subject: `New order ${o.code}: ${inr(o.total)}, ${o.contactName}${paid ? " (paid)" : ""}`,
-    text: [
-      `New order ${o.code} on the website.`,
-      "",
-      `Customer: ${o.contactName}`,
-      `Mobile:   ${o.mobile}`,
-      `Address:  ${o.address}, ${o.city} ${o.pincode}`,
-      ...(o.gstin ? [`GSTIN:    ${o.gstin}`] : []),
-      "",
-      "Designs:",
-      ...o.items.map((it, i) => `${i + 1}. ${it.description}${(it.variants ?? 1) > 1 ? `, split into ${it.variants} variants` : ""}${it.artworkName ? ` (artwork: ${it.artworkName})` : ""}: ${inr(it.total)}`),
-      "",
-      `Subtotal ${inr(o.subtotal)} + GST ${inr(o.gst)} + shipping ${inr(o.shipping)} = ${inr(o.total)}`,
-      `Payment:  ${PAYMENT[o.paymentStatus] ?? o.paymentStatus}${paid && o.razorpayPaymentId ? ` (Razorpay ${o.razorpayPaymentId})` : ""}`,
-      "",
-      link ? `Open the order: ${link}` : "Open it in the admin panel under Orders.",
-    ].join("\n"),
+    order: o.code, name: o.contactName, mobile: o.mobile, address: `${o.address}, ${o.city} ${o.pincode}`, gstin: o.gstin ?? "",
+    designs: o.items.map((it, i) => `${i + 1}. ${it.description}${(it.variants ?? 1) > 1 ? `, split into ${it.variants} variants` : ""}${it.artworkName ? ` (artwork: ${it.artworkName})` : ""}: ${inr(it.total)}`).join("\n"),
+    total: inr(o.total), amounts: `Subtotal ${inr(o.subtotal)} + GST ${inr(o.gst)} + shipping ${inr(o.shipping)} = ${inr(o.total)}`,
+    payment: `${PAYMENT[o.paymentStatus] ?? o.paymentStatus}${o.paymentStatus === "paid" && o.razorpayPaymentId ? ` (Razorpay ${o.razorpayPaymentId})` : ""}`,
+    paid: o.paymentStatus === "paid" ? "paid" : "not paid", link: link ?? "",
   };
 }
+
+/** The order or artwork email in the admin's wording. */
+export async function wordedMail(kind: Worded, o: Order, link: string | null, extra: Record<string, string> = {}) {
+  return fillWording(await teamWording(kind), { ...orderDetails(o, link), ...extra });
+}
+
+/** A new order: sent when it is placed with payments off, or when its online payment comes in. */
+export const tellTeamOrder = (o: Order, link: string | null) => tellTeam("orders", async () => ({ mail: await wordedMail("orders", o, link) }), o.id);
 
 /** A free sample kit or call-back request. Replying to the email answers the customer when they gave an email. */
 export function leadMail(l: Lead, link: string | null): Mail {

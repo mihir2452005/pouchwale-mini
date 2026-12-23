@@ -10,8 +10,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from "@/server/artwork";
 import { ATTACH_MAX_BYTES } from "@/server/integrations";
-import { adminLink, tellTeam } from "@/server/team-mail";
-import { alertTeam } from "@/server/team-alerts";
+import { adminLink, tellTeam, wordedMail } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
 
 /**
@@ -58,12 +57,6 @@ async function finishArtworkUploadHere(input: unknown) {
     const done = await finishUpload(v.code, v.pass, v.fileIds);
     const link = await adminLink(`/admin/orders/${done.order.code}`);
     after(() => tellTeamArtwork(done, link));
-    // the team's WhatsApp alert (Admin → Team alerts), at the same moments as the email
-    if (done.complete) {
-      const { designs, slot, replaced } = done;
-      const artwork = replaced ? `New version of ${designs > 1 ? `variant ${slot} of ${designs}` : "the artwork"}` : designs > 1 ? `Artwork for all ${designs} variants` : "The artwork";
-      after(() => alertTeam("artwork", done.order, link, { artwork }));
-    }
     // the customer's WhatsApp update, once every design has its artwork (Admin → Customer updates)
     if (done.complete) after(() => notifyCustomer("artworkReceived", done.order.id));
     revalidatePath("/account");
@@ -75,7 +68,7 @@ async function finishArtworkUploadHere(input: unknown) {
 }
 
 /**
- * Emails the team or the designers (Admin → Payments, OTP & email) once every design of the order has artwork, with the
+ * Emails the team or the designers (Admin → Team emails) once every design of the order has artwork, with the
  * files attached: all of them the first time, only the new ones when a design is replaced. Files too big for an email
  * are listed with the admin link instead. Never fails the upload.
  */
@@ -83,7 +76,6 @@ async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, l
   if (!done.complete) return; // more designs to come: one email when they're all in
   const { order: o, replaced, submission, slot, designs } = done;
   const which = designs > 1 ? `variant ${slot} of ${designs}` : "the artwork";
-  const subject = `${replaced ? "New artwork version" : "Artwork received"}: ${o.code} (${o.contactName})`;
   await tellTeam("artwork", async () => {
     let files: Awaited<ReturnType<typeof artworkToAttach>>;
     try {
@@ -93,15 +85,13 @@ async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, l
       files = done.files.map(f => ({ name: f.name, size: f.size, slot, content: null }));
     }
     const attachments = files.flatMap(f => (f.content ? [{ filename: f.name, content: f.content }] : []));
-    const text = (attached: boolean) => [
-      `${o.contactName} (${o.mobile}) sent ${replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} variants (${which})` : "the artwork"} for order ${o.code}:`,
-      "",
-      ...files.map(f => `- ${f.name} (${mb(f.size)})${attached && f.content ? "" : ": not attached, download it from the order"}`),
-      "",
-      link ? `Check it and approve it here: ${link}` : "Check it in the admin panel under Orders.",
-    ].join("\n");
-    return { mail: { subject, text: text(true), attachments }, plain: { subject, text: text(false) } };
-  });
+    const worded = (attached: boolean) => wordedMail("artwork", o, link, {
+      update: replaced ? "New artwork version" : "Artwork received",
+      artwork: replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} variants (${which})` : "the artwork",
+      files: files.map(f => `- ${f.name} (${mb(f.size)})${attached && f.content ? "" : ": not attached, download it from the order"}`).join("\n"),
+    });
+    return { mail: { ...(await worded(true)), attachments }, plain: await worded(false) };
+  }, o.id);
 }
 
 export async function getArtworkState(code: unknown, pass: unknown) {

@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { desc, eq, ne } from "drizzle-orm";
 import { requireAdminPage } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { TEAM_CHANNEL } from "@/server/team-alerts";
+import { TEAM_CHANNEL } from "@/server/integrations";
 import { UPDATE_EVENTS, UPDATE_EVENT_KEYS, UPDATE_VARIABLES, getWhatsAppView } from "@/server/whatsapp";
 import { PageHeader, Status, Table, fmtDateTime } from "@/components/admin/ui";
 import { UpdatesForm } from "@/components/admin/UpdatesEditor";

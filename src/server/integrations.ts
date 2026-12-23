@@ -1,4 +1,5 @@
 import "server-only";
+import { TEAM_EMAILS, TEAM_EVENTS, WORDED, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
 import { createHash } from "node:crypto";
 import { createTransport } from "nodemailer";
 import { eq, sql } from "drizzle-orm";
@@ -44,14 +45,16 @@ type Stored = {
     notify: Record<MailEvent, boolean>;
     /** who gets each kind of team email ("a@x.com, b@x.com"); a kind left out goes to `to` */
     routes: Partial<Record<TeamEvent, string>>;
+    /** Admin → Team emails: the people and their ticks. `to`, `routes` and `notify` are made from it when it is saved. */
+    people?: TeamPerson[];
+    wording?: Partial<Record<Worded, Wording>>;
   };
 };
 
 export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "customerOrder"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
-/** The team emails (customerOrder goes to the customer, not the team). */
-export const TEAM_EVENTS = ["orders", "sampleKit", "callback", "artwork"] as const;
-export type TeamEvent = (typeof TEAM_EVENTS)[number];
+/** The team emails in the log on the order (`customer_messages.channel`). */
+export const TEAM_CHANNEL = "team";
 const addressesOf = (list: string | undefined) => (list ?? "").split(",").map(a => a.trim()).filter(Boolean);
 export type MailProvider = "smtp" | "google" | "resend";
 /** 465 and 2465 start with TLS; the others must switch to it (STARTTLS) before the password is sent. */
@@ -125,8 +128,7 @@ export async function getIntegrationsView() {
       keySecret: hint(s.payments.keySecret), webhookSecret: hint(s.payments.webhookSecret),
     },
     email: {
-      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, to: s.email.to, notify: s.email.notify,
-      routes: Object.fromEntries(TEAM_EVENTS.map(k => [k, s.email.routes[k] ?? ""])) as Record<TeamEvent, string>,
+      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, customerOrder: s.email.notify.customerOrder,
       apiKey: hint(s.email.apiKey), appPassword: hint(s.email.appPassword),
       smtpHost: s.email.smtpHost, smtpPort: s.email.smtpPort, smtpUser: s.email.smtpUser, smtpPassword: hint(s.email.smtpPassword),
       backup: s.email.backup, backupFrom: s.email.backupFrom,
@@ -142,8 +144,6 @@ const senderInput = (error: string) => z.string().trim().max(200).refine(v => v 
 /** A public mail server's name: never an IP address or a name inside our own network. */
 const SMTP_HOST_RE = /^(?=.{4,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const PRIVATE_HOST_RE = /\.(local|localhost|internal|lan|home|arpa)$/;
-/** "a@x.com, b@x.com", or blank */
-const addressList = (error: string) => z.string().trim().max(500).refine(v => v === "" || v.split(",").every(a => EMAIL_RE.test(a.trim())), error);
 export const IntegrationsInput = z.object({
   otp: z.object({
     enabled: z.boolean(),
@@ -183,16 +183,8 @@ export const IntegrationsInput = z.object({
     // Google shows the app password as "abcd efgh ijkl mnop": the spaces are not part of it
     appPassword: secretInput.transform(v => v?.replace(/\s+/g, "")),
     // customerOrder: the order confirmation email to the customer (not the team)
-    notify: z.object({ orders: z.boolean(), sampleKit: z.boolean(), callback: z.boolean(), artwork: z.boolean(), customerOrder: z.boolean().default(true) }),
+    customerOrder: z.boolean().default(true),
     from: senderInput("Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
-    to: addressList("Enter the team's email addresses, separated by commas."),
-    // who gets each kind (blank: the team addresses above)
-    routes: z.object({
-      orders: addressList("New orders: enter email addresses, separated by commas.").default(""),
-      sampleKit: addressList("Sample kits: enter email addresses, separated by commas.").default(""),
-      callback: addressList("Call backs: enter email addresses, separated by commas.").default(""),
-      artwork: addressList("Artwork: enter email addresses, separated by commas.").default(""),
-    }).default({ orders: "", sampleKit: "", callback: "", artwork: "" }),
   }),
 });
 
@@ -216,8 +208,10 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       webhookSecret: seal(input.payments.webhookSecret, before.payments.webhookSecret),
     },
     email: {
-      enabled: input.email.enabled, provider: input.email.provider, from: input.email.from, to: input.email.to, notify: input.email.notify,
-      routes: Object.fromEntries(TEAM_EVENTS.filter(k => input.email.routes[k]).map(k => [k, addressesOf(input.email.routes[k]).join(", ")])),
+      enabled: input.email.enabled, provider: input.email.provider, from: input.email.from,
+      // who gets the team's emails is set in Admin → Team emails: kept as saved
+      to: before.email.to, routes: before.email.routes, people: before.email.people, wording: before.email.wording,
+      notify: { ...before.email.notify, customerOrder: input.email.customerOrder },
       apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
       smtpHost: input.email.smtpHost, smtpPort: input.email.smtpPort, smtpUser: input.email.smtpUser,
       smtpPassword: seal(input.email.smtpPassword, before.email.smtpPassword),
@@ -242,7 +236,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     if (next.email.provider === "smtp" && (!next.email.smtpHost || !next.email.smtpUser || !next.email.smtpPassword)) throw badRequest("Add the SMTP server, username and password before switching emails on.");
     if (next.email.provider === "google" && !next.email.appPassword) throw badRequest("Add the Google app password before switching emails on.");
     if (next.email.provider === "resend" && !next.email.apiKey) throw badRequest("Add the Resend API key before switching emails on.");
-    if (!next.email.from || !next.email.to) throw badRequest("Add the sender and the team's email addresses before switching emails on.");
+    if (!next.email.from) throw badRequest("Add the sender before switching emails on.");
   }
   const summary = (s: Stored, changed?: Record<string, boolean>) => ({
     otp: {
@@ -269,6 +263,66 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     auditBefore: summary(before),
     auditAfter: summary(next, { otpKey: !!input.otp.apiKey, fast2smsKey: !!input.otp.fast2sms.apiKey, msg91Key: !!input.otp.msg91.authKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword, smtpPassword: !!input.email.smtpPassword }),
   };
+}
+
+/* ---------- Admin → Team emails: people, ticks and wording ---------- */
+
+/** The people and their ticks. Settings saved before this screen existed are turned into the same list. */
+function peopleOf(e: Stored["email"]): TeamPerson[] {
+  if (e.people) return e.people;
+  const by = new Map<string, TeamPerson>();
+  const person = (email: string) => by.get(email.toLowerCase()) ?? by.set(email.toLowerCase(), { name: "", email, gets: [] }).get(email.toLowerCase())!;
+  for (const a of addressesOf(e.to)) person(a);
+  for (const k of TEAM_EVENTS) {
+    const routed = addressesOf(e.routes[k]);
+    for (const a of routed.length ? routed : addressesOf(e.to)) if (e.notify[k] && !person(a).gets.includes(k)) person(a).gets.push(k);
+  }
+  return [...by.values()];
+}
+
+const wordingOf = (e: Stored["email"]) => Object.fromEntries(WORDED.map(k => [k, e.wording?.[k] ?? TEAM_EMAILS[k].wording])) as Record<Worded, Wording>;
+
+export async function getTeamEmails() {
+  const { email: e } = await readStored({ fresh: true });
+  return { people: peopleOf(e), wording: wordingOf(e), enabled: e.enabled, ready: !!e.from && sendersOf(e).length > 0 };
+}
+
+/** The wording an email is sent with. */
+export const teamWording = async (kind: Worded) => wordingOf((await readStored()).email)[kind];
+
+const WordingInput = z.object({ subject: z.string().trim().max(200), text: z.string().trim().max(5000) });
+export const TeamEmailsInput = z.object({
+  people: z.array(z.object({
+    name: z.string().trim().max(60),
+    email: z.string().trim().toLowerCase().max(200).refine(v => EMAIL_RE.test(v), "Enter a full email address for each person, e.g. name@pouchwale.com."),
+    gets: z.array(z.enum(TEAM_EVENTS)).max(TEAM_EVENTS.length),
+  })).max(20, "Add at most 20 people."),
+  wording: z.object({ orders: WordingInput, artwork: WordingInput }),
+});
+
+export async function saveTeamEmails(input: z.infer<typeof TeamEmailsInput>, adminId: string) {
+  const { people, wording } = input;
+  const twice = people.find((p, i) => people.findIndex(x => x.email === p.email) !== i);
+  if (twice) throw badRequest(`${twice.email} is in the list twice. Keep one and tick everything they should get.`);
+  for (const k of WORDED) {
+    const problem = wordingProblem(k, wording[k]);
+    if (problem) throw badRequest(`${TEAM_EMAILS[k].label}: ${problem}`);
+  }
+  const { email: e } = await readStored({ fresh: true });
+  const who = (k: TeamEvent) => people.filter(p => p.gets.includes(k)).map(p => p.email);
+  const changes = {
+    people, wording, to: people.map(p => p.email).join(", "),
+    routes: Object.fromEntries(TEAM_EVENTS.map(k => [k, who(k).join(", ")])),
+    notify: { ...e.notify, ...Object.fromEntries(TEAM_EVENTS.map(k => [k, who(k).length > 0])) },
+  };
+  // only these fields change; the keys and passwords beside them are not touched
+  await getDb().insert(schema.settings).values({ key: "integrations", value: { email: changes }, updatedBy: adminId })
+    .onConflictDoUpdate({ target: schema.settings.key, set: {
+      value: sql`${schema.settings.value} || jsonb_build_object('email', coalesce(${schema.settings.value} -> 'email', '{}'::jsonb) || ${JSON.stringify(changes)}::jsonb)`,
+      updatedBy: adminId, updatedAt: new Date(),
+    } });
+  forgetIntegrations();
+  return { before: { people: peopleOf(e), wording: wordingOf(e) }, after: { people, wording } };
 }
 
 /* ---------- Provider clients (used by the admin tests now, and by the shop's OTP and checkout next) ---------- */
@@ -318,13 +372,15 @@ function sendersOf(e: Stored["email"]): Sender[] {
  */
 export async function getEmailConfig({ requireEnabled = true, event }: { requireEnabled?: boolean; event?: MailEvent } = {}) {
   const { email: e } = await readStored();
-  if ((requireEnabled && !e.enabled) || (event && !e.notify[event]) || !e.from || !e.to) return null;
+  if ((requireEnabled && !e.enabled) || (event && !e.notify[event]) || !e.from) return null;
   const senders = sendersOf(e);
   if (!senders.length) return null;
   // the people chosen for this kind of email, else the team addresses
   const routed = event && event !== "customerOrder" ? addressesOf(e.routes[event]) : [];
+  const to = routed.length ? routed : addressesOf(e.to);
+  if (event && event !== "customerOrder" && !to.length) return null;
   return {
-    senders, to: routed.length ? routed : addressesOf(e.to),
+    senders, to,
     /** every address any team email can go to (the test email reaches them all) */
     everyone: [...new Set([...addressesOf(e.to), ...TEAM_EVENTS.flatMap(k => addressesOf(e.routes[k]))])],
   };
