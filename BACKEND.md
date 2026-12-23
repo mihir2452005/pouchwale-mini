@@ -220,7 +220,7 @@ and the log says why the main sender failed (`email sent with the backup, the ma
   Google only offers 465/587, so on a free server every email waits for it to fail and then goes out with the backup.
 - "Send a test email" tries the main sender and the backup separately and reports each.
 - **Order confirmation PDF:** once an order is paid, the customer's confirmation email carries a PDF of it (`src/server/order-pdf.ts`) and
-  an animated header. Words: Admin → Website content → Order confirmation PDF; logo and stamp: Logo & company details (PNG or
+  an animated header. Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or
   JPEG; other types fall back to the built-in logo). Fonts and the header picture are in `assets/pdf`; the header is a fixed
   picture. If the PDF can't be made, the email goes without it and the log says `order confirmation PDF not made`.
 
