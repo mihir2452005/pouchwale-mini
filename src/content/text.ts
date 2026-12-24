@@ -3,9 +3,9 @@ import type { Content } from "./registry";
 
 /** Helpers for admin-edited text, usable on the server and in the browser. */
 
-/** Fills {days}, {tolerance}, {quantities}, {minQty}, {maxQty}, {maxMb}, {variantPcs}, {approvalDays}, {kitShipping}, {company} and {address} with the live values, plus any `vars` given. */
-export function fillTokens(text: string, c: Content, vars: Record<string, string | number> = {}, rules: ShopRules = DEFAULT_RULES) {
-  const values: Record<string, string> = {
+/** What {days}, {kitShipping} and the like stand for now. */
+export function tokenValues(c: Content, rules: ShopRules = DEFAULT_RULES): Record<string, string> {
+  return {
     days: String(rules.dispatchDays),
     maxMb: rules.artworkMaxMb.toLocaleString("en-IN"),
     variantPcs: rules.variantPcs.toLocaleString("en-IN"),
@@ -17,6 +17,13 @@ export function fillTokens(text: string, c: Content, vars: Record<string, string
     maxQty: (rules.quantities.at(-1) ?? 0).toLocaleString("en-IN"),
     company: c.brand.legal,
     address: c.brand.address,
+  };
+}
+
+/** Fills {days}, {tolerance}, {quantities}, {minQty}, {maxQty}, {maxMb}, {variantPcs}, {approvalDays}, {kitShipping}, {company} and {address} with the live values, plus any `vars` given. */
+export function fillTokens(text: string, c: Content, vars: Record<string, string | number> = {}, rules: ShopRules = DEFAULT_RULES) {
+  const values: Record<string, string> = {
+    ...tokenValues(c, rules),
     ...Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])),
   };
   return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);

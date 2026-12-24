@@ -18,7 +18,7 @@ export default async function ContentIndex() {
   return (
     <>
       <PageHeader eyebrow="Website" title="Website content"
-        intro="Change any text on the shop from header to footer, the logo, product names, company details and the policies. Saved changes stay a draft: preview them on the real shop, then publish. Prices are under Prices."
+        intro="Change any text on the shop from header to footer, the logo, product names, company details and the policies. “Save and make live” puts a change on the website at once; “Save draft” keeps it, to preview first. Prices are under Prices & sizes."
         actions={<><PreviewLink /><PublishAll count={drafted.length} /></>} />
       {drafted.length > 0 && (
         <p role="status" className="stamp mb-6 !bg-yellow-tint p-4 text-[15px] font-semibold">

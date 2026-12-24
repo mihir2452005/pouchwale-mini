@@ -43,7 +43,7 @@ export function StagingBar({ target, drafted, preview = true }: { target: { sect
       <p className="min-w-[16ch] flex-1 text-[15px] font-semibold">
         {drafted
           ? preview ? "Saved as a draft. Visitors still see the live version - preview it, then publish." : "Saved as a draft. Customers still get the live version until you publish."
-          : "Saving keeps changes as a draft until you publish them."}
+          : "“Save and make live” puts a change on the website at once. “Save draft” keeps it for later."}
       </p>
       {preview && <PreviewLink to={pricing ? "/#order" : "/"} />}
       {drafted && <>

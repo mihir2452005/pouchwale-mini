@@ -3,7 +3,8 @@ import Link from "next/link";
 import { requireAdminPage, can } from "@/server/auth";
 import { CONTENT } from "@/content/registry";
 import type { Section } from "@/content/fields";
-import { getContentForAdmin } from "@/server/site";
+import { getContentForAdmin, getLiveForAdmin, rulesOf } from "@/server/site";
+import { tokenValues } from "@/content/text";
 import { PageHeader } from "@/components/admin/ui";
 import { StagingBar } from "@/components/admin/Staging";
 import OrderPdfEditor from "@/components/admin/OrderPdfEditor";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Order PDF" };
 
 export default async function OrderPdfPage() {
   const admin = await requireAdminPage("content.edit");
-  const { draft, drafted } = await getContentForAdmin();
+  const [{ draft, drafted }, live] = await Promise.all([getContentForAdmin(), getLiveForAdmin()]);
   return (
     <>
       <PageHeader eyebrow="Orders" title="Order PDF"
@@ -22,7 +23,8 @@ export default async function OrderPdfPage() {
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />
       <StagingBar target={{ section: "orderPdf" }} drafted={drafted.includes("orderPdf")} preview={false} />
-      <OrderPdfEditor section={CONTENT.orderPdf as Section} initial={draft.orderPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")} />
+      <OrderPdfEditor section={CONTENT.orderPdf as Section} initial={draft.orderPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
+        live={live.content.orderPdf as Record<string, unknown>} tokens={tokenValues(live.content, rulesOf(live.pricing))} />
     </>
   );
 }

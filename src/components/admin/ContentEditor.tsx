@@ -2,12 +2,29 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ImageUp, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Globe, ImageUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { Field, ItemSubField, Section } from "@/content/fields";
-import { resetContentSection, saveContentSection, uploadMedia } from "@/app/admin/actions";
+import { resetContentSection, saveAndPublishContent, saveContentSection, uploadMedia } from "@/app/admin/actions";
+import { shortDashes } from "@/content/validate";
 import { useSave } from "./useSave";
 
 type Values = Record<string, unknown>;
+
+/** What the live website shows for a field: said when it differs from what is typed, or when it holds codes like {days}. */
+type LiveView = { tokens: Record<string, string> };
+function OnSite({ value, live, view }: { value: unknown; live: unknown; view?: LiveView }) {
+  if (!view) return null;
+  const words = (v: unknown) => (Array.isArray(v) ? v.join(" / ") : String(v ?? "")).replace(/\{(\w+)\}/g, (m, k: string) => view.tokens[k] ?? m);
+  const raw = (v: unknown) => (Array.isArray(v) ? v.join("\n") : String(v ?? ""));
+  const same = raw(value) === raw(live);
+  if (same && words(live) === (Array.isArray(live) ? live.join(" / ") : raw(live))) return null;
+  return (
+    <p className="meta mt-1.5 !text-[13px]">
+      <span className={same ? "" : "font-extrabold text-ink"}>{same ? "On the website now: " : "Not live yet. On the website now: "}</span>
+      {live === undefined ? "(not there)" : words(live) || "(empty)"}
+    </p>
+  );
+}
 const HELP = "Blank line = new paragraph · “- ” starts a bullet · [words](link) makes a link · {company} {address} {days} {tolerance} {quantities} fill in live details.";
 
 function Sub({ f, value, onChange, id }: { f: ItemSubField | Field; value: unknown; onChange: (v: unknown) => void; id: string }) {
@@ -54,9 +71,13 @@ function ImageInput({ f, value, onChange, canUpload, id }: { f: Extract<Field, {
  * `groups` puts related fields together in one card, short ones side by side; fields in no group are left out.
  * `onValues` hears every change before it is saved, for a preview beside the form.
  */
-export default function ContentEditor({ sectionKey, section, initial, canUpload, groups, onValues, savedText = "Draft saved. Preview it on the shop, then publish." }: {
+export default function ContentEditor({ sectionKey, section, initial, canUpload, groups, onValues, savedText = "Draft saved. Preview it on the shop, then publish.", live, tokens, notShown = [] }: {
   sectionKey: string; section: Section; initial: Values; canUpload: boolean;
   groups?: { title: string; help?: string; fields: string[] }[]; onValues?: (v: Values) => void; savedText?: string;
+  /** what the live website shows for this section, and what {days} and the like stand for there */
+  live?: Values; tokens?: Record<string, string>;
+  /** fields the shop does not show with today's prices: set apart at the end */
+  notShown?: string[];
 }) {
   const [v, setV] = useState<Values>(initial);
   const { run, pending, Notice } = useSave();
@@ -70,6 +91,11 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
     return [k, val];
   }));
 
+  const view = tokens && { tokens };
+  /** what is saved, as the server keeps it, so the form shows exactly that afterwards */
+  const tidy = () => { const next = shortDashes(clean()); setV(next); return next; };
+  const makeLive = () => { const next = tidy(); run(() => saveAndPublishContent(sectionKey, next), ""); };
+
   const field = (k: string, f: Field) => {
     const id = `f-${k}`;
     return (
@@ -79,7 +105,7 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
         {f.type === "lines" && <p className="meta mb-2">One per line.</p>}
         {f.type === "textarea" && !groups && <p className="meta mb-2">{HELP}</p>}
         {f.type === "image" ? <ImageInput f={f} id={id} value={(v[k] as string | null) ?? null} onChange={val => set(k, val)} canUpload={canUpload} />
-          : f.type === "items" ? <ItemsInput f={f} value={(v[k] as Values[]) ?? []} onChange={val => set(k, val)} />
+          : f.type === "items" ? <ItemsInput f={f} value={(v[k] as Values[]) ?? []} onChange={val => set(k, val)} live={live?.[k] as Values[] | undefined} view={view} />
           : f.type === "color" ? (
             <div className="flex items-center gap-3">
               <input id={id} type="color" className="h-11 w-14 cursor-pointer rounded-lg border-2 border-ink bg-white p-0.5" value={String(v[k] ?? f.default).toLowerCase()} onChange={e => set(k, e.target.value)} />
@@ -92,13 +118,13 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
               <Link href="/admin/visual" className="btn btn-yellow">Open Visual editor</Link>
               {Object.keys((v[k] as object) ?? {}).length > 0 && <button type="button" className="btn btn-outline" onClick={() => set(k, {})}>Put every part back</button>}
             </div>)
-          : <Sub f={f} id={id} value={v[k]} onChange={val => set(k, val)} />}
+          : <><Sub f={f} id={id} value={v[k]} onChange={val => set(k, val)} /><OnSite value={v[k]} live={live?.[k]} view={view} /></>}
       </>
     );
   };
 
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); run(() => saveContentSection(sectionKey, clean()), savedText); }}>
+    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); const next = tidy(); run(() => saveContentSection(sectionKey, next), savedText); }}>
       {groups ? groups.map(g => (
         <section key={g.title} className="stamp p-5 md:p-6">
           <h2 className="pw-h4">{g.title}</h2>
@@ -110,9 +136,20 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
             })}
           </div>
         </section>
-      )) : Object.entries(section.fields).map(([k, f]) => <section key={k} className="stamp p-5 md:p-6">{field(k, f)}</section>)}
+      )) : Object.entries(section.fields).filter(([k]) => !notShown.includes(k)).map(([k, f]) => <section key={k} className="stamp p-5 md:p-6">{field(k, f)}</section>)}
+      {!groups && notShown.length > 0 && (
+        <details className="stamp p-5 md:p-6">
+          <summary className="cursor-pointer text-[15px] font-extrabold">Not on the website now ({notShown.length})</summary>
+          <p className="meta mt-2">{section.fields[notShown[0]].shownWhen === "kitFree"
+            ? "Used only when sample kit shipping is ₹0 in Prices & sizes."
+            : "Used only when sample kit shipping is more than ₹0 in Prices & sizes."}</p>
+          <div className="mt-5 grid gap-6">{notShown.map(k => <div key={k}>{field(k, section.fields[k])}</div>)}</div>
+        </details>
+      )}
       <div className={`sticky z-10 flex flex-wrap items-center gap-3 ${groups ? "stamp bottom-3 !bg-yellow p-4" : "bottom-0 -mx-4 border-t-2 border-ink bg-yellow px-4 py-4 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10"}`}>
-        <button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button>
+        {/* not the form's own button: Enter in a field saves a draft, only a press here goes live */}
+        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={makeLive}><Globe size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Working…" : "Save and make live"}</button>
+        <button className="btn btn-outline" disabled={pending}>Save draft</button>
         <button type="button" className="btn btn-outline" disabled={pending}
           onClick={() => { if (confirm("Put the original wording for this whole section into the draft? It goes live only when you publish.")) run(() => resetContentSection(sectionKey), "Original wording saved as a draft. Publish to make it live.", () => location.reload()); }}>
           <RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Original wording</button>
@@ -122,7 +159,7 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
   );
 }
 
-function ItemsInput({ f, value, onChange }: { f: Extract<Field, { type: "items" }>; value: Values[]; onChange: (v: Values[]) => void }) {
+function ItemsInput({ f, value, onChange, live, view }: { f: Extract<Field, { type: "items" }>; value: Values[]; onChange: (v: Values[]) => void; live?: Values[]; view?: LiveView }) {
   const blank = () => Object.fromEntries(Object.entries(f.fields).map(([k, sf]) => [k, sf.type === "lines" ? [] : ""]));
   const update = (i: number, k: string, val: unknown) => onChange(value.map((it, j) => j === i ? { ...it, [k]: val } : it));
   const move = (i: number, d: number) => { const n = [...value]; [n[i], n[i + d]] = [n[i + d], n[i]]; onChange(n); };
@@ -145,6 +182,7 @@ function ItemsInput({ f, value, onChange }: { f: Extract<Field, { type: "items" 
               <label key={k} className="block">
                 <span className="field-label">{sf.label}{sf.type === "lines" ? " (one per line)" : ""}</span>
                 <Sub f={sf} id={`i-${i}-${k}`} value={it[k]} onChange={val => update(i, k, val)} />
+                <OnSite value={it[k]} live={live?.[i]?.[k]} view={view} />
               </label>
             ))}
           </div>

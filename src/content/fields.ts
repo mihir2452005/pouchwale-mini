@@ -12,7 +12,9 @@
  */
 import type { LayoutMap } from "./layout";
 
-type Base = { label: string; help?: string };
+/** Words the shop shows only in one situation; Admin sets the others apart, so it never looks as if they were on the site. */
+export type ShownWhen = "kitPaid" | "kitFree";
+type Base = { label: string; help?: string; shownWhen?: ShownWhen };
 export type TextField = Base & { type: "text"; default: string };
 export type TextareaField = Base & { type: "textarea"; default: string };
 export type LinesField = Base & { type: "lines"; default: string[] };
@@ -35,6 +37,12 @@ export type FieldValue<F> =
 
 export type Section = { label: string; description?: string; fields: Record<string, Field> };
 export type SectionValues<S extends Section> = { [K in keyof S["fields"]]: FieldValue<S["fields"][K]> };
+
+/** Marks a field as shown only in one situation. */
+export const when = <F extends Field>(shownWhen: ShownWhen, f: F): F => ({ ...f, shownWhen });
+/** Whether the shop shows this field with today's prices. */
+export const shownNow = (f: { shownWhen?: ShownWhen }, rules: { kitShippingPaise: number }) =>
+  !f.shownWhen || (f.shownWhen === "kitPaid") === rules.kitShippingPaise > 0;
 
 export const text = (label: string, def: string, help?: string): TextField => ({ type: "text", label, default: def, help });
 export const textarea = (label: string, def: string, help?: string): TextareaField => ({ type: "textarea", label, default: def, help });

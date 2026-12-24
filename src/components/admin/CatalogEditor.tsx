@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { savePricing } from "@/app/admin/actions";
+import { Globe } from "lucide-react";
+import { saveAndPublishPricing, savePricing } from "@/app/admin/actions";
 import { FINISHES, PRODUCTS, SIZES, type ShopRules, type SizeDims, type SizeId } from "@/lib/catalog";
 import { useSave } from "./useSave";
 
@@ -42,21 +43,24 @@ export function PricingForm({ initial }: { initial: Initial }) {
   const setPrice = (row: string, col: number, v: string) => setPrices(x => ({ ...x, [row]: { ...x[row], [col]: v } }));
   const colLabel = (qty: string) => (Number(qty) > 0 ? `${Number(qty).toLocaleString("en-IN")} pcs` : "New quantity");
 
-  const submit = () => {
+  const form = useRef<HTMLFormElement>(null);
+  const submit = (live: boolean) => {
     // saved smallest first, each quantity with its own column of prices
     const sorted = [...cols].sort((a, b) => num(a.qty) - num(b.qty));
     const perPiece: Record<string, number> = {};
     for (const r of ROWS) for (const c of sorted) perPiece[`${r}|${num(c.qty)}`] = Math.round(num(prices[r]?.[c.id] ?? "") * 100);
     const sizes = Object.fromEntries(SIZES.map(s => [s.id, { w: num(dims[s.id].w), h: num(dims[s.id].h), g: num(dims[s.id].g) }]));
-    run(() => savePricing({
+    const list = {
       perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes,
       quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days), artworkMaxMb: num(maxMb),
       variantPcs: num(variantPcs), approvalDays: num(approvalDays), kitShippingPaise: Math.round(num(kitShip) * 100),
-    }), "Draft saved. Preview the prices in the designer, then publish.");
+    };
+    if (!live) run(() => savePricing(list), "Draft saved. Preview the prices in the designer, then publish.");
+    else if (form.current?.reportValidity() && confirm("Put these prices and sizes on the live website? New orders use them straight away.")) run(() => saveAndPublishPricing(list), "");
   };
 
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); submit(); }}>
+    <form ref={form} className="grid gap-6" onSubmit={e => { e.preventDefault(); submit(false); }}>
       <section className="stamp p-5 md:p-6">
         <h2 className="pw-h4">Quantities & dispatch</h2>
         <p className="meta mt-1">The pack sizes customers can pick, smallest first. Each quantity gets its own column of prices below. A cart line for a quantity you remove is taken out of the customer&apos;s cart.</p>
@@ -146,7 +150,9 @@ export function PricingForm({ initial }: { initial: Initial }) {
         <label><span className="field-label">Sample kit shipping, GST included (₹)</span><input className="field" type="number" step="0.01" min={0} value={kitShip} onChange={e => setKitShip(e.target.value)} required />
           <span className="meta mt-1 block">The kit is free; customers pay this online before it is sent. 0 = nothing to pay.</span></label>
       </section>
-      <div className="flex flex-wrap items-center gap-3"><button className="btn btn-pink btn-pop" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button><Notice /></div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={() => submit(true)}><Globe size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Working…" : "Save and make live"}</button>
+        <button className="btn btn-outline" disabled={pending}>Save draft</button><Notice /></div>
     </form>
   );
 }

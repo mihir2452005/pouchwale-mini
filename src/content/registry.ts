@@ -1,4 +1,4 @@
-import { color, image, items, layout, lines, text, textarea, type Section, type SectionValues } from "./fields";
+import { color, image, items, layout, lines, text, textarea, when, type Section, type SectionValues } from "./fields";
 import { THEME_COLORS } from "./layout";
 
 /**
@@ -7,7 +7,7 @@ import { THEME_COLORS } from "./layout";
  * To make another piece of text editable: add a field here, then read it in the component with useContent().
  * Admins only ever override fields; a field added here later simply starts at its default.
  *
- * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {variantPcs} {approvalDays} {company} {address} fill in the live values
+ * In any text, {days} {tolerance} {quantities} {minQty} {maxQty} {maxMb} {variantPcs} {approvalDays} {kitShipping} {company} {address} fill in the live values
  * (days, allowance, quantities and the largest artwork file as set in Admin → Prices & sizes).
  * Some fields have their own values too, named in their help text (for example {mobile} or {count}).
  */
@@ -19,6 +19,9 @@ export const CONTENT = {
       titleTemplate: text("Title ending on other pages", "Pouchwale Mini", "Shown as “Page · this text”."),
       description: textarea("Search engine description",
         "Design your custom-printed stand-up pouch online. Matte or gloss, {minQty} to {maxQty} pieces, instant price, artwork upload, secure payment - dispatched in {days} working days."),
+      shareTitle: textarea("Picture shown when the link is shared: headline", "Custom printed\nstand-up pouches", "One or two short lines. WhatsApp and others keep an old picture for a while."),
+      shareLine: text("Picture shown when the link is shared: line under the headline", "From {minQty} pieces · matte or gloss · zipper or no zipper"),
+      shareStamp: text("Picture shown when the link is shared: yellow label", "Dispatched in {days} working days, or 100% refund"),
     },
   },
   brand: {
@@ -97,8 +100,8 @@ export const CONTENT = {
         { title: "All three sizes", body: "S, M and L side by side, so you can check which one fits your product." },
       ], { fixedCount: true }),
       formTitle: text("Form title", "Send me a sample kit"),
-      formNote: text("Line under the form title", "Tell us where to post it. It costs you nothing."),
-      formNotePaid: text("Line under the form title, when shipping is paid", "The kit is free. You only pay {kitShipping} for shipping, all taxes included.", "{kitShipping} is set in Prices & sizes."),
+      formNote: when("kitFree", text("Line under the form title", "Tell us where to post it. It costs you nothing.")),
+      formNotePaid: when("kitPaid", text("Line under the form title", "The kit is free. You only pay {kitShipping} for shipping, all taxes included.", "{kitShipping} is set in Prices & sizes.")),
       nameLabel: text("Field: name", "Your name"),
       phoneLabel: text("Field: mobile", "Mobile number"),
       addressLabel: text("Field: address", "Delivery address"),
@@ -107,13 +110,13 @@ export const CONTENT = {
       emailLabel: text("Field: email", "Email"),
       productLabel: text("Field: product", "What will you pack?"),
       productHint: text("Hint under the product field", "Spices, coffee, snacks, pet treats - it helps us pick the right sizes."),
-      submit: text("Send button", "Send my free kit"),
-      submitPaid: text("Send button, when shipping is paid", "Pay {kitShipping} shipping", "{kitShipping} is set in Prices & sizes."),
-      feeLabel: text("Note under the button, when shipping is paid: bold word", "Note:"),
-      feeNote: text("Note under the button, when shipping is paid", "The sample kit is free. Shipping and handling is {kitShipping}, GST included.", "{kitShipping} is set in Prices & sizes."),
-      payDescription: text("Payment window: description", "Sample kit shipping"),
-      payNotFinished: text("Payment window closed", "Your payment wasn’t completed. Press the button again to pay the shipping and get your kit."),
-      donePaid: text("Thank-you: shipping paid", "{amount} shipping paid", "{amount} is what was paid."),
+      submit: when("kitFree", text("Send button", "Send my free kit")),
+      submitPaid: when("kitPaid", text("Send button", "Pay {kitShipping} shipping", "{kitShipping} is set in Prices & sizes.")),
+      feeLabel: when("kitPaid", text("Note under the button: bold word", "Note:")),
+      feeNote: when("kitPaid", text("Note under the button", "The sample kit is free. Shipping and handling is {kitShipping}, GST included.", "{kitShipping} is set in Prices & sizes.")),
+      payDescription: when("kitPaid", text("Payment window: description", "Sample kit shipping")),
+      payNotFinished: when("kitPaid", text("Payment window closed", "Your payment wasn’t completed. Press the button again to pay the shipping and get your kit.")),
+      donePaid: when("kitPaid", text("Thank-you: shipping paid", "{amount} shipping paid", "{amount} is what was paid.")),
       doneTitle: text("Thank-you title", "Your kit is on the list."),
       doneBody: textarea("Thank-you text", "We’ll be in touch on your mobile number about your sample kit."),
       doneNote: text("Small note under the reference", "", "Leave empty to show nothing."),
@@ -505,10 +508,6 @@ export const CONTENT = {
       back: text("Back", "Back"),
       chooseSide: text("Upload box: choose a side", "Choose the {side}", "{side} is Front or Back."),
       backOptional: text("Back box: optional note", "Optional if the front file has both sides"),
-      backFromFront: text("Back box: taken from the front file", "Taken from your front file. Add a file here to use a different back."),
-      remove: text("Remove a picked file", "Remove"),
-      changeFile: text("Upload box: change the file", "Change file"),
-      dropOne: text("Upload box: drop hint", "or drop it here"),
       reading: text("While a file is read", "Reading your file…"),
       onPouch: text("File shown on the pouch", "On the 3D pouch · {kind}", "{kind} is the file type."),
       teamOpens: text("File the browser can't show", "Our artwork team will open this file"),

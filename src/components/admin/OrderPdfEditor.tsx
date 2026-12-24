@@ -17,13 +17,13 @@ const GROUPS = [
 ];
 
 /** Admin → Order PDF: the wording and colours, with the real PDF of a sample order beside them, redrawn while typing. */
-export default function OrderPdfEditor({ section, initial, canUpload }: { section: Section; initial: Values; canUpload: boolean }) {
+export default function OrderPdfEditor({ section, initial, canUpload, live, tokens }: { section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string> }) {
   const [values, setValues] = useState(initial);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Preview values={values} />
       <div className="min-w-0 xl:order-first">
-        <ContentEditor sectionKey="orderPdf" section={section} initial={initial} canUpload={canUpload} groups={GROUPS} onValues={setValues}
+        <ContentEditor sectionKey="orderPdf" section={section} initial={initial} canUpload={canUpload} groups={GROUPS} onValues={setValues} live={live} tokens={tokens}
           savedText="Draft saved. Publish it to put it in customers’ emails." />
       </div>
     </div>

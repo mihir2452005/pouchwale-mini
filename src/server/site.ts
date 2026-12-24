@@ -5,7 +5,7 @@ import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { log } from "./errors";
-import { fetchLiveSnapshot, isLiveMirror, readLiveSnapshot } from "./live";
+import { fetchLiveSnapshot, isLiveMirror, liveSiteUrl, readLiveSnapshot } from "./live";
 import { bridgeContext } from "./bridge";
 import { DEFAULT_DIMS, DEFAULT_RULES, FINISHES, PRODUCTS, QUANTITIES, SIZES, type Config, type ShopRules, type SizeDims } from "@/lib/catalog";
 import { mergeContent } from "@/content/validate";
@@ -200,6 +200,17 @@ export async function getContentForAdmin() {
   // a saved draft that ends up the same as the live wording is not a change
   const drafted = (Object.keys(live) as (keyof Content)[]).filter(k => JSON.stringify(live[k]) !== JSON.stringify(draft[k]));
   return { live, draft, drafted };
+}
+
+/**
+ * What the live website shows right now, for the admin screens (never cached): what was last sent to it, or what is
+ * published here when this server is the only site.
+ */
+export async function getLiveForAdmin() {
+  if (!liveSiteUrl()) return { content: (await getContentForAdmin()).live, pricing: (await getPricingForAdmin()).live };
+  const sent = await readLiveSnapshot();
+  const p = PricingSchema.safeParse(sent.pricing);
+  return { content: mergeContent(sent.content), pricing: p.success ? toPricing(p.data) : DEFAULT_PRICING };
 }
 
 /** For the Prices screen (never cached): the published list and the saved draft, if any. */

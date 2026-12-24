@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { getPricing, rulesOf } from "@/server/site";
+import { getContent, getPricing, rulesOf } from "@/server/site";
+import { fillTokens } from "@/content/text";
 import { SHARE_IMAGE } from "@/lib/seo";
 
 /**
@@ -23,9 +24,10 @@ async function font(family: string, weight: number) {
 }
 
 export async function GET() {
-  const rules = rulesOf(await getPricing());
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
+  const fill = (s: string) => fillTokens(s, content, {}, rulesOf(pricing));
+  const t = content.site;
   const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/logo-mini-white.png"))).toString("base64")}`;
-  const minQty = (rules.quantities[0] ?? 500).toLocaleString("en-IN");
   const fonts = (await Promise.all([font("Mada", 900), font("Mulish", 700)])).filter(f => f !== null);
   return new ImageResponse(
     (
@@ -35,12 +37,12 @@ export async function GET() {
           <img src={logo} alt="" width={387} height={132} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div style={{ display: "flex", fontFamily: "Mada, sans-serif", fontSize: 92, fontWeight: 900, lineHeight: 0.95, textTransform: "uppercase", flexDirection: "column" }}><span>Custom printed</span><span>stand-up pouches</span></div>
-          <div style={{ display: "flex", fontSize: 36, fontWeight: 700, color: "#111111" }}>From {minQty} pieces · matte or gloss · zipper or no zipper</div>
+          <div style={{ display: "flex", fontFamily: "Mada, sans-serif", fontSize: 92, fontWeight: 900, lineHeight: 0.95, textTransform: "uppercase", flexDirection: "column" }}>{fill(t.shareTitle).split("\n").map((l, i) => <span key={i}>{l}</span>)}</div>
+          <div style={{ display: "flex", fontSize: 36, fontWeight: 700, color: "#111111" }}>{fill(t.shareLine)}</div>
         </div>
         <div style={{ display: "flex" }}>
           <div style={{ display: "flex", padding: "16px 30px", borderRadius: 999, border: "4px solid #111111", background: "#F3E33F", color: "#111111", fontSize: 34, fontWeight: 700, boxShadow: "8px 8px 0 0 #111111" }}>
-            Dispatched in {rules.dispatchDays} working days, or 100% refund
+            {fill(t.shareStamp)}
           </div>
         </div>
       </div>

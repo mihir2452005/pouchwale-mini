@@ -287,6 +287,15 @@ export async function saveContentSection(section: string, data: unknown): Promis
   });
 }
 
+/** "Save and make live": saves a section and publishes it, here and on the live website, in one step. */
+export async function saveAndPublishContent(section: string, data: unknown): Promise<Result<{ message: string }>> {
+  return act("content.edit", async admin => {
+    if (!isContentKey(section)) throw notFound("No such section.");
+    await saveDraft(admin, section, parseSection(section, data), "content.draft");
+    return { message: await publishedMessage(admin, { sections: await publishDrafts(admin, [section]) }) };
+  });
+}
+
 /** Puts the original wording into the draft, to preview and publish like any other change. */
 export async function resetContentSection(section: string): Promise<Result> {
   return act("content.edit", async admin => {
@@ -469,6 +478,15 @@ async function publishPriceDraft(admin: Admin) {
   await audit(admin, "pricing.update", "pricing", before?.value, value);
   await audit(admin, "pricing.publish", "pricing", undefined, value);
   updateTag(TAGS.pricing);
+}
+
+/** "Save and make live" for the price list. */
+export async function saveAndPublishPricing(data: unknown): Promise<Result<{ message: string }>> {
+  return act("catalog.edit", async admin => {
+    await saveSetting(admin, "pricing_draft", PricingSchema.parse(data));
+    await publishPriceDraft(admin);
+    return { message: await publishedMessage(admin, { pricing: true }) };
+  });
 }
 
 /** Publishes the price draft, here and on the live website. */
