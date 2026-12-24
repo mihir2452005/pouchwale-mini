@@ -41,7 +41,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
   const addCol = () => setCols(c => [...c, { id: nextId.current++, qty: "" }]);
   const removeCol = (id: number) => setCols(c => c.filter(x => x.id !== id));
   const setPrice = (row: string, col: number, v: string) => setPrices(x => ({ ...x, [row]: { ...x[row], [col]: v } }));
-  const colLabel = (qty: string) => (Number(qty) > 0 ? `${Number(qty).toLocaleString("en-IN")} pcs` : "New quantity");
+  const colLabel = (qty: string) => (Number(qty) > 0 ? `${Number(qty).toLocaleString("en-IN")} pouches` : "New quantity");
 
   const form = useRef<HTMLFormElement>(null);
   const submit = (live: boolean) => {
@@ -67,7 +67,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
         <div className="mt-4 flex flex-wrap items-end gap-3">
           {cols.map((c, i) => (
             <div key={c.id} className="flex items-end gap-1">
-              <label><span className="field-label">Quantity {i + 1} (pcs)</span>
+              <label><span className="field-label">Quantity {i + 1} (pouches)</span>
                 <input className="field w-[140px] !px-3 !py-2 tabular-nums" type="number" step="1" min={1} max={1000000} required
                   value={c.qty} onChange={e => setCols(x => x.map(y => (y.id === c.id ? { ...y, qty: e.target.value } : y)))} />
               </label>
@@ -79,9 +79,9 @@ export function PricingForm({ initial }: { initial: Initial }) {
           {cols.length < MAX_QTYS && <button type="button" className="btn btn-outline !py-2" onClick={addCol}>Add a quantity</button>}
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label><span className="field-label">Quantity allowance (± pieces)</span>
+          <label><span className="field-label">Quantity allowance (± pouches)</span>
             <input className="field tabular-nums" type="number" step="1" min={0} max={100000} required value={tolerance} onChange={e => setTolerance(e.target.value)} />
-            <span className="meta mt-1 block">Shown as {"{tolerance}"} in the website text, e.g. &ldquo;±200 pcs&rdquo;.</span></label>
+            <span className="meta mt-1 block">Shown as {"{tolerance}"} in the website text, e.g. &ldquo;±200 pouches&rdquo;.</span></label>
           <label><span className="field-label">Dispatch time (working days)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={days} onChange={e => setDays(e.target.value)} />
             <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking. Counted from the artwork approval.</span></label>
@@ -96,7 +96,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
       {PRODUCTS.map(p => (
         <section key={p.id} className="stamp overflow-x-auto p-5 md:p-6">
           <h2 className="pw-h4">{p.name}</h2>
-          <p className="meta mt-1">Price per piece in ₹, before GST.</p>
+          <p className="meta mt-1">Price per pouch in ₹, before GST.</p>
           <table className="mt-4 w-full min-w-[560px] border-collapse text-[14px]">
             <thead>
               <tr className="border-b-2 border-ink text-left">
@@ -112,7 +112,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
                     <th scope="row" className="py-2 pr-3 text-left font-bold">{f.name} · {s.name}</th>
                     {cols.map(c => (
                       <td key={c.id} className="px-2 py-1.5">
-                        <input aria-label={`${p.short}, ${f.name}, ${s.name}, ${colLabel(c.qty)}: price per piece in rupees`} className="field !py-2 !px-3 tabular-nums"
+                        <input aria-label={`${p.short}, ${f.name}, ${s.name}, ${colLabel(c.qty)}: price per pouch in rupees`} className="field !py-2 !px-3 tabular-nums"
                           type="number" step="0.01" min={0.01} required value={prices[r]?.[c.id] ?? ""} onChange={e => setPrice(r, c.id, e.target.value)} />
                       </td>
                     ))}

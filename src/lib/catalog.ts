@@ -99,7 +99,7 @@ export const finishOf = (id: FinishId) => FINISHES.find(f => f.id === id)!;
 export const sizeOf = (id: SizeId) => SIZES.find(s => s.id === id)!;
 
 export const describe = (c: Config) =>
-  `${productOf(c.product).short} · ${sizeOf(c.size).name} · ${finishOf(c.finish).name} · ${c.qty.toLocaleString("en-IN")} pcs${variantsOf(c) > 1 ? ` × ${variantsOf(c)} variants` : ""}`;
+  `${productOf(c.product).short} · ${sizeOf(c.size).name} · ${finishOf(c.finish).name} · ${c.qty.toLocaleString("en-IN")} pouches${variantsOf(c) > 1 ? ` × ${variantsOf(c)} variants` : ""}`;
 
 export const inr = (paise: number) => {
   const whole = paise % 100 === 0;

@@ -320,7 +320,7 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
       className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,2.2svh)] transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
     >
-      <span aria-hidden className={`absolute right-2 top-2 grid h-5 w-5 sm:right-4 sm:top-4 sm:h-6 sm:w-6 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
+      <span aria-hidden className={`absolute right-1.5 top-1.5 grid h-[18px] w-[18px] sm:right-4 sm:top-4 sm:h-6 sm:w-6 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
       <span className="h-display block pr-5 text-[15px] sm:pr-8 sm:text-[clamp(18px,2.8svh,24px)]">{title}</span>

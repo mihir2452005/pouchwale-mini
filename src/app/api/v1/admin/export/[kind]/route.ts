@@ -6,10 +6,10 @@ import { resolveCaller, route } from "@/server/http";
 import { rateLimit } from "@/server/rate-limit";
 import type { Permission } from "@/server/permissions";
 
-const NEEDS: Record<ExportKind, Permission> = { customers: "customers.view", orders: "orders.view", leads: "leads.view" };
+const NEEDS: Record<ExportKind, Permission> = { customers: "customers.view", orders: "orders.view", leads: "leads.view", payments: "orders.view" };
 
 /**
- * GET /api/v1/admin/export/:kind.xlsx (customers | orders | leads) — Excel download for logged-in admins with
+ * GET /api/v1/admin/export/:kind.xlsx (customers | orders | leads | payments) — Excel download for logged-in admins with
  * "Download Excel files" plus access to that list. Takes the same ?q ?status ?from ?to filters as the screen.
  */
 export const GET = route<{ params: Promise<{ kind: string }> }>(async (req, { params }) => {

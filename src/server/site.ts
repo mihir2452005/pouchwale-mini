@@ -32,8 +32,8 @@ const mm = (label: string, min: number, max: number) =>
 const DimsSchema = z.object({ w: mm("width", 40, 800), h: mm("height", 40, 1000), g: mm("gusset", 0, 400) });
 
 const QuantitiesSchema = z.array(
-  z.number({ error: "Enter each quantity in pieces." }).int("A quantity is a whole number of pieces.")
-    .min(1, "A quantity is at least 1 piece.").max(1_000_000, "A quantity is at most 10,00,000 pieces."),
+  z.number({ error: "Enter each quantity in pouches." }).int("A quantity is a whole number of pouches.")
+    .min(1, "A quantity is at least 1 pouch.").max(1_000_000, "A quantity is at most 10,00,000 pouches."),
 ).min(1, "Offer at least one quantity.").max(6, "Offer at most 6 quantities.")
   .refine(q => q.every((n, i) => i === 0 || n > q[i - 1]), "List the quantities from smallest to largest, each one different.");
 
@@ -45,14 +45,14 @@ export const PricingSchema = z.object({
   dims: z.object({ s: DimsSchema, m: DimsSchema, l: DimsSchema }).optional(),
   // order rules; lists saved before these were editable have none and use the built-in ones
   quantities: QuantitiesSchema.optional(),
-  tolerance: z.number({ error: "Enter the allowance in pieces." }).int("The allowance is a whole number of pieces.")
-    .min(0, "The allowance can't be below 0.").max(100_000, "The allowance is at most 1,00,000 pieces.").optional(),
+  tolerance: z.number({ error: "Enter the allowance in pouches." }).int("The allowance is a whole number of pouches.")
+    .min(0, "The allowance can't be below 0.").max(100_000, "The allowance is at most 1,00,000 pouches.").optional(),
   dispatchDays: z.number({ error: "Enter the dispatch time in working days." }).int("The dispatch time is a whole number of days.")
     .min(1, "The dispatch time is at least 1 working day.").max(90, "The dispatch time is at most 90 working days.").optional(),
   artworkMaxMb: z.number({ error: "Enter the largest artwork file in MB." }).int("The artwork file size is a whole number of MB.")
     .min(1, "The artwork file size is at least 1 MB.").max(2000, "The artwork file size is at most 2,000 MB.").optional(),
-  variantPcs: z.number({ error: "Enter the pieces needed for each design." }).int("The pieces for each design is a whole number.")
-    .min(1, "Each design needs at least 1 piece.").max(1_000_000, "Each design needs at most 10,00,000 pieces.").optional(),
+  variantPcs: z.number({ error: "Enter the pouches needed for each design." }).int("The pouches for each design is a whole number.")
+    .min(1, "Each design needs at least 1 pouch.").max(1_000_000, "Each design needs at most 10,00,000 pouches.").optional(),
   approvalDays: z.number({ error: "Enter the days to approve the artwork in." }).int("The approval time is a whole number of days.")
     .min(1, "The approval time is at least 1 day.").max(90, "The approval time is at most 90 days.").optional(),
   // Razorpay takes no less than ₹1

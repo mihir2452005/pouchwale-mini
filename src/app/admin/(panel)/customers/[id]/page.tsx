@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { requireAdminPage, can } from "@/server/auth";
 import { getCustomer } from "@/server/queries";
 import { AppError } from "@/server/errors";
+import { customerNo } from "@/lib/customer-no";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { CustomerEditor, CustomerLogins } from "@/components/admin/SmallEditors";
@@ -37,7 +38,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <Link href="/admin/customers" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All customers</Link>
-      <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : "a call-back request"}`} />
+      <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${customerNo(p.id)} · ${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : "a call-back request"}`} />
       <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-4">
         {stat("Orders", String(c.orders))}{stat("Spent", inr(c.spent))}{stat("Kit requests", String(c.enquiries))}{stat("Times signed in", history.totals.signIns.toLocaleString("en-IN"), "#sign-ins")}{stat("OTPs sent", history.totals.sent.toLocaleString("en-IN"), "#otps")}{stat("Last order", c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "-")}
       </div>
@@ -49,7 +50,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <ul className="mt-4 grid gap-3">{c.orderList.map(o => (
                 <li key={o.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink p-3">
                   <div>{can(admin, "orders.view") ? <Link href={`/admin/orders/${o.code}`} className="link-line font-extrabold">{o.code}</Link> : <span className="font-extrabold">{o.code}</span>}
-                    <span className="meta block">{fmtDateTime(o.placedAt)} · {o.pieces.toLocaleString("en-IN")} pcs</span></div>
+                    <span className="meta block">{fmtDateTime(o.placedAt)} · {o.pieces.toLocaleString("en-IN")} pouches</span></div>
                   <div className="flex items-center gap-3"><span className="font-extrabold tabular-nums">{inr(o.total)}</span><Status value={o.status} /></div>
                 </li>))}</ul>
             ) : <p className="meta mt-3">No orders yet.</p>}

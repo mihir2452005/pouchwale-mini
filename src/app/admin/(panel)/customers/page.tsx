@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage, can } from "@/server/auth";
 import { listCustomers, listParamsFrom } from "@/server/queries";
+import { customerNo } from "@/lib/customer-no";
 import { inr } from "@/lib/catalog";
 import { Empty, Filters, PageHeader, Pager, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 
@@ -22,7 +23,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <PageHeader eyebrow="People" title="Customers"
         intro="Everyone who ordered or asked for a free sample kit, matched by mobile number. Download the list as Excel with the current filters." />
       <Filters q={get("q")} status={get("status")} statuses={["ordered", "enquiry_only"]} from={get("from")} to={get("to")}
-        placeholder="Name, mobile or email" exportHref={exportHref} />
+        placeholder="Name, customer ID, mobile or email" exportHref={exportHref} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-[14px] font-bold">
         <span>Sort:</span>
         {SORTS.map(([id, label]) => (
@@ -35,6 +36,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           {rows.map(r => (
             <tr key={r.customer.id} className="hover:bg-yellow-tint">
               <td><Link href={`/admin/customers/${r.customer.id}`} className="link-line font-extrabold">{r.customer.name || "No name yet"}</Link>
+                <span className="meta block">{customerNo(r.customer.id)}</span>
                 {r.customer.email && <span className="meta block">{r.customer.email}</span>}</td>
               <td className="whitespace-nowrap">{r.customer.mobile}</td>
               <td className="tabular-nums">{r.orders}</td>

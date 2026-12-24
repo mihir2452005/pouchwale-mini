@@ -58,7 +58,7 @@ export function PaymentRequests({ orderId, orderCode, mobile, name, perPieceWith
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-extrabold">{r.reason}</p>
-                  <p className="meta">{r.code} · asked {fmtDateTime(r.createdAt)}{r.extraPieces ? ` · ${r.extraPieces.toLocaleString("en-IN")} pcs` : ""}</p>
+                  <p className="meta">{r.code} · asked {fmtDateTime(r.createdAt)}{r.extraPieces ? ` · ${r.extraPieces.toLocaleString("en-IN")} pouches` : ""}</p>
                   {r.paidAt && <p className="meta">Paid {fmtDateTime(r.paidAt)}{r.razorpayPaymentId ? <> · <code>{r.razorpayPaymentId}</code></> : null}</p>}
                 </div>
                 <div className="text-right">
@@ -98,7 +98,7 @@ export function PaymentRequests({ orderId, orderCode, mobile, name, perPieceWith
         <form className="grid gap-3" onSubmit={e => { e.preventDefault(); submit(); }}>
           <fieldset disabled={pending} className="grid gap-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label><span className="field-label">Extra pieces (optional)</span>
+              <label><span className="field-label">Extra pouches (optional)</span>
                 <input className="field tabular-nums" inputMode="numeric" value={pieces} onChange={e => onPieces(e.target.value)} placeholder="200" /></label>
               <label><span className="field-label">Amount, ₹ with GST</span>
                 <input className="field tabular-nums" inputMode="decimal" value={rupees} required
@@ -106,7 +106,7 @@ export function PaymentRequests({ orderId, orderCode, mobile, name, perPieceWith
             </div>
             <label><span className="field-label">What it’s for (the customer sees this)</span>
               <input className="field" value={reason} onChange={e => setReason(e.target.value)} maxLength={300} required placeholder="200 extra pouches made within ±200" /></label>
-            {pieces && !touched && <p className="meta">Suggested from the order’s price: {inr(Math.round(Number(pieces) * perPieceWithGst))} ({inr(perPieceWithGst)} a piece with GST). Change it if needed.</p>}
+            {pieces && !touched && <p className="meta">Suggested from the order’s price: {inr(Math.round(Number(pieces) * perPieceWithGst))} ({inr(perPieceWithGst)} a pouch with GST). Change it if needed.</p>}
           </fieldset>
           <Notice />
           <button className="btn btn-pink justify-self-start" disabled={pending || !rupees || !reason.trim()}>

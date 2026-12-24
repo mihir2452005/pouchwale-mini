@@ -33,6 +33,15 @@ export function shortDashes<T>(v: T): T {
   return v;
 }
 
+/** The shop counts in "pouches", never "pieces" or "pcs": wording saved in Admin before that change follows it too. */
+export function inPouches<T>(v: T): T {
+  if (typeof v === "string") return v.replace(/\bpieces of any pouch\b/g, "pouches in any type").replace(/\bpieces\b/g, "pouches").replace(/\bPieces\b/g, "Pouches")
+    .replace(/\bPIECES\b/g, "POUCHES").replace(/\bpcs\b/gi, "pouches").replace(/\/pc\b/g, "/pouch") as T;
+  if (Array.isArray(v)) return v.map(inPouches) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, inPouches(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
@@ -48,7 +57,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = shortDashes(v);
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = inPouches(shortDashes(v));
     }
   }
   return out as unknown as Content;
