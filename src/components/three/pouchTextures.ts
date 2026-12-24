@@ -7,7 +7,7 @@ const sans = () => getComputedStyle(document.documentElement).getPropertyValue("
 /** the site's headline family (Mada 900) */
 const display = () => getComputedStyle(document.documentElement).getPropertyValue("--font-mada").trim() || sans();
 
-/** The "Minimum order 500 pieces" sticker drawn on the sample pouch front. */
+/** The "Minimum order 500 pouches" sticker drawn on the sample pouch front. */
 let sticker: HTMLImageElement | null = null;
 const stickerReady = () => {
   if (typeof Image === "undefined") return Promise.resolve();
@@ -66,7 +66,7 @@ export const sampleFront = (t: SampleWords) => canvas(x => {
   x.fillText(t.ribbon, 0, 4);
   x.restore();
 
-  // the "Minimum order 500 pieces" sticker, tilted, bottom right
+  // the "Minimum order 500 pouches" sticker, tilted, bottom right
   if (sticker?.complete && sticker.naturalWidth) {
     x.save(); x.translate(466, 788); x.rotate(0.1);
     x.drawImage(sticker, -98, -98, 196, 196);
