@@ -18,13 +18,15 @@ export default function LocalOrders() {
         <h2 className="pw-h3">{t.localTitle}</h2>
         <p className="meta mt-1">{fill(t.localBody)}</p>
       </div>
-      {orders.length === 0 ? (
-        <div className="stamp grid justify-items-start gap-3 p-6 md:p-10">
+      <div className="grid gap-6">
+        {orders.map(o => <OrderCard key={o.id} order={o} hideCancelled />)}
+        {/* shown only when no order card is (none saved, or all cancelled) */}
+        <div className="stamp hidden justify-items-start gap-3 p-6 only:grid md:p-10">
           <PackageOpen size={36} strokeWidth={2.2} aria-hidden />
           <p className="pw-h3">{t.emptyTitle}</p>
           <Link href="/#order" className="btn btn-pink btn-pop mt-2">{t.emptyButton}</Link>
         </div>
-      ) : orders.map(o => <OrderCard key={o.id} order={o} />)}
+      </div>
     </div>
   );
 }

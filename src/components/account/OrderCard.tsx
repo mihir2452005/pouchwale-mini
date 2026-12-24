@@ -25,7 +25,7 @@ function workingDaysSince(from: Date, now: number, days: number) {
 }
 
 /** One order: what was bought, reorder, and its tracking, opened in place instead of on another page. */
-export default function OrderCard({ order, defaultOpen = false, tracking: given, placedLine, badge, stageLabel, children }: {
+export default function OrderCard({ order, defaultOpen = false, tracking: given, placedLine, badge, stageLabel, hideCancelled = false, children }: {
   order: DemoOrder; defaultOpen?: boolean;
   /** Your orders: the status is already known from the server, so it isn't fetched again */
   tracking?: Tracking;
@@ -35,6 +35,8 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   stageLabel?: string;
   /** shown beside the order number, e.g. "Payment due" */
   badge?: ReactNode;
+  /** show nothing once the server says the order was cancelled */
+  hideCancelled?: boolean;
   /** more detail, shown under the tracker when the card is open */
   children?: ReactNode;
 }) {
@@ -75,6 +77,8 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   const deadline = approvalDeadline(placedAt, approvalDays);
   const counting = !!dueBy && !cancelled && !shipped;
   const used = approved ? workingDaysSince(approved, now, DISPATCH_WORKING_DAYS) : 0;
+
+  if (hideCancelled && cancelled) return null;
 
   const reorder = () => { order.items.forEach(it => add(it, it.artworkName)); openCart(); };
 
