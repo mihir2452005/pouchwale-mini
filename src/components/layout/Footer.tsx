@@ -12,7 +12,7 @@ export default function Footer() {
   return (
     <footer data-move="footer.all" className="border-t-2 border-ink bg-ink text-white">
       <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-8">
-        <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-10" /></span>
+        <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-12" /></span>
       </div>
       <div className="border-t-2 border-white/20">
         <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5 text-[14px] font-medium text-white/70">

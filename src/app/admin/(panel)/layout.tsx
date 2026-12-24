@@ -17,7 +17,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[264px_1fr]">
       <aside className="border-b-2 border-ink bg-yellow p-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r-2">
         <div className="flex items-center justify-between gap-3">
-          <Link href="/admin" aria-label="Admin home"><Logo className="h-10" /></Link>
+          <Link href="/admin" aria-label="Admin home"><Logo className="h-11" /></Link>
           <span className="chip !bg-pink !text-white">Admin</span>
         </div>
         <div className="mt-6"><Nav permissions={admin.permissions} counts={{ "/admin/orders": artwork }} /></div>

@@ -27,7 +27,7 @@ export const CONTENT = {
     fields: {
       logo: image("Logo for white and yellow backgrounds", "/brand/logo-pink.png", "PNG or SVG with a transparent background. Used on the yellow phone menu."),
       logoOnColor: image("Logo for pink and dark backgrounds", "/brand/logo-white.png", "Usually the white version. Used in the pink menu bar and the footer."),
-      tag: text("Stamp beside the logo", "Mini", "Leave empty to hide the stamp."),
+      tag: text("Stamp on the logo", "Mini", "Leave empty to hide the stamp."),
       legal: text("Company name", "Gujarat Print Pack Publications Pvt Ltd"),
       address: text("Address", "232 GIDC Phase 2, Mehsana 384002, Gujarat"),
       logoAlt: text("Logo name for screen readers", "Pouchwale Mini"),
