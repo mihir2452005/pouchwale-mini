@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileText, Mail, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  FileText, IndianRupee, Mail, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
   { href: "/admin/orders", label: "Orders", icon: Package, perm: "orders.view" },
+  { href: "/admin/payments", label: "Payments", icon: IndianRupee, perm: "orders.view" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
   { href: "/admin/content", label: "Website content", icon: FileText, perm: "content.edit" },

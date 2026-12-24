@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { requireAdminPage, can } from "@/server/auth";
 import { getCustomer } from "@/server/queries";
 import { AppError } from "@/server/errors";
+import { customerNo } from "@/lib/customer-no";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { CustomerEditor, CustomerLogins } from "@/components/admin/SmallEditors";
@@ -37,7 +38,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <Link href="/admin/customers" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All customers</Link>
-      <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : "a call-back request"}`} />
+      <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${customerNo(p.id)} · ${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : "a call-back request"}`} />
       <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-4">
         {stat("Orders", String(c.orders))}{stat("Spent", inr(c.spent))}{stat("Kit requests", String(c.enquiries))}{stat("Times signed in", history.totals.signIns.toLocaleString("en-IN"), "#sign-ins")}{stat("OTPs sent", history.totals.sent.toLocaleString("en-IN"), "#otps")}{stat("Last order", c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "-")}
       </div>
