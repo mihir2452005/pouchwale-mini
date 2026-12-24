@@ -14,5 +14,5 @@ export default function AnimatedPrice({ paise, className = "" }: { paise: number
     const c = animate(mv, paise, { duration: 0.5, ease: [0.2, 0.8, 0.2, 1] });
     return () => c.stop();
   }, [paise, mv]);
-  return <span className={className}>{paise == null ? "₹ —" : inr(Math.round(shown / 100) * 100)}</span>;
+  return <span className={className}>{paise == null ? "₹ -" : inr(Math.round(shown / 100) * 100)}</span>;
 }
