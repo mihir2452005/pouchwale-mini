@@ -14,13 +14,14 @@ import {
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
+import QuantityNote from "@/components/pricing/QuantityNote";
 import { useContent, useDims, useFill, useNames, useRules } from "@/content/SiteProvider";
 
 /** Step names, in order (the wording comes from Admin → Website content → Slide 3).
  *  Artwork is uploaded after payment, so there is no artwork step. */
 const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Review"] as const;
 
-const STEPPER = "grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
+const STEPPER = "grid h-9 w-9 shrink-0 lg:h-11 lg:w-11 lg:[@media(max-height:700px)]:h-8 lg:[@media(max-height:700px)]:w-8 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
 
 export default function Configurator() {
   const { order: t, designer: d } = useContent();
@@ -97,8 +98,8 @@ export default function Configurator() {
   return (
     // fills what is left of slide 3: preview and price on the left, the steps on the right (stacked on phones and tablets)
     <div data-move="order.designer" className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]">
-      {/* Preview + live price; on phones and tablets the review step hides the preview so the whole summary fits */}
-      <div className={`flex min-h-0 min-w-0 flex-col ${step === STEPS.length - 1 ? "max-lg:hidden" : ""}`}>
+      {/* Preview + live price; the review step (phones and tablets) and the quantity step (phones) hide the preview so everything on them fits */}
+      <div className={`flex min-h-0 min-w-0 flex-col ${step === 4 ? "max-lg:hidden" : step === 3 ? "max-sm:hidden" : ""}`}>
         <figure className="flex min-h-0 flex-1 flex-col">
           <div className="relative h-[min(260px,22svh)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[min(380px,32svh)] lg:h-auto lg:min-h-0 lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
@@ -199,30 +200,38 @@ export default function Configurator() {
                 </Step>
               )}
               {step === 3 && (
-                <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
+                <Step title={t.qtyTitle}>
+                  <QuantityNote qty={qty} rule className="mb-[min(16px,1.8svh)] bg-yellow-tint lg:[@media(max-height:700px)]:mb-2.5 lg:[@media(max-height:700px)]:py-1.5" />
                   {/* one quantity, in one or more variants (designs); each variant is a full run of that quantity */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {quantities.map(q => <Choice key={q} on={qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />)}
                   </div>
                   <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
-                    className="mt-[min(16px,1.8svh)] flex items-center justify-between gap-4 rounded-[16px] border-2 border-ink bg-white px-4 py-[min(12px,1.4svh)] shadow-pw-md sm:rounded-[20px] sm:px-5">
-                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
-                    <span className="flex items-center gap-3">
-                      <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
-                        <Minus size={18} strokeWidth={3} aria-hidden />
-                      </button>
-                      <span className="min-w-[36px] text-center text-[20px] font-extrabold tabular-nums" aria-live="polite">{variants}</span>
-                      <button type="button" aria-label={d.moreVariants} disabled={variants >= MAX_VARIANTS} onClick={() => setVariants(variants + 1)} className={STEPPER}>
-                        <Plus size={18} strokeWidth={3} aria-hidden />
-                      </button>
-                    </span>
+                    className="mt-[min(10px,1.2svh)] overflow-hidden lg:mt-[min(16px,1.8svh)] lg:[@media(max-height:700px)]:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
+                    <div className="flex items-center justify-between gap-4 px-4 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:700px)]:py-1">
+                      <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
+                      <span className="flex items-center gap-3">
+                        <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
+                          <Minus size={18} strokeWidth={3} aria-hidden />
+                        </button>
+                        <span className="min-w-[36px] text-center text-[20px] font-extrabold tabular-nums" aria-live="polite">{variants}</span>
+                        <button type="button" aria-label={d.moreVariants} disabled={variants >= MAX_VARIANTS} onClick={() => setVariants(variants + 1)} className={STEPPER}>
+                          <Plus size={18} strokeWidth={3} aria-hidden />
+                        </button>
+                      </span>
+                    </div>
+                    <p aria-live="polite" className="flex items-baseline justify-between gap-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:700px)]:py-0.5">
+                      <span className="text-[14px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.totalPieces}</span>
+                      <span className="text-right text-[16px] font-extrabold tabular-nums sm:text-[20px]">{fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") })}</span>
+                    </p>
                   </div>
                   <p className="meta mt-[min(12px,1.4svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(t.variantsHelp)}</p>
                 </Step>
               )}
               {step === 4 && (
-                <Step title={t.reviewTitle} sub={fill(t.reviewSub)}>
-                  <dl className="panel grid grid-cols-3 gap-[2px] overflow-hidden bg-ink">
+                <Step title={t.reviewTitle} sub={fill(t.reviewSub)} full>
+                  <div className="panel overflow-hidden">
+                  <dl className="grid grid-cols-3 gap-[2px] bg-ink">
                     {[
                       [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
                       [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
@@ -239,6 +248,8 @@ export default function Configurator() {
                       <dd className="h-display text-[clamp(22px,3.4svh,30px)] tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
                     </div>
                   </dl>
+                  <QuantityNote className="!rounded-none !border-x-0 !border-b-0 bg-yellow-tint !px-4 !py-[min(8px,0.9svh)]" />
+                  </div>
                   <p className="meta mt-[min(10px,1.2svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:700px)]:hidden">{fill(t.reviewNote)}</p>
                 </Step>
               )}
@@ -273,11 +284,12 @@ export default function Configurator() {
   );
 }
 
-function Step({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+/** `full`: a step with a lot to show; on short screens its line of text gives way so the rest fits. */
+function Step({ title, sub, full = false, children }: { title: string; sub?: string; full?: boolean; children: React.ReactNode }) {
   return (
     <div>
       <h3 className="pw-h2 !text-[clamp(22px,min(3vw,4.2svh),40px)]">{title}</h3>
-      <p className="mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,1.2svh)] lg:text-[clamp(14px,2svh,16px)] max-lg:[@media(max-height:760px)]:hidden">{sub}</p>
+      {sub && <p className={`mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,1.2svh)] lg:text-[clamp(14px,2svh,16px)] max-lg:[@media(max-height:760px)]:hidden ${full ? "[@media(max-height:700px)]:hidden" : ""}`}>{sub}</p>}
       <div className="mt-[min(16px,1.8svh)] lg:mt-[min(22px,2.4svh)]">{children}</div>
     </div>
   );
