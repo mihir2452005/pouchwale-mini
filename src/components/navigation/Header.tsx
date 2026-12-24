@@ -18,7 +18,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 /**
  * The menu bar, laid out like the main Pouchwale site's header.
  *  Pink, so it never blends into the blue intro below it.
- *  - Desktop: a pink bar with the white logo, section links (Free samples last), your orders and the cart; each turns yellow under the mouse.
+ *  - Desktop: a pink bar with the white logo, section links (in the order of the slides), your orders and the cart; each turns yellow under the mouse.
  *  - Phone: a yellow pill in the pink bar with the menu, logo, orders and cart; the menu drops down from it.
  * Every link is one of the three slides, so one click glides there; an underline marks the section you are reading.
  */
@@ -113,8 +113,8 @@ export default function Header() {
           </Link>
 
           <nav data-move="header.links" className="hidden min-w-0 flex-1 items-center justify-end gap-1 min-[860px]:flex" aria-label={nav.sectionsLabel}>
-            {/* Free samples comes last, after the other sections */}
-            {[...SECTIONS].sort((a, b) => Number(a[0] === "sample-kit") - Number(b[0] === "sample-kit")).map(([id]) => {
+            {/* in the order of the slides */}
+            {SECTIONS.map(([id]) => {
               const kit = id === "sample-kit";
               const on = active === id;
               return (

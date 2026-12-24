@@ -60,8 +60,10 @@
 }
 
 html { background: var(--pw-paper); }
-/* section links land clear of the floating menu */
-section[id] { scroll-margin-top: 92px; }
+/* section links land right under the top bar (HEADER_H in SmoothScroll), also when clicked before the page has finished loading */
+section[id] { scroll-margin-top: 78px; }
+/* the slides have a fixed height, so content settling inside one must not nudge the page off its top edge */
+#intro, #sample-kit, #order { overflow-anchor: none; }
 body {
   font-family: var(--font-body);
   font-weight: 500;
