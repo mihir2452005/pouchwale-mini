@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Eye, EyeOff, Globe, Hand, Laptop, MousePointerClick, Redo2, RefreshCw, RotateCcw, Smartphone, Undo2, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, EyeOff, Hand, Laptop, MousePointerClick, Redo2, RefreshCw, RotateCcw, Smartphone, Undo2, Upload } from "lucide-react";
 import { publishContent, saveVisualEdits } from "@/app/admin/actions";
 import { DEVICES, THEME_COLORS, movableLabel, tidyLayout, type Adjust, type Device, type LayoutMap, type Theme, type ThemeKey } from "@/content/layout";
 import type { FromShop, Look, Mode, ToShop } from "@/components/visual/protocol";
@@ -22,7 +21,7 @@ type Picked = { id: string; label: string; chain: { id: string; label: string }[
  * Admin → Visual editor: the real shop (preview, with unsaved drafts) in a frame, and a panel beside it.
  * Click a part to pick it; drag it to move, the yellow corner to resize, the blue dot to turn; double-click words to
  * retype them; change the brand colours. Computer and phone layouts are separate. Save keeps a draft (only admins
- * in preview see it); Publish makes it this site's live version; Live website → Send puts it on the public shop.
+ * in preview see it); Publish puts it on the live website (admins who may not send to it publish it on this site only).
  */
 export default function VisualEditor({ theme, layout, texts, textInfo, drafted, labels, canSendLive }: {
   theme: Theme; layout: LayoutMap; texts: Record<string, string>; textInfo: Record<string, { label: string; long: boolean }>;
@@ -48,7 +47,6 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
   const [frameKey, setFrameKey] = useState(0);
   const [ready, setReady] = useState(false);
   const [previewOn, setPreviewOn] = useState(false);
-  const [published, setPublished] = useState(false);
   const [pendingDrafts, setPendingDrafts] = useState<string[]>(drafted);
   const frame = useRef<HTMLIFrameElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -179,7 +177,6 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
     r => {
       setSaved(state);
       setPendingDrafts(d => [...new Set([...d, ...r.sections])]);
-      setPublished(false);
       reload(); // words with {days} and the like show filled in again
       then?.(r.sections);
     },
@@ -189,8 +186,8 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
     const doIt = (extra: string[]) => {
       const sections = [...new Set([...pendingDrafts, ...extra])];
       if (!sections.length) return;
-      if (!confirm(`Publish ${sections.map(s => labels[s] ?? s).join(", ")}? This site shows it straight away; the public shop gets it when you send it from Live website.`)) return;
-      run(() => publishContent(sections), "Published on this site.", () => { setPendingDrafts([]); setPublished(true); });
+      if (!confirm(`Publish ${sections.map(s => labels[s] ?? s).join(", ")}? ${canSendLive ? "Visitors see it from their next page load." : "The live website gets it when someone allowed to presses Send to live website."}`)) return;
+      run(() => publishContent(sections), "", () => setPendingDrafts([]));
     };
     if (dirty) save(doIt); else doIt([]);
   };
@@ -244,7 +241,6 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
           : <span className="chip !bg-blue-tint">Same as published</span>}
         <button type="button" className="btn btn-yellow" disabled={pending || !dirty} onClick={() => save()}>{pending ? "Saving…" : "Save draft"}</button>
         <button type="button" className="btn btn-pink btn-pop" disabled={pending || (!dirty && !pendingDrafts.length)} onClick={publish}><Upload size={16} aria-hidden /> Publish</button>
-        {published && canSendLive && <Link href="/admin/live" className="btn btn-outline"><Globe size={16} aria-hidden /> Send to live website</Link>}
       </div>
       <div className="px-4 empty:hidden"><Notice /></div>
 

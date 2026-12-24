@@ -29,7 +29,7 @@ export default async function LivePage() {
   return (
     <>
       <PageHeader eyebrow="Website" title="Live website"
-        intro="This site is the replica: changes you publish in Website content and Prices & sizes show here first. When they look right, send them to the live website with one button." />
+        intro="Publish in Website content, Visual editor or Prices & sizes puts a change on the live website straight away. Here you see whether anything is still waiting, and can send everything again." />
 
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <Card>
@@ -66,20 +66,20 @@ export default async function LivePage() {
 
           {drafts.length > 0 && (
             <p className="mt-4 rounded-xl border-2 border-ink bg-yellow-tint p-3 text-[14px] font-semibold">
-              Not included: unpublished drafts in {drafts.join(", ")}. Publish them in Website content or Prices & sizes first if they should go live.
+              Saved but not published yet: {drafts.join(", ")}. The live website doesn&rsquo;t show these changes until you publish them.
             </p>
           )}
 
-          <div className="mt-6"><PublishToLive changes={changes.length} ready={ready} /></div>
+          <div className="mt-6"><PublishToLive changes={changes.length} drafts={drafts} ready={ready} /></div>
         </Card>
 
         <Card>
           <h2 className="pw-h4">How it works</h2>
           <ol className="mt-3 grid list-decimal gap-2 pl-5 text-[15px] font-semibold leading-[1.5]">
-            <li>Edit in Website content, Visual editor or Prices &amp; sizes, preview, then Publish: this replica shows it.</li>
-            <li>Check it here on the replica.</li>
-            <li>Press <b>Send to live website</b>: the live website shows the same words, logo, prices and sizes from its next page load.</li>
-            <li>Colours and moved parts from Visual editor are sent by the button too. Changes made in the code reach each website only when it is deployed.</li>
+            <li>Edit in Website content, Visual editor or Prices &amp; sizes, and save.</li>
+            <li>Preview it: only you see it.</li>
+            <li>Press <b>Publish</b>: the live website shows it from its next page load. No second step.</li>
+            <li>If something is listed here as waiting, press the button on this page to send it. Changes made in the code reach each website only when it is deployed.</li>
           </ol>
           <p className="meta mt-4">Orders, sample kit requests and the OTP on the live website stay as they are today. If the live website can&rsquo;t be reached, it picks the changes up by itself within 15 minutes.</p>
           {!ready && (

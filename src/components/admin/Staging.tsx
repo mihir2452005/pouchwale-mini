@@ -31,7 +31,7 @@ export function StagingBar({ target, drafted, preview = true }: { target: { sect
   // a new draft makes an earlier "Published" message out of date
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (drafted) clear(); }, [drafted]);
-  const publish = () => run(() => pricing ? publishPricing() : publishContent([target.section]), "Published. This site shows it now (send it to the live website from Live website).");
+  const publish = () => run(() => pricing ? publishPricing() : publishContent([target.section]), "");
   const discard = () => {
     if (confirm("Throw away the unpublished changes? The live shop keeps what it shows now.")) {
       run(() => pricing ? discardPricingDraft() : discardContentDraft(target.section), "Changes thrown away.", () => location.reload());
@@ -47,7 +47,7 @@ export function StagingBar({ target, drafted, preview = true }: { target: { sect
       </p>
       {preview && <PreviewLink to={pricing ? "/#order" : "/"} />}
       {drafted && <>
-        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={publish}><Upload size={16} strokeWidth={2.4} aria-hidden /> Publish</button>
+        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={publish}><Upload size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Working…" : "Publish"}</button>
         <button type="button" className="btn btn-outline" disabled={pending} onClick={discard}><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Discard changes</button>
       </>}
       <Notice />
@@ -63,8 +63,8 @@ export function PublishAll({ count }: { count: number }) {
   return (
     <>
       <button type="button" className="btn btn-pink btn-pop" disabled={pending}
-        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? This site shows them straight away.`)) run(() => publishContent(), "Published. This site shows it now (send it to the live website from Live website)."); }}>
-        <Upload size={16} strokeWidth={2.4} aria-hidden /> Publish all ({count})
+        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? Visitors see them from their next page load.`)) run(() => publishContent(), ""); }}>
+        <Upload size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Publishing… (the live website may take a minute to wake up)" : `Publish all (${count})`}
       </button>
       <Notice />
     </>

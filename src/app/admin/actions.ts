@@ -8,7 +8,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/server/db";
-import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, type Admin } from "@/server/auth";
+import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, type Admin } from "@/server/auth";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
 import { matchTotp, newTotpSecret, totpUri } from "@/server/totp";
 import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
@@ -17,14 +17,14 @@ import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
-import { PricingSchema, TAGS, getPricingForAdmin } from "@/server/site";
+import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
 import { TEXT_KEY, setTextAt } from "@/content/textKeys";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
-import { pingLiveSite, readLiveSnapshot, saveLiveSnapshot } from "@/server/live";
+import { liveSiteUrl, pingLiveSite, readLiveSnapshot, saveLiveSnapshot, type LivePart } from "@/server/live";
 import { endAllCustomerSessions, newRequestCode } from "@/server/customer";
 import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
@@ -297,20 +297,51 @@ export async function resetContentSection(section: string): Promise<Result> {
   });
 }
 
-/** Makes the drafts of these sections (or of every section) live. */
-export async function publishContent(sections?: string[]): Promise<Result<{ count: number }>> {
+/** Publishes the drafts of these sections (or of every section) here; returns the sections that had one. */
+async function publishDrafts(admin: Admin, sections?: string[]): Promise<string[]> {
+  const db = getDb();
+  const where = sections ? and(isNotNull(schema.contentSections.draft), inArray(schema.contentSections.section, sections)) : isNotNull(schema.contentSections.draft);
+  const live = new Map((await db.select().from(schema.contentSections).where(where)).map(r => [r.section, r.data]));
+  // one statement copies each draft as it is at that moment, so a draft saved meanwhile is published, never lost
+  const rows = await db.update(schema.contentSections)
+    .set({ data: sql`${schema.contentSections.draft}`, draft: null, updatedBy: admin.id, updatedAt: new Date() })
+    .where(where).returning();
+  for (const r of rows) await audit(admin, "content.publish", r.section, live.get(r.section), r.data);
+  updateTag(TAGS.content);
+  return rows.map(r => r.section);
+}
+
+/** Copies what is published here to the live website (everything, or only one part) and has it refresh now. */
+async function sendLive(admin: Admin, only?: LivePart) {
+  const before = await readLiveSnapshot();
+  const snap = await saveLiveSnapshot(admin.name, only);
+  await audit(admin, "live.publish", "live website", { publishedAt: before.publishedAt }, { publishedAt: snap.publishedAt });
+  return pingLiveSite();
+}
+
+/**
+ * After "Publish": the live website gets the change straight away, when this admin may send to it. Returns what
+ * happened, in words. The change is already published here, so a problem on the way is reported, never thrown.
+ */
+async function publishedMessage(admin: Admin, only: LivePart): Promise<string> {
+  if (!liveSiteUrl()) return "Published. The shop shows it now.";
+  if (!can(admin, "live.publish")) return "Published here, but not on the live website yet: someone allowed to do that has to press “Send to live website”.";
+  try {
+    const ping = await sendLive(admin, only);
+    return ping.ok ? "Published. The live website shows it now: reload the page there."
+      : `Published, but ${ping.reason}. The live website picks it up by itself within 15 minutes.`;
+  } catch (err) {
+    log("error", "published, but not sent to the live website", { err: err instanceof Error ? err.stack : String(err) });
+    return "Published here, but it could not be sent to the live website. Open Live website and press “Send to live website”.";
+  }
+}
+
+/** Publishes the drafts of these sections (or of every section), here and on the live website. */
+export async function publishContent(sections?: string[]): Promise<Result<{ count: number; message: string }>> {
   return act("content.edit", async admin => {
     if (sections?.some(s => !isContentKey(s))) throw notFound("No such section.");
-    const db = getDb();
-    const where = sections ? and(isNotNull(schema.contentSections.draft), inArray(schema.contentSections.section, sections)) : isNotNull(schema.contentSections.draft);
-    const live = new Map((await db.select().from(schema.contentSections).where(where)).map(r => [r.section, r.data]));
-    // one statement copies each draft as it is at that moment, so a draft saved meanwhile is published, never lost
-    const rows = await db.update(schema.contentSections)
-      .set({ data: sql`${schema.contentSections.draft}`, draft: null, updatedBy: admin.id, updatedAt: new Date() })
-      .where(where).returning();
-    for (const r of rows) await audit(admin, "content.publish", r.section, live.get(r.section), r.data);
-    updateTag(TAGS.content);
-    return { count: rows.length };
+    const done = await publishDrafts(admin, sections);
+    return { count: done.length, message: done.length ? await publishedMessage(admin, { sections: done }) : "There was nothing new to publish." };
   });
 }
 
@@ -421,25 +452,30 @@ export async function savePricing(data: unknown): Promise<Result> {
   });
 }
 
-export async function publishPricing(): Promise<Result> {
+async function publishPriceDraft(admin: Admin) {
+  const s = schema.settings;
+  // the draft row stays locked until the live list is saved and the draft removed, so a draft saved meanwhile
+  // waits and is kept as the next draft instead of being deleted unpublished
+  const { before, value } = await getDb().transaction(async tx => {
+    const [draft] = await tx.select().from(s).where(eq(s.key, "pricing_draft")).for("update");
+    if (!draft) throw badRequest("There are no unpublished price changes.");
+    const value = PricingSchema.parse(draft.value);
+    const [before] = await tx.select().from(s).where(eq(s.key, "pricing"));
+    await tx.insert(s).values({ key: "pricing", value, updatedBy: admin.id })
+      .onConflictDoUpdate({ target: s.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+    await tx.delete(s).where(eq(s.key, "pricing_draft"));
+    return { before, value };
+  });
+  await audit(admin, "pricing.update", "pricing", before?.value, value);
+  await audit(admin, "pricing.publish", "pricing", undefined, value);
+  updateTag(TAGS.pricing);
+}
+
+/** Publishes the price draft, here and on the live website. */
+export async function publishPricing(): Promise<Result<{ message: string }>> {
   return act("catalog.edit", async admin => {
-    const s = schema.settings;
-    // the draft row stays locked until the live list is saved and the draft removed, so a draft saved meanwhile
-    // waits and is kept as the next draft instead of being deleted unpublished
-    const { before, value } = await getDb().transaction(async tx => {
-      const [draft] = await tx.select().from(s).where(eq(s.key, "pricing_draft")).for("update");
-      if (!draft) throw badRequest("There are no unpublished price changes.");
-      const value = PricingSchema.parse(draft.value);
-      const [before] = await tx.select().from(s).where(eq(s.key, "pricing"));
-      await tx.insert(s).values({ key: "pricing", value, updatedBy: admin.id })
-        .onConflictDoUpdate({ target: s.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
-      await tx.delete(s).where(eq(s.key, "pricing_draft"));
-      return { before, value };
-    });
-    await audit(admin, "pricing.update", "pricing", before?.value, value);
-    await audit(admin, "pricing.publish", "pricing", undefined, value);
-    updateTag(TAGS.pricing);
-    return {};
+    await publishPriceDraft(admin);
+    return { message: await publishedMessage(admin, { pricing: true }) };
   });
 }
 
@@ -946,15 +982,20 @@ export async function revokeApiKey(id: string): Promise<Result> {
 }
 
 /**
- * "Publish to live site": copies what this replica has PUBLISHED (words, logo, prices; never unpublished drafts)
- * to the live website, then asks the live website to refresh straight away.
+ * "Send to live website": copies everything published here (words, logo, prices) to the live website, then asks it to
+ * refresh straight away. `withDrafts` publishes the saved drafts first; without it they stay drafts.
  */
-export async function publishToLive(): Promise<Result<{ message: string }>> {
+export async function publishToLive(withDrafts = false): Promise<Result<{ message: string }>> {
   return act("live.publish", async admin => {
-    const before = await readLiveSnapshot();
-    const snap = await saveLiveSnapshot(admin.name);
-    await audit(admin, "live.publish", "live website", { publishedAt: before.publishedAt }, { publishedAt: snap.publishedAt });
-    const ping = await pingLiveSite();
+    if (withDrafts === true) {
+      const [content, pricing] = await Promise.all([getContentForAdmin(), getPricingForAdmin()]);
+      if ((content.drafted.length && !can(admin, "content.edit")) || (pricing.drafted && !can(admin, "catalog.edit"))) {
+        throw forbidden("You can’t publish these drafts. Ask someone who can edit the website content and prices.");
+      }
+      if (content.drafted.length) await publishDrafts(admin, content.drafted);
+      if (pricing.drafted) await publishPriceDraft(admin);
+    }
+    const ping = await sendLive(admin);
     return {
       message: ping.ok
         ? "Sent to the live website. It shows the new version from the next page load."

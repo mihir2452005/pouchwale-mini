@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { requireAdminPage } from "@/server/auth";
+import { can, requireAdminPage } from "@/server/auth";
 import { CONTENT } from "@/content/registry";
 import { getContentForAdmin } from "@/server/site";
+import { currentPublished, liveDifferences, liveSiteUrl, readLiveSnapshot } from "@/server/live";
 import { PageHeader } from "@/components/admin/ui";
 import { DraftBadge, PreviewLink, PublishAll } from "@/components/admin/Staging";
 
 export const metadata: Metadata = { title: "Website content" };
 
 export default async function ContentIndex() {
-  await requireAdminPage("content.edit");
-  const { drafted } = await getContentForAdmin();
+  const admin = await requireAdminPage("content.edit");
+  const [{ drafted }, sent, now] = await Promise.all([getContentForAdmin(), readLiveSnapshot(), currentPublished()]);
+  // published here earlier, but not on the live website
+  const waiting = liveSiteUrl() ? liveDifferences(sent, now).sections.map(k => CONTENT[k as keyof typeof CONTENT]?.label ?? k) : [];
   return (
     <>
       <PageHeader eyebrow="Website" title="Website content"
@@ -20,6 +23,12 @@ export default async function ContentIndex() {
       {drafted.length > 0 && (
         <p role="status" className="stamp mb-6 !bg-yellow-tint p-4 text-[15px] font-semibold">
           {drafted.length} {drafted.length === 1 ? "section has" : "sections have"} unpublished changes: {drafted.map(k => CONTENT[k].label).join(", ")}. Visitors still see the live version.
+        </p>
+      )}
+      {waiting.length > 0 && (
+        <p role="status" className="stamp mb-6 !bg-pink-tint p-4 text-[15px] font-semibold">
+          Published here, but not on the live website yet: {waiting.join(", ")}.{" "}
+          {can(admin, "live.publish") && <Link href="/admin/live" className="link-line font-extrabold">Send to live website</Link>}
         </p>
       )}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
