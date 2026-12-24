@@ -32,7 +32,8 @@ export default function Configurator() {
   const STEPS = STEP_DEFAULTS.map((s, i) => stepNames[i] || s);
   const params = useSearchParams();
   const { add } = useCart();
-  const { quantities } = useRules();
+  const rules = useRules();
+  const { quantities } = rules;
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
@@ -230,27 +231,34 @@ export default function Configurator() {
               )}
               {step === 4 && (
                 <Step title={t.reviewTitle} sub={fill(t.reviewSub)} full>
-                  <div className="panel overflow-hidden">
-                  <dl className="grid grid-cols-3 gap-[2px] bg-ink">
+                  {/* the whole order as a list, one detail on each line, ending in the amount to pay */}
+                  <dl className="panel overflow-hidden bg-white">
                     {[
-                      [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
-                      [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
-                      [d.rowGusset, t.gusset],
-                      [d.rowQty, fill(variants > 1 ? d.qtyVariants : d.qtyValue, { qty: qty.toLocaleString("en-IN"), n: variants, total: piecesOf(line).toLocaleString("en-IN") })], [d.rowArtwork, variants > 1 ? fill(d.artDesigns, { n: variants }) : d.artLater],
-                      [d.rowSubtotal, quote ? inr(quote.subtotal) : "-"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "-"],
-                    ].map(([k, v], row) => (
-                      <div key={row} className="min-w-0 bg-white px-2 py-[min(8px,0.9svh)] sm:px-3">
-                        <dt className="meta text-[10px] font-extrabold uppercase leading-[1.3] tracking-[0.04em] sm:text-[11px]">{k}</dt><dd className="break-words text-[12px] font-bold leading-[1.3] sm:text-[14px]">{v}</dd>
-                      </div>
+                      [d.rowPouch, names.product(PRODUCTS[0].id).name, product.zipper ? d.withZipper : d.withoutZipper],
+                      [d.rowSize, names.size(config.size), fill(d.sizeInWords, dims)],
+                      [d.rowFinish, names.finish(config.finish).name, ""],
+                      [d.rowPrinting, d.printValue, d.printNote],
+                      [d.rowQty, fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") }), variants > 1 ? fill(d.qtySplit, { n: variants, qty: qty.toLocaleString("en-IN") }) : ""],
+                      [d.rowArtwork, d.artLater, variants > 1 ? d.artEach : ""],
+                    ].map(([label, value, note], row) => (
+                      <ReviewLine key={row} label={label} className={row ? "border-t-[1.5px] border-ink/10" : ""}>
+                        <span className="text-[14px] font-extrabold sm:text-[15px]">{value}</span>{note && ` ${note}`}
+                        {row === 4 && rules.tolerance > 0 && <span className="block text-[12px] text-fg2 sm:text-[13px]">{fill(t.variantQtyNote)}</span>}
+                      </ReviewLine>
                     ))}
-                    <div className="col-span-full flex items-baseline justify-between gap-4 bg-yellow px-4 py-[min(10px,1.2svh)]">
-                      <dt className="text-[16px] font-semibold">{d.rowTotal} <span className="meta text-[12px]">· {d.rowShipping} {quote ? (quote.shipping ? inr(quote.shipping) : d.free) : "-"}</span></dt>
-                      <dd className="h-display text-[clamp(22px,3.4svh,30px)] tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
+                    <ReviewLine label={d.rowPrice} className="border-t-2 border-ink">
+                      {quote ? (
+                        <span className="flex flex-wrap justify-between gap-x-4 tabular-nums">
+                          <span>{fill(d.priceSum, { subtotal: inr(quote.subtotal), gst: inr(quote.gst), rate: Math.round(quote.gstRate * 10000) / 100 })}</span>
+                          <span>{quote.shipping ? fill(d.priceShipping, { price: inr(quote.shipping) }) : d.priceFreeShipping}</span>
+                        </span>
+                      ) : "-"}
+                    </ReviewLine>
+                    <div className="flex items-center justify-between gap-4 border-t-2 border-ink bg-yellow px-3 py-[clamp(4px,calc(1.8svh-7px),12px)] sm:px-[18px]">
+                      <dt className="text-[16px] font-extrabold sm:text-[17px]">{d.toPay}</dt>
+                      <dd className="h-display text-[clamp(22px,3.4svh,30px)] leading-none tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
                     </div>
                   </dl>
-                  <QuantityNote className="!rounded-none !border-x-0 !border-b-0 bg-yellow-tint !px-4 !py-[min(8px,0.9svh)]" />
-                  </div>
-                  <p className="meta mt-[min(10px,1.2svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:700px)]:hidden">{fill(t.reviewNote)}</p>
                 </Step>
               )}
             </motion.div>
@@ -280,6 +288,16 @@ export default function Configurator() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One line of the review list: the label on the left, what the customer chose on the right. */
+function ReviewLine({ label, className = "", children }: { label: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`grid grid-cols-[68px_minmax(0,1fr)] items-baseline gap-2.5 px-3 py-[clamp(1px,calc(1.6svh-9px),7px)] sm:grid-cols-[86px_minmax(0,1fr)] sm:px-[18px] ${className}`}>
+      <dt className="text-[13px] font-semibold leading-[1.35] text-fg2 sm:text-[14px]">{label}</dt>
+      <dd className="min-w-0 break-words text-[13px] font-semibold leading-[1.35] sm:text-[14px]">{children}</dd>
     </div>
   );
 }
