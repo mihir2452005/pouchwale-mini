@@ -36,6 +36,9 @@ export async function register() {
   // hourly: close long-unpaid orders, drop old visit counts, rate-limit windows and sessions
   const { startHousekeeping } = await import("./server/housekeeping");
   startHousekeeping();
+  // every 5 minutes: does Razorpay answer and accept our keys? The team is emailed when it stops, and when it is back
+  const { startRazorpayCheck } = await import("./server/payment-alerts");
+  startRazorpayCheck();
 }
 
 /**

@@ -588,7 +588,7 @@ export async function saveTeamEmailSettings(data: unknown): Promise<Result> {
   });
 }
 
-/** The saved order or artwork email, with sample details, to the people who get that kind. */
+/** One of the saved emails, with sample details, to the people who get that kind. */
 export async function testTeamEmail(kind: unknown): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
     const k = z.enum(WORDED).parse(kind);
@@ -596,7 +596,7 @@ export async function testTeamEmail(kind: unknown): Promise<Result<{ message: st
     const cfg = await getEmailConfig({ requireEnabled: false, event: k });
     if (!cfg) throw badRequest(`Set up the sending mailbox in Payments, OTP & email, and tick “${TEAM_EVENT_LABEL[k]}” for someone first.`);
     const mail = fillWording((await getTeamEmails()).wording[k], samplesFor(k));
-    const r = await sendEmail(cfg, { subject: `Sample: ${mail.subject}`, text: `This is a sample of the ${TEAM_EMAILS[k].label.toLowerCase()}, not a real order.\n\n${mail.text}` });
+    const r = await sendEmail(cfg, { subject: `Sample: ${mail.subject}`, text: `This is a sample of the ${TEAM_EMAILS[k].label.replace(/^./, c => (k === "payments" ? c : c.toLowerCase()))}, not a real one.\n\n${mail.text}` });
     if (!r.ok) throw badRequest(`Not sent. ${r.message}`);
     return { message: `Sent to ${cfg.to.join(", ")}. Check the inbox (and spam).` };
   });

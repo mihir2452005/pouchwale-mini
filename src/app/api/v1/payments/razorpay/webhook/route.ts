@@ -3,6 +3,7 @@ import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, codeForRazorpayOrder, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
 import { announceKit, kitByRazorpayOrder, markKitPaid } from "@/server/kit-payment";
+import { alertPayment } from "@/server/payment-alerts";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
 import { adminLink, tellTeamOrder } from "@/server/team-mail";
@@ -10,11 +11,18 @@ import { notifyCustomer } from "@/server/whatsapp";
 import { mailOrderConfirmed } from "@/server/customer-mail";
 
 type PaymentEntity = { id?: string; order_id?: string; error_description?: string };
-type Event = { event?: string; payload?: { payment?: { entity?: PaymentEntity } } };
+type Event = {
+  event?: string;
+  payload?: {
+    payment?: { entity?: PaymentEntity };
+    refund?: { entity?: { id?: string; amount?: number } };
+    dispute?: { entity?: { id?: string; amount?: number; reason_code?: string; respond_by?: number } };
+  };
+};
 
 /**
  * POST /api/v1/payments/razorpay/webhook — set this URL in Razorpay → Account & Settings → Webhooks
- * (events: payment.authorized, payment.captured, order.paid, payment.failed). Every call must carry X-Razorpay-Signature, an HMAC of the
+ * (events: payment.authorized, payment.captured, order.paid, payment.failed, and for the team's emails refund.failed, payment.dispute.created). Every call must carry X-Razorpay-Signature, an HMAC of the
  * raw body with the Webhook Secret saved in Admin → Payments & OTP; anything else is refused.
  * Razorpay may send an event twice or out of order: marking paid only happens once, and a failure never undoes "paid".
  */
@@ -22,9 +30,12 @@ export const POST = route(async req => {
   await connection();
   const raw = await req.text(); // the signature is over these exact bytes: read before any parsing
   const cfg = await getPaymentConfig({ requireEnabled: false });
+  const signature = req.headers.get("x-razorpay-signature"); // calls without one are not from Razorpay: nobody is emailed
+  if (cfg?.enabled && !cfg.webhookSecret && signature) alertPayment("webhook", { reason: "No Webhook Secret is saved in the admin" });
   if (!cfg?.webhookSecret) return json({ error: { code: "not_configured", message: "Payments are not set up." } }, { status: 503 });
-  if (!webhookSignatureOk(cfg.webhookSecret, raw, req.headers.get("x-razorpay-signature"))) {
+  if (!webhookSignatureOk(cfg.webhookSecret, raw, signature)) {
     log("warn", "razorpay webhook: bad signature");
+    if (cfg.enabled && signature) alertPayment("webhook", { reason: "A message arrived with a signature that does not match our Webhook Secret" });
     return json({ error: { code: "bad_signature", message: "Signature check failed." } }, { status: 400 });
   }
 
@@ -67,6 +78,13 @@ export const POST = route(async req => {
       }
     } else if (evt.event === "payment.failed") {
       await markOrderFailed(p.order_id, p.id, p.error_description ?? "");
+      alertPayment("failed", { razorpayOrderId: p.order_id, paymentId: p.id, reason: p.error_description });
+    } else if (evt.event === "refund.failed") {
+      alertPayment("refund", { razorpayOrderId: p.order_id, paymentId: p.id, amount: evt.payload?.refund?.entity?.amount, reason: `Refund ${evt.payload?.refund?.entity?.id ?? ""} did not go through` });
+    } else if (evt.event === "payment.dispute.created") {
+      const d = evt.payload?.dispute?.entity;
+      const by = d?.respond_by ? `, answer by ${new Date(d.respond_by * 1000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" })}` : "";
+      alertPayment("dispute", { razorpayOrderId: p.order_id, paymentId: p.id, amount: d?.amount, reason: `${(d?.reason_code ?? "No reason given").replaceAll("_", " ")}${by}` });
     }
   }
   return json({ ok: true }); // answer fast (Razorpay retries anything that isn't 2xx within 5 seconds)

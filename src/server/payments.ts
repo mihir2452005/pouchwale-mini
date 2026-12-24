@@ -4,6 +4,7 @@ import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { log } from "./errors";
 import { AUTO_CANCEL_NOTE } from "./housekeeping";
+import { alertPayment, problemOf } from "./payment-alerts";
 
 /**
  * Razorpay Standard Checkout.
@@ -21,16 +22,23 @@ function safeEqualHex(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/** Null when Razorpay did not make it (the team is emailed why). */
 export async function createRazorpayOrder(cfg: { keyId: string; keySecret: string }, o: { amountPaise: number; receipt: string; notes: Record<string, string> }) {
   const res = await fetch(`${API}/orders`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}` },
     body: JSON.stringify({ amount: o.amountPaise, currency: "INR", receipt: o.receipt.slice(0, 40), notes: o.notes }),
     signal: AbortSignal.timeout(15_000),
+  }).catch(err => {
+    log("error", "razorpay order create: no answer", { err: String(err) });
+    alertPayment("connection", { code: o.receipt, reason: `No answer from Razorpay (${String((err as Error).message ?? err)})` });
+    return null;
   });
+  if (!res) return null;
   const body = await res.json().catch(() => null) as { id?: string; error?: { description?: string } } | null;
   if (!res.ok || !body?.id?.startsWith("order_")) {
     log("error", "razorpay order create failed", { httpStatus: res.status, message: body?.error?.description });
+    alertPayment(problemOf(res.status), { code: o.receipt, reason: body?.error?.description ?? `Razorpay answered ${res.status}` });
     return null;
   }
   return body.id;
@@ -47,12 +55,14 @@ export async function createRazorpayOrder(cfg: { keyId: string; keySecret: strin
 export async function capturedPayment(cfg: { keyId: string; keySecret: string }, paymentId: string, razorpayOrderId: string, amountPaise: number) {
   const auth = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
   type P = { id?: string; order_id?: string; amount?: number; currency?: string; status?: string };
+  const unknown = (reason: string) => { alertPayment("unconfirmed", { razorpayOrderId, paymentId, reason }); return "unknown" as const; };
   try {
     const res = await fetch(`${API}/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) { log("warn", "razorpay payment fetch failed", { httpStatus: res.status, paymentId }); return "unknown" as const; }
+    if (!res.ok) { log("warn", "razorpay payment fetch failed", { httpStatus: res.status, paymentId }); return unknown(`Razorpay answered ${res.status} when asked about the payment`); }
     let p = await res.json() as P;
     if (p.order_id !== razorpayOrderId || p.amount !== amountPaise || p.currency !== "INR") {
       log("error", "razorpay payment does not match the order", { paymentId, razorpayOrderId });
+      alertPayment("mismatch", { razorpayOrderId, paymentId, reason: `Razorpay says ${((p.amount ?? 0) / 100).toLocaleString("en-IN")} ${p.currency ?? ""}, the order is ${(amountPaise / 100).toLocaleString("en-IN")} INR` });
       return "mismatch" as const;
     }
     if (p.status === "authorized") {
@@ -67,11 +77,20 @@ export async function capturedPayment(cfg: { keyId: string; keySecret: string },
         if (again.ok) p = await again.json() as P;
       }
     }
-    return p.status === "captured" ? "captured" as const : "unknown" as const;
+    return p.status === "captured" ? "captured" as const : unknown(`The payment is "${p.status}" at Razorpay, not captured`);
   } catch (err) {
     log("warn", "razorpay payment check failed", { paymentId, err: String(err) });
-    return "unknown" as const;
+    return unknown(`No answer from Razorpay (${String((err as Error).message ?? err)})`);
   }
+}
+
+/** Why a payment failed, in Razorpay's words. Null when it did not fail, is not for this Razorpay order, or Razorpay doesn't answer. */
+export async function failedReason(cfg: { keyId: string; keySecret: string }, paymentId: string, razorpayOrderId: string) {
+  const res = await fetch(`${API}/payments/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}` }, signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  const p = res?.ok ? await res.json().catch(() => null) as { order_id?: string; status?: string; error_description?: string } | null : null;
+  return p?.status === "failed" && p.order_id === razorpayOrderId ? p.error_description ?? "" : null;
 }
 
 /** Checkout reply: HMAC-SHA256(our Razorpay order id + "|" + payment id) with the Key Secret. */
@@ -88,7 +107,7 @@ export function webhookSignatureOk(webhookSecret: string, rawBody: string, signa
 
 /** Marks the order paid (once). Returns the order if this call changed it, null if it was already paid or unknown. */
 export async function markOrderPaid(razorpayOrderId: string, paymentId: string, via: "checkout" | "webhook") {
-  return getDb().transaction(async tx => {
+  const paid = await getDb().transaction(async tx => {
     const [order] = await tx.update(schema.orders)
       .set({ paymentStatus: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() })
       .where(and(eq(schema.orders.razorpayOrderId, razorpayOrderId), ne(schema.orders.paymentStatus, "paid")))
@@ -112,6 +131,8 @@ export async function markOrderPaid(razorpayOrderId: string, paymentId: string, 
     await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: paidNote });
     return order;
   });
+  if (paid?.status === "cancelled") alertPayment("late", { razorpayOrderId, paymentId, reason: "The order was cancelled by the team" });
+  return paid;
 }
 
 /** The order a Razorpay order id belongs to, if it is ours and not paid yet: what a payment.authorized webhook captures. */

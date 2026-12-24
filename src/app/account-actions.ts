@@ -12,6 +12,7 @@ import { sha256 } from "@/server/crypto";
 import { hasDatabase, getDb, schema } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { getPaymentConfig } from "@/server/integrations";
+import { alertPayment } from "@/server/payment-alerts";
 import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
@@ -110,6 +111,7 @@ async function confirmExtraPaymentHere(input: unknown) {
     if (!found || !pay || found.request.razorpayOrderId !== v.razorpay_order_id
       || !checkoutSignatureOk(pay.keySecret, v.razorpay_order_id, v.razorpay_payment_id, v.razorpay_signature)) {
       log("warn", "extra payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
+      if (pay && found?.request.razorpayOrderId === v.razorpay_order_id) alertPayment("rejected", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id });
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
     if (found.request.status !== "paid") {
@@ -123,6 +125,7 @@ async function confirmExtraPaymentHere(input: unknown) {
     return { ok: true as const };
   } catch (err) {
     log("error", "confirmExtraPayment failed", { err: String(err), code: v.code });
+    alertPayment("unconfirmed", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id, reason: "Our site had a problem while checking the payment" });
     return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
   }
 }

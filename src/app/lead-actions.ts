@@ -13,6 +13,7 @@ import { AppError, log } from "@/server/errors";
 import { message, visitorMessage, type MessageKey } from "@/server/messages";
 import { announceKit, findKitForPayment, findSameKit, markKitPaid, setKitRazorpayOrder } from "@/server/kit-payment";
 import { getPaymentConfig } from "@/server/integrations";
+import { alertPayment } from "@/server/payment-alerts";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { pricingForOrder } from "@/server/site";
 import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
@@ -103,6 +104,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     const pay = fee ? await getPaymentConfig() : null;
     if (fee && !pay && !demoOrdersAllowed()) {
       log("error", "sample kit refused: its shipping can't be paid while payments are switched off (Admin → Payments & OTP)");
+      alertPayment("off");
       const text = await message("leadFailed");
       return { status: "error", errors: { form: [text] } };
     }
@@ -164,6 +166,7 @@ async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
     if (!pay || !kit?.razorpayOrderId || !kit.amount || kit.razorpayOrderId !== v.razorpay_order_id
       || !checkoutSignatureOk(pay.keySecret, kit.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
       log("warn", "sample kit payment confirmation rejected", { ref: v.ref, paymentId: v.razorpay_payment_id });
+      if (pay && kit?.razorpayOrderId === v.razorpay_order_id) alertPayment("rejected", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id });
       return { ok: false, error: await message("payRejected", { id: v.ref }) };
     }
     const money = kit.paymentStatus === "paid" ? "captured" : await capturedPayment(pay, v.razorpay_payment_id, kit.razorpayOrderId, kit.amount);
@@ -178,6 +181,7 @@ async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
     return { ok: true, paid: kit.amount };
   } catch (err) {
     log("error", "confirmKitPayment failed", { err: String(err), ref: v.ref });
+    alertPayment("unconfirmed", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id, reason: "Our site had a problem while checking the payment" });
     // Razorpay took the money; the webhook finishes it
     return { ok: false, error: await message("payUpdateFailed", { id: v.ref }), paidPending: true };
   }

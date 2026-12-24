@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG } from "@/lib/catalog";
 import { createOrder, findOrderForPayment, findRecentSameOrder, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
+import { alertPayment } from "@/server/payment-alerts";
 import { clientInfo } from "@/server/auth";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
@@ -124,6 +125,7 @@ async function placeOrderHere(input: unknown) {
       // payments switched off: an unpaid demo order, only where demo orders are allowed (never on the live shop)
       if (!demoOrdersAllowed()) {
         log("error", "placeOrder: payments are switched off on the live shop; order refused (switch them on, or set ALLOW_DEMO_ORDERS=true)");
+        alertPayment("off");
         return { ok: false as const, error: await message("orderFailed") };
       }
       if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
@@ -176,6 +178,7 @@ async function confirmPaymentHere(input: unknown) {
     if (!pay || !order?.razorpayOrderId || order.razorpayOrderId !== v.razorpay_order_id
       || !checkoutSignatureOk(pay.keySecret, order.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
       log("warn", "payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
+      if (pay && order?.razorpayOrderId === v.razorpay_order_id) alertPayment("rejected", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id });
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
     // the signature proves an authorized payment; Razorpay itself must say it is ours, the right amount, and captured
@@ -198,6 +201,7 @@ async function confirmPaymentHere(input: unknown) {
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code, order.mobile) };
   } catch (err) {
     log("error", "confirmPayment failed", { err: String(err), code: v.code });
+    alertPayment("unconfirmed", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id, reason: "Our site had a problem while checking the payment" });
     // Razorpay took the money; only our update failed (the webhook finishes it): the browser treats the order as placed
     return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }), paidPending: true as const };
   }

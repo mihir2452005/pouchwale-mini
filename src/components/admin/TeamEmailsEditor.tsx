@@ -15,6 +15,7 @@ type View = { people: TeamPerson[]; wording: Record<Worded, Wording>; enabled: b
 const ADD: { label: string; person: TeamPerson }[] = [
   { label: "Add a designer", person: { name: "Designer", email: "", gets: ["orders", "artwork"] } },
   { label: "Add sales", person: { name: "Sales team", email: "", gets: ["orders", "sampleKit", "callback"] } },
+  { label: "Add accounts", person: { name: "Accounts", email: "", gets: ["orders", "payments"] } },
   { label: "Add someone else", person: { name: "", email: "", gets: ["orders"] } },
 ];
 
@@ -125,7 +126,7 @@ function WordingCard({ kind, w, set, canTest, to }: { kind: Worded; w: Wording; 
           <button type="button" className="link-line justify-self-start font-bold" onClick={() => set(original)}>Put back the original wording</button>
         </div>
         <div className="grid min-w-0 content-start gap-1">
-          <span className="field-label">How it looks (sample order)</span>
+          <span className="field-label">How it looks (sample details)</span>
           <div className="rounded-xl border-2 border-ink bg-blue-tint p-4 text-[15px] [overflow-wrap:anywhere]">
             <p className="border-b-2 border-ink pb-2 font-bold">{shown.subject}</p>
             <p className="mt-3 whitespace-pre-wrap">{shown.text}</p>

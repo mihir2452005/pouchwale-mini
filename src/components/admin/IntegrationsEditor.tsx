@@ -149,9 +149,10 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             <div className="grid gap-1">
               <span className="field-label">Webhook URL to add in Razorpay</span>
               <code className="field select-all break-all !text-[13px]">{webhookUrl}</code>
-              <span className="meta">Account &amp; Settings → Webhooks → Add New Webhook. Events: payment.authorized, payment.captured, payment.failed, order.paid. Must be your public https address (not localhost).</span>
+              <span className="meta">Account &amp; Settings → Webhooks → Add New Webhook. Events: payment.authorized, payment.captured, payment.failed, order.paid, refund.failed, payment.dispute.created. Must be your public https address (not localhost).</span>
             </div>
           </div>
+          <p className="meta">Failed payments and Razorpay problems are emailed to the people you tick in <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>.</p>
         </section>
 
         <section className="stamp grid gap-4 p-5 md:p-6">

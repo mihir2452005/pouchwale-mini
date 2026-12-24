@@ -8,6 +8,7 @@ import { openToken, signToken } from "./secrets";
 import { bridgeContext } from "./bridge";
 import { clientInfo } from "./auth";
 import { getPaymentConfig } from "./integrations";
+import { alertPayment } from "./payment-alerts";
 import { demoLoginAllowed, shopOtpConfig } from "./otp";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
 import { artworkStates, type ArtworkState } from "./artwork";
@@ -157,7 +158,8 @@ export async function findRequestForCustomer(code: string, mobile: string) {
 
 /** Marks a request paid (once), with a note in the order's history. Returns it if this call changed it. */
 export async function markRequestPaid(razorpayOrderId: string, paymentId: string, via: "checkout" | "webhook") {
-  return getDb().transaction(async tx => {
+  let withdrawn = false;
+  const paid = await getDb().transaction(async tx => {
     const r = schema.paymentRequests;
     const [req] = await tx.update(r).set({ status: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() })
       .where(and(eq(r.razorpayOrderId, razorpayOrderId), eq(r.status, "open"))).returning();
@@ -166,6 +168,7 @@ export async function markRequestPaid(razorpayOrderId: string, paymentId: string
       const [late] = await tx.update(r).set({ status: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() })
         .where(and(eq(r.razorpayOrderId, razorpayOrderId), sql`${r.status} not in ('open', 'paid')`)).returning();
       if (!late) return null;
+      withdrawn = true;
       const [o] = await tx.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, late.orderId));
       await tx.insert(schema.orderEvents).values({
         orderId: late.orderId, status: o?.status ?? "placed",
@@ -180,6 +183,8 @@ export async function markRequestPaid(razorpayOrderId: string, paymentId: string
     });
     return req;
   });
+  if (withdrawn) alertPayment("late", { razorpayOrderId, paymentId, reason: "The extra payment had been withdrawn" });
+  return paid;
 }
 
 /** Everything the Your orders page needs: the sign-in box, or the signed-in customer's orders. */

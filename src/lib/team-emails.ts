@@ -3,14 +3,14 @@
  * writes them in plain words with details in curly braces, e.g. "New order {order}". Shared by the screen and the server.
  */
 
-export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback"] as const;
+export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
-export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back" };
+export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem" };
 
 export type TeamPerson = { name: string; email: string; gets: TeamEvent[] };
 
 /** The emails whose wording can be changed. */
-export const WORDED = ["orders", "artwork"] as const;
+export const WORDED = ["orders", "artwork", "payments"] as const;
 export type Worded = (typeof WORDED)[number];
 export type Wording = { subject: string; text: string };
 
@@ -48,6 +48,27 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
     wording: {
       subject: "{update}: {order} ({name})",
       text: "{name} ({mobile}) sent {artwork} for order {order}:\n\n{files}\n\nDesigns ordered:\n{designs}\n\nCheck it and approve it here: {link}",
+    },
+  },
+  payments: {
+    label: "Razorpay problem email",
+    when: "Sent when a payment fails or can't be confirmed, when Razorpay can't be reached or refuses the keys, and for a failed refund or a dispute.",
+    details: {
+      problem: { label: "What the problem is", sample: "Payment failed" },
+      reason: { label: "Reason", sample: "Payment was declined by the customer's bank." },
+      todo: { label: "What to do", sample: "The customer can try again from the same page. If they don't, call them and offer help." },
+      what: { label: "What was being paid", sample: "Order PWM-123456" },
+      order: { label: "Order number", sample: "PWM-123456" },
+      name: { label: "Customer name", sample: "Test Customer" },
+      mobile: { label: "Customer mobile", sample: "9000000000" },
+      amount: { label: "Amount", sample: "₹6,844" },
+      payment: { label: "Razorpay payment id", sample: "pay_SAMPLE00000000" },
+      time: { label: "Time", sample: "24 Dec 2026, 1:15 pm" },
+      link: { label: "Link to open it", sample: "https://example.com/admin/orders/PWM-123456" },
+    },
+    wording: {
+      subject: "Payment alert: {problem} {order}",
+      text: "{problem}\n\nReason: {reason}\nWhat to do: {todo}\n\nFor: {what}\nCustomer: {name}\nMobile: {mobile}\nAmount: {amount}\nRazorpay payment: {payment}\nTime: {time}\n\nOpen it in admin: {link}",
     },
   },
 };

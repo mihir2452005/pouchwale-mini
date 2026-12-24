@@ -1,9 +1,11 @@
 "use client";
 
+import { reportPayTrouble } from "@/app/payment-actions";
+
 /** Razorpay Standard Checkout in the browser: loads checkout.js once, then opens it for an order our server made. */
 
 export type RazorpaySuccess = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
-type Instance = { open(): void; on(event: "payment.failed", cb: (r: { error?: { description?: string } }) => void): void };
+type Instance = { open(): void; on(event: "payment.failed", cb: (r: { error?: { description?: string; metadata?: { payment_id?: string } } }) => void): void };
 type Ctor = new (options: Record<string, unknown>) => Instance;
 
 const SRC = "https://checkout.razorpay.com/v1/checkout.js";
@@ -31,7 +33,9 @@ export async function payWithRazorpay(o: {
   /** words for the window, from Admin → Website content → Checkout */
   shopName: string; description: string; failedReason: string;
 }): Promise<{ paid: RazorpaySuccess } | { closed: true } | { failed: string }> {
-  const Razorpay = await loadCheckout();
+  // the team hears about it too (Admin → Team emails); the customer never waits for that
+  const report = (paymentId?: string) => void reportPayTrouble({ razorpayOrderId: o.orderId, paymentId }).catch(() => {});
+  const Razorpay = await loadCheckout().catch(err => { report(); throw err; });
   return new Promise(resolve => {
     let failed: string | null = null;
     const rzp = new Razorpay({
@@ -45,7 +49,10 @@ export async function payWithRazorpay(o: {
       modal: { ondismiss: () => resolve(failed ? { failed } : { closed: true }), confirm_close: true },
     });
     // Razorpay keeps the window open after a failure so the customer can retry; remember why for when they close it
-    rzp.on("payment.failed", r => { failed = r.error?.description ?? o.failedReason; });
+    rzp.on("payment.failed", r => {
+      failed = r.error?.description ?? o.failedReason;
+      if (r.error?.metadata?.payment_id) report(r.error.metadata.payment_id);
+    });
     rzp.open();
   });
 }

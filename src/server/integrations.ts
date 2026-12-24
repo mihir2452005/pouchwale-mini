@@ -51,7 +51,7 @@ type Stored = {
   };
 };
 
-export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "customerOrder", "customerKit"] as const;
+export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "payments", "customerOrder", "customerKit"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
 /** The team emails in the log on the order (`customer_messages.channel`). */
 export const TEAM_CHANNEL = "team";
@@ -67,7 +67,7 @@ const EMPTY: Stored = {
     msg91: { widgetId: "", authKey: null },
   },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, customerOrder: true, customerKit: true }, routes: {} },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, customerOrder: true, customerKit: true }, routes: {} },
 };
 
 /**
@@ -297,7 +297,7 @@ export const TeamEmailsInput = z.object({
     email: z.string().trim().toLowerCase().max(200).refine(v => EMAIL_RE.test(v), "Enter a full email address for each person, e.g. name@pouchwale.com."),
     gets: z.array(z.enum(TEAM_EVENTS)).max(TEAM_EVENTS.length),
   })).max(20, "Add at most 20 people."),
-  wording: z.object({ orders: WordingInput, artwork: WordingInput }),
+  wording: z.object({ orders: WordingInput, artwork: WordingInput, payments: WordingInput }),
 });
 
 export async function saveTeamEmails(input: z.infer<typeof TeamEmailsInput>, adminId: string) {
@@ -346,7 +346,7 @@ export async function getOtpConfig({ requireEnabled = true } = {}) {
 export async function getPaymentConfig({ requireEnabled = true } = {}) {
   const { payments: p } = await readStored();
   if ((requireEnabled && !p.enabled) || !p.keyId || !p.keySecret) return null;
-  return { keyId: p.keyId, keySecret: decryptSecret(p.keySecret), webhookSecret: p.webhookSecret ? decryptSecret(p.webhookSecret) : null };
+  return { enabled: p.enabled, keyId: p.keyId, keySecret: decryptSecret(p.keySecret), webhookSecret: p.webhookSecret ? decryptSecret(p.webhookSecret) : null };
 }
 
 /** The bare address in "Pouchwale Mini <orders@pouchwale.com>" (or the value itself when it is just an address). */
