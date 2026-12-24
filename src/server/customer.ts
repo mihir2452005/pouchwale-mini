@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { openToken, signToken } from "./secrets";
 import { bridgeContext } from "./bridge";
@@ -106,11 +106,25 @@ export type CustomerOrder = {
   artwork: ArtworkState;
 };
 
-/** Every order placed with this mobile, newest first, with tracking and any extra payments asked for. */
+/**
+ * The orders a customer sees in Your orders. Left out: cancelled orders, and checkouts that were started but never paid
+ * (the same ones housekeeping closes after 48 hours). An unpaid order stays when the team sent a payment request on it,
+ * so the customer can pay it. Everything stays in Admin → Orders.
+ */
+const shownToCustomer = () => {
+  const o = schema.orders, r = schema.paymentRequests;
+  return and(ne(o.status, "cancelled"), or(
+    ne(o.status, "placed"),
+    notInArray(o.paymentStatus, ["pending", "failed"]),
+    exists(getDb().select({ id: r.id }).from(r).where(and(eq(r.orderId, o.id), inArray(r.status, ["open", "paid"])))),
+  ));
+};
+
+/** The customer's real orders with this mobile (see shownToCustomer), newest first, with tracking and any extra payments asked for. */
 export async function getCustomerOrders(mobile: string): Promise<{ name: string | null; orders: CustomerOrder[] }> {
   const db = getDb();
   const o = schema.orders;
-  const rows = await db.select().from(o).where(eq(o.mobile, mobile)).orderBy(desc(o.placedAt)).limit(200);
+  const rows = await db.select().from(o).where(and(eq(o.mobile, mobile), shownToCustomer())).orderBy(desc(o.placedAt)).limit(200);
   if (!rows.length) {
     const [c] = await db.select({ name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.mobile, mobile)).limit(1);
     return { name: c?.name ?? null, orders: [] };
