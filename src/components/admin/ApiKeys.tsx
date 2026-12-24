@@ -27,7 +27,7 @@ export function NewKey({ scopes }: { scopes: Record<string, string> }) {
       <Notice />
       {key && (
         <div role="status" className="rounded-xl border-2 border-ink bg-yellow p-4">
-          <p className="font-extrabold">Copy this key now — it is shown only once.</p>
+          <p className="font-extrabold">Copy this key now - it is shown only once.</p>
           <p className="meta">Send it as a header: <code>Authorization: Bearer {key.slice(0, 10)}…</code></p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <code className="break-all rounded-lg border-2 border-ink bg-white px-3 py-1.5 text-[14px] font-bold">{key}</code>

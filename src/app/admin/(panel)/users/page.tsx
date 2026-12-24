@@ -13,7 +13,7 @@ export default async function UsersPage() {
   return (
     <>
       <PageHeader eyebrow="Team" title="Admins & roles"
-        intro="A role is a set of permissions. Give each admin a role; superadmins can do everything. Changes apply on the admin’s next click — no redeploy needed." />
+        intro="A role is a set of permissions. Give each admin a role; superadmins can do everything. Changes apply on the admin’s next click - no redeploy needed." />
 
       <h2 className="pw-h3 mb-4">Admins</h2>
       <Card className="mb-6"><h3 className="pw-h4 mb-4">Add an admin</h3><AddAdmin roles={roles} canMakeSuper={admin.isSuperadmin} /></Card>

@@ -100,7 +100,7 @@ export function Pager({ total, limit, offset, base }: { total: number; limit: nu
 }
 
 export const fmtDateTime = (d: Date | string | null | undefined) =>
-  d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+  d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-";
 
 /** Reads a page's searchParams into plain strings. */
 export async function readParams(sp: Promise<Record<string, string | string[] | undefined>>) {
