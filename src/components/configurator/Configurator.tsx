@@ -105,7 +105,7 @@ export default function Configurator() {
               key={config.finish}
               initial={{ clipPath: "circle(0% at 50% 50%)" }} animate={{ clipPath: "circle(75% at 50% 50%)" }}
               transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
-              className={`pw-blob absolute left-1/2 top-1/2 aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink ${config.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}
+              className="pw-blob absolute left-1/2 top-1/2 aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-pink"
             />
             <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="relative h-full" />
             <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">
@@ -234,15 +234,15 @@ export default function Configurator() {
                       [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
                       [d.rowGusset, t.gusset],
                       [d.rowQty, fill(variants > 1 ? d.qtyVariants : d.qtyValue, { qty: qty.toLocaleString("en-IN"), n: variants, total: piecesOf(line).toLocaleString("en-IN") })], [d.rowArtwork, variants > 1 ? fill(d.artDesigns, { n: variants }) : d.artLater],
-                      [d.rowSubtotal, quote ? inr(quote.subtotal) : "—"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "—"],
+                      [d.rowSubtotal, quote ? inr(quote.subtotal) : "-"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "-"],
                     ].map(([k, v], row) => (
                       <div key={row} className="min-w-0 bg-white px-2 py-[min(8px,0.9svh)] sm:px-3">
                         <dt className="meta text-[10px] font-extrabold uppercase leading-[1.3] tracking-[0.04em] sm:text-[11px]">{k}</dt><dd className="break-words text-[12px] font-bold leading-[1.3] sm:text-[14px]">{v}</dd>
                       </div>
                     ))}
                     <div className="col-span-full flex items-baseline justify-between gap-4 bg-yellow px-4 py-[min(10px,1.2svh)]">
-                      <dt className="text-[16px] font-semibold">{d.rowTotal} <span className="meta text-[12px]">· {d.rowShipping} {quote ? (quote.shipping ? inr(quote.shipping) : d.free) : "—"}</span></dt>
-                      <dd className="h-display text-[clamp(22px,3.4svh,30px)] tabular-nums">{quote ? inr(quote.total) : "—"}</dd>
+                      <dt className="text-[16px] font-semibold">{d.rowTotal} <span className="meta text-[12px]">· {d.rowShipping} {quote ? (quote.shipping ? inr(quote.shipping) : d.free) : "-"}</span></dt>
+                      <dd className="h-display text-[clamp(22px,3.4svh,30px)] tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
                     </div>
                   </dl>
                   <p className="meta mt-[min(10px,1.2svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:700px)]:hidden">{fill(t.reviewNote)}</p>

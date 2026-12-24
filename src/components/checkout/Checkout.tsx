@@ -314,7 +314,7 @@ export default function Checkout() {
             <ul className="mt-4 divide-y-2 divide-ink">
               {items.map(i => <li key={i.key} className="py-3 text-[16px] font-bold">{describe(i)}</li>)}
               {items.length > 0 && <li className="flex items-baseline justify-between gap-4 py-3"><span className="text-[14px] font-bold text-fg2">{t.summaryTotal}</span>
-                <span className="h-display text-[24px] tabular-nums">{total !== null ? inr(total) : "—"}</span></li>}
+                <span className="h-display text-[24px] tabular-nums">{total !== null ? inr(total) : "-"}</span></li>}
               {!items.length && <li className="py-3 text-[16px] font-semibold">{t.nothingYet} <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">{t.designAbove}</button></li>}
             </ul>
             <button className="btn btn-pink btn-pop mt-6 w-full" disabled={!canPay || pending} onClick={pay}>

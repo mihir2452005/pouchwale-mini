@@ -25,11 +25,19 @@ export function fieldSchema(f: Field): z.ZodType {
 
 export const isContentKey = (k: string): k is ContentKey => Object.hasOwn(CONTENT, k);
 
+/** The shop's wording uses the short dash "-" only: a long one (\u2014), typed or pasted in Admin or saved earlier, becomes short. */
+export function shortDashes<T>(v: T): T {
+  if (typeof v === "string") return v.replace(/(?<=\S)\u2014(?=\S)/g, " - ").replace(/\u2014/g, "-") as T;
+  if (Array.isArray(v)) return v.map(shortDashes) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shortDashes(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
   const shape = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, fieldSchema(f)]));
-  return z.object(shape).partial().parse(input) as Record<string, unknown>;
+  return z.object(shape).partial().parse(shortDashes(input)) as Record<string, unknown>;
 }
 
 /** Defaults overlaid with whatever stored overrides still match their field (a bad or old value falls back to the default). */
@@ -40,7 +48,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = v;
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = shortDashes(v);
     }
   }
   return out as unknown as Content;

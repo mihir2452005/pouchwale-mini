@@ -131,7 +131,7 @@ export default function CartDrawer() {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-baseline justify-between gap-3">
                                 <p className="text-[15px] font-extrabold uppercase leading-tight tracking-[0.02em]">{productOf(it.product).name}</p>
-                                <p className="shrink-0 text-[15px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : quote ? <span className="text-[13px] font-bold text-pink-shade">{t.lineGone}</span> : "—"}</p>
+                                <p className="shrink-0 text-[15px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : quote ? <span className="text-[13px] font-bold text-pink-shade">{t.lineGone}</span> : "-"}</p>
                               </div>
                               <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
                               {variantsOf(it) > 1 && <p className="text-[13px] font-extrabold tabular-nums">{fill(t.linePieces, { total: piecesOf(it).toLocaleString("en-IN") })}</p>}
@@ -157,9 +157,9 @@ export default function CartDrawer() {
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
                   {/* subtotal, GST and shipping side by side, so the total and Checkout always fit */}
                   <dl className="grid grid-cols-3 gap-3 text-[14px]">
-                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "—"}</dd></div>
-                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "—"}</dd></div>
-                    <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "—"}</dd></div>
+                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
+                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "-"}</dd></div>
+                    <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "-"}</dd></div>
                   </dl>
                   <div className="mt-[min(14px,1.6svh)] flex items-baseline justify-between gap-3 border-t-2 border-ink pt-[min(12px,1.4svh)]">
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}
