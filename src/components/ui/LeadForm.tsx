@@ -35,12 +35,14 @@ export type LeadField = {
  * Enquiry form: validated by the submitLead Server Function, errors shown under each field,
  * focus moves to the first problem, and a colour-block thank-you wipes in on success.
  */
-export default function LeadForm({ kind, fields, submit, done, note, compact }: {
+export default function LeadForm({ kind, fields, submit, done, note, fee, compact }: {
   kind: LeadKind;
   fields: LeadField[];
   submit: string;
   done: { title: string; body: string; note?: string };
   note?: string;
+  /** what sending the form costs: always shown under the button, before and after the number is verified */
+  fee?: { label: string; text: string };
   /** tighter spacing and a shorter address box, for a form that has to fit inside one slide */
   compact?: boolean;
 }) {
@@ -221,6 +223,7 @@ export default function LeadForm({ kind, fields, submit, done, note, compact }: 
         </button>
         {blocked ? <p className="meta">{fm.verifyToSend}</p> : note && <p className="meta">{note}</p>}
       </div>
+      {fee && <p className={`text-[15px] font-semibold leading-[1.4] ${compact ? "col-span-2" : "sm:col-span-2"}`}><b className="font-extrabold">{fee.label}</b> {fee.text}</p>}
       {/* a problem that is not about one field (the site could not be reached, try again); shown here only when no field shows it */}
       {errors.form?.[0] && Object.keys(errors).every(k => k === "form") && (
         <p role="alert" className={`flex items-start gap-2 rounded-xl border-2 border-ink bg-yellow-tint p-3 text-[15px] font-bold ${compact ? "col-span-2" : "sm:col-span-2"}`}>

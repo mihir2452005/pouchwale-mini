@@ -66,7 +66,7 @@ export default async function SampleKit() {
               <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden">{fill(paid ? t.formNotePaid : t.formNote)}</p>
             </div>
             <div data-scroll-box className="min-h-0 overflow-y-auto px-5 pb-[min(22px,2.4svh)] pt-[min(16px,1.8svh)] sm:px-6 lg:px-7">
-              <LeadForm kind="sampleKit" fields={FIELDS} submit={fill(paid ? t.submitPaid : t.submit)} note={paid ? fill(t.payNote) : undefined} compact
+              <LeadForm kind="sampleKit" fields={FIELDS} submit={fill(paid ? t.submitPaid : t.submit)} fee={paid ? { label: t.feeLabel, text: fill(t.feeNote) } : undefined} compact
                 done={{ title: fill(t.doneTitle), body: fill(t.doneBody), note: fill(t.doneNote) }} />
             </div>
           </div>
