@@ -10,7 +10,7 @@ export default async function PreviewBanner() {
     <div role="region" aria-label="Preview"
       className="fixed bottom-4 left-1/2 z-[200] flex w-[min(94vw,640px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-2xl border-2 border-ink bg-ink px-4 py-3 text-white shadow-[4px_4px_0_0_var(--color-pink)]">
       <p className="flex items-center gap-2 text-[14px] font-extrabold uppercase tracking-[0.04em]">
-        <Eye size={18} strokeWidth={2.6} aria-hidden className="text-yellow" /> Preview — not live yet
+        <Eye size={18} strokeWidth={2.6} aria-hidden className="text-yellow" /> Preview - not live yet
       </p>
       <span className="text-[14px] font-semibold text-white/80">Only you see unpublished changes.</span>
       <span className="flex gap-2">
