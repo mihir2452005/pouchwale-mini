@@ -84,7 +84,7 @@ function Actor({ name, calm }: { name: string; calm: boolean }) {
     if (!spec.hidden && !st.shown) {
       // entrance: rises into place while it turns to face the viewer
       st.shown = true;
-      if (!calm) { st.off.set(0, -1.6 * ts, 0); st.rotOff = -2.5; }
+      if (!calm) { st.off.set(0, -1.6 * ts, 0); st.rotOff = spec.rotY < 0 ? 2.5 : -2.5; } // spins in towards the side it rests on
     }
 
     const decay = Math.exp(-dt * 3.4);
@@ -132,7 +132,7 @@ export default function StageCanvas() {
     <div aria-hidden className="pointer-events-none absolute inset-0">
       <Canvas flat frameloop="never" dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }} camera={{ fov: FOV, position: [0, 0, CAM_Z], near: 1, far: 60 }}
         style={{ pointerEvents: "none" }}>
-        <Studio />
+        <Studio mirror />
         <Actors calm={calm} />
         <Driver />
       </Canvas>

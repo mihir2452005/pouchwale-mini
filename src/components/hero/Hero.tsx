@@ -103,7 +103,7 @@ export default function Hero() {
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div data-move="hero.blob" className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
-            <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.92} rotY={0.32} turn={0}
+            <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.92} rotY={-0.32} turn={0}
               label={fill(hero.previewLabel, { product: product.name })} className="absolute inset-0" />
             {/* the guarantee seal is the star of the slide: large, in front of the pouch's top-left corner; it grows with the screen height */}
             <div data-move="hero.seal" className="hero-seal absolute -left-[2%] -top-[4%] z-40 w-[46%] max-w-[min(200px,24svh)] sm:max-w-[min(280px,30svh)] min-[961px]:-left-[14%] min-[961px]:top-0 min-[961px]:w-[52%] min-[961px]:max-w-[min(330px,40svh)] lg:max-w-[min(360px,42svh)]">
