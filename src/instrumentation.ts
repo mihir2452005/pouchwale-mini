@@ -17,6 +17,8 @@ export async function register() {
       if (problem && process.env.NODE_ENV === "production") throw new Error(bridgeOff);
       if (problem) console.error(JSON.stringify({ level: "error", msg: bridgeOff }));
       console.log(JSON.stringify({ level: "info", msg: "live site mode: content from the replica", source: process.env.LIVE_SOURCE_URL }));
+      // in the background: the server starts answering at once
+      if (!problem) void import("./server/live").then(m => m.catchUpWithReplica());
       return;
     }
     // any other server without a database would silently lose orders: refuse to start

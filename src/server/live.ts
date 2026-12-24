@@ -10,7 +10,7 @@ import { log } from "./errors";
  * "Publish to live site": the replica (with the database and admin panel) decides what the live site shows.
  *
  *  Replica  (DATABASE_URL, LIVE_SITE_URL, BRIDGE_SECRET)
- *    Admin → Live site → "Publish to live site" copies the replica's PUBLISHED words, logo and prices into a
+ *    "Publish" (or "Send to live website") in Admin copies the replica's PUBLISHED words, logo and prices into a
  *    snapshot (settings "live_snapshot"), served at POST /api/v1/live-snapshot, then asks the live site to refresh.
  *  Live site  (no DATABASE_URL; LIVE_SOURCE_URL = the replica, BRIDGE_SECRET)
  *    Reads that snapshot instead of a database, keeps the last good copy, and refreshes it in the background.
@@ -68,12 +68,29 @@ export function liveDifferences(live: LiveSnapshot, now: Pick<LiveSnapshot, "con
   };
 }
 
-/** Saves the replica's published words, logo and prices as what the live site shows. */
-export async function saveLiveSnapshot(by: string): Promise<LiveSnapshot> {
-  const snap: LiveSnapshot = { ...(await currentPublished()), publishedAt: new Date().toISOString(), publishedBy: by };
-  await getDb().insert(schema.settings).values({ key: KEY, value: snap })
-    .onConflictDoUpdate({ target: schema.settings.key, set: { value: snap, updatedAt: new Date() } });
-  return snap;
+/** What to send: only these sections and/or the price list. Left out = everything published. */
+export type LivePart = { sections?: string[]; pricing?: boolean };
+
+/**
+ * Saves the replica's published words, logo and prices as what the live site shows. With `only`, the rest of the
+ * live site stays as it is, so publishing one section never puts prices live that nobody has sent yet.
+ */
+export async function saveLiveSnapshot(by: string, only?: LivePart): Promise<LiveSnapshot> {
+  return getDb().transaction(async tx => {
+    const s = schema.settings;
+    await tx.insert(s).values({ key: KEY, value: EMPTY_SNAPSHOT }).onConflictDoNothing();
+    // locked, so two people publishing at the same moment both end up on the live site
+    const [row] = await tx.select({ value: s.value }).from(s).where(eq(s.key, KEY)).for("update");
+    const live = { ...EMPTY_SNAPSHOT, ...(row?.value as Partial<LiveSnapshot> | undefined) };
+    const now = await currentPublished();
+    const snap: LiveSnapshot = {
+      content: only ? { ...live.content, ...Object.fromEntries((only.sections ?? []).filter(k => k in now.content).map(k => [k, now.content[k]])) } : now.content,
+      pricing: !only || only.pricing ? now.pricing : live.pricing,
+      publishedAt: new Date().toISOString(), publishedBy: by,
+    };
+    await tx.update(s).set({ value: snap, updatedAt: new Date() }).where(eq(s.key, KEY));
+    return snap;
+  });
 }
 
 /**
@@ -156,5 +173,32 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
     g.__pwmLastSnapshot ??= (await savedCopy()) ?? undefined;
     log("warn", "live snapshot: replica unreachable, keeping the last copy", { err: String(err), hasCopy: Boolean(g.__pwmLastSnapshot) });
     return g.__pwmLastSnapshot ?? null;
+  }
+}
+
+/**
+ * Runs once when the live site starts. A server that slept or restarted (Render's free plan) begins with the pages
+ * saved at its last deploy, so words and prices published since then would be missing. This fetches the replica's
+ * snapshot (waiting for the replica to wake too), then sends this server the same sealed "refresh" the replica sends
+ * after a publish. Visitors get the saved pages meanwhile; nobody waits.
+ */
+export async function catchUpWithReplica() {
+  const src = liveSource();
+  const self = `http://127.0.0.1:${process.env.PORT || 3000}`;
+  if (!src) return;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    try {
+      const { status, body } = await sendSealed(src, "POST", "/api/v1/live-snapshot", {}, undefined, 90_000);
+      if (status !== 200 || !looksLikeSnapshot(body)) throw new Error(`unexpected answer (status ${status})`);
+      g.__pwmLastSnapshot = body;
+      await writeFile(SAVED_COPY, JSON.stringify(body)).catch(() => {});
+      const r = await sendSealed(self, "POST", "/api/v1/live-refresh", {}, undefined, 20_000);
+      if (r.status !== 200) throw new Error(`refresh answered ${r.status}`);
+      log("info", "live site: showing the latest published version", { publishedAt: body.publishedAt });
+      return;
+    } catch (err) {
+      log("warn", "live site: could not fetch the latest published version yet", { attempt, err: String(err) });
+      await new Promise(done => setTimeout(done, attempt === 1 ? 2_000 : 20_000));
+    }
   }
 }
