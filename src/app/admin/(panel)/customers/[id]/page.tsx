@@ -49,7 +49,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <ul className="mt-4 grid gap-3">{c.orderList.map(o => (
                 <li key={o.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink p-3">
                   <div>{can(admin, "orders.view") ? <Link href={`/admin/orders/${o.code}`} className="link-line font-extrabold">{o.code}</Link> : <span className="font-extrabold">{o.code}</span>}
-                    <span className="meta block">{fmtDateTime(o.placedAt)} · {o.pieces.toLocaleString("en-IN")} pcs</span></div>
+                    <span className="meta block">{fmtDateTime(o.placedAt)} · {o.pieces.toLocaleString("en-IN")} pouches</span></div>
                   <div className="flex items-center gap-3"><span className="font-extrabold tabular-nums">{inr(o.total)}</span><Status value={o.status} /></div>
                 </li>))}</ul>
             ) : <p className="meta mt-3">No orders yet.</p>}

@@ -56,8 +56,8 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                 <li key={i} className="rounded-xl border-2 border-ink p-4">
                   <div className="flex flex-wrap justify-between gap-3"><p className="font-extrabold">{it.description}</p><p className="font-extrabold tabular-nums">{inr(it.total)}</p></div>
                   {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
-                  <p className="meta mt-1">{linePieces(it).toLocaleString("en-IN")} pcs at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
-                  {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} variants × {it.qty.toLocaleString("en-IN")} pcs each</p>}
+                  <p className="meta mt-1">{linePieces(it).toLocaleString("en-IN")} pouches at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
+                  {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} variants × {it.qty.toLocaleString("en-IN")} pouches each</p>}
                 </li>
               ))}
             </ul>
@@ -110,7 +110,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           </Card>
           <Card>
             <h2 className="pw-h4">Ask the customer to pay</h2>
-            <p className="meta mb-4 mt-1">For extra pieces made or anything else due. The customer pays it in Your orders on the shop.</p>
+            <p className="meta mb-4 mt-1">For extra pouches made or anything else due. The customer pays it in Your orders on the shop.</p>
             <PaymentRequests orderId={o.id} orderCode={o.code} mobile={o.mobile} name={o.contactName} perPieceWithGst={perPieceWithGst}
               requests={requests} canEdit={can(admin, "orders.update")} cancelled={o.status === "cancelled"} />
           </Card>

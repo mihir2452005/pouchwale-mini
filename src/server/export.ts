@@ -68,15 +68,15 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Status", key: "status", width: 16 }, { header: "Payment", key: "payment", width: 14 },
       { header: "Customer", key: "name", width: 24 }, { header: "Mobile", key: "mobile", width: 13 },
       { header: "Address", key: "address", width: 40 }, { header: "City", key: "city", width: 16 }, { header: "Pincode", key: "pincode", width: 9 },
-      { header: "GST number", key: "gstin", width: 17 }, { header: "Items", key: "items", width: 46 }, { header: "Pieces", key: "pieces", width: 9 },
+      { header: "GST number", key: "gstin", width: 17 }, { header: "Items", key: "items", width: 46 }, { header: "Pouches", key: "pieces", width: 9 },
       { header: "Subtotal", key: "subtotal", width: 13, style: money }, { header: "GST", key: "gst", width: 12, style: money },
       { header: "Shipping", key: "shipping", width: 11, style: money }, { header: "Total", key: "total", width: 14, style: money },
       { header: "Courier", key: "courier", width: 14 }, { header: "AWB", key: "awb", width: 16 }, { header: "Notes", key: "notes", width: 36 },
     ]);
     const lines = sheet(wb, "Order lines", [
       { header: "Order", key: "code", width: 13 }, { header: "Item", key: "description", width: 46 },
-      { header: "Artwork file", key: "artwork", width: 24 }, { header: "Pieces", key: "qty", width: 9 },
-      { header: "Per piece", key: "perPiece", width: 11, style: money }, { header: "Line total", key: "total", width: 14, style: money },
+      { header: "Artwork file", key: "artwork", width: 24 }, { header: "Pouches", key: "qty", width: 9 },
+      { header: "Per pouch", key: "perPiece", width: 11, style: money }, { header: "Line total", key: "total", width: 14, style: money },
     ]);
     for await (const o of pages(offset => listOrders({ ...params, limit: PAGE, offset }))) {
       ws.addRow({

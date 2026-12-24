@@ -40,7 +40,7 @@ export const UPDATE_VARIABLES: Record<string, string> = {
   name: "Customer's name or brand name",
   order: "Order number, e.g. PWM-123456",
   total: "Order total, e.g. ₹6,844",
-  items: "What was ordered, e.g. Stand-Up · Medium · Matte · 1,000 pcs",
+  items: "What was ordered, e.g. Stand-Up · Medium · Matte · 1,000 pouches",
   status: "This moment's name (as set above)",
   link: "Link to Your orders on the website",
   courier: "Courier name",
@@ -307,8 +307,8 @@ export async function sendTestUpdate(event: UpdateEvent, mobile: string) {
   const ev = s.events[event];
   if (!ev.template) throw badRequest("Add the template name for this moment first.");
   const sample: UpdateVars = {
-    name: "Test Customer", order: "PWM-123456", total: inr(684400), status: ev.label, link: siteLink(), items: "Stand-Up · Medium · Matte · 1,000 pcs",
-    courier: "Delhivery", awb: "1234567890", dispatchBy: fmtDate(new Date(Date.now() + 9 * 864e5)), amount: inr(116000), reason: "200 extra pieces", note: "Please send the back side in CMYK.",
+    name: "Test Customer", order: "PWM-123456", total: inr(684400), status: ev.label, link: siteLink(), items: "Stand-Up · Medium · Matte · 1,000 pouches",
+    courier: "Delhivery", awb: "1234567890", dispatchBy: fmtDate(new Date(Date.now() + 9 * 864e5)), amount: inr(116000), reason: "200 extra pouches", note: "Please send the back side in CMYK.",
   };
   const r = await sendTemplate(s, mobile, ev, sample);
   await getDb().insert(schema.customerMessages).values({

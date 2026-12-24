@@ -128,7 +128,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi icon={IndianRupee} tint="bg-yellow" label="Sales" value={money(k.revenue)} note={`${money(today?.revenue ?? 0)} today`} trend={change(k.revenue, k.previous.revenue)} />
-        <Kpi icon={Package} tint="bg-pink-tint" label="Orders" value={n(k.orders)} note={`${n(k.pieces)} pieces`} trend={change(k.orders, k.previous.orders)} href={seesOrders ? "/admin/orders" : undefined} />
+        <Kpi icon={Package} tint="bg-pink-tint" label="Orders" value={n(k.orders)} note={`${n(k.pieces)} pouches`} trend={change(k.orders, k.previous.orders)} href={seesOrders ? "/admin/orders" : undefined} />
         <Kpi icon={Eye} tint="bg-blue-tint" label="Visitors" value={n(k.visitors)} note={`${n(today?.visitors ?? 0)} today`} trend={change(k.visitors, k.previous.visitors)} />
         <Kpi icon={UserPlus} tint="bg-orange-tint" label="New customers" value={n(k.newCustomers)} note={`${n(k.buyers)} placed an order`} trend={change(k.newCustomers, k.previous.newCustomers)} href={seesCustomers ? "/admin/customers" : undefined} />
       </div>
@@ -201,11 +201,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="mt-6 grid gap-6 *:min-w-0 md:grid-cols-2">
         <Card>
           <h3 className="pw-h4">Best-selling pouches</h3>
-          <p className="meta mt-1 mb-5">By sales, with pieces ordered.</p>
+          <p className="meta mt-1 mb-5">By sales, with pouches ordered.</p>
           {s.topConfigs.length ? (
             <BarList color="var(--pw-pink)" format={shortInr} rows={s.topConfigs.slice(0, 6).map(t => ({
               label: pouchName(t),
-              value: t.revenue, note: `${n(t.pieces)} pcs`,
+              value: t.revenue, note: `${n(t.pieces)} pouches`,
             }))} />
           ) : <p className="meta">No orders in this period yet.</p>}
         </Card>

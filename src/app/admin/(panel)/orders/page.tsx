@@ -27,7 +27,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <td><Link href={`/admin/orders/${o.code}`} className="link-line font-extrabold">{o.code}</Link></td>
               <td className="whitespace-nowrap">{fmtDateTime(o.placedAt)}</td>
               <td><span className="font-bold">{o.contactName}</span><span className="meta block">{o.mobile} · {o.pincode}</span></td>
-              <td>{o.itemCount} item{o.itemCount === 1 ? "" : "s"}<span className="meta block">{o.pieces.toLocaleString("en-IN")} pcs</span></td>
+              <td>{o.itemCount} item{o.itemCount === 1 ? "" : "s"}<span className="meta block">{o.pieces.toLocaleString("en-IN")} pouches</span></td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(o.total)}</td>
               <td className="whitespace-nowrap text-[14px] font-bold">{o.paymentStatus === "demo_unpaid" ? "demo" : o.paymentStatus}</td>
               <td><Status value={o.status} /></td>

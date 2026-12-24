@@ -21,7 +21,7 @@ const ORDER: Record<string, Detail> = {
   mobile: { label: "Customer mobile", sample: "9000000000" },
   address: { label: "Delivery address", sample: "12 Sample Road, Ahmedabad 380001" },
   gstin: { label: "GSTIN", sample: "24ABCDE1234F1Z5" },
-  designs: { label: "Designs ordered", sample: "1. Stand-Up · Medium · Matte · 1,000 pcs: ₹5,800" },
+  designs: { label: "Designs ordered", sample: "1. Stand-Up · Medium · Matte · 1,000 pouches: ₹5,800" },
   total: { label: "Order total", sample: "₹6,844" },
   amounts: { label: "Price with GST and shipping", sample: "Subtotal ₹5,800 + GST ₹1,044 + shipping ₹0 = ₹6,844" },
   payment: { label: "Payment", sample: "Paid online" },

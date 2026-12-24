@@ -38,7 +38,7 @@ async function StructuredData() {
             "@type": "AggregateOffer", priceCurrency: "INR", offerCount: prices.length,
             lowPrice: Math.min(...prices).toFixed(2), highPrice: Math.max(...prices).toFixed(2),
             availability: "https://schema.org/InStock", seller: { "@id": org },
-            eligibleQuantity: { "@type": "QuantitativeValue", minValue: pricing.quantities[0], unitText: "pieces" },
+            eligibleQuantity: { "@type": "QuantitativeValue", minValue: pricing.quantities[0], unitText: "pouches" },
           },
         }),
       },
