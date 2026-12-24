@@ -20,6 +20,7 @@ import { useContent, useDims, useFill, useNames, useRules } from "@/content/Site
  *  Artwork is uploaded after payment, so there is no artwork step. */
 const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Review"] as const;
 
+const STEPPER = "grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
 
 export default function Configurator() {
   const { order: t, designer: d } = useContent();
@@ -42,57 +43,38 @@ export default function Configurator() {
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
   const [quote, setQuote] = useState<Quote | null>(null);
-  // step 4: the quantities ticked, each with its number of variants (one or more can be ticked)
-  const [picks, setPicks] = useState<Record<number, number>>(() => ({ [defaultQty(quantities)]: 1 }));
   const [pending, startTransition] = useTransition();
   const [added, setAdded] = useState(false);
   const spin = useRef(0);
 
-  // one cart line for every ticked quantity (still on offer); none left ticked falls back to the default quantity
-  const ticked = quantities.filter(q => picks[q]);
-  const lines: Config[] = (ticked.length ? ticked : [defaultQty(quantities)]).map(q => ({ ...config, qty: q, variants: picks[q] ?? 1 }));
-  const linesKey = JSON.stringify(lines);
+  // one quantity per design, in as many variants as wanted; a quantity taken off sale falls back to the default one
+  const qty = quantities.includes(config.qty) ? config.qty : defaultQty(quantities);
+  const variants = variantsOf(config);
+  const line: Config = { ...config, qty, variants };
+  const lineKey = JSON.stringify(line);
 
-  // Price always comes from the server: each line priced there, then added up.
+  // Price always comes from the server.
   useEffect(() => {
-    const ls = JSON.parse(linesKey) as Config[];
     // an answer for a design the visitor has already changed is dropped, so a slow reply never shows an old price
     let stale = false;
     startTransition(async () => {
       try {
-        const qs = await Promise.all(ls.map(l => getQuote(l)));
-        if (stale) return;
-        const sum = (k: "subtotal" | "gst" | "shipping" | "total") => qs.reduce((a, q) => a + q[k], 0);
-        const pcs = ls.reduce((a, l) => a + piecesOf(l), 0);
-        setQuote({ ...qs[0], subtotal: sum("subtotal"), gst: sum("gst"), shipping: sum("shipping"), total: sum("total"), perPiece: Math.round(sum("subtotal") / pcs) });
+        const q = await getQuote(JSON.parse(lineKey) as Config);
+        if (!stale) setQuote(q);
       } catch {
         // offline, a redeploy, or a quantity just taken off sale: no price (Add to cart waits) instead of an error page
         if (!stale) setQuote(null);
       }
     });
     return () => { stale = true; };
-  }, [linesKey]);
+  }, [lineKey]);
 
   // Each step turns the pouch to show something different.
   useEffect(() => { spin.current = [0.35, -0.5, 0.7, 0.35, Math.PI][step]; }, [step]);
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
-  // tick or untick a quantity (the last one ticked stays ticked); the pouch preview follows the one just ticked
-  const toggleQty = (q: number) => {
-    const on = !!picks[q];
-    if (on && ticked.length <= 1) return;
-    setPicks(p => { const n = { ...p }; if (on) delete n[q]; else n[q] = 1; return n; });
-    if (!on) setConfig(c => ({ ...c, qty: q }));
-  };
-  // + or − on a quantity not ticked ticks it too
-  const setVariants = (q: number, n: number) => {
-    setPicks(p => ({ ...p, [q]: Math.max(1, Math.min(MAX_VARIANTS, n)) }));
-    if (!picks[q]) setConfig(c => ({ ...c, qty: q }));
-  };
-  const designs = lines.reduce((a, l) => a + variantsOf(l), 0);
-  const lineLabel = (l: Config) => `${names.pcs(l.qty)}${variantsOf(l) > 1 ? ` (${names.designs(variantsOf(l))})` : ""}`;
-  const summary = lines.length === 1 ? names.describe(lines[0])
-    : `${names.describe({ ...config, qty: lines[0].qty, variants: 1 }).replace(/ · [^·]*$/, "")} · ${lines.map(lineLabel).join(" + ")}`;
+  const setVariants = (n: number) => set("variants", Math.max(1, Math.min(MAX_VARIANTS, n)));
+  const summary = names.describe(line);
   const panel = useRef<HTMLDivElement>(null);
   const go = (n: number) => {
     setDir(n > step ? 1 : -1);
@@ -102,9 +84,10 @@ export default function Configurator() {
   };
 
   const addToCart = () => {
-    lines.forEach(l => add(l));
+    add(line);
     setAdded(true);
-    setTimeout(() => { openCart(); setAdded(false); }, 700);
+    // back to the first step with one variant, ready for "Add another item" in the cart
+    setTimeout(() => { openCart(); setAdded(false); go(0); set("variants", 1); }, 700);
   };
 
   const product = { ...productOf(config.product), ...names.product(config.product) };
@@ -217,36 +200,24 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle} sub={fill(t.qtySub)}>
-                  {/* tick one or more quantities, each with its variants (designs) under it: 1 by default, as many as the customer wants; each variant is a full run of that quantity */}
+                  {/* one quantity, in one or more variants (designs); each variant is a full run of that quantity */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
-                    {quantities.map(q => {
-                      const on = !!picks[q];
-                      const max = MAX_VARIANTS;
-                      const n = picks[q] ?? 1;
-                      const change = (next: number) => setVariants(q, next);
-                      return (
-                        <div key={q} className="flex flex-col gap-2">
-                          <Choice on={on} onClick={() => toggleQty(q)} title={names.pcs(q)} />
-                          <div className={`flex items-center justify-between gap-1 rounded-full border-2 border-ink px-1 py-1 transition-colors ${on ? "bg-white shadow-[3px_3px_0_0_var(--pw-ink)]" : "bg-white/70 opacity-60"}`}
-                            role="group" aria-label={`${d.variantsLabel} · ${names.pcs(q)}`}>
-                            <button type="button" aria-label={d.fewerVariants} disabled={n <= 1} onClick={() => change(n - 1)}
-                              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40">
-                              <Minus size={16} strokeWidth={3} aria-hidden />
-                            </button>
-                            <span className="min-w-0 text-center leading-tight" aria-live="polite">
-                              <span className="block text-[17px] font-extrabold tabular-nums">{n}</span>
-                              <span className="block text-[10px] font-extrabold uppercase tracking-[0.04em] text-fg2 max-sm:hidden">{n === 1 ? d.variantOne : d.variantMany}</span>
-                            </span>
-                            <button type="button" aria-label={d.moreVariants} disabled={n >= max} onClick={() => change(n + 1)}
-                              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40">
-                              <Plus size={16} strokeWidth={3} aria-hidden />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                    {quantities.map(q => <Choice key={q} on={qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />)}
                   </div>
-                  <p className="meta mt-[min(12px,1.4svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(t.variantsNote)}</p>
+                  <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
+                    className="mt-[min(16px,1.8svh)] flex items-center justify-between gap-4 rounded-[16px] border-2 border-ink bg-white px-4 py-[min(12px,1.4svh)] shadow-pw-md sm:rounded-[20px] sm:px-5">
+                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
+                    <span className="flex items-center gap-3">
+                      <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
+                        <Minus size={18} strokeWidth={3} aria-hidden />
+                      </button>
+                      <span className="min-w-[36px] text-center text-[20px] font-extrabold tabular-nums" aria-live="polite">{variants}</span>
+                      <button type="button" aria-label={d.moreVariants} disabled={variants >= MAX_VARIANTS} onClick={() => setVariants(variants + 1)} className={STEPPER}>
+                        <Plus size={18} strokeWidth={3} aria-hidden />
+                      </button>
+                    </span>
+                  </div>
+                  <p className="meta mt-[min(12px,1.4svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(t.variantsHelp)}</p>
                 </Step>
               )}
               {step === 4 && (
@@ -256,7 +227,7 @@ export default function Configurator() {
                       [d.rowPouch, product.name], [d.rowSize, names.size(config.size)],
                       [d.rowDims, fill(d.sizeDims, dims)], [d.rowFinish, names.finish(config.finish).name],
                       [d.rowGusset, t.gusset],
-                      [d.rowQty, lines.map(l => fill(variantsOf(l) > 1 ? d.qtyVariants : d.qtyValue, { qty: l.qty.toLocaleString("en-IN"), n: variantsOf(l), total: piecesOf(l).toLocaleString("en-IN") })).join(" + ")], [d.rowArtwork, designs > 1 ? fill(d.artDesigns, { n: designs }) : d.artLater],
+                      [d.rowQty, fill(variants > 1 ? d.qtyVariants : d.qtyValue, { qty: qty.toLocaleString("en-IN"), n: variants, total: piecesOf(line).toLocaleString("en-IN") })], [d.rowArtwork, variants > 1 ? fill(d.artDesigns, { n: variants }) : d.artLater],
                       [d.rowSubtotal, quote ? inr(quote.subtotal) : "-"], [fill(d.rowGst, { rate: quote ? quote.gstRate * 100 : 18 }), quote ? inr(quote.gst) : "-"],
                     ].map(([k, v], row) => (
                       <div key={row} className="min-w-0 bg-white px-2 py-[min(8px,0.9svh)] sm:px-3">
