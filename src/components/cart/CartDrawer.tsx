@@ -9,6 +9,7 @@ import { quoteCart } from "@/app/actions";
 import { useCart } from "@/store/cart";
 import { closeCart, useCartOpen } from "@/store/ui";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
+import QuantityNote from "@/components/pricing/QuantityNote";
 import MiniPouch from "@/components/cart/MiniPouch";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { inr, piecesOf, variantsOf } from "@/lib/catalog";
@@ -155,6 +156,7 @@ export default function CartDrawer() {
 
                 <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(18px,2.2svh)]">
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
+                  <QuantityNote rule className="mb-[min(14px,1.6svh)] bg-white" />
                   {/* subtotal, GST and shipping side by side, so the total and Checkout always fit */}
                   <dl className="grid grid-cols-3 gap-3 text-[14px]">
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
