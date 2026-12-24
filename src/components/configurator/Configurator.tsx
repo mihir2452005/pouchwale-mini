@@ -20,7 +20,7 @@ import { useContent, useDims, useFill, useNames, useRules } from "@/content/Site
  *  Artwork is uploaded after payment, so there is no artwork step. */
 const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Review"] as const;
 
-const STEPPER = "grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
+const STEPPER = "grid h-9 w-9 shrink-0 lg:h-11 lg:w-11 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
 
 export default function Configurator() {
   const { order: t, designer: d } = useContent();
@@ -205,17 +205,23 @@ export default function Configurator() {
                     {quantities.map(q => <Choice key={q} on={qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />)}
                   </div>
                   <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
-                    className="mt-[min(16px,1.8svh)] flex items-center justify-between gap-4 rounded-[16px] border-2 border-ink bg-white px-4 py-[min(12px,1.4svh)] shadow-pw-md sm:rounded-[20px] sm:px-5">
-                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
-                    <span className="flex items-center gap-3">
-                      <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
-                        <Minus size={18} strokeWidth={3} aria-hidden />
-                      </button>
-                      <span className="min-w-[36px] text-center text-[20px] font-extrabold tabular-nums" aria-live="polite">{variants}</span>
-                      <button type="button" aria-label={d.moreVariants} disabled={variants >= MAX_VARIANTS} onClick={() => setVariants(variants + 1)} className={STEPPER}>
-                        <Plus size={18} strokeWidth={3} aria-hidden />
-                      </button>
-                    </span>
+                    className="mt-[min(10px,1.2svh)] overflow-hidden lg:mt-[min(16px,1.8svh)] rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
+                    <div className="flex items-center justify-between gap-4 px-4 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)]">
+                      <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
+                      <span className="flex items-center gap-3">
+                        <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
+                          <Minus size={18} strokeWidth={3} aria-hidden />
+                        </button>
+                        <span className="min-w-[36px] text-center text-[20px] font-extrabold tabular-nums" aria-live="polite">{variants}</span>
+                        <button type="button" aria-label={d.moreVariants} disabled={variants >= MAX_VARIANTS} onClick={() => setVariants(variants + 1)} className={STEPPER}>
+                          <Plus size={18} strokeWidth={3} aria-hidden />
+                        </button>
+                      </span>
+                    </div>
+                    <p aria-live="polite" className="flex items-baseline justify-between gap-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)]">
+                      <span className="text-[14px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.totalPieces}</span>
+                      <span className="text-right text-[16px] font-extrabold tabular-nums sm:text-[20px]">{fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") })}</span>
+                    </p>
                   </div>
                   <p className="meta mt-[min(12px,1.4svh)] text-[12px] leading-[1.4] sm:text-[13px] [@media(max-height:820px)]:hidden">{fill(t.variantsHelp)}</p>
                 </Step>

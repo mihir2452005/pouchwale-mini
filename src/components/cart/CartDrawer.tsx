@@ -11,7 +11,7 @@ import { closeCart, useCartOpen } from "@/store/ui";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import MiniPouch from "@/components/cart/MiniPouch";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
-import { inr } from "@/lib/catalog";
+import { inr, piecesOf, variantsOf } from "@/lib/catalog";
 import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider";
 
 type CartQuote = Awaited<ReturnType<typeof quoteCart>>;
@@ -134,6 +134,7 @@ export default function CartDrawer() {
                                 <p className="shrink-0 text-[15px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : quote ? <span className="text-[13px] font-bold text-pink-shade">{t.lineGone}</span> : "—"}</p>
                               </div>
                               <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
+                              {variantsOf(it) > 1 && <p className="text-[13px] font-extrabold tabular-nums">{fill(t.linePieces, { total: piecesOf(it).toLocaleString("en-IN") })}</p>}
                               <div className="mt-1 flex items-center justify-between gap-3">
                                 <p className="meta truncate text-[12px]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
                                 <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
@@ -161,7 +162,9 @@ export default function CartDrawer() {
                     <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "—"}</dd></div>
                   </dl>
                   <div className="mt-[min(14px,1.6svh)] flex items-baseline justify-between gap-3 border-t-2 border-ink pt-[min(12px,1.4svh)]">
-                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}</span>
+                    <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}
+                      <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
+                    </span>
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] tabular-nums" />
                   </div>
                   <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,1.8svh)] w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
