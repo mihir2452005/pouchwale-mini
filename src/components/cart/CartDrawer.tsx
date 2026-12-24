@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Trash2, X } from "lucide-react";
+import { ArrowRight, Plus, Trash2, X } from "lucide-react";
 import { quoteCart } from "@/app/actions";
 import { useCart } from "@/store/cart";
 import { closeCart, useCartOpen } from "@/store/ui";
@@ -116,35 +116,41 @@ export default function CartDrawer() {
               </div>
             ) : (
               <>
-                {/* the designs; only a long cart scrolls, and then inside this list while the totals stay put */}
-                <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 [scrollbar-width:thin]">
-                  <AnimatePresence initial={false}>
-                    {items.map((it, i) => (
-                      <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink last:border-b-0">
-                        <div className="flex items-center gap-4 py-[min(16px,2svh)]">
-                          <span aria-hidden className={`grid h-[72px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink shadow-[3px_3px_0_0_var(--pw-ink)] ${it.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}>
-                            <MiniPouch zipper={it.product === "standup-zipper"} finish={it.finish} size={it.size} className="h-[66px] w-auto translate-y-[2px]" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <p className="text-[15px] font-extrabold uppercase leading-tight tracking-[0.02em]">{productOf(it.product).name}</p>
-                              <p className="shrink-0 text-[15px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : quote ? <span className="text-[13px] font-bold text-pink-shade">{t.lineGone}</span> : "—"}</p>
-                            </div>
-                            <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
-                            <div className="mt-1 flex items-center justify-between gap-3">
-                              <p className="meta truncate text-[12px]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
-                              <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
-                                className="flex shrink-0 items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
-                                <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
-                              </button>
+                {/* the designs, with "Add another item" right under the last one; only a long cart scrolls, and then inside
+                    the list, so the button and the totals stay in view */}
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <ul className="min-h-0 overflow-y-auto overscroll-contain px-6 [scrollbar-width:thin]">
+                    <AnimatePresence initial={false}>
+                      {items.map((it, i) => (
+                        <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink last:border-b-0">
+                          <div className="flex items-center gap-4 py-[min(16px,2svh)]">
+                            <span aria-hidden className={`grid h-[72px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink shadow-[3px_3px_0_0_var(--pw-ink)] ${it.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}>
+                              <MiniPouch zipper={it.product === "standup-zipper"} finish={it.finish} size={it.size} className="h-[66px] w-auto translate-y-[2px]" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-3">
+                                <p className="text-[15px] font-extrabold uppercase leading-tight tracking-[0.02em]">{productOf(it.product).name}</p>
+                                <p className="shrink-0 text-[15px] font-extrabold tabular-nums">{quote?.lines[i] ? inr(quote.lines[i].total) : quote ? <span className="text-[13px] font-bold text-pink-shade">{t.lineGone}</span> : "—"}</p>
+                              </div>
+                              <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
+                              <div className="mt-1 flex items-center justify-between gap-3">
+                                <p className="meta truncate text-[12px]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
+                                <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
+                                  className="flex shrink-0 items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
+                                  <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </motion.li>
-                    ))}
-                  </AnimatePresence>
-                </ul>
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+                  <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,2.4svh)] pt-[min(16px,2svh)]">
+                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[64px] w-full !text-[17px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
+                  </div>
+                </div>
 
                 <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(18px,2.2svh)]">
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
@@ -159,7 +165,6 @@ export default function CartDrawer() {
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] tabular-nums" />
                   </div>
                   <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,1.8svh)] w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
-                  <Link href="/#order" onClick={goTo("order")} className="link-action mt-[min(14px,1.6svh)] w-full justify-center">{t.another}</Link>
                 </footer>
               </>
             )}
