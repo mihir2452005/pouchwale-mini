@@ -24,7 +24,7 @@ async function font(family: string, weight: number) {
 
 export async function GET() {
   const rules = rulesOf(await getPricing());
-  const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/logo-white.png"))).toString("base64")}`;
+  const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/logo-mini-white.png"))).toString("base64")}`;
   const minQty = (rules.quantities[0] ?? 500).toLocaleString("en-IN");
   const fonts = (await Promise.all([font("Mada", 900), font("Mulish", 700)])).filter(f => f !== null);
   return new ImageResponse(
@@ -32,8 +32,7 @@ export async function GET() {
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 64, background: "#FE4587", color: "#FFFFFF", fontFamily: "Mulish, sans-serif" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse draws plain <img> */}
-          <img src={logo} alt="" width={300} height={127} />
-          <div style={{ display: "flex", padding: "8px 22px", borderRadius: 999, border: "4px solid #111111", background: "#F3E33F", color: "#111111", fontSize: 34, fontWeight: 700 }}>MINI</div>
+          <img src={logo} alt="" width={387} height={132} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div style={{ display: "flex", fontFamily: "Mada, sans-serif", fontSize: 92, fontWeight: 900, lineHeight: 0.95, textTransform: "uppercase", flexDirection: "column" }}><span>Custom printed</span><span>stand-up pouches</span></div>

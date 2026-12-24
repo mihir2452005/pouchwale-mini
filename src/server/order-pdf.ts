@@ -148,21 +148,22 @@ export async function orderPdf(o: OrderPdf): Promise<Buffer> {
     outline().lineWidth(3).stroke(INK);
   };
 
-  /** The Pouchwale Mini logo as on the shop: the wordmark with the tilted stamp tucked in under its H. */
+  /** The Pouchwale Mini logo as on the shop: the wordmark with the stamp just over the foot of its H. */
   const logo = (x: number, y: number, h: number) => {
     const img = (d as unknown as { openImage(b: Buffer): { width: number; height: number } }).openImage(wordmark);
     const scale = Math.min(h / img.height, 150 / img.width);
-    const w = img.width * scale, bottom = y + img.height * scale;
+    const w = img.width * scale;
     d.image(wordmark, x, y, { width: w });
     const tag = clean(o.tag).toUpperCase();
     if (!tag) return;
-    const z = h * 0.33, gap = z * 0.06;
-    const text = face(tag, "bold", z).widthOfString(tag, { characterSpacing: gap }) - gap;
-    const m = metrics(), tw = text + z * 1.35, th = z * 1.75;
-    const tx = x + w - h * 0.36, ty = bottom - th;
-    d.save().rotate(-6, { origin: [tx + tw / 2, ty + th / 2] });
-    box(tx, ty, tw, th, th / 2, YELLOW, 2);
-    face(tag, "bold", z).fillColor(INK).text(tag, tx + (tw - text) / 2, ty + th / 2 + (m.cap / 2 - m.up) * z, { lineBreak: false, characterSpacing: gap });
+    // the proportions of src/components/ui/Logo.tsx: 130 units = the wordmark's height
+    const unit = (img.height * scale) / 130, u = unit * 0.85, z = Math.min(39.7, 165 / tag.length) * u, gap = z * 0.06;
+    const cx = x + w - 2 * unit, cy = y + 82 * unit;
+    d.save().rotate(-20, { origin: [cx, cy] });
+    d.roundedRect(cx - 81.8 * u, cy - 26.6 * u, 175.4 * u, 65 * u, 32.5 * u).fill(INK);
+    d.roundedRect(cx - 85.8 * u, cy - 30.6 * u, 171.6 * u, 61.2 * u, 30.6 * u).lineWidth(3.8 * u).fillAndStroke(YELLOW, INK);
+    const text = face(tag, "bold", z).widthOfString(tag, { characterSpacing: gap }) - gap, m = metrics();
+    d.fillColor(INK).text(tag, cx - text / 2, cy + 1.5 * u + (m.cap / 2 - m.up) * z, { lineBreak: false, characterSpacing: gap });
     d.restore();
   };
 

@@ -26,7 +26,7 @@ async function StructuredData() {
     "@graph": [
       {
         "@type": "Organization", "@id": org, name, legalName: brand.legal, url: `${SITE_URL}/`,
-        logo: `${SITE_URL}/brand/logo-pink.png`,
+        logo: `${SITE_URL}/brand/logo-mini.png`,
         address: { "@type": "PostalAddress", streetAddress: brand.address, addressCountry: "IN" },
       },
       { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name, publisher: { "@id": org }, inLanguage: "en-IN" },
