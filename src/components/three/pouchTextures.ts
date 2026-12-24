@@ -84,17 +84,55 @@ export const sampleFront = (t: SampleWords) => canvas(x => {
   x.font = `800 ${fit(x, t.line, 800, 22, sans(), 270)}px ${sans()}`; x.fillText(t.line, 70, 880);
 }, true, stickerReady());
 
-/** Back of the sample pouch: a plain colour field with the kind of blocks a real back panel carries. */
+/** Back of the sample pouch: the front's yellow and sunburst, with the blocks a real back panel carries. */
 export const sampleBack = (t: SampleWords) => canvas(x => {
-  x.fillStyle = "#FE4587"; x.fillRect(0, 0, W, H);
-  x.fillStyle = "#FFFFFF"; x.fillRect(110, 250, 420, 330);
-  x.fillStyle = "#111111"; x.textAlign = "left";
-  x.font = `800 ${fit(x, t.back, 800, 32, sans(), 360)}px ${sans()}`;
-  x.fillText(t.back, 140, 310);
-  for (let i = 0; i < 6; i++) x.fillRect(140, 340 + i * 34, i % 3 === 2 ? 240 : 360, 10);
-  x.fillStyle = "#F3E33F"; x.fillRect(110, 640, 190, 110);
-  x.fillStyle = "#111111";
-  for (let i = 0; i < 22; i++) x.fillRect(126 + i * 7.4, 656, i % 3 ? 3 : 5, 78);
+  const ink = "#111111", pink = "#FE4587", yellow = "#F3E33F", white = "#FFFFFF";
+  const L = 90, R = W - L; // everything sits between these two edges
+  x.fillStyle = yellow; x.fillRect(0, 0, W, H);
+  x.save(); x.translate(W / 2, 410); x.fillStyle = "#F7EC6E";
+  for (let i = 0; i < 24; i++) { x.rotate(Math.PI / 12); x.beginPath(); x.moveTo(0, 0); x.lineTo(-38, -700); x.lineTo(38, -700); x.closePath(); x.fill(); }
+  x.restore();
+
+  // the front's name again, smaller
+  x.textAlign = "center"; x.textBaseline = "alphabetic"; x.lineJoin = "round";
+  x.fillStyle = ink; x.font = `900 ${fit(x, t.your, 900, 46, display(), R - L)}px ${display()}`;
+  x.fillText(t.your, W / 2, 222);
+  x.font = `900 ${fit(x, t.brand, 900, 92, display(), R - L)}px ${display()}`;
+  x.lineWidth = 11; x.strokeStyle = ink;
+  x.fillStyle = pink; x.strokeText(t.brand, W / 2 + 6, 308); x.fillText(t.brand, W / 2 + 6, 308);
+  x.strokeText(t.brand, W / 2, 302); x.fillStyle = white; x.fillText(t.brand, W / 2, 302);
+
+  // white boxes with an ink outline and a hard shadow, like the ribbon on the front
+  const box = (l: number, top: number, w: number, h: number) => {
+    x.fillStyle = ink; x.fillRect(l + 8, top + 8, w, h);
+    x.fillStyle = white; x.fillRect(l, top, w, h);
+  };
+  const outline = (l: number, top: number, w: number, h: number) => { x.lineWidth = 5; x.strokeStyle = ink; x.strokeRect(l, top, w, h); };
+
+  // details: a pink heading, then rows of label and value
+  box(L, 350, R - L, 310);
+  x.fillStyle = pink; x.fillRect(L, 350, R - L, 70);
+  outline(L, 350, R - L, 70); outline(L, 350, R - L, 310);
+  x.fillStyle = white; x.textBaseline = "middle";
+  x.font = `900 ${fit(x, t.back, 900, 42, display(), R - L - 40)}px ${display()}`;
+  x.fillText(t.back, W / 2, 388);
+  [230, 190, 230, 150, 210].forEach((w, i) => {
+    const y = 446 + i * 42;
+    x.fillStyle = ink; x.fillRect(L + 28, y, 110, 12);
+    x.fillStyle = "#8A8A8A"; x.fillRect(L + 176, y, w, 12);
+    if (i < 4) { x.fillStyle = "#DDDDDD"; x.fillRect(L + 28, y + 26, R - L - 56, 2); }
+  });
+
+  // barcode on the left, address lines on the right, level with each other
+  box(L, 700, 220, 120); outline(L, 700, 220, 120);
+  x.fillStyle = ink;
+  const bars = [4, 2, 2, 6, 2, 4, 2, 2, 4, 6, 2, 2, 4, 2, 6, 2, 4, 2, 2, 4, 2, 4];
+  const gap = (180 - bars.reduce((a, b) => a + b)) / (bars.length - 1);
+  bars.reduce((at, w) => { x.fillRect(at, 720, w, 80); return at + w + gap; }, L + 20);
+  [200, 200, 160, 200, 120].forEach((w, i) => x.fillRect(R - 200, 702 + i * 26, w, 12));
+
+  x.textAlign = "center"; x.textBaseline = "alphabetic";
+  x.font = `800 ${fit(x, t.line, 800, 22, sans(), R - L)}px ${sans()}`; x.fillText(t.line, W / 2, 880);
 });
 
 export const plainBack = () => canvas(x => { x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, W, H); });

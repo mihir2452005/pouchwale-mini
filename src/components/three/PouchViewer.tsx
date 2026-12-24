@@ -108,7 +108,7 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
             camera={{ fov: 32, position: [Math.sin(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar), Math.cos(HOME.polar) * HOME.distance, Math.cos(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar)] }}>
             <Studio />
             <group position={[0, -0.25, 0]}>
-              <PouchModel {...model} grounded />
+              <PouchModel {...model} grounded backLit />
               <ContactShadows position={[0, -POUCH_H / 2 - 0.02, 0]} opacity={0.42} scale={9} blur={2.2} far={3} resolution={512} />
             </group>
             <Rig ref={rig} spin={spin} />
