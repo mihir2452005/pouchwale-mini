@@ -5,6 +5,7 @@ import { shopAction } from "@/server/v1-client";
 import { bridged } from "@/server/bridge";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
@@ -15,8 +16,9 @@ import { getPaymentConfig } from "@/server/integrations";
 import { alertPayment } from "@/server/payment-alerts";
 import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
-import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, startCustomerSession, type SavedDetails } from "@/server/customer";
-import { message, visitorMessage } from "@/server/messages";
+import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, setDeliveryAddress, startCustomerSession, type SavedDetails } from "@/server/customer";
+import { fieldMessage, message, visitorMessage } from "@/server/messages";
+import { addressMail, adminLink, tellTeam } from "@/server/team-mail";
 
 /**
  * Server Functions behind "Your orders" (the person button). Sign-in is by mobile number and OTP only; every other
@@ -146,6 +148,43 @@ async function confirmExtraPaymentHere(input: unknown) {
     alertPayment("unconfirmed", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id, reason: "Our site had a problem while checking the payment" });
     return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
   }
+}
+
+// the same rules as at checkout
+const AddressSchema = z.object({
+  order: z.string().max(20),
+  address: z.string().trim().min(10).max(600),
+  city: z.string().trim().min(2).max(120),
+  pincode: z.string().regex(/^\d{6}$/),
+});
+
+/** Your orders → Change address: until the order is dispatched. The team is emailed. */
+async function changeDeliveryAddressHere(input: unknown): Promise<{ ok: true } | { ok: false; error: string; closed?: boolean }> {
+  try {
+    const mobile = await getCustomerMobile();
+    if (!mobile) return { ok: false, error: await message("loginAgain") };
+    const parsed = AddressSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: await fieldMessage(parsed.error.issues[0]?.path[0], { address: "badAddress", city: "badCity", pincode: "badPincode" }) };
+    const { order: code, ...to } = parsed.data;
+    await rateLimit(`address:${mobile}`, 10, 3600);
+    const done = await setDeliveryAddress(code, mobile, to);
+    if (!done) return { ok: false, error: await message("addressClosed"), closed: true };
+    const { order, from } = done;
+    // the team hears only about orders it was told of: not a checkout still waiting for its payment
+    if (from && (order.paymentStatus === "paid" || order.paymentStatus === "demo_unpaid")) {
+      const link = await adminLink(`/admin/orders/${order.code}`);
+      after(() => tellTeam("orders", addressMail(order, from, link), order.id));
+    }
+    revalidatePath("/account");
+    return { ok: true };
+  } catch (err) {
+    if (!(err instanceof AppError)) log("error", "changeDeliveryAddress failed", { err: String(err) });
+    return { ok: false, error: await visitorMessage(err, "somethingWrong") };
+  }
+}
+
+export async function changeDeliveryAddress(input: unknown) {
+  return shopAction("changeDeliveryAddress", [input], changeDeliveryAddressHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
 }
 
 export async function customerLogin(mobile: unknown, proof: unknown) {

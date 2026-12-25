@@ -7,6 +7,7 @@ import { CircleAlert, CircleCheck, CreditCard, LogOut, PackageOpen } from "lucid
 import { inr, linePieces } from "@/lib/catalog";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import OrderCard from "./OrderCard";
+import DeliveryAddress from "./DeliveryAddress";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
 import { confirmExtraPayment, customerLogout, startExtraPayment } from "@/app/account-actions";
@@ -18,6 +19,7 @@ const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day:
 export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile: string; name: string | null; orders: CustomerOrder[]; payOn: boolean }) {
   const { account: t, designer: d, messages } = useContent();
   const fill = useFill();
+  const { describe } = useNames();
   const router = useRouter();
   const [leaving, startLeave] = useTransition();
   const due = orders.flatMap(o => o.requests.filter(r => r.status === "open").map(r => ({ r, order: o })));
@@ -83,7 +85,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
                       <ArtworkUpload key={JSON.stringify(o.artwork)} code={o.code} initial={o.artwork} look={o.items[0] ? { product: o.items[0].product as never, finish: o.items[0].finish as never, size: o.items[0].size as never } : undefined} />
                     </div>
                   )}
-                  <Details o={o} />
+                  {details(o)}
                 </OrderCard>
               );
             })}
@@ -95,8 +97,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
   );
 
   /** Everything about one order: lines with sizes and prices, totals, delivery address, extra payments. */
-  function Details({ o }: { o: CustomerOrder }) {
-    const { describe } = useNames();
+  function details(o: CustomerOrder) {
     const row = (k: string, v: string, strong = false) => (
       <div className={`flex justify-between gap-4 py-1 ${strong ? "pt-2 text-[18px] font-extrabold" : ""}`}><dt className={strong ? "" : "font-semibold text-fg2"}>{k}</dt><dd className="text-right font-bold tabular-nums">{v}</dd></div>
     );
@@ -123,13 +124,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
           </dl>
         </div>
         <div className="grid content-start gap-6">
-          <div>
-            <h3 className="eyebrow">{t.deliverTo}</h3>
-            <p className="mt-2 font-extrabold">{o.contactName}</p>
-            <p className="whitespace-pre-line font-semibold">{o.address}</p>
-            <p className="font-semibold">{[o.city, o.pincode].filter(Boolean).join(" · ")}</p>
-            {o.gstin && <p className="meta mt-2">{fill(t.gstNumber, { gst: o.gstin })}</p>}
-          </div>
+          <DeliveryAddress o={o} />
           {o.requests.length > 0 && (
             <div>
               <h3 className="eyebrow">{t.extraTitle}</h3>

@@ -11,6 +11,7 @@ import { getPaymentConfig } from "./integrations";
 import { alertPayment } from "./payment-alerts";
 import { demoLoginAllowed, shopOtpConfig } from "./otp";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
+import { ADDRESS_CHANGED, addressOpen } from "@/lib/address";
 import { artworkStates, type ArtworkState } from "./artwork";
 
 /**
@@ -174,6 +175,23 @@ export async function savedDetailsOf(mobile: string): Promise<SavedDetails[]> {
   }
   return [...seen.values()].slice(0, 6);
 }
+/**
+ * Changes where an order goes, for the customer it belongs to, until it is dispatched. The order is locked while it is
+ * checked, so a change can't slip in while the team marks it dispatched. Null: not theirs, or no longer open for it.
+ */
+export async function setDeliveryAddress(code: string, mobile: string, to: { address: string; city: string; pincode: string }) {
+  const o = schema.orders;
+  return getDb().transaction(async tx => {
+    const [before] = await tx.select().from(o).where(and(eq(o.code, code.toUpperCase()), eq(o.mobile, mobile))).limit(1).for("update");
+    if (!before || !addressOpen(before.status)) return null;
+    if (before.address === to.address && before.city === to.city && before.pincode === to.pincode) return { order: before, from: null };
+    const [order] = await tx.update(o).set({ ...to, updatedAt: new Date() }).where(eq(o.id, before.id)).returning();
+    const from = addressLine(before);
+    await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `${ADDRESS_CHANGED}. Before: ${from}. Now: ${addressLine(order)}` });
+    return { order, from };
+  });
+}
+export const addressLine = (a: { address: string; city: string; pincode: string }) => `${a.address.replace(/\s+/g, " ")}, ${a.city} ${a.pincode}`;
 
 /* ---------- payment requests ---------- */
 

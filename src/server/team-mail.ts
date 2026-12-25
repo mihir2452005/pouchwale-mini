@@ -95,6 +95,22 @@ export async function tellTeamOrder(o: Order, link: string | null) {
   await tellTeam("po", async () => ({ mail: await wordedMail("po", o, poLink) }), o.id);
 }
 
+/** The customer changed the delivery address in Your orders: goes to whoever gets the new order emails. */
+export function addressMail(o: Order, from: string, link: string | null): Mail {
+  return {
+    subject: `New delivery address: order ${o.code}, ${o.contactName}`,
+    text: [
+      `${o.contactName} changed the delivery address of order ${o.code}. Send it to the new address.`,
+      "",
+      `New address: ${o.address}, ${o.city} ${o.pincode}`,
+      `Old address: ${from}`,
+      `Mobile: ${o.mobile}`,
+      "",
+      link ? `Open the order: ${link}` : "Open it in the admin panel under Orders.",
+    ].join("\n"),
+  };
+}
+
 /** A free sample kit or call-back request. Replying to the email answers the customer when they gave an email. */
 export function leadMail(l: Lead, link: string | null): Mail {
   const kit = l.kind === "sampleKit";

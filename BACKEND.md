@@ -114,6 +114,9 @@ The person button in the shop's header opens `/account`.
 - Customers sign in with their mobile number and an OTP, never a password. The session is a signed, httpOnly cookie that lasts 30 days.
 - Sign-in on the internet works only when SMS OTP (MSG91, Fast2SMS or miniOrange) is switched on in Admin → Payments & OTP. On a developer's computer the demo OTP works. `ALLOW_DEMO_LOGIN=1` would also allow it, but don't set it on a public site.
 - The page shows every order placed with that mobile: tracking, items, sizes, totals, address and extra payments.
+- **Change address:** the customer can change the address, pincode and city of an order until it is dispatched (`src/lib/address.ts`). Shipping is
+  one price per order, so the amount stays the same. The order's History keeps the old and new address, its "Deliver to" says the customer
+  changed it, and whoever gets the "New order" emails is emailed.
 - **Asking for more money:** open the order in Admin → Orders → Ask the customer to pay. Enter the extra pieces (the amount is suggested from the order's price with GST) or any amount and reason.
   - The customer sees it at the top of Your orders and pays with Razorpay.
   - Copy message and WhatsApp send them the link.

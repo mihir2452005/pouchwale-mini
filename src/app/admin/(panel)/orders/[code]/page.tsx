@@ -15,6 +15,7 @@ import { ARTWORK_PERMS } from "@/server/permissions";
 import { artworkForAdmin } from "@/server/artwork";
 import { getPricingForAdmin } from "@/server/site";
 import { linePieces, variantsOf } from "@/lib/catalog";
+import { ADDRESS_CHANGED } from "@/lib/address";
 import { codedItemsOf, indiaToday, poOf } from "@/server/item-codes";
 import { GiveItemCodes, PurchaseOrderForm } from "@/components/admin/PurchaseOrder";
 import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
@@ -46,6 +47,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
   // an order still waiting for its online payment gets its codes, and can have a PO, once it is paid
   const arrived = o.paymentStatus === "paid" || o.paymentStatus === "demo_unpaid";
+  const moved = events.find(e => e.note.startsWith(ADDRESS_CHANGED)); // newest first
   const codeless = arrived && o.status !== "cancelled" && !coded.some(d => d.code);
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 py-1.5"><dt className="text-fg2 font-semibold">{k}</dt><dd className="text-right font-bold">{v}</dd></div>;
 
@@ -105,6 +107,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           )}
           <Card>
             <h2 className="pw-h4">Deliver to</h2>
+            {moved && <p className="mt-3 rounded-xl border-2 border-ink bg-yellow px-3 py-2 text-[14px] font-bold">The customer changed the address on {fmtDateTime(moved.createdAt)}. The old one is in History.</p>}
             <OrderDetails id={o.id} canEdit={can(admin, "orders.update")}
               initial={{ contactName: o.contactName, mobile: o.mobile, address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "" }}>
               {customer && can(admin, "customers.view") && <Link href={`/admin/customers/${customer.id}`} className="link-line font-bold">Customer profile</Link>}
