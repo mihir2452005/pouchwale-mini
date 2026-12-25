@@ -29,7 +29,7 @@ export type PricingData = { perPiece: Record<string, number>; gstRate: number; s
 
 const mm = (label: string, min: number, max: number) =>
   z.number({ error: `Enter the ${label} in mm.` }).int(`The ${label} is a whole number of mm.`).min(min, `The ${label} is at least ${min} mm.`).max(max, `The ${label} is at most ${max} mm.`);
-const DimsSchema = z.object({ w: mm("width", 40, 800), h: mm("height", 40, 1000), g: mm("gusset", 0, 400) });
+const DimsSchema = z.object({ h: mm("height", 40, 1000), w: mm("width", 40, 800), g: mm("gusset", 0, 400) });
 
 const QuantitiesSchema = z.array(
   z.number({ error: "Enter each quantity in pouches." }).int("A quantity is a whole number of pouches.")

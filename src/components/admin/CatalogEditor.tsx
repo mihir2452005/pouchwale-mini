@@ -125,13 +125,13 @@ export function PricingForm({ initial }: { initial: Initial }) {
       ))}
       <section className="stamp p-5 md:p-6">
         <h2 className="pw-h4">Pouch sizes</h2>
-        <p className="meta mt-1">Width × height × bottom gusset, in mm. The designer, the 3D pouch and new orders use them; names are under Website content.</p>
+        <p className="meta mt-1">Height × width × bottom gusset, in mm. The designer, the 3D pouch and new orders use them; names are under Website content.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           {SIZES.map(s => (
             <fieldset key={s.id} className="rounded-xl border-2 border-ink p-4">
               <legend className="px-1 text-[13px] font-extrabold uppercase tracking-[0.04em]">{s.name}</legend>
               <div className="grid grid-cols-3 gap-2">
-                {(["w", "h", "g"] as const).map(k => (
+                {(["h", "w", "g"] as const).map(k => (
                   <label key={k}><span className="field-label">{k === "w" ? "Width" : k === "h" ? "Height" : "Gusset"}</span>
                     <input className="field !px-3 !py-2 tabular-nums" type="number" step="1" min={k === "g" ? 0 : 40} max={k === "h" ? 1000 : k === "w" ? 800 : 400} required
                       aria-label={`${s.name} ${k === "w" ? "width" : k === "h" ? "height" : "gusset"} in mm`}

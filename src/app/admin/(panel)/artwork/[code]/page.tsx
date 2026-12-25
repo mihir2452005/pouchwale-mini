@@ -31,7 +31,7 @@ export default async function ArtworkOrderPage({ params }: { params: Promise<{ c
             {o.items.map((it, i) => (
               <li key={i} className="rounded-xl border-2 border-ink p-4">
                 <p className="font-extrabold">{it.description}</p>
-                {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
+                {it.dims && <p className="meta mt-1">Size H {it.dims.h} × W {it.dims.w} mm, gusset {it.dims.g} mm</p>}
                 <p className="meta mt-1">{linePieces(it).toLocaleString("en-IN")} pouches{variantsOf(it) > 1 ? ` · ${variantsOf(it)} variants × ${it.qty.toLocaleString("en-IN")} each` : ""}</p>
               </li>
             ))}

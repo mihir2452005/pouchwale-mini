@@ -42,6 +42,16 @@ export function inPouches<T>(v: T): T {
   return v;
 }
 
+/** Sizes read height × width × gusset: wording saved in Admin while it was width first follows the new order too. */
+export function heightFirst<T>(v: T): T {
+  if (typeof v === "string") return v.replace(/\{w\} × \{h\} × \{g\}/g, "{h} × {w} × {g}").replace(/\{w\} × \{h\}/g, "H {h} × W {w}")
+    .replace(/\{w\} mm wide, \{h\} mm high/g, "{h} mm high, {w} mm wide")
+    .replace(/\bWidth × height\b/g, "Height × width").replace(/\bWidth, height\b/g, "Height, width") as T;
+  if (Array.isArray(v)) return v.map(heightFirst) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, heightFirst(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
@@ -57,7 +67,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = inPouches(shortDashes(v));
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = heightFirst(inPouches(shortDashes(v)));
     }
   }
   return out as unknown as Content;

@@ -76,7 +76,7 @@ Never commit real values; `.env.local` is ignored by git.
 | Sample kits | `leads.view` / `leads.update` | Kit requests with the posting address; mark contacted or closed |
 | Excel | `export.download` | The Excel button on Orders, Customers and Sample kits downloads exactly what the filters show |
 | Website content | `content.edit`, `media.manage` | Every word on the shop, the logo, product names, company details and the three policies (see below) |
-| Prices & sizes | `catalog.edit` | The quantities on offer (1–6 pack sizes, each with its own column of prices), the ± pieces allowance, the dispatch time in working days, the price list, GST, shipping and the pouch sizes (width × height × gusset in mm). Saved as a draft; the designer, 3D pouch, hero seal, order tracking, quotes, carts and orders use it once published. Each order line keeps the size it was ordered with; cart lines for a quantity no longer offered are taken out |
+| Prices & sizes | `catalog.edit` | The quantities on offer (1–6 pack sizes, each with its own column of prices), the ± pieces allowance, the dispatch time in working days, the price list, GST, shipping and the pouch sizes (height × width × gusset in mm). Saved as a draft; the designer, 3D pouch, hero seal, order tracking, quotes, carts and orders use it once published. Each order line keeps the size it was ordered with; cart lines for a quantity no longer offered are taken out |
 | Admins & roles | `users.manage` | Add admins (one-time password), roles with a permission checklist, disable, reset passwords |
 | API keys | `apikeys.manage` | Create read-only keys with chosen scopes, revoke them |
 | Audit log | `audit.view` | Every admin change, with the value before and after |

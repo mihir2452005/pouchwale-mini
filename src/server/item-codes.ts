@@ -72,7 +72,7 @@ export function codedItems(items: Items, codes: Map<number, string> | undefined)
     const name = it?.description.replace(/ [·×] \d+ (designs?|variants?)$/, "") ?? "";
     return {
       slot: d.slot, line: d.line, code: codes?.get(d.slot) ?? null, label: d.of > 1 ? `${name} (variant ${d.variant} of ${d.of})` : name,
-      dims: it?.dims ? `${it.dims.w} × ${it.dims.h} mm, gusset ${it.dims.g} mm` : null, pouches: it ? Math.round(linePieces(it) / d.of) : 0,
+      dims: it?.dims ? `H ${it.dims.h} × W ${it.dims.w} mm, gusset ${it.dims.g} mm` : null, pouches: it ? Math.round(linePieces(it) / d.of) : 0,
     };
   });
 }

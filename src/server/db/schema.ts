@@ -172,7 +172,7 @@ export type OrderItem = {
   /** how many different designs (artworks) the pieces are split into; older orders have none = 1 */
   variants?: number;
   artworkName?: string | null; description: string; perPiece: number; subtotal: number; gst: number; shipping: number; total: number;
-  /** Width, height and gusset in mm when ordered (sizes can change later in Admin → Prices). Older orders have none. */
+  /** Height, width and gusset in mm when ordered (sizes can change later in Admin → Prices). Older orders have none. */
   dims?: { w: number; h: number; g: number };
 };
 

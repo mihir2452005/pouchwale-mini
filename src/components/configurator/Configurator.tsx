@@ -111,7 +111,7 @@ export default function Configurator() {
             />
             <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="relative h-full" />
             <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">
-              {([["w", dims.w], ["h", dims.h], ["g", dims.g]] as const).map(([k, v]) => (
+              {([["h", dims.h], ["w", dims.w], ["g", dims.g]] as const).map(([k, v]) => (
                 <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? <><span className="sm:hidden">{d.dimGShort}</span><span className="max-sm:hidden">{d.dimG}</span></> : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden"> {d.mm}</span></dd></div>
               ))}
             </dl>

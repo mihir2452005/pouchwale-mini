@@ -64,7 +64,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {o.items.map((it, i) => (
                 <li key={i} className="rounded-xl border-2 border-ink p-4">
                   <div className="flex flex-wrap justify-between gap-3"><p className="font-extrabold">{it.description}</p><p className="font-extrabold tabular-nums">{inr(it.total)}</p></div>
-                  {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
+                  {it.dims && <p className="meta mt-1">Size H {it.dims.h} × W {it.dims.w} mm, gusset {it.dims.g} mm</p>}
                   <p className="meta mt-1">{linePieces(it).toLocaleString("en-IN")} pouches at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
                   {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} variants × {it.qty.toLocaleString("en-IN")} pouches each</p>}
                   {coded.some(d => d.line === i && d.code) && (

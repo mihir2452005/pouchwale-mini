@@ -28,11 +28,11 @@ export const FINISHES = [
   { id: "gloss", name: "Gloss", note: "Bright, punchy colours that pop." },
 ] as const;
 
-// Width × height × bottom gusset in mm — placeholder values, to be replaced by production-checked numbers.
+// Shown as height × width × bottom gusset, in mm — placeholder values, to be replaced by production-checked numbers.
 export const SIZES = [
-  { id: "s", name: "Small", dims: { w: 120, h: 180, g: 70 } },
-  { id: "m", name: "Medium", dims: { w: 160, h: 240, g: 90 } },
-  { id: "l", name: "Large", dims: { w: 210, h: 300, g: 110 } },
+  { id: "s", name: "Small", dims: { h: 180, w: 120, g: 70 } },
+  { id: "m", name: "Medium", dims: { h: 240, w: 160, g: 90 } },
+  { id: "l", name: "Large", dims: { h: 300, w: 210, g: 110 } },
 ] as const;
 
 /** The built-in pack sizes (pieces). The shop uses the ones set in Admin → Prices & sizes. */
@@ -47,7 +47,7 @@ export type Quantity = number;
 /** `variants`: how many different designs (artworks) the pieces are split into; 1 when not given. */
 export type Config = { product: ProductId; finish: FinishId; size: SizeId; qty: Quantity; variants?: number };
 
-/** Width, height and bottom gusset in mm. The shop uses the ones set in Admin → Prices; these are the built-in ones. */
+/** Height (h), width (w) and bottom gusset (g) in mm, always shown in that order. The shop uses the ones set in Admin → Prices; these are the built-in ones. */
 export type Dims = { w: number; h: number; g: number };
 export type SizeDims = Record<SizeId, Dims>;
 export const DEFAULT_DIMS = Object.fromEntries(SIZES.map(s => [s.id, { ...s.dims }])) as SizeDims;
