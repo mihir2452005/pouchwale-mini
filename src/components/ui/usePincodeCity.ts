@@ -21,6 +21,9 @@ export function usePincodeCity(pincode: string, city: string, fill: (city: strin
   /** the cities the last answer offered: a city box holding one of these was filled in by us, not typed */
   const offered = useRef<string[]>([]);
 
+  /** The city box was just filled from the customer's saved details: treat it as theirs, not as one we looked up. */
+  const keepCity = () => { offered.current = []; };
+
   const onAnswer = useEffectEvent((ok: boolean, best: string, choices: string[]) => {
     const ours = !city.trim() || offered.current.some(c => same(c, city));
     if (ok) {
@@ -54,5 +57,5 @@ export function usePincodeCity(pincode: string, city: string, fill: (city: strin
   const choices = found.length > 1 || theirs ? found : [];
   const foundNote = theirs ? fm.pincodeSuggest : choices.length ? fm.pincodeChoose : fm.pincodeFound;
   const note = { idle: "", finding: fm.pincodeFinding, found: foundNote, notFound: fm.pincodeNotFound, offline: fm.pincodeOffline }[status];
-  return { status, note, finding: status === "finding", choices };
+  return { status, note, finding: status === "finding", choices, keepCity };
 }

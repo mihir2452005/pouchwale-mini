@@ -18,7 +18,7 @@ import { errorPayload, readBodyLimited } from "./http";
 export type BridgeAction =
   | "placeOrder" | "confirmPayment" | "trackOrder"
   | "requestOtp" | "verifyOtp"
-  | "customerLogin" | "customerLogout" | "startExtraPayment" | "confirmExtraPayment" | "accountView"
+  | "customerLogin" | "customerLogout" | "savedDetails" | "startExtraPayment" | "confirmExtraPayment" | "accountView"
   | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload"
   | "submitLead" | "confirmKitPayment" | "reportPayTrouble"
   | "lookupPincode";

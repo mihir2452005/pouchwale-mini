@@ -156,6 +156,25 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
   };
 }
 
+export type SavedDetails = { name: string; email: string; address: string; city: string; pincode: string; gst: string };
+
+/**
+ * The delivery details this mobile ordered with before, latest first and each once, for checkout to fill in. Orders
+ * whose mobile was never checked and never paid are left out: someone else may have typed the number.
+ * Only call it for a mobile the visitor has just proved is theirs (mobileFromLoginProof).
+ */
+export async function savedDetailsOf(mobile: string): Promise<SavedDetails[]> {
+  const o = schema.orders;
+  const rows = await getDb().select({ name: o.contactName, email: o.email, address: o.address, city: o.city, pincode: o.pincode, gst: o.gstin })
+    .from(o).where(and(eq(o.mobile, mobile), or(eq(o.phoneVerified, true), shownToCustomer()))).orderBy(desc(o.placedAt)).limit(50);
+  const seen = new Map<string, SavedDetails>();
+  for (const r of rows) {
+    const key = [r.name, r.address, r.city, r.pincode, r.gst ?? ""].join("|").toLowerCase().replace(/[\s,.]+/g, " ");
+    if (!seen.has(key)) seen.set(key, { ...r, email: r.email ?? "", gst: r.gst ?? "" });
+  }
+  return [...seen.values()].slice(0, 6);
+}
+
 /* ---------- payment requests ---------- */
 
 /** A short code customers and admins can read out: "PAY-" + 6 characters. */

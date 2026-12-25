@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Lock, X } from "lucide-react";
 import { confirmPayment, placeOrder, quoteCart } from "@/app/actions";
+import { savedDetails } from "@/app/account-actions";
+import type { SavedDetails } from "@/server/customer";
 import { inr } from "@/lib/catalog";
 import { payWithRazorpay } from "./razorpay";
 import { useCart } from "@/store/cart";
@@ -22,6 +24,9 @@ import { isValidGstin } from "@/lib/gstin";
 const POINT_IDS = ["colour", "qty", "extras", "cancel"] as const;
 type Ack = (typeof POINT_IDS)[number];
 const NONE: Record<Ack, boolean> = { colour: false, qty: false, extras: false, cancel: false };
+const EMPTY: SavedDetails = { name: "", email: "", address: "", city: "", pincode: "", gst: "" };
+/** The same delivery details? The email is left out: it can change without it being another address. */
+const sameDetails = (a: SavedDetails, b: SavedDetails) => (["name", "address", "city", "pincode", "gst"] as const).every(k => a[k].trim() === b[k].trim());
 type Started = Extract<Awaited<ReturnType<typeof placeOrder>>, { mode: "razorpay" }>;
 
 
@@ -42,8 +47,25 @@ export default function Checkout() {
   // mobile + OTP: a real SMS once switched on in Admin → Payments & OTP, otherwise the demo
   const otp = usePhoneOtp("checkout");
   const { mobile, verified } = otp;
-  const [form, setForm] = useState({ name: "", email: "", address: "", city: "", pincode: "", gst: "" });
+  const [form, setForm] = useState(EMPTY);
   const pin = usePincodeCity(form.pincode, form.city, city => setForm(f => ({ ...f, city })));
+  // a returning customer: once the OTP proves the number is theirs, the latest details they ordered with fill the empty
+  // form, and the dropdown offers the others
+  const [saved, setSaved] = useState<SavedDetails[]>([]);
+  const fillIn = (d: SavedDetails) => { pin.keepCity(); setForm(f => ({ ...d, email: d.email || f.email })); };
+  const onSaved = useEffectEvent((list: SavedDetails[]) => {
+    setSaved(list);
+    if (list.length && Object.values(form).every(v => !v.trim())) fillIn(list[0]);
+  });
+  useEffect(() => {
+    if (!otp.proof) return;
+    let live = true;
+    savedDetails(otp.mobile, otp.proof).then(list => { if (live) onSaved(list); }, () => {});
+    return () => { live = false; };
+  }, [otp.proof, otp.mobile]);
+  const picked = saved.findIndex(s => sameDetails(s, form));
+  /** Another number may be another person: the details that came with this one go too (typed ones stay). */
+  const changeNumber = () => { if (picked >= 0) setForm(EMPTY); setSaved([]); otp.setMobile(""); };
   const [acks, setAcks] = useState(NONE);
   const [whatsapp, setWhatsapp] = useState(true);
   const agreed = POINTS.every(p => acks[p.id]);
@@ -211,7 +233,7 @@ export default function Checkout() {
           <Panel n={1} title={t.step1} done={verified}>
             {verified ? (
               <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[16px] font-semibold">{fill(fm.verified, { mobile })}
-                <button type="button" className="link-line font-bold" onClick={() => otp.setMobile("")}>{fm.changeNumber}</button></p>
+                <button type="button" className="link-line font-bold" onClick={changeNumber}>{fm.changeNumber}</button></p>
             ) : (
               <>
                 <div className="flex flex-wrap items-end gap-4">
@@ -252,6 +274,15 @@ export default function Checkout() {
           {/* 2. Delivery */}
           <Panel n={2} title={t.step2} done={addressOk}>
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+              {verified && saved.length > 0 && (
+                <label className="sm:col-span-2"><span className="field-label">{t.savedLabel}</span>
+                  <select className="field cursor-pointer text-ellipsis font-bold" aria-describedby="saved-note" value={picked}
+                    onChange={e => { const s = saved[Number(e.target.value)]; if (s) fillIn(s); else setForm(f => ({ ...f, address: "", city: "", pincode: "" })); }}>
+                    {saved.map((s, i) => <option key={i} value={i}>{[s.name, s.address.replace(/\s+/g, " "), `${s.city} ${s.pincode}`].join(", ")}</option>)}
+                    <option value={-1}>{t.savedNew}</option>
+                  </select>
+                  <span id="saved-note" className="mt-2 block text-[13px] font-semibold text-fg2">{t.savedHint}</span></label>
+              )}
               <label className="sm:col-span-2"><span className="field-label">{t.nameLabel}</span>
                 <input className="field" autoComplete="organization" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
               {t.emailLabel && (

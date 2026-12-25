@@ -8,7 +8,7 @@ import { accountView } from "@/server/customer";
 import type { BridgeAction } from "@/server/v1-client";
 import { confirmPayment, placeOrder, trackOrder } from "@/app/actions";
 import { requestOtp, verifyOtp } from "@/app/otp-actions";
-import { confirmExtraPayment, customerLogin, customerLogout, startExtraPayment } from "@/app/account-actions";
+import { confirmExtraPayment, customerLogin, customerLogout, savedDetails, startExtraPayment } from "@/app/account-actions";
 import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
 import { confirmKitPayment, submitLead, type LeadKind } from "@/app/lead-actions";
 import { lookupPincode } from "@/app/pincode-actions";
@@ -24,7 +24,7 @@ import { reportPayTrouble } from "@/app/payment-actions";
 const ACTIONS: Record<BridgeAction, (...args: any[]) => Promise<unknown>> = {
   placeOrder, confirmPayment, trackOrder,
   requestOtp, verifyOtp,
-  customerLogin, customerLogout, startExtraPayment, confirmExtraPayment, accountView,
+  customerLogin, customerLogout, savedDetails, startExtraPayment, confirmExtraPayment, accountView,
   getArtworkState, startArtworkUpload, finishArtworkUpload,
   lookupPincode, confirmKitPayment, reportPayTrouble,
   // the form arrives as plain fields; the action reads FormData

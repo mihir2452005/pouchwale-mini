@@ -15,7 +15,7 @@ import { getPaymentConfig } from "@/server/integrations";
 import { alertPayment } from "@/server/payment-alerts";
 import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
-import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, startCustomerSession } from "@/server/customer";
+import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, startCustomerSession, type SavedDetails } from "@/server/customer";
 import { message, visitorMessage } from "@/server/messages";
 
 /**
@@ -47,6 +47,24 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
     if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "customer login failed", { err: String(err) });
     return { ok: false as const, error: err instanceof z.ZodError ? await message("badMobile") : await visitorMessage(err, "somethingWrong") };
   }
+}
+
+/** Checkout: the delivery details used before with this mobile. Only for a number just verified by OTP; otherwise none. */
+async function savedDetailsHere(mobile: unknown, proof: unknown): Promise<SavedDetails[]> {
+  try {
+    if (!hasDatabase()) return [];
+    const { ip } = await clientInfo();
+    await visitorLimit(`saved-details:${ip}`, 30, 600);
+    const verified = await mobileFromLoginProof(Mobile.parse(mobile), typeof proof === "string" ? proof : null);
+    return verified ? await savedDetailsOf(verified) : [];
+  } catch (err) {
+    if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "savedDetails failed", { err: String(err) });
+    return []; // a convenience: without it the customer types the address
+  }
+}
+
+export async function savedDetails(mobile: unknown, proof: unknown) {
+  return shopAction("savedDetails", [mobile, proof], savedDetailsHere, () => []);
 }
 
 async function customerLogoutHere(): Promise<{ ok: boolean }> {
