@@ -6,6 +6,7 @@ import { openToken, signToken } from "./secrets";
 import { ShopError } from "./messages";
 import { getContent, getPricing } from "./site";
 import { variantsOf } from "@/lib/catalog";
+import { ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
 import { namesFrom } from "@/content/text";
 import { log } from "./errors";
 import { clientInfo } from "./auth";
@@ -169,6 +170,7 @@ export async function startUpload(code: string, pass: string | null | undefined,
   const { artworkMaxMb } = await getPricing();
   const limit = artworkMaxMb * 1024 * 1024;
   for (const f of files) {
+    if (!artworkMime(f.name)) throw new ShopError("artworkType", { name: f.name });
     if (f.size <= 0) throw new ShopError("artworkEmpty", { name: f.name });
     if (f.size > limit) throw new ShopError("artworkTooBig", { name: f.name });
   }
@@ -208,7 +210,7 @@ export async function startUpload(code: string, pass: string | null | undefined,
   const at = Date.now();
   const rows = await db.insert(af).values(files.map((f, i) => ({
     orderId: order.id, slot, createdAt: new Date(at + i), name: f.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200) || "artwork",
-    mime: (f.mime || "application/octet-stream").slice(0, 120), size: f.size, parts: Math.ceil(f.size / PART_BYTES),
+    mime: artworkMime(f.name)!, size: f.size, parts: Math.ceil(f.size / PART_BYTES),
   }))).returning({ id: af.id, parts: af.parts });
   return { files: rows, partBytes: PART_BYTES };
 }
@@ -223,6 +225,8 @@ export async function savePart(fileId: string, part: number, data: Buffer, code:
   if (!file || part < 0 || part >= file.parts) throw new ShopError("artworkFailed", {}, 404);
   const expected = part === file.parts - 1 ? file.size - part * PART_BYTES : PART_BYTES;
   if (data.length !== expected) throw new ShopError("artworkFailed");
+  // the file itself must be what its name says, whatever the browser claimed
+  if (part === 0 && !isArtwork(file.mime, data.subarray(0, ARTWORK_HEAD))) throw new ShopError("artworkType", { name: file.name }, 415);
   // write-once: a piece already stored stays (a retry of the same piece is answered ok). Overwriting it again and
   // again would leave dead copies behind and grow the database without counting against any budget.
   await db.insert(schema.artworkChunks).values({ fileId, part, data })

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, CircleAlert, CircleCheck, FileUp, Upload, X } from "lucide-react";
 import PouchView from "@/components/three/PouchView";
 import { cutArtwork, readArtwork, type Artwork, type CutOptions } from "@/lib/artwork";
+import { ARTWORK_ACCEPT, ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
 import { PRODUCTS, type Config } from "@/lib/catalog";
 import { useContent, useFill, useRules } from "@/content/SiteProvider";
 import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
@@ -220,15 +221,22 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
    * Files from the big box: two files are the front, then the back; one file goes to the front first, then the back,
    * and replaces the side being looked at once both are filled. `target` (a side's own Add) sends it to that side.
    */
-  const choose = (list: FileList | null, target?: Side) => {
+  const choose = async (list: FileList | null, target?: Side) => {
     const chosen = Array.from(list ?? []);
     if (!chosen.length) return;
     setError("");
     if (chosen.length > 2) return setError(fill(m.artworkCount));
+    const wrong = chosen.find(f => !artworkMime(f.name));
+    if (wrong) return setError(fill(m.artworkType, { name: wrong.name }));
     const big = chosen.find(f => f.size > maxMb * 1024 * 1024);
     if (big) return setError(fill(m.artworkTooBig, { name: big.name }));
     const empty = chosen.find(f => f.size === 0);
     if (empty) return setError(fill(m.artworkEmpty, { name: empty.name }));
+    // a file only renamed to .pdf, .jpg or .png
+    for (const f of chosen) {
+      const head = await f.slice(0, ARTWORK_HEAD).arrayBuffer().catch(() => null);
+      if (!head || !isArtwork(artworkMime(f.name), new Uint8Array(head))) return setError(fill(m.artworkType, { name: f.name }));
+    }
     setOpts(null);
     if (chosen.length === 2 && !target) {
       setFiles({ front: { file: chosen[0], art: null }, back: { file: chosen[1], art: null } });
@@ -302,8 +310,8 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
           <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-pink text-white"><Upload size={22} strokeWidth={2.4} aria-hidden /></span>
           <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{picked.length ? t.chooseAgain : t.choose}</span>
           <span className="meta text-[13px]">{t.drop}</span>
-          <span className="meta max-w-[46ch] text-[13px]">{fill(t.types)}</span>
-          <input type="file" multiple className="sr-only" disabled={sending}
+          <span className="meta max-w-[46ch] text-[13px]">{fill(t.fileTypes)}</span>
+          <input type="file" multiple accept={ARTWORK_ACCEPT} className="sr-only" disabled={sending}
             onChange={e => { choose(e.target.files); e.target.value = ""; }} />
         </label>
 
@@ -341,7 +349,7 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
                 ) : (
                   <label className={`relative shrink-0 cursor-pointer rounded-full border-2 border-ink bg-white px-3 py-1 text-center text-[12px] font-extrabold uppercase hover:bg-pink hover:text-white max-sm:basis-full max-sm:py-1.5 max-sm:text-[13px] ${sending ? "pointer-events-none opacity-60" : ""}`}>
                     {t.addSide}
-                    <input type="file" className="sr-only" disabled={sending} aria-label={fill(t.chooseSide, { side: label })}
+                    <input type="file" accept={ARTWORK_ACCEPT} className="sr-only" disabled={sending} aria-label={fill(t.chooseSide, { side: label })}
                       onChange={e => { choose(e.target.files, s); e.target.value = ""; }} />
                   </label>
                 )}
