@@ -333,7 +333,7 @@ export async function getCustomerEmails({ fresh = true } = {}) {
 }
 
 const CustomerEmailInput = z.object({
-  on: z.boolean(), subject: z.string().trim().max(200), headline: z.string().trim().max(80), text: z.string().trim().max(5000), button: z.string().trim().max(40),
+  on: z.boolean(), pdf: z.boolean().optional(), subject: z.string().trim().max(200), headline: z.string().trim().max(80), text: z.string().trim().max(5000), button: z.string().trim().max(40),
 });
 export const CustomerEmailsInput = z.object({
   confirmation: z.boolean(), kit: z.boolean(),

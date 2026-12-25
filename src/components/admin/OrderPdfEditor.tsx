@@ -7,30 +7,37 @@ import ContentEditor from "./ContentEditor";
 
 type Values = Record<string, unknown>;
 
-const GROUPS = [
+const GROUPS = { orderPdf: [
   { title: "Top of the pouch", fields: ["headline", "stamp", "orderNo", "date", "payment"] },
   { title: "Colours", help: "Text on a colour turns black or white by itself, so it stays readable.", fields: ["colorBackground", "colorTop", "colorTable", "colorAccent"] },
   { title: "Items", fields: ["item", "quantity", "rate", "amount", "designOne", "designMany", "detail"] },
   { title: "Address and total", fields: ["deliverTo", "gstin", "subtotal", "gst", "shipping", "free", "total"] },
   { title: "What happens next", fields: ["nextTitle", "button", "steps"] },
   { title: "Small print", fields: ["note", "page"] },
-];
+], artworkPdf: [
+  { title: "Top of the pouch", fields: ["headline", "stamp", "orderNo", "approvedOn", "dispatchBy"] },
+  { title: "Designs", fields: ["item", "quantity", "variant", "files"] },
+  { title: "Address and total", fields: ["deliverTo", "orderedOn", "designs", "total"] },
+  { title: "What happens next", fields: ["nextTitle", "button", "steps"] },
+  { title: "Small print", fields: ["note"] },
+] };
+export type PdfSection = keyof typeof GROUPS;
 
-/** Admin → Order PDF: the wording and colours, with the real PDF of a sample order beside them, redrawn while typing. */
-export default function OrderPdfEditor({ section, initial, canUpload, live, tokens }: { section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string> }) {
+/** Admin → Order PDF and Artwork approved PDF: the wording (and colours), with the real PDF of a sample order beside them, redrawn while typing. */
+export default function OrderPdfEditor({ sectionKey, section, initial, canUpload, live, tokens }: { sectionKey: PdfSection; section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string> }) {
   const [values, setValues] = useState(initial);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Preview values={values} />
+      <Preview section={sectionKey} values={values} />
       <div className="min-w-0 xl:order-first">
-        <ContentEditor sectionKey="orderPdf" section={section} initial={initial} canUpload={canUpload} groups={GROUPS} onValues={setValues} live={live} tokens={tokens}
+        <ContentEditor sectionKey={sectionKey} section={section} initial={initial} canUpload={canUpload} groups={GROUPS[sectionKey]} onValues={setValues} live={live} tokens={tokens}
           savedText="Draft saved. Publish it to put it in customers’ emails." />
       </div>
     </div>
   );
 }
 
-function Preview({ values }: { values: Values }) {
+function Preview({ section, values }: { section: PdfSection; values: Values }) {
   const [items, setItems] = useState(2);
   const [state, setState] = useState<{ url: string | null; pages: number; error: string | null; busy: boolean }>({ url: null, pages: 0, error: null, busy: true });
   const holder = useRef<HTMLDivElement>(null);
@@ -42,7 +49,7 @@ function Preview({ values }: { values: Values }) {
       setState(s => ({ ...s, busy: true }));
       try {
         const res = await fetch("/api/v1/admin/order-pdf", {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ values, items }), signal: stop.signal,
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ section, values, items }), signal: stop.signal,
         });
         if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? "The preview could not be made. Try again.");
         const data = await res.arrayBuffer();
@@ -73,7 +80,7 @@ function Preview({ values }: { values: Values }) {
       }
     }, 400);
     return () => { clearTimeout(timer); stop.abort(); };
-  }, [values, items]);
+  }, [section, values, items]);
 
   return (
     <section aria-label="Preview" className="stamp min-w-0 p-5 md:p-6 xl:sticky xl:top-6">
