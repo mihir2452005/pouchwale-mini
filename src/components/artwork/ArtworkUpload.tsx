@@ -300,8 +300,8 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
   const sides: [Side, string][] = [["front", t.front], ["back", t.back]];
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1fr] lg:items-start">
-      <div className="grid content-start gap-4">
+    <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="grid grid-cols-1 content-start gap-4">
         {/* one box for every file: the first is the front, the second the back */}
         <label
           onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
@@ -311,12 +311,13 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
           <span className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{picked.length ? t.chooseAgain : t.choose}</span>
           <span className="meta text-[13px]">{t.drop}</span>
           <span className="meta max-w-[46ch] text-[13px]">{fill(t.fileTypes)}</span>
+          {t.colourNote && <span className="max-w-[46ch] text-[13px] font-bold leading-[1.45]">{fill(t.colourNote)}</span>}
           <input type="file" multiple accept={ARTWORK_ACCEPT} className="sr-only" disabled={sending}
             onChange={e => { choose(e.target.files); e.target.value = ""; }} />
         </label>
 
         {/* one card per side: pick a card to turn the pouch to it */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           {sides.map(([s, label]) => {
             const p = files[s];
             const a = p?.art;

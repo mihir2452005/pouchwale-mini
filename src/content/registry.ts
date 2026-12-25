@@ -512,6 +512,7 @@ export const CONTENT = {
       title: text("Title", "Send your artwork"),
       lead: textarea("Text under the title", "Upload the print file for this order. Our artwork team checks every file, and the {days}-day clock starts the day we approve it."),
       fileTypes: textarea("File types and size", "Only PDF, JPG or PNG files, up to {maxMb} MB each. The first file is the front and the second the back; one file with both sides fills both.", "{maxMb} is the limit set in Prices & sizes."),
+      colourNote: textarea("Colour format", "We print in CMYK, not RGB. For the closest colours, send a CMYK PDF. RGB files, including every PNG, are converted for printing, so bright colours can look duller.", "Shown in bold in the upload box. Leave it empty to hide it."),
       addSide: text("Side card: add button", "Add"),
       noFile: text("Side card: no file yet", "No file yet"),
       fromFrontShort: text("Back card: taken from the front file", "From your front file"),
