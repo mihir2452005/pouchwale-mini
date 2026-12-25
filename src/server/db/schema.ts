@@ -39,6 +39,8 @@ export const adminUsers = pgTable("admin_users", {
   totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
   /** The last 30-second code step used, so the same code can't log in twice. */
   totpLastStep: bigint("totp_last_step", { mode: "number" }),
+  /** Two-step login removed for this admin by a superadmin: not asked of them even while the site requires it. */
+  totpExempt: boolean("totp_exempt").notNull().default(false),
   /** A starting or reset password, shown to another admin: it must be changed before anything else. */
   mustChangePassword: boolean("must_change_password").notNull().default(false),
   createdAt: created(),

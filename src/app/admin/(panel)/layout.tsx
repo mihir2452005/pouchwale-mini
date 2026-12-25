@@ -5,14 +5,15 @@ import Logo from "@/components/ui/Logo";
 import Nav from "@/components/admin/Nav";
 import { can, requireAdminPage } from "@/server/auth";
 import { artworkWaitingCount } from "@/server/artwork";
+import { ARTWORK_PERMS } from "@/server/permissions";
 import { logout } from "../actions";
 
 /** The admin frame: brand bar, side menu by permission, and the logged-in admin. Everything here needs a session. */
 async function Shell({ children }: { children: React.ReactNode }) {
   // each page checks two-step login itself, so "Your account" stays reachable to set it up
   const admin = await requireAdminPage(undefined, { allowWithout2fa: true });
-  // orders whose artwork is waiting to be checked, shown beside Orders
-  const artwork = can(admin, "orders.view") ? await artworkWaitingCount().catch(() => 0) : 0;
+  // orders whose artwork is waiting to be checked, shown beside Artwork (or Orders, for someone who only looks at orders)
+  const artwork = can(admin, ["orders.view", ...ARTWORK_PERMS]) ? await artworkWaitingCount().catch(() => 0) : 0;
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[264px_1fr]">
       <aside className="border-b-2 border-ink bg-yellow p-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r-2">
@@ -20,7 +21,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/admin" aria-label="Admin home"><Logo className="h-11" /></Link>
           <span className="chip !bg-pink !text-white">Admin</span>
         </div>
-        <div className="mt-6"><Nav permissions={admin.permissions} counts={{ "/admin/orders": artwork }} /></div>
+        <div className="mt-6"><Nav permissions={admin.permissions} counts={{ [can(admin, ARTWORK_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork }} /></div>
         <div className="mt-8 border-t-2 border-ink pt-5">
           <Link href="/admin/account" className="block rounded-xl px-2 py-1.5 hover:bg-white">
             <span className="block text-[15px] font-extrabold">{admin.name}</span>

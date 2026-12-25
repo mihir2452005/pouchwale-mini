@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerMobile } from "./customer";
 import { openToken, signToken } from "./secrets";
@@ -312,6 +312,52 @@ export async function artworkToAttach(order: Pick<Order, "id" | "code">, submiss
 export async function artworkWaitingCount() {
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(eq(schema.orders.status, "artwork_pending"));
   return n;
+}
+
+/** The designs of an order with the name the team sees, e.g. "Stand-Up · Medium · Matte · 1/2". */
+export const designLabels = (items: Order["items"]) => designsOf(items).map(d => ({
+  slot: d.slot,
+  label: `${items[d.line]?.description.replace(/ · \d+ (designs?|variants?)$/, "") ?? ""}${d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}`,
+}));
+
+export const ARTWORK_TABS = ["check", "waiting", "approved"] as const;
+export type ArtworkTab = (typeof ARTWORK_TABS)[number];
+
+/**
+ * Orders by where their artwork is (Admin → Artwork): to check (longest waiting first), waiting for the customer
+ * (nothing sent yet, some designs missing, or asked for changes), and approved. Only what someone checking artwork
+ * needs: no prices, payments, phone numbers or addresses.
+ */
+export async function listArtworkOrders(p: { tab: ArtworkTab; q?: string; limit: number; offset: number }) {
+  const o = schema.orders;
+  const db = getDb();
+  const is = {
+    check: eq(o.status, "artwork_pending"),
+    waiting: and(eq(o.status, "placed"), inArray(o.paymentStatus, ["paid", "demo_unpaid"]))!,
+    approved: inArray(o.status, ["artwork_approved", "in_production", "dispatched", "delivered"]),
+  };
+  const like = p.q ? `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
+  const found = like ? or(ilike(o.code, like), ilike(o.contactName, like)) : undefined;
+  const count = (t: ArtworkTab) => sql<number>`count(*) filter (where ${is[t]})::int`;
+  const [rows, [counts]] = await Promise.all([
+    db.select({
+      code: o.code, name: o.contactName, items: o.items, status: o.status, feedback: o.artworkFeedback, placedAt: o.placedAt,
+      dispatchDueAt: o.dispatchDueAt, sentAt: sql<string | null>`(select max(f.created_at) from artwork_files f where f.order_id = orders.id and f.complete)`,
+      sent: sql<number>`(select count(distinct f.slot)::int from artwork_files f where f.order_id = orders.id and f.complete)`,
+    }).from(o).where(and(is[p.tab], found)).orderBy(p.tab === "check" ? asc(o.placedAt) : desc(o.placedAt), desc(o.id)).limit(p.limit).offset(p.offset),
+    db.select({ check: count("check"), waiting: count("waiting"), approved: count("approved") }).from(o).where(found),
+  ]);
+  return { rows, counts };
+}
+
+/** One order as the Artwork screen shows it: again without prices, payments, phone or address. */
+export async function artworkOrder(code: string) {
+  const o = schema.orders;
+  const [order] = await getDb().select({
+    id: o.id, code: o.code, name: o.contactName, items: o.items, status: o.status, paymentStatus: o.paymentStatus, artworkFeedback: o.artworkFeedback,
+    placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt, dispatchGuaranteed: o.dispatchGuaranteed,
+  }).from(o).where(eq(o.code, code.toUpperCase())).limit(1);
+  return order ?? null;
 }
 
 /** A file and a reader that yields it piece by piece, for the admin's download. */

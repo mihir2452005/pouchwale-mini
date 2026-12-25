@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdminPage, can } from "@/server/auth";
 import { getOrder } from "@/server/queries";
@@ -10,18 +10,16 @@ import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
-import { ArtworkReview } from "@/components/admin/ArtworkReview";
-import { artworkForAdmin, designsOf } from "@/server/artwork";
+import { ArtworkCard } from "@/components/admin/ArtworkCard";
+import { ARTWORK_PERMS } from "@/server/permissions";
+import { artworkForAdmin } from "@/server/artwork";
 import { getPricingForAdmin } from "@/server/site";
-import { approvalDeadline, fmtDate, linePieces, variantsOf } from "@/lib/catalog";
+import { linePieces, variantsOf } from "@/lib/catalog";
 import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
 import { CustomerMessages } from "@/components/admin/CustomerMessages";
 import { UPDATE_EVENT_KEYS, getWhatsAppView, listCustomerMessages } from "@/server/whatsapp";
 
 export const metadata: Metadata = { title: "Order" };
-
-/** Read when the page is built for the admin (a dynamic page, never cached). */
-const hasPassed = (d: Date) => Date.now() > d.getTime();
 
 const PAYMENT_LABEL: Record<string, string> = {
   paid: "Paid (verified with Razorpay)", pending: "Waiting for payment", failed: "Payment failed", demo_unpaid: "Demo order, no payment taken",
@@ -32,11 +30,13 @@ async function load(code: string) {
 }
 
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  // the team emails link here: an artwork manager goes to the same order on their own screen
+  const me = await requireAdminPage();
+  if (!can(me, "orders.view") && can(me, "artwork.manage")) redirect(`/admin/artwork/${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
-  const { order: o, events, customer, requests } = await load((await params).code);
+  const { order: o, events, customer, requests } = await load(code);
   const [artwork, { live: rules }, messages, wa] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView()]);
-  const designs = designsOf(o.items).map(d => ({ slot: d.slot, label: `${o.items[d.line]?.description.replace(/ · \d+ (designs?|variants?)$/, "") ?? ""}${d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}` }));
-  const deadline = approvalDeadline(o.placedAt, rules.approvalDays);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
@@ -73,24 +73,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {o.razorpayOrderId && row("Razorpay order", <code>{o.razorpayOrderId}</code>)}
             </dl>
           </Card>
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="pw-h4">Artwork</h2>
-              {o.status === "artwork_pending" && <Status value="artwork_pending" />}
-            </div>
-            <div className="mt-4">
-              <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={artwork} designs={designs} canEdit={can(admin, "orders.update")} />
-            </div>
-            <div className="mt-5 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
-              {o.dispatchDueAt ? (
-                <p><span className="font-extrabold">Dispatch by {fmtDate(o.dispatchDueAt)}</span>{" "}
-                  {o.dispatchGuaranteed ? "· guaranteed (artwork approved in time)" : o.dispatchGuaranteed === false ? `· not guaranteed (approved more than ${rules.approvalDays} days after the order)` : ""}</p>
-              ) : o.status === "cancelled" ? <p>Cancelled.</p> : ["placed", "artwork_pending"].includes(o.status) ? (
-                <p><span className="font-extrabold">Approve by {fmtDate(deadline)}</span> to guarantee dispatch within {rules.dispatchDays} working days of approval
-                  {hasPassed(deadline) ? " (this has passed: the date will show as estimated)" : ""}. Change these days in Prices &amp; sizes.</p>
-              ) : <p className="meta">Approved before dispatch dates were saved on orders.</p>}
-            </div>
-          </Card>
+          <ArtworkCard order={o} files={artwork} rules={rules} canEdit={can(admin, ARTWORK_PERMS)} seesPhone />
           <Card>
             <h2 className="pw-h4">History</h2>
             <ol className="mt-4 grid gap-3">

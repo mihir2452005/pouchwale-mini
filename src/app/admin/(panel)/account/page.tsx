@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Your account" };
 export default async function AccountPage() {
   // reachable before two-step login is on, so an admin the site requires it of can set it up here
   const admin = await requireAdminPage(undefined, { allowWithout2fa: true });
-  const required = twoFactorRequired();
+  const required = twoFactorRequired() && !admin.twoFactorExempt;
   return (
     <>
       <PageHeader eyebrow="You" title={admin.name} intro={`${admin.email} · ${admin.isSuperadmin ? "Superadmin" : admin.roleName ?? "No role"}`} />
@@ -21,7 +21,7 @@ export default async function AccountPage() {
       )}
       {!admin.mustChangePassword && required && !admin.twoFactor && (
         <p role="alert" className="mb-6 rounded-xl border-2 border-ink bg-yellow px-4 py-3 font-bold">
-          This site requires two-step login for every admin. Set it up below to use the rest of the admin panel.
+          This site requires two-step login. Set it up below to use the rest of the admin panel.
         </p>
       )}
       <div className="grid gap-6 xl:grid-cols-2">
@@ -29,7 +29,7 @@ export default async function AccountPage() {
           <Card><h2 className="pw-h4 mb-4">Choose your password</h2><ChangePasswordForm /></Card>
         ) : (
           <>
-            <Card><h2 className="pw-h4 mb-4">Two-step login</h2><TwoFactorCard on={admin.twoFactor} required={required} /></Card>
+            <Card><h2 className="pw-h4 mb-4">Two-step login</h2><TwoFactorCard on={admin.twoFactor} required={required} canRemove={admin.isSuperadmin} /></Card>
             <Card><h2 className="pw-h4 mb-4">Change password</h2><ChangePasswordForm /></Card>
           </>
         )}

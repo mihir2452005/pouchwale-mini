@@ -16,15 +16,31 @@ const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` 
  * Ask for changes shows the note to the customer in Your orders and lets them upload again; until a new file arrives,
  * the team can still go ahead with the artwork already here.
  */
-export function ArtworkReview({ orderId, status, feedback, files, designs, canEdit }: {
-  orderId: string; status: string; feedback: string | null; files: File[]; designs: Design[]; canEdit: boolean;
+export function ArtworkReview({ orderId, status, feedback, files, designs, canEdit, seesPhone }: {
+  orderId: string; status: string; feedback: string | null; files: File[]; designs: Design[]; canEdit: boolean; seesPhone: boolean;
 }) {
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState("");
   const { run, pending, Notice } = useSave();
   const waiting = status === "artwork_pending";
   const many = designs.length > 1;
   const missing = designs.filter(d => !files.some(f => f.slot === d.slot)).length;
+
+  // approving is typed, not just clicked: it starts the dispatch days and closes the customer's upload
+  const ready = typed.trim().toLowerCase() === "approved";
+  const seen = Math.max(0, ...files.map(f => f.submission ?? 0));
+  const approveForm = (asSent: boolean, label: string) => (
+    <form className="grid gap-2" onSubmit={e => { e.preventDefault(); if (ready) run(() => approveArtwork(orderId, { typed, seen, asSent }), "", () => setTyped("")); }}>
+      <label htmlFor="approve-word" className="field-label !mb-0">To approve, type Approved</label>
+      <div className="flex flex-wrap items-center gap-3">
+        <input id="approve-word" className="field min-w-[180px] flex-1 basis-[180px] sm:max-w-[220px]" value={typed} onChange={e => setTyped(e.target.value)} maxLength={50}
+          placeholder="Approved" autoComplete="off" spellCheck={false} />
+        <button className="btn btn-pink" disabled={pending || !ready}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Approving…" : label}</button>
+      </div>
+      <p className="meta">Approving starts the dispatch days, and the customer can no longer upload a new file.</p>
+    </form>
+  );
 
   return (
     <div className="grid gap-4">
@@ -63,11 +79,9 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
       })}
 
       {canEdit && waiting && !asking && (
-        <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn btn-pink" disabled={pending} onClick={() => run(() => approveArtwork(orderId, ""), "")}>
-            <Check size={17} strokeWidth={2.6} aria-hidden /> Approve artwork
-          </button>
-          <button type="button" className="btn btn-outline" disabled={pending} onClick={() => setAsking(true)}>
+        <div className="grid gap-4">
+          {approveForm(false, "Approve artwork")}
+          <button type="button" className="btn btn-outline justify-self-start" disabled={pending} onClick={() => setAsking(true)}>
             <MessageSquareWarning size={17} strokeWidth={2.4} aria-hidden /> Ask for changes
           </button>
         </div>
@@ -77,7 +91,7 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
           <label><span className="field-label">What should the customer change?</span>
             <textarea className="field min-h-[100px]" value={note} onChange={e => setNote(e.target.value)} maxLength={1000} required
               placeholder="For example: the barcode is too small to scan. Please send it at least 25 mm wide." />
-            <span className="meta mt-1 block">The customer sees this exactly as written. Call or WhatsApp them too, so they know to look.</span></label>
+            <span className="meta mt-1 block">The customer sees this exactly as written.{seesPhone && " Call or WhatsApp them too, so they know to look."}</span></label>
           <div className="flex flex-wrap gap-3">
             <button className="btn btn-pink" disabled={pending}>{pending ? "Sending…" : "Send to the customer"}</button>
             <button type="button" className="btn btn-outline" onClick={() => setAsking(false)}>Cancel</button>
@@ -85,14 +99,9 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
         </form>
       )}
       {canEdit && !waiting && files.length > 0 && status === "placed" && feedback && (
-        <div className="grid justify-items-start gap-3">
+        <div className="grid gap-3">
           <p className="meta">Waiting for the customer&apos;s new file.{missing ? "" : " Changed your mind? You can go ahead with the artwork they already sent."}</p>
-          {!missing && (
-            <button type="button" className="btn btn-pink" disabled={pending}
-              onClick={() => { if (confirm("Approve the artwork already sent, without the changes you asked for? The dispatch days start now and the customer can no longer upload a new file.")) run(() => approveArtwork(orderId, "", true), ""); }}>
-              <Check size={17} strokeWidth={2.6} aria-hidden /> Approve old artwork
-            </button>
-          )}
+          {!missing && approveForm(true, "Approve old artwork")}
         </div>
       )}
       <Notice />

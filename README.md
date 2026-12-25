@@ -62,7 +62,7 @@ Never put real values in the code or in this repository.
 | `LIVE_SITE_URL` | v1 | Address of the live website |
 | `LIVE_SOURCE_URL` | live | Address of v1 |
 | `BRIDGE_SECRET` | both | Same random value on both servers (base64url, 32+ random bytes); locks everything the two sites send each other. How to make one: BACKEND.md |
-| `ADMIN_REQUIRE_2FA` | v1 | `true` makes two-step login (authenticator app) compulsory for every admin. Keep on. |
+| `ADMIN_REQUIRE_2FA` | v1 | `true` makes two-step login (authenticator app) compulsory for every admin, except anyone a superadmin removes it for (Admins & roles). Keep on. |
 | `SITE_URL`, `SITE_INDEXABLE` | live | Public address, and `true` to let search engines index the site |
 | `ADMIN_URL` | v1 | Address used for links in team emails |
 | `ALLOW_DEMO_ORDERS` | v1 | `true` allows test orders without payment. **Remove before going live.** |

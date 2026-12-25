@@ -6,11 +6,11 @@ import { blockedFor2fa, can, getAdmin } from "@/server/auth";
 import { openArtworkFile } from "@/server/artwork";
 import { audit } from "@/server/audit";
 
-/** GET /api/v1/admin/artwork/:fileId — downloads a customer's artwork file (admins who can view orders). */
+/** GET /api/v1/admin/artwork/:fileId — downloads a customer's artwork file (admins who can view orders or manage artwork). */
 export const GET = route<{ params: Promise<{ fileId: string }> }>(async (_req, { params }) => {
   const admin = await getAdmin();
   if (!admin || blockedFor2fa(admin)) throw unauthorized();
-  if (!can(admin, "orders.view")) throw forbidden();
+  if (!can(admin, ["orders.view", "artwork.manage"])) throw forbidden();
   const { fileId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) throw notFound();
   const found = await openArtworkFile(fileId);

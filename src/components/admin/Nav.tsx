@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileText, IndianRupee, Mail, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  FileText, ImageUp, IndianRupee, Mail, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
   { href: "/admin/orders", label: "Orders", icon: Package, perm: "orders.view" },
+  { href: "/admin/artwork", label: "Artwork", icon: ImageUp, perm: ["artwork.manage", "orders.update"] },
   { href: "/admin/payments", label: "Payments", icon: IndianRupee, perm: "orders.view" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
@@ -28,7 +29,7 @@ export const NAV = [
 /** Side menu: only the screens this admin is allowed to open (the server checks again on every page and action). */
 export default function Nav({ permissions, counts = {} }: { permissions: string[]; counts?: Record<string, number> }) {
   const path = usePathname();
-  const items = NAV.filter(i => permissions.includes(i.perm));
+  const items = NAV.filter(i => [i.perm].flat().some(p => permissions.includes(p)));
   return (
     <nav aria-label="Admin" className="grid gap-1">
       {items.map(({ href, label, icon: Icon }) => {

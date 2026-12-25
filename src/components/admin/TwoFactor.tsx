@@ -9,7 +9,7 @@ import { useSave } from "./useSave";
  * "Two-step login" on Your account: after the password, a 6-digit code from an authenticator app on the admin's
  * phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy…). A stolen password alone can't log in.
  */
-export function TwoFactorCard({ on, required }: { on: boolean; required: boolean }) {
+export function TwoFactorCard({ on, required, canRemove }: { on: boolean; required: boolean; canRemove: boolean }) {
   const { run, pending, Notice } = useSave();
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
   const [code, setCode] = useState("");
@@ -19,8 +19,8 @@ export function TwoFactorCard({ on, required }: { on: boolean; required: boolean
     return (
       <div className="grid gap-4">
         <p className="rounded-xl border-2 border-ink bg-blue-tint px-4 py-3 font-bold">On. Logging in asks for a code from your authenticator app.</p>
-        {required ? (
-          <p className="meta">This site requires two-step login for every admin. If you lose your phone, ask another admin to reset it (Admins &amp; roles).</p>
+        {required && !canRemove ? (
+          <p className="meta">This site requires two-step login. If you lose your phone, ask a superadmin to reset or remove it (Admins &amp; roles).</p>
         ) : (
           <form className="grid gap-3" onSubmit={e => { e.preventDefault(); run(() => disableTwoFactor(code), "Two-step login switched off.", () => setCode("")); }}>
             <label className="block"><span className="field-label">To switch it off, type a current code</span>

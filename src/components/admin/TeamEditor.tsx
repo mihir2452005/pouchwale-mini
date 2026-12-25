@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Plus } from "lucide-react";
-import { createAdminUser, deleteRole, resetAdminPassword, resetAdminTwoFactor, saveRole, updateAdminUser } from "@/app/admin/actions";
+import { Copy, Plus, Trash2 } from "lucide-react";
+import { createAdminUser, deleteAdminUser, deleteRole, resetAdminPassword, resetAdminTwoFactor, saveRole, setTwoFactorNeeded, updateAdminUser } from "@/app/admin/actions";
 import { useSave } from "./useSave";
 
 type Role = { id: string; name: string; description: string; permissions: string[] };
-type User = { id: string; name: string; email: string; roleId: string | null; isSuperadmin: boolean; enabled: boolean; lastLoginAt: Date | string | null; twoFactor: boolean };
+type User = { id: string; name: string; email: string; roleId: string | null; isSuperadmin: boolean; enabled: boolean; lastLoginAt: Date | string | null; twoFactor: boolean; twoFactorExempt: boolean; getsEmails: boolean };
 type PermCatalog = Record<string, { module: string; label: string }>;
 
 /** Shows a one-time password once, with a copy button. */
@@ -52,10 +52,12 @@ export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper:
   );
 }
 
-export function AdminRow({ user, roles, me, meSuper }: { user: User; roles: Role[]; me: string; meSuper: boolean }) {
+export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: User; roles: Role[]; me: string; meSuper: boolean; siteRequires2fa: boolean }) {
   const [v, setV] = useState({ name: user.name, roleId: user.roleId, isSuperadmin: user.isSuperadmin, enabled: user.enabled });
   const [pw, setPw] = useState<string | null>(null);
   const { run, pending, Notice } = useSave();
+  // the site asks everyone for two-step login, and nobody removed it for this admin
+  const needs2fa = siteRequires2fa && !user.twoFactorExempt;
   const dirty = v.name !== user.name || v.roleId !== user.roleId || v.isSuperadmin !== user.isSuperadmin || v.enabled !== user.enabled;
   return (
     <li className="stamp grid gap-3 p-4 md:p-5">
@@ -63,7 +65,7 @@ export function AdminRow({ user, roles, me, meSuper }: { user: User; roles: Role
         <div><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
           <p className="meta">{user.email} · last login {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "never"}</p></div>
         <p className="flex gap-2">{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}
-          <span className={`chip ${user.twoFactor ? "!bg-blue-tint" : "!bg-white"}`}>{user.twoFactor ? "Two-step login on" : "No two-step login"}</span></p>
+          <span className={`chip ${user.twoFactor ? "!bg-blue-tint" : "!bg-white"}`}>{user.twoFactor ? "Two-step login on" : needs2fa ? "Two-step login not set up yet" : "No two-step login"}</span></p>
       </div>
       <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto_auto] md:items-end">
         <label><span className="field-label">Name</span><input className="field !py-2" value={v.name} onChange={e => setV(s => ({ ...s, name: e.target.value }))} /></label>
@@ -81,10 +83,25 @@ export function AdminRow({ user, roles, me, meSuper }: { user: User; roles: Role
             onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new one-time password, which they must change when they next log in.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
             Reset password</button>
         )}
-        {user.id !== me && user.twoFactor && meSuper && (
+        {user.id !== me && user.twoFactor && needs2fa && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Switch off two-step login for ${user.email}? Do this only if they lost their phone. They are logged out everywhere and can set it up again under Your account.`)) run(() => resetAdminTwoFactor(user.id), "Two-step login switched off."); }}>
+            onClick={() => { if (confirm(`Reset two-step login for ${user.email}? Do this if they lost their phone. They are logged out everywhere and must set it up again when they next log in.`)) run(() => resetAdminTwoFactor(user.id), "Two-step login reset. They set it up again when they next log in."); }}>
             Reset two-step login</button>
+        )}
+        {user.id !== me && meSuper && (user.twoFactor || needs2fa) && (
+          <button type="button" className="btn btn-outline !py-2" disabled={pending}
+            onClick={() => { if (confirm(`Remove two-step login for ${user.email}? They will log in with only their email and password, so anyone who learns the password can get in.`)) run(() => setTwoFactorNeeded(user.id, false), "Two-step login removed for this person."); }}>
+            Remove two-step login</button>
+        )}
+        {meSuper && siteRequires2fa && user.twoFactorExempt && (
+          <button type="button" className="btn btn-outline !py-2" disabled={pending}
+            onClick={() => { if (confirm(`Ask ${user.email} for two-step login again?${user.twoFactor ? "" : " They must set it up before they can use the admin panel."}`)) run(() => setTwoFactorNeeded(user.id, true), "Two-step login is required for this person again."); }}>
+            Require two-step login</button>
+        )}
+        {user.id !== me && meSuper && (
+          <button type="button" className="btn btn-outline !py-2" disabled={pending}
+            onClick={() => { if (confirm(`Delete ${user.name} (${user.email})? They are logged out at once and can't log in again. This can't be undone. To stop their login for a while, untick "Can log in" instead.${user.getsEmails ? "\n\nThey still get team emails: remove them under Team emails too." : ""}`)) run(() => deleteAdminUser(user.id), "Deleted."); }}>
+            <Trash2 size={15} strokeWidth={2.4} aria-hidden /> Delete user</button>
         )}
         <Notice />
       </div>

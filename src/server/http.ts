@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import { getDb, schema } from "./db";
-import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, twoFactorRequired, type Admin } from "./auth";
+import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, twoFactorMissing, type Admin } from "./auth";
 import { rateLimit } from "./rate-limit";
 import { sha256 } from "./crypto";
 import { AppError, badRequest, forbidden, log, unauthorized } from "./errors";
@@ -33,7 +33,7 @@ export async function resolveCaller(req: Request): Promise<Caller> {
     // a key is only as good as the admin who made it: gone or disabled, and it stops working
     if (!row || !row.maker || !row.maker.enabled) throw unauthorized("That API key is not valid, has expired or has been revoked.");
     // nor while its maker is locked out of the panel (a password to change, or required two-step login not set up)
-    if (row.maker.mustChangePassword || (twoFactorRequired() && !row.maker.totpEnabledAt)) {
+    if (row.maker.mustChangePassword || twoFactorMissing({ twoFactor: Boolean(row.maker.totpEnabledAt), twoFactorExempt: row.maker.totpExempt })) {
       throw unauthorized("This key's admin must finish signing in (new password or two-step login) before it works again.");
     }
     // a leaked or runaway key can't hammer the database: 600 calls per 10 minutes

@@ -20,20 +20,25 @@ export type Admin = {
   roleId: string | null; roleName: string | null; permissions: Permission[];
   /** two-step login (an authenticator app code) is switched on for this admin */
   twoFactor: boolean;
+  /** a superadmin removed two-step login for them: they may log in without it even while the site requires it */
+  twoFactorExempt: boolean;
   /** signed in with a starting or reset password that someone else saw: must choose their own first */
   mustChangePassword: boolean;
 };
 
 /**
  * ADMIN_REQUIRE_2FA=true: every admin must switch on two-step login. Until they do, they can only reach
- * "Your account" (to set it up), change their password and log out.
+ * "Your account" (to set it up), change their password and log out. A superadmin can remove it for one admin
+ * (Admins & roles → Remove two-step login).
  */
 export const twoFactorRequired = () => process.env.ADMIN_REQUIRE_2FA === "true";
+/** The site asks this admin for two-step login and they have not switched it on. */
+export const twoFactorMissing = (a: { twoFactor: boolean; twoFactorExempt: boolean }) => twoFactorRequired() && !a.twoFactor && !a.twoFactorExempt;
 /**
  * Not allowed past "Your account" yet: a starting or reset password still to change, or two-step login still to
  * switch on while it is required.
  */
-export const blockedFor2fa = (admin: Admin) => admin.mustChangePassword || (twoFactorRequired() && !admin.twoFactor);
+export const blockedFor2fa = (admin: Admin) => admin.mustChangePassword || twoFactorMissing(admin);
 /** Where an admin who is blocked is sent, and why. */
 const setupPage = (admin: Admin) => admin.mustChangePassword ? "/admin/account?password=1" : "/admin/account?setup2fa=1";
 /** Where someone trying v1's shop with this admin login is sent first, or null when the login is good. */
@@ -94,6 +99,7 @@ export async function adminFromToken(token: string | undefined): Promise<Admin |
     id: row.u.id, email: row.u.email, name: row.u.name, isSuperadmin: row.u.isSuperadmin,
     roleId: row.u.roleId, roleName: row.u.isSuperadmin ? "Superadmin" : row.role?.name ?? null, permissions,
     twoFactor: Boolean(row.u.totpEnabledAt),
+    twoFactorExempt: row.u.totpExempt,
     mustChangePassword: row.u.mustChangePassword,
   };
 }
@@ -101,19 +107,21 @@ export async function adminFromToken(token: string | undefined): Promise<Admin |
 /** The logged-in admin for this request (read once per request). */
 export const getAdmin = cache(async () => adminFromToken((await cookies()).get(ADMIN_COOKIE)?.value));
 
-export const can = (admin: Admin | null, perm: Permission) => Boolean(admin?.permissions.includes(perm));
+/** One permission, or a list of which any one is enough. */
+type Needed = Permission | readonly Permission[];
+export const can = (admin: Admin | null, perm: Needed) => [perm].flat().some(p => admin?.permissions.includes(p));
 
 /** For admin pages: sends logged-out visitors to the login page and shows "no access" for a missing permission. */
-export async function requireAdminPage(perm?: Permission, { allowWithout2fa = false } = {}) {
+export async function requireAdminPage(perm?: Needed, { allowWithout2fa = false } = {}) {
   const admin = await getAdmin();
   if (!admin) redirect("/admin/login");
   if (!allowWithout2fa && blockedFor2fa(admin)) redirect(setupPage(admin));
-  if (perm && !can(admin, perm)) redirect("/admin?denied=" + encodeURIComponent(perm));
+  if (perm && !can(admin, perm)) redirect("/admin?denied=" + encodeURIComponent([perm].flat()[0]));
   return admin;
 }
 
 /** For Server Actions: the backend check that matters (hiding a button is only convenience). */
-export async function requireAdminAction(perm?: Permission, { allowWithout2fa = false } = {}) {
+export async function requireAdminAction(perm?: Needed, { allowWithout2fa = false } = {}) {
   const admin = await getAdmin();
   if (!admin) throw unauthorized();
   if (!allowWithout2fa && blockedFor2fa(admin)) {

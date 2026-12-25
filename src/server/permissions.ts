@@ -6,6 +6,7 @@ export const PERMISSIONS = {
   "dashboard.view": { module: "Dashboard", label: "See the dashboard and analytics" },
   "orders.view": { module: "Orders", label: "See orders" },
   "orders.update": { module: "Orders", label: "Change order status, courier and notes" },
+  "artwork.manage": { module: "Artwork", label: "Check customers' artwork: see it, download it, approve it or ask for changes (no prices, phone or address)" },
   "customers.view": { module: "Customers", label: "See customers and their details" },
   "customers.update": { module: "Customers", label: "Edit customer notes and details" },
   "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },
@@ -23,6 +24,8 @@ export const PERMISSIONS = {
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
+/** Who may decide on artwork: the artwork manager, and anyone who may change orders. */
+export const ARTWORK_PERMS: readonly Permission[] = ["artwork.manage", "orders.update"];
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 export const isPermission = (p: string): p is Permission => p in PERMISSIONS;
 
@@ -45,8 +48,17 @@ export const SCOPE_NEEDS: Record<ApiScope, Permission | null> = {
   "analytics:read": "dashboard.view",
 };
 
+type NewRole = { name: string; description: string; permissions: Permission[] };
+/** Added once to sites that were already running when it was made (see migrate.ts). */
+export const ARTWORK_ROLE: NewRole = {
+  name: "Artwork manager",
+  description: "Checks customers' artwork: approves it or asks for changes. No prices, payments, phone numbers or addresses.",
+  permissions: ["artwork.manage"],
+};
+
 /** Roles created on first start. Admins can edit them, add new ones or delete them afterwards. */
-export const DEFAULT_ROLES: { name: string; description: string; permissions: Permission[] }[] = [
+export const DEFAULT_ROLES: NewRole[] = [
+  ARTWORK_ROLE,
   {
     name: "Manager",
     description: "Everything except managing admins, API keys, payment/OTP keys, WhatsApp update settings and publishing to the live website.",

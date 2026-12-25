@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, IndianRupee, Package, UserPlus, type LucideIcon } from "lucide-react";
+import { redirect } from "next/navigation";
 import { getSummary, rangeFromDays } from "@/server/analytics";
 import { requireAdminPage, can } from "@/server/auth";
 import { finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
@@ -75,6 +76,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { get } = await readParams(searchParams);
   const denied = get("denied");
 
+  // an artwork manager lands on their own screen
+  if (!can(admin, "dashboard.view") && can(admin, "artwork.manage") && !denied) redirect("/admin/artwork");
   if (!can(admin, "dashboard.view")) {
     return (
       <>

@@ -10,7 +10,7 @@ export async function listTeam() {
     db.select({
       id: schema.adminUsers.id, name: schema.adminUsers.name, email: schema.adminUsers.email, roleId: schema.adminUsers.roleId,
       isSuperadmin: schema.adminUsers.isSuperadmin, enabled: schema.adminUsers.enabled, lastLoginAt: schema.adminUsers.lastLoginAt,
-      twoFactor: sql<boolean>`${schema.adminUsers.totpEnabledAt} is not null`,
+      twoFactor: sql<boolean>`${schema.adminUsers.totpEnabledAt} is not null`, twoFactorExempt: schema.adminUsers.totpExempt,
     }).from(schema.adminUsers).orderBy(asc(schema.adminUsers.name)),
     db.select().from(schema.roles).orderBy(asc(schema.roles.name)),
   ]);

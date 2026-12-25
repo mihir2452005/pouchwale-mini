@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { requireAdminPage } from "@/server/auth";
+import { requireAdminPage, twoFactorRequired } from "@/server/auth";
+import { getTeamEmails } from "@/server/integrations";
 import { listTeam, roleUserCounts } from "@/server/admin-queries";
 import { PERMISSIONS } from "@/server/permissions";
 import { Card, PageHeader } from "@/components/admin/ui";
@@ -9,7 +10,8 @@ export const metadata: Metadata = { title: "Admins & roles" };
 
 export default async function UsersPage() {
   const admin = await requireAdminPage("users.manage");
-  const [{ users, roles }, counts] = await Promise.all([listTeam(), roleUserCounts()]);
+  const [{ users, roles }, counts, { people }] = await Promise.all([listTeam(), roleUserCounts(), getTeamEmails()]);
+  const getsEmails = (email: string) => people.some(p => p.gets.length > 0 && p.email.toLowerCase() === email.toLowerCase());
   return (
     <>
       <PageHeader eyebrow="Team" title="Admins & roles"
@@ -17,7 +19,7 @@ export default async function UsersPage() {
 
       <h2 className="pw-h3 mb-4">Admins</h2>
       <Card className="mb-6"><h3 className="pw-h4 mb-4">Add an admin</h3><AddAdmin roles={roles} canMakeSuper={admin.isSuperadmin} /></Card>
-      <ul className="grid gap-4">{users.map(u => <AdminRow key={u.id} user={u} roles={roles} me={admin.id} meSuper={admin.isSuperadmin} />)}</ul>
+      <ul className="grid gap-4">{users.map(u => <AdminRow key={u.id} user={{ ...u, getsEmails: getsEmails(u.email) }} roles={roles} me={admin.id} meSuper={admin.isSuperadmin} siteRequires2fa={twoFactorRequired()} />)}</ul>
 
       <h2 className="pw-h3 mb-4 mt-12">Roles</h2>
       <div className="grid gap-6">

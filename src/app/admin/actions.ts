@@ -17,7 +17,7 @@ import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/serv
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
-import { ALL_SCOPES, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
+import { ALL_SCOPES, ARTWORK_PERMS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -38,7 +38,7 @@ import { IntegrationsInput, TeamEmailsInput, buildIntegrations, getTeamEmails, s
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** Runs an admin action: checks the permission on the server, turns errors into a message the screen can show. */
-async function act<T extends object>(perm: Permission | null, fn: (admin: Admin) => Promise<T>, opts: { allowWithout2fa?: boolean } = {}): Promise<Result<T>> {
+async function act<T extends object>(perm: Permission | readonly Permission[] | null, fn: (admin: Admin) => Promise<T>, opts: { allowWithout2fa?: boolean } = {}): Promise<Result<T>> {
   try {
     const admin = await requireAdminAction(perm ?? undefined, opts);
     return { ok: true, ...(await fn(admin)) };
@@ -225,15 +225,16 @@ export async function confirmTwoFactor(code: unknown): Promise<Result> {
   }, { allowWithout2fa: true });
 }
 
-/** Switches two-step login off for yourself (a current code is needed), unless the site requires it. */
+/** Switches two-step login off for yourself (a current code is needed). Where the site requires it, only a superadmin may. */
 export async function disableTwoFactor(code: unknown): Promise<Result> {
   return act(null, async admin => {
-    if (twoFactorRequired()) throw badRequest("Two-step login is required on this site, so it can't be switched off.");
+    const required = twoFactorRequired() && !admin.twoFactorExempt;
+    if (required && !admin.isSuperadmin) throw badRequest("Two-step login is required on this site. Ask a superadmin to remove it for you.");
     await rateLimit(`totp:${admin.id}`, 10, 600);
     const me = await myTotp(admin.id);
     if (!me?.enabledAt) throw badRequest("Two-step login is already off.");
     if (!(await spendTotpCode(admin.id, me.secret, String(code ?? "")))) throw badRequest("That code is not right or was already used.");
-    await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
+    await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, ...(required ? { totpExempt: true } : {}), updatedAt: new Date() }).where(eq(schema.adminUsers.id, admin.id));
     await audit(admin, "admin.2fa_off", admin.email);
     return {};
   });
@@ -252,6 +253,26 @@ export async function resetAdminTwoFactor(id: string): Promise<Result> {
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
     await revokeKeysOf(id);
     await audit(admin, "admin.2fa_reset", user.email);
+    return {};
+  });
+}
+
+/**
+ * Two-step login for one admin, by a superadmin. needed = false: removed, so they log in with email and password only,
+ * even where the site requires it of everyone. needed = true: the site's rule applies to them again.
+ */
+export async function setTwoFactorNeeded(id: unknown, needed: unknown): Promise<Result> {
+  return act("users.manage", async admin => {
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can change someone's two-step login.");
+    const who = z.uuid().parse(id), on = z.boolean().parse(needed);
+    // your own needs a current code, so a borrowed screen can't switch it off
+    if (who === admin.id && !on) throw badRequest("Switch off your own two-step login under Your account.");
+    const u = schema.adminUsers;
+    const [user] = await getDb().update(u)
+      .set({ totpExempt: !on, ...(on ? {} : { totpSecret: null, totpEnabledAt: null, totpLastStep: null }), updatedAt: new Date() })
+      .where(eq(u.id, who)).returning({ email: u.email });
+    if (!user) throw notFound();
+    await audit(admin, on ? "admin.2fa_required" : "admin.2fa_removed", user.email);
     return {};
   });
 }
@@ -642,32 +663,37 @@ export async function sendCustomerUpdate(orderId: unknown, event: unknown): Prom
 /**
  * Approves the customer's artwork: the order moves to "artwork approved", which starts the dispatch clock. The date
  * promised is saved on the order, guaranteed when approved within the approval days of the order (Prices & sizes).
+ * `typed`: the word "Approved", typed by whoever approves. `seen`: the newest upload on their screen, so a file that
+ * arrived while they were typing is never approved unseen.
  * `asSent`: the team asked for changes, then decided to go ahead with the files already here.
  */
-export async function approveArtwork(orderId: string, note: unknown, asSent: unknown = false): Promise<Result> {
-  return act("orders.update", async admin => {
-    const n = z.string().trim().max(500).parse(note ?? "");
+export async function approveArtwork(orderId: string, data: unknown): Promise<Result> {
+  return act(ARTWORK_PERMS, async admin => {
+    const { typed, seen, asSent } = z.object({ typed: z.string().max(50), seen: z.number().int().min(0), asSent: z.boolean() }).parse(data);
+    if (typed.trim().toLowerCase() !== "approved") throw badRequest("Type the word Approved to approve this artwork.");
     const { live: rules } = await getPricingForAdmin();
     let message = "";
     await getDb().transaction(async tx => {
       const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
       if (!o) throw notFound("No such order.");
-      if (asSent === true) {
+      const files = await artworkForAdmin(o.id);
+      if (asSent) {
         // a new file that arrived meanwhile must be looked at first, not approved unseen as "the old one"
         if (o.status === "artwork_pending") throw badRequest("The customer has just sent a new file. Reload the page and check it first.");
         if (o.status !== "placed" || !o.artworkFeedback) throw badRequest("This order changed. Reload the page.");
-        const sent = new Set((await artworkForAdmin(o.id)).map(f => f.slot));
+        const sent = new Set(files.map(f => f.slot));
         if (designsOf(o.items).some(d => !sent.has(d.slot))) throw badRequest("Not every variant has artwork yet.");
       } else if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
+      if (Math.max(0, ...files.map(f => f.submission ?? 0)) !== seen) throw badRequest("The customer has just sent a new file. Reload the page and check it first.");
       const { dueAt, guaranteed } = dispatchPromise(o.placedAt, new Date(), rules);
       const promise = `Dispatch by ${fmtDate(dueAt)} (${rules.dispatchDays} working days, ${guaranteed ? "guaranteed" : `not guaranteed: approved more than ${rules.approvalDays} days after the order`})`;
       await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
-      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${n || (asSent === true ? "Artwork approved as first sent, without the changes asked for" : "Artwork approved")}. ${promise}.`, actorId: admin.id });
+      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${asSent ? "Artwork approved as first sent, without the changes asked for" : "Artwork approved"}. ${promise}.`, actorId: admin.id });
       message = `Artwork approved. ${promise}. The customer now sees the countdown.`;
       return { id: o.id, code: o.code, before: o.status, dueAt, guaranteed };
     }).then(async r => {
-      await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", note: n, asSent: asSent === true, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
-      after(() => notifyCustomer("artworkApproved", r.id, { note: n }, { actorId: admin.id }));
+      await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", asSent, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
+      after(() => notifyCustomer("artworkApproved", r.id, { note: "" }, { actorId: admin.id }));
     });
     return { message };
   });
@@ -675,7 +701,7 @@ export async function approveArtwork(orderId: string, note: unknown, asSent: unk
 
 /** Asks the customer for a new file: they see the note in Your orders and can upload again. */
 export async function askArtworkChanges(orderId: string, note: unknown): Promise<Result> {
-  return act("orders.update", async admin => {
+  return act(ARTWORK_PERMS, async admin => {
     const n = z.string().trim().min(5, "Tell the customer what to change.").max(1000, "Keep it under 1,000 characters.").parse(note);
     await getDb().transaction(async tx => {
       const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
@@ -931,6 +957,30 @@ export async function resetAdminPassword(id: string): Promise<Result<{ password:
     await revokeKeysOf(id);
     await audit(admin, "admin.password_reset", user.email);
     return { password };
+  });
+}
+
+/**
+ * Deletes an admin for good. Logged out at once and their API keys stop; what they did stays in order histories and in
+ * the audit log (which keeps their email). Superadmins only, never yourself, so one superadmin always remains.
+ */
+export async function deleteAdminUser(id: unknown): Promise<Result> {
+  return act("users.manage", async admin => {
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can delete an admin.");
+    const who = z.uuid().parse(id);
+    if (who === admin.id) throw badRequest("You can't delete your own account.");
+    const u = schema.adminUsers, k = schema.apiKeys;
+    const gone = await getDb().transaction(async tx => {
+      // locked in one order, so two superadmins deleting each other at the same moment can't leave none
+      const supers = await tx.select({ id: u.id }).from(u).where(and(eq(u.isSuperadmin, true), eq(u.enabled, true))).orderBy(u.id).for("update");
+      if (!supers.some(s => s.id === admin.id)) throw forbidden();
+      await tx.update(k).set({ revokedAt: new Date() }).where(and(eq(k.createdBy, who), isNull(k.revokedAt)));
+      const [row] = await tx.delete(u).where(eq(u.id, who)).returning({ email: u.email, name: u.name, roleId: u.roleId, isSuperadmin: u.isSuperadmin });
+      if (!row) throw notFound("That admin is already deleted.");
+      return row;
+    });
+    await audit(admin, "admin.delete", gone.email, gone);
+    return {};
   });
 }
 
