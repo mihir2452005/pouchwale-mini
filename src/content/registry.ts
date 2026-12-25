@@ -511,7 +511,7 @@ export const CONTENT = {
     fields: {
       title: text("Title", "Send your artwork"),
       lead: textarea("Text under the title", "Upload the print file for this order. Our artwork team checks every file, and the {days}-day clock starts the day we approve it."),
-      types: textarea("File types and size", "Any file works - PDF, AI, PSD, CDR, EPS, TIFF, PNG, JPG or ZIP - up to {maxMb} MB each. The first file is the front and the second the back; one file with both sides fills both.", "{maxMb} is the limit set in Prices & sizes."),
+      fileTypes: textarea("File types and size", "Only PDF, JPG or PNG files, up to {maxMb} MB each. The first file is the front and the second the back; one file with both sides fills both.", "{maxMb} is the limit set in Prices & sizes."),
       addSide: text("Side card: add button", "Add"),
       noFile: text("Side card: no file yet", "No file yet"),
       fromFrontShort: text("Back card: taken from the front file", "From your front file"),
@@ -594,6 +594,7 @@ export const CONTENT = {
       artworkTooBig: textarea("Artwork: file too large", "{name} is larger than {maxMb} MB. Please upload a smaller file.", "{name} is the file name; {maxMb} the limit."),
       artworkCount: text("Artwork: too many files", "Choose one or two files."),
       artworkEmpty: text("Artwork: empty file", "{name} is empty. Choose the file again.", "{name} is the file name."),
+      artworkType: textarea("Artwork: wrong file type", "{name} can't be used. Please upload a PDF, JPG or PNG file.", "{name} is the file name."),
       artworkNotYet: textarea("Artwork: order not ready for artwork", "Artwork for this order can be uploaded once the payment has gone through."),
       artworkClosed: text("Artwork: already approved or order closed", "Artwork for this order is already approved, so it can't be changed here."),
       artworkNoAccess: text("Artwork: not this customer's order", "Sign in with the mobile you ordered with to upload artwork."),

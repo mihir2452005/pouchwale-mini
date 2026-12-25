@@ -3,7 +3,7 @@
  * (nothing is uploaded to preview it), and works out which part is the FRONT and which the BACK.
  *
  * How the layout is read (automatically; the customer can always correct it with cutArtwork options):
- *  - a 2-page document (PDF, AI): page 1 is the front, page 2 the back
+ *  - a 2-page PDF: page 1 is the front, page 2 the back
  *  - one image or page showing two pouches/panels — with a gap between them, touching, or one above the other,
  *    on white, coloured or gradient backgrounds: the two are found and split; left (or top) is the front, unless the
  *    page labels them "Front"/"Back"
@@ -11,12 +11,10 @@
  *  - a full-bleed design or a logo: used as it is
  *
  * File types:
- *  - images (PNG, JPG, WebP, GIF, AVIF, BMP, ICO, SVG; HEIC where the browser can decode it): drawn directly
- *  - PDF and Illustrator (.ai is saved PDF-compatible by default): rendered with PDF.js
- *  - Photoshop (.psd / .psb): the flattened image saved inside the file, or its thumbnail
- *  - TIFF: decoded with UTIF
- *  - EPS: the TIFF preview that most EPS files carry
- *  - anything else (CorelDRAW, Word, ZIP …): still accepted; the pouch shows a labelled "file received" panel
+ *  - JPG and PNG: drawn directly
+ *  - PDF: rendered with PDF.js
+ *  - one that can't be drawn (a PDF with a password, say): the pouch shows a labelled "file received" panel
+ * Other types are refused before they get here (see artwork-types.ts).
  */
 
 const W = 640, H = 960; // the "file received" panel uses the pouch's front-panel proportions
@@ -46,8 +44,6 @@ export type Artwork = {
 };
 
 const ext = (name: string) => name.toLowerCase().split(".").pop() ?? "";
-
-const IMAGE_EXT = ["png", "jpg", "jpeg", "jfif", "pjpeg", "webp", "gif", "avif", "bmp", "ico", "svg", "heic", "heif", "apng"];
 
 function blank(w: number, h: number) {
   const c = document.createElement("canvas");
@@ -336,8 +332,7 @@ const sheet = (canvas: HTMLCanvasElement): Sheet => ({ canvas, labels: [] });
 
 async function fromImage(file: Blob): Promise<Sheet[]> {
   const img = await loadImage(file);
-  // SVGs without a width/height report 0; give them a sensible box
-  return [sheet(toCanvas(img, img.naturalWidth || 1000, img.naturalHeight || 1000))];
+  return [sheet(toCanvas(img, img.naturalWidth, img.naturalHeight))];
 }
 
 /** First two pages, each with the positions of any "front" / "back" words printed on it. */
@@ -375,49 +370,14 @@ async function fromPdf(file: File): Promise<Sheet[]> {
   }
 }
 
-async function fromPsd(file: File): Promise<Sheet[]> {
-  const { readPsd } = await import("ag-psd");
-  const psd = readPsd(await file.arrayBuffer(), { skipLayerImageData: true, skipThumbnail: false });
-  const flat = psd.canvas ?? psd.imageResources?.thumbnail;
-  if (!flat) throw new Error("No flattened image saved in this PSD");
-  return [sheet(toCanvas(flat, flat.width, flat.height))];
-}
-
-async function tiffCanvas(buffer: ArrayBuffer) {
-  const UTIF = (await import("utif2")).default;
-  const ifds = UTIF.decode(buffer);
-  // the largest image in the file is the artwork (small ones are thumbnails)
-  const ifd = ifds.reduce((a, b) => ((b.width ?? 0) * (b.height ?? 0) > (a.width ?? 0) * (a.height ?? 0) ? b : a), ifds[0]);
-  UTIF.decodeImage(buffer, ifd);
-  const w = ifd.width as number, h = ifd.height as number;
-  if (!w || !h) throw new Error("Empty TIFF");
-  const c = blank(w, h);
-  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(UTIF.toRGBA8(ifd)), w, h), 0, 0);
-  return toCanvas(c, w, h);
-}
-
-async function fromTiff(file: File): Promise<Sheet[]> {
-  return [sheet(await tiffCanvas(await file.arrayBuffer()))];
-}
-
-/** EPS: binary EPS files start with C5 D0 D3 C6 and point at an embedded TIFF preview. */
-async function fromEps(file: File): Promise<Sheet[]> {
-  const buf = await file.arrayBuffer();
-  const v = new DataView(buf);
-  if (v.getUint32(0, false) !== 0xc5d0d3c6) throw new Error("This EPS has no preview");
-  const at = v.getUint32(20, true), len = v.getUint32(24, true);
-  if (!at || !len) throw new Error("This EPS has no TIFF preview");
-  return [sheet(await tiffCanvas(buf.slice(at, at + len)))];
-}
-
 /** Words drawn on artwork panels, from Admin → Website content → 3D pouch words. */
 export type ArtworkWords = {
   received: string; receivedLine1: string; receivedLine2: string; fileWord: string;
-  kindImage: string; kindIllustrator: string; kindPdf: string; kindPhotoshop: string; kindTiff: string; kindEps: string; kindSvg: string;
+  kindImage: string; kindPdf: string;
 };
 const WORDS: ArtworkWords = {
   received: "FILE RECEIVED", receivedLine1: "Our artwork team will open it", receivedLine2: "and send you a proof.", fileWord: "FILE",
-  kindImage: "Image", kindIllustrator: "Illustrator", kindPdf: "PDF", kindPhotoshop: "Photoshop", kindTiff: "TIFF", kindEps: "EPS", kindSvg: "SVG",
+  kindImage: "Image", kindPdf: "PDF",
 };
 
 /** For files no browser can draw: a clear panel that says the file arrived and who will look at it. */
@@ -446,19 +406,14 @@ async function receivedPanel(file: File, w: ArtworkWords) {
 
 const ONE_SIDE: CutOptions = { split: false, cut: 0.5, axis: "x", swap: false };
 
-/** Read and analyse any file. Never throws: files no browser can draw become the "file received" panel. */
+/** Read and analyse a PDF, JPG or PNG. Never throws: files the browser can't draw become the "file received" panel. */
 export async function readArtwork(file: File, w: ArtworkWords = WORDS): Promise<Artwork> {
   const e = ext(file.name);
-  const isImage = file.type.startsWith("image/") && !/tiff|photoshop|psd|postscript/.test(file.type);
-  let kind = w.kindImage, read: () => Promise<Sheet[]> = () => fromImage(file); // some files are images without a telling name
-  if (e === "pdf" || e === "ai" || file.type === "application/pdf") { kind = e === "ai" ? w.kindIllustrator : w.kindPdf; read = () => fromPdf(file); }
-  else if (e === "psd" || e === "psb") { kind = w.kindPhotoshop; read = () => fromPsd(file); }
-  else if (e === "tif" || e === "tiff") { kind = w.kindTiff; read = () => fromTiff(file); }
-  else if (e === "eps" || e === "eps2" || e === "epsf") { kind = w.kindEps; read = () => fromEps(file); }
-  else if (isImage || IMAGE_EXT.includes(e)) kind = e === "svg" ? w.kindSvg : w.kindImage;
+  const isPdf = e === "pdf";
+  const kind = isPdf ? w.kindPdf : w.kindImage;
 
   let sheets: Sheet[];
-  try { sheets = await read(); } catch {
+  try { sheets = await (isPdf ? fromPdf(file) : fromImage(file)); } catch {
     return { canvas: await receivedPanel(file, w), page2: null, exact: false, kind: e ? e.toUpperCase() : w.fileWord, auto: ONE_SIDE, found: null };
   }
   const [first, second] = sheets;
