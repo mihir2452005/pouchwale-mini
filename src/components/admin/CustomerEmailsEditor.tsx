@@ -46,7 +46,7 @@ export function CustomerEmailsForm({ initial, frame, me }: { initial: View; fram
         <ul className="grid gap-3">
           {older("confirmation", "Order confirmed", "When the order is paid, with the order PDF.", "orderEmail")}
           {CUSTOMER_EMAIL_KEYS.map(k => <EmailCard key={k} kind={k} e={v.emails[k]} set={p => setEmail(k, p)} frame={frame} me={me} canTest={initial.ready && !changed} />)}
-          {older("kit", "Sample kit request received", "When someone asks for a free sample kit.", "kitEmail")}
+          {older("kit", "Sample kit request received", "When someone asks for a free sample kit, with the kit PDF.", "kitEmail")}
         </ul>
       </section>
       <div className="flex flex-wrap items-center gap-3">

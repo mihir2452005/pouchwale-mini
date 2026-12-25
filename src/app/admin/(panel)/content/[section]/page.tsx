@@ -19,7 +19,9 @@ export default async function ContentSectionPage({ params }: { params: Promise<{
   const admin = await requireAdminPage("content.edit");
   const key = (await params).section;
   if (!isContentKey(key)) notFound();
-  if (key === "orderPdf") redirect("/admin/order-pdf"); // the same fields, with a preview beside them
+  // the same fields, with a preview beside them
+  if (key === "orderPdf") redirect("/admin/order-pdf");
+  if (key === "kitPdf") redirect("/admin/kit-pdf");
   const [{ draft, drafted }, live] = await Promise.all([getContentForAdmin(), getLiveForAdmin()]);
   const rules = rulesOf(live.pricing);
   const section = CONTENT[key] as Section;

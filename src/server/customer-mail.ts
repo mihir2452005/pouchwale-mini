@@ -11,6 +11,7 @@ import { getCustomerEmails, getEmailConfig, sendEmail } from "./integrations";
 import { notifyCustomer, type UpdateEvent } from "./whatsapp";
 import { getContent, getPricing, rulesOf } from "./site";
 import { log } from "./errors";
+import { kitPdf } from "./kit-pdf";
 import { orderPdf } from "./order-pdf";
 
 /**
@@ -25,6 +26,16 @@ const accountLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL 
 
 type PdfOrder = Pick<typeof schema.orders.$inferSelect, "code" | "razorpayPaymentId" | "placedAt" | "contactName" | "mobile" | "address" | "city" | "pincode" | "gstin" | "items" | "subtotal" | "gst" | "shipping" | "total">;
 
+/** The logo uploaded in the admin, when an email or PDF can hold it (PNG or JPEG); null: use the built-in one. */
+async function uploadedLogo(content: Content) {
+  if (!content.brand.logo) return null;
+  const [custom] = await getDb().select({ data: schema.media.data }).from(schema.media)
+    .where(and(eq(schema.media.id, content.brand.logo), inArray(schema.media.mime, ["image/png", "image/jpeg"]))).limit(1);
+  return custom?.data ?? null;
+}
+
+const pdfDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+
 /** The confirmation PDF of a paid order, worded and coloured in Admin → Order PDF. */
 export async function confirmationPdf(o: PdfOrder, content: Content, rules: ShopRules) {
   const fill = (s: string, vars?: Record<string, string | number>) => fillTokens(s, content, vars, rules);
@@ -34,15 +45,10 @@ export async function confirmationPdf(o: PdfOrder, content: Content, rules: Shop
     const n = variantsOf(it);
     return n === 1 ? t.designOne : fill(t.designMany, { n, each: Math.round(linePieces(it) / n).toLocaleString("en-IN") });
   };
-  // an uploaded logo when the PDF can hold it (PNG or JPEG), else the built-in wordmark
-  const [custom] = content.brand.logo
-    ? await getDb().select({ data: schema.media.data }).from(schema.media)
-      .where(and(eq(schema.media.id, content.brand.logo), inArray(schema.media.mime, ["image/png", "image/jpeg"]))).limit(1)
-    : [];
   return orderPdf({
-    code: o.code, paymentId: o.razorpayPaymentId ?? "", link: accountLink(), company: content.brand.legal, logo: custom?.data ?? null, tag: content.brand.tag,
+    code: o.code, paymentId: o.razorpayPaymentId ?? "", link: accountLink(), company: content.brand.legal, logo: await uploadedLogo(content), tag: content.brand.tag,
     colors: { background: t.colorBackground, top: t.colorTop, table: t.colorTable, accent: t.colorAccent },
-    date: o.placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
+    date: pdfDate(o.placedAt),
     name: o.contactName, mobile: `+91 ${o.mobile}`, address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","), gstin: o.gstin,
     items: o.items.map(it => ({
       name: names.product(it.product).name,
@@ -53,6 +59,26 @@ export async function confirmationPdf(o: PdfOrder, content: Content, rules: Shop
     sums: [[t.subtotal, inr(o.subtotal)], [t.gst, inr(o.gst)], [t.shipping, o.shipping ? inr(o.shipping) : t.free]],
     total: inr(o.total),
     text: { ...t, note: fill(t.note), steps: t.steps.map(s => ({ title: fill(s.title), body: fill(s.body) })) },
+  });
+}
+
+export type PdfKit = Pick<typeof schema.leads.$inferSelect, "ref" | "createdAt" | "name" | "phone" | "address" | "pincode" | "product" | "amount" | "paymentStatus">;
+
+/** The PDF of a sample kit request, worded and coloured in Admin → Sample kit PDF. */
+export async function sampleKitPdf(l: PdfKit, content: Content, rules: ShopRules) {
+  const t = content.kitPdf;
+  const fill = (s: string) => fillTokens(s, content, {}, rules);
+  const parts = (list: { title: string; body: string }[]) => list.map(s => ({ title: fill(s.title), body: fill(s.body) }));
+  const shipping = l.amount ? inr(l.amount) : t.free;
+  return kitPdf({
+    facts: [[t.ref, l.ref], [t.date, pdfDate(l.createdAt)], [t.product, l.product ?? ""]],
+    name: l.name, address: [l.address, l.pincode].filter(Boolean).join(" "), mobile: `+91 ${l.phone}`,
+    kit: parts(content.sampleKit.kit),
+    sums: [[t.kitLine, t.free], [t.shipping, shipping]],
+    totalLabel: l.amount && l.paymentStatus === "paid" ? t.totalPaid : t.total, total: shipping,
+    link: accountLink().replace(/account$/, "#order"), company: content.brand.legal, logo: await uploadedLogo(content), tag: content.brand.tag,
+    colors: { background: t.colorBackground, top: t.colorTop, cards: t.colorCards, accent: t.colorAccent },
+    text: { ...t, headline: fill(t.headline), note: fill(t.note), steps: parts(t.steps) },
   });
 }
 
@@ -137,13 +163,8 @@ export async function mailOrderConfirmed(orderId: string, { force = false, actor
   }
 }
 
-/** The logo inside the email: the one uploaded in the admin (PNG or JPEG), else ours. */
-async function emailLogo(content: Content) {
-  const [custom] = content.brand.logo
-    ? await getDb().select({ data: schema.media.data }).from(schema.media).where(and(eq(schema.media.id, content.brand.logo), inArray(schema.media.mime, ["image/png", "image/jpeg"]))).limit(1)
-    : [];
-  return custom?.data ?? readFile(join(process.cwd(), "public/brand/logo-email.png"));
-}
+/** The logo inside the email: the one uploaded in the admin, else ours. */
+const emailLogo = async (content: Content) => (await uploadedLogo(content)) ?? readFile(join(process.cwd(), "public/brand/logo-email.png"));
 
 /** The parts of the email that are the same whatever happened: link, order steps and company. */
 export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame, "logo"> {
@@ -246,9 +267,17 @@ export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
       address: [lead.address, lead.pincode].filter(Boolean).join(" "),
       shipping: lead.amount ? `${inr(lead.amount)}, ${lead.paymentStatus === "paid" ? content.orderEmail.paid : content.orderEmail.unpaid}` : content.orderPdf.free,
     };
-    const fill = (s: string) => fillTokens(s, content, vars, rulesOf(pricing));
+    const rules = rulesOf(pricing);
+    const pdf = await sampleKitPdf(lead, content, rules).catch(err => {
+      log("warn", "sample kit PDF not made, the email goes without it", { ref: lead.ref, err: String(err) });
+      return null;
+    });
+    const fill = (s: string) => fillTokens(s, content, { ...vars, pdf: pdf ? t.pdf : "" }, rules);
     const subject = fill(t.subject).replace(/\s+/g, " ").trim();
-    const r = await sendEmail(cfg, { subject, text: fill(t.body), to: [lead.email], replyTo: (team ?? cfg).to[0] });
+    const r = await sendEmail(cfg, {
+      subject, text: fill(t.body).replace(/\n{3,}/g, "\n\n"), to: [lead.email], replyTo: (team ?? cfg).to[0],
+      attachments: pdf ? [{ filename: `Pouchwale-Mini-Sample-Kit-${lead.ref}.pdf`, content: pdf }] : [],
+    });
     if (!r.ok) log("warn", "sample kit email not sent", { ref: lead.ref, httpStatus: r.httpStatus, message: r.message });
     await getDb().insert(schema.customerMessages).values({
       channel: "email", event: "sampleKit", to: lead.email, template: "Sample kit email", params: [lead.ref, subject],

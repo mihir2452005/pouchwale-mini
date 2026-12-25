@@ -7,31 +7,50 @@ import ContentEditor from "./ContentEditor";
 
 type Values = Record<string, unknown>;
 
-const GROUPS = [
-  { title: "Top of the pouch", fields: ["headline", "stamp", "orderNo", "date", "payment"] },
-  { title: "Colours", help: "Text on a colour turns black or white by itself, so it stays readable.", fields: ["colorBackground", "colorTop", "colorTable", "colorAccent"] },
-  { title: "Items", fields: ["item", "quantity", "rate", "amount", "designOne", "designMany", "detail"] },
-  { title: "Address and total", fields: ["deliverTo", "gstin", "subtotal", "gst", "shipping", "free", "total"] },
-  { title: "What happens next", fields: ["nextTitle", "button", "steps"] },
-  { title: "Small print", fields: ["note", "page"] },
-];
+type Kind = "orderPdf" | "kitPdf";
+const COLOURS = "Text on a colour turns black or white by itself, so it stays readable.";
+const KINDS: Record<Kind, { groups: { title: string; help?: string; fields: string[] }[]; sample: string; samples: [number, string][]; first: number }> = {
+  kitPdf: {
+    sample: "Sample request", samples: [[2, "Shipping paid"], [1, "Free shipping"]], first: 2,
+    groups: [
+      { title: "Top of the pouch", fields: ["headline", "stamp", "ref", "date", "product"] },
+      { title: "Colours", help: COLOURS, fields: ["colorBackground", "colorTop", "colorCards", "colorAccent"] },
+      { title: "In the kit", help: "The three things in the kit are the ones on the website: change them in Website content → Slide 2: free sample kit.", fields: ["kitTitle"] },
+      { title: "Address and price", fields: ["deliverTo", "kitLine", "shipping", "free", "total", "totalPaid"] },
+      { title: "What happens next", fields: ["nextTitle", "button", "steps"] },
+      { title: "Small print", fields: ["note"] },
+    ],
+  },
+  orderPdf: {
+    sample: "Sample order", samples: [[1, "1 pouch"], [2, "2 pouches"], [4, "4 pouches"], [12, "12 pouches"]], first: 2,
+    groups: [
+      { title: "Top of the pouch", fields: ["headline", "stamp", "orderNo", "date", "payment"] },
+      { title: "Colours", help: COLOURS, fields: ["colorBackground", "colorTop", "colorTable", "colorAccent"] },
+      { title: "Items", fields: ["item", "quantity", "rate", "amount", "designOne", "designMany", "detail"] },
+      { title: "Address and total", fields: ["deliverTo", "gstin", "subtotal", "gst", "shipping", "free", "total"] },
+      { title: "What happens next", fields: ["nextTitle", "button", "steps"] },
+      { title: "Small print", fields: ["note", "page"] },
+    ],
+  },
+};
 
-/** Admin → Order PDF: the wording and colours, with the real PDF of a sample order beside them, redrawn while typing. */
-export default function OrderPdfEditor({ section, initial, canUpload, live, tokens }: { section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string> }) {
+/** Admin → Order PDF and Sample kit PDF: the wording and colours, with the real PDF of a made-up order or request beside them, redrawn while typing. */
+export default function OrderPdfEditor({ kind = "orderPdf", section, initial, canUpload, live, tokens }: { kind?: Kind; section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string> }) {
   const [values, setValues] = useState(initial);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Preview values={values} />
+      <Preview kind={kind} values={values} />
       <div className="min-w-0 xl:order-first">
-        <ContentEditor sectionKey="orderPdf" section={section} initial={initial} canUpload={canUpload} groups={GROUPS} onValues={setValues} live={live} tokens={tokens}
+        <ContentEditor sectionKey={kind} section={section} initial={initial} canUpload={canUpload} groups={KINDS[kind].groups} onValues={setValues} live={live} tokens={tokens}
           savedText="Draft saved. Publish it to put it in customers’ emails." />
       </div>
     </div>
   );
 }
 
-function Preview({ values }: { values: Values }) {
-  const [items, setItems] = useState(2);
+function Preview({ kind, values }: { kind: Kind; values: Values }) {
+  const { sample, samples, first } = KINDS[kind];
+  const [items, setItems] = useState(first);
   const [state, setState] = useState<{ url: string | null; pages: number; error: string | null; busy: boolean }>({ url: null, pages: 0, error: null, busy: true });
   const holder = useRef<HTMLDivElement>(null);
 
@@ -42,7 +61,7 @@ function Preview({ values }: { values: Values }) {
       setState(s => ({ ...s, busy: true }));
       try {
         const res = await fetch("/api/v1/admin/order-pdf", {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ values, items }), signal: stop.signal,
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pdf: kind, values, items }), signal: stop.signal,
         });
         if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? "The preview could not be made. Try again.");
         const data = await res.arrayBuffer();
@@ -73,20 +92,20 @@ function Preview({ values }: { values: Values }) {
       }
     }, 400);
     return () => { clearTimeout(timer); stop.abort(); };
-  }, [values, items]);
+  }, [kind, values, items]);
 
   return (
     <section aria-label="Preview" className="stamp min-w-0 p-5 md:p-6 xl:sticky xl:top-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h2 className="pw-h4 mr-auto">Preview</h2>
-        <label className="flex items-center gap-2 text-[14px] font-bold">Sample order
+        <label className="flex items-center gap-2 text-[14px] font-bold">{sample}
           <select className="field !w-auto !py-2 !pl-3 !pr-2" value={items} onChange={e => setItems(Number(e.target.value))}>
-            {[1, 2, 4, 12].map(n => <option key={n} value={n}>{n === 1 ? "1 pouch" : `${n} pouches`}</option>)}
+            {samples.map(([n, label]) => <option key={n} value={n}>{label}</option>)}
           </select>
         </label>
         {state.url && <a href={state.url} target="_blank" rel="noopener" className="btn btn-outline"><ExternalLink size={16} strokeWidth={2.4} aria-hidden /> Open PDF</a>}
       </div>
-      <p role="status" className="meta mb-3">{state.busy ? "Updating…" : state.error ?? `Made-up order details. ${state.pages === 1 ? "1 page." : `${state.pages} pages.`}`}</p>
+      <p role="status" className="meta mb-3">{state.busy ? "Updating…" : state.error ?? `Made-up details. ${state.pages === 1 ? "1 page." : `${state.pages} pages.`}`}</p>
       <div ref={holder} className="grid gap-4 xl:max-h-[calc(100dvh-190px)] xl:overflow-y-auto" />
     </section>
   );
