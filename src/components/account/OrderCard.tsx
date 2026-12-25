@@ -99,7 +99,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
           <p className="mt-3 text-[16px] font-bold">{order.items.map(describe).join(" + ")}</p>
           <p className="meta mt-1">
             {placedLine ?? fill(unpaid ? tracking.placedUnpaid : tracking.placed, { date: placedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), total: inr(order.total) })}
-            {!cancelled && (dueBy ? fill(tracking.dueBy, { date: fmtDate(dueBy) }) : fill(tracking.dueAfter))}
+            {!cancelled && !shipped && (dueBy ? fill(tracking.dueBy, { date: fmtDate(dueBy) }) : fill(tracking.dueAfter))}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -116,7 +116,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
           <motion.div id={`track-${order.id}`} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.45, ease: EASE }} className="overflow-hidden">
             <div className="grid gap-8 border-t-2 border-ink bg-yellow-tint p-6 md:p-8 lg:grid-cols-[1.3fr_1fr] lg:gap-12">
-              <ol className={`relative space-y-6 ${cancelled ? "opacity-40" : ""}`}>
+              <ol className={`relative self-start space-y-6 ${cancelled ? "opacity-40" : ""}`}>
                 <span aria-hidden className="absolute bottom-4 left-[14px] top-4 w-[3px] bg-ink/20" />
                 <motion.span aria-hidden className="absolute bottom-4 left-[14px] top-4 w-[3px] origin-top bg-pink"
                   initial={{ scaleY: 0 }} animate={{ scaleY: Math.max(CURRENT, 0) / (STAGES.length - 1) }} transition={{ duration: 0.9, delay: 0.2, ease: EASE }} />
@@ -140,11 +140,18 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
               <div className="stamp self-start p-6 md:p-8">
                 {cancelled ? (
                   <p className="pw-h3">{tracking.cancelledTitle}</p>
-                ) : live && live.awb ? (
+                ) : live && shipped ? (
+                  // dispatched: no countdown any more, with or without an AWB number
                   <>
-                    <p className="eyebrow">{tracking.dispatchedWith}</p>
-                    <p className="pw-h2 mt-2">{live.courier || tracking.courier}</p>
-                    <p className="mt-3 text-[16px] font-bold">{tracking.awb} <span className="tabular-nums">{live.awb}</span></p>
+                    {(live.awb || live.courier) && (
+                      <div className="mb-5 border-b-2 border-ink pb-5">
+                        <p className="eyebrow">{tracking.dispatchedWith}</p>
+                        <p className="pw-h2 mt-2">{live.courier || tracking.courier}</p>
+                        {live.awb && <p className="mt-3 text-[16px] font-bold">{tracking.awb} <span className="tabular-nums">{live.awb}</span></p>}
+                      </div>
+                    )}
+                    <p className="pw-h3">{live.status === "delivered" ? tracking.deliveredTitle : tracking.onTheWayTitle}</p>
+                    {!live.awb && live.status !== "delivered" && <p className="mt-3 text-[15px] font-semibold leading-[1.6]">{tracking.awbSoon}</p>}
                   </>
                 ) : dueBy && approved ? (
                   <>
@@ -174,7 +181,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
                       {fill(tracking.waitingNote)}
                     </p>
-                    {!cancelled && live && !["pending", "failed"].includes(live.paymentStatus) && tick > 0 && (tick < deadline.getTime() ? (
+                    {live && reached === 0 && !["pending", "failed"].includes(live.paymentStatus) && tick > 0 && (tick < deadline.getTime() ? (
                       <div className="mt-5 border-t-2 border-ink pt-5">
                         <p className="text-[16px] font-extrabold">{fill(tracking.approveBy, { date: fmtDate(deadline) })}</p>
                         <div className="mt-3"><Countdown to={deadline} units={tracking.units} overText="" label={fill(tracking.approveBy, { date: fmtDate(deadline) })} /></div>
