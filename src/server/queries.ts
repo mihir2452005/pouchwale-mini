@@ -53,29 +53,29 @@ const customerNoSql = (id: SQL) => sql`('CUS-' || upper(left(${id}::text, 8)))`;
 
 export const PAID_FOR = { order: "Order", extra: "Extra payment", kit: "Sample kit shipping" } as const;
 export type PaymentRow = {
-  kind: keyof typeof PAID_FOR; ref: string; orderCode: string | null; name: string; mobile: string; customerId: string | null;
+  kind: keyof typeof PAID_FOR; ref: string; orderCode: string | null; name: string; mobile: string; customerId: string | null; gstin: string | null;
   razorpayOrderId: string | null; razorpayPaymentId: string | null; amount: number; paid: boolean; at: Date;
 };
 
 /** One row per Razorpay payment. status "paid" = money received, "unpaid" = started and not finished; the date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
   const all = sql`(
-    select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id,
+    select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
       o.razorpay_order_id, o.razorpay_payment_id, o.total as amount, o.payment_status = 'paid' as paid, coalesce(o.paid_at, o.placed_at) as at
     from orders o left join customers c on c.id = o.customer_id where o.razorpay_order_id is not null
     union all
-    select 'extra', r.code, o.code, coalesce(nullif(c.name, ''), o.contact_name), o.mobile, o.customer_id,
+    select 'extra', r.code, o.code, coalesce(nullif(c.name, ''), o.contact_name), o.mobile, o.customer_id, nullif(o.gstin, ''),
       r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.status = 'paid', coalesce(r.paid_at, r.created_at)
     from payment_requests r join orders o on o.id = r.order_id left join customers c on c.id = o.customer_id where r.razorpay_order_id is not null
     union all
-    select 'kit', l.ref, null, coalesce(nullif(c.name, ''), l.name), l.phone, l.customer_id,
+    select 'kit', l.ref, null, coalesce(nullif(c.name, ''), l.name), l.phone, l.customer_id, null,
       l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0), coalesce(l.payment_status = 'paid', false), coalesce(l.paid_at, l.created_at)
     from leads l left join customers c on c.id = l.customer_id where l.razorpay_order_id is not null
   ) pay`;
   const where: SQL[] = [sql`true`];
   if (p.q) {
     const q = like(p.q);
-    where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or ${customerNoSql(sql`customer_id`)} ilike ${q})`);
+    where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or gstin ilike ${q} or ${customerNoSql(sql`customer_id`)} ilike ${q})`);
   }
   if (p.status === "paid") where.push(sql`paid`);
   if (p.status === "unpaid") where.push(sql`not paid`);
@@ -84,7 +84,7 @@ export async function listPayments(p: ListParams = {}) {
   const cond = sql.join(where, sql` and `);
   const db = getDb();
   const [list, sums] = await Promise.all([
-    db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", razorpay_order_id as "razorpayOrderId",
+    db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", gstin, razorpay_order_id as "razorpayOrderId",
       razorpay_payment_id as "razorpayPaymentId", amount, paid, at from ${all} where ${cond} order by at desc, ref desc limit ${page(p).limit} offset ${page(p).offset}`),
     db.execute(sql`select count(*)::int as total, count(*) filter (where paid)::int as "paidCount", coalesce(sum(amount) filter (where paid), 0)::float8 as "paidSum" from ${all} where ${cond}`),
   ]);

@@ -24,20 +24,21 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       <PageHeader eyebrow="Reports" title="Payments"
         intro="Every Razorpay payment for orders, extra payments and sample kit shipping. Choose dates, then press Excel to download the same list. Refunds made in Razorpay are not taken off here." />
       <Filters q={get("q")} status={status} statuses={["paid", "unpaid"]} from={get("from")} to={get("to")}
-        placeholder="Name, customer ID, mobile or Razorpay ID" exportHref={exportHref} />
+        placeholder="Name, customer ID, mobile, GST number or Razorpay ID" exportHref={exportHref} />
       <p className="stamp mb-5 inline-flex flex-wrap items-baseline gap-x-3 !bg-yellow-tint px-5 py-3">
         <span className="text-[13px] font-extrabold uppercase tracking-[0.04em]">Received</span>
         <span className="h-display text-[28px] leading-none tabular-nums">{inr(paidSum)}</span>
         <span className="meta">{paidCount.toLocaleString("en-IN")} {paidCount === 1 ? "payment" : "payments"} in this list</span>
       </p>
       {rows.length ? (
-        <Table head={["Customer name", "Customer ID", "Razorpay order ID", "Razorpay payment ID", "Amount", "Payment", "Paid for", "Date"]}>
+        <Table head={["Customer name", "Customer ID", "GST number", "Razorpay order ID", "Razorpay payment ID", "Amount", "Payment", "Paid for", "Date"]}>
           {rows.map(r => (
             <tr key={`${r.kind}-${r.ref}`} className="hover:bg-yellow-tint">
               <td>{r.customerId && can(admin, "customers.view")
                 ? <Link href={`/admin/customers/${r.customerId}`} className="link-line font-extrabold">{r.name}</Link> : <span className="font-extrabold">{r.name}</span>}
                 <span className="meta block">{r.mobile}</span></td>
               <td>{id(r.customerId && customerNo(r.customerId))}</td>
+              <td>{id(r.gstin)}</td>
               <td>{id(r.razorpayOrderId)}</td>
               <td>{id(r.razorpayPaymentId)}</td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(r.amount)}</td>

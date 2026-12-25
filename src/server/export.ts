@@ -119,7 +119,7 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
 
   if (kind === "payments") {
     const ws = sheet(wb, "Payments", [
-      { header: "Customer name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 },
+      { header: "Customer name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 }, { header: "GST number", key: "gstin", width: 19 },
       { header: "Razorpay order ID", key: "rzpOrder", width: 26 }, { header: "Razorpay payment ID", key: "rzpPayment", width: 26 },
       { header: "Amount", key: "amount", width: 15, style: money }, { header: "Payment", key: "paid", width: 11 },
       { header: "Date", key: "at", width: 18, style: date }, { header: "Paid for", key: "kind", width: 20 },
@@ -129,7 +129,7 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
     for await (const r of pages(offset => listPayments({ ...params, limit: PAGE, offset }))) {
       if (r.paid) sum += r.amount;
       ws.addRow({
-        name: r.name, id: r.customerId ? customerNo(r.customerId) : "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
+        name: r.name, id: r.customerId ? customerNo(r.customerId) : "", gstin: r.gstin ?? "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
         amount: rupees(r.amount), paid: r.paid ? "Paid" : "Not paid", at: ist(r.at), kind: PAID_FOR[r.kind],
         ref: r.orderCode && r.orderCode !== r.ref ? `${r.orderCode} / ${r.ref}` : r.ref, mobile: r.mobile,
       });
