@@ -312,7 +312,7 @@ export const CONTENT = {
         { text: "No refund on cancellation." },
       ], { fixedCount: true, help: "Always four, in this order: colour, quantity, extras, cancellation. The order is only accepted with all four ticked." }),
       mobileLabel: text("Step 1: mobile field", "Mobile number"),
-      savedLabel: text("Step 2: saved details dropdown (returning customers)", "Your saved details"),
+      savedLabel: text("Step 2 and sample kit form: saved details dropdown (returning customers)", "Your saved details"),
       savedNew: text("Saved details: last choice", "Use a different address"),
       savedHint: text("Saved details: hint", "From your earlier orders. You can still change anything below."),
       nameLabel: text("Step 2: name field", "Name / brand name"),

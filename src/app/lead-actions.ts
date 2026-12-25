@@ -38,7 +38,7 @@ const SCHEMAS = {
     name: z.string().trim().min(2).max(120),
     phone,
     email: z.email(),
-    address: z.string().trim().min(10).max(400),
+    address: z.string().trim().min(10).max(600),
     city: z.string().trim().min(2).max(80),
     pincode: z.string().trim().regex(/^\d{6}$/),
     product: z.string().trim().max(200).optional(),

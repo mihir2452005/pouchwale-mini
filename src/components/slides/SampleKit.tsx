@@ -22,12 +22,12 @@ export default async function SampleKit() {
   const paid = pricing.kitShippingPaise > 0;
   const IN_KIT = t.kit.map((k, i) => ({ ...KIT_LOOK[i % KIT_LOOK.length], title: fill(k.title), body: fill(k.body) }));
   const FIELDS: LeadField[] = [
-    { name: "name", label: t.nameLabel, autoComplete: "name" },
+    { name: "name", label: t.nameLabel, autoComplete: "name", role: "name" },
     { name: "phone", label: t.phoneLabel, type: "tel", autoComplete: "tel-national", otp: true },
-    { name: "address", label: t.addressLabel, type: "textarea", autoComplete: "street-address", wide: true },
+    { name: "address", label: t.addressLabel, type: "textarea", autoComplete: "street-address", wide: true, role: "address" },
     { name: "pincode", label: t.pincodeLabel, autoComplete: "postal-code", pair: true, role: "pincode" },
     { name: "city", label: t.cityLabel, autoComplete: "address-level2", pair: true, role: "city" },
-    { name: "email", label: t.emailLabel, type: "email", autoComplete: "email" },
+    { name: "email", label: t.emailLabel, type: "email", autoComplete: "email", role: "email" },
     { name: "product", label: t.productLabel, optional: true, hint: fill(t.productHint) || undefined },
   ];
   return (

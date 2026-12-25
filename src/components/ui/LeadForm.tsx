@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown, CircleAlert } from "lucide-react";
+import { savedDetails } from "@/app/account-actions";
+import type { SavedDetails } from "@/server/customer";
 import { confirmKitPayment, submitLead, type LeadKind, type LeadState } from "@/app/lead-actions";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
 import { inr } from "@/lib/catalog";
@@ -27,9 +29,16 @@ export type LeadField = {
   otp?: boolean;
   /** sits side by side with the next `pair` field even on phones (short fields such as city and pincode) */
   pair?: boolean;
-  /** "pincode": 6 digits only; "city": filled in from the pincode once it is complete (still editable) */
-  role?: "pincode" | "city";
+  /**
+   * "pincode": 6 digits only; "city": filled in from the pincode once it is complete (still editable).
+   * With "address" (and "name", "email") a returning customer's saved details fill in once the OTP is verified.
+   */
+  role?: "pincode" | "city" | "name" | "address" | "email";
 };
+
+const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+/** The same place? The kit is posted to an address: orders that differ only in name or GST number are one choice. */
+const samePlace = (a: Pick<SavedDetails, "address" | "city" | "pincode">, b: typeof a) => same(a.address, b.address) && same(a.city, b.city) && a.pincode === b.pincode;
 
 /**
  * Enquiry form: validated by the submitLead Server Function, errors shown under each field,
@@ -62,6 +71,38 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
   const [pincode, setPincode] = useState("");
   const [city, setCity] = useState("");
   const pin = usePincodeCity(fields.some(f => f.role === "pincode") ? pincode : "", city, setCity);
+  // a returning customer: once the OTP proves the number is theirs, the latest address they ordered to fills in, and the
+  // dropdown offers the others. A name or email they typed themselves is kept.
+  const [who, setWho] = useState({ name: "", address: "", email: "" });
+  const [saved, setSaved] = useState<SavedDetails[]>([]);
+  const usesSaved = fields.some(f => f.role === "address");
+  const keepTyped = (key: "name" | "email", next: string) => (who[key].trim() && !saved.some(s => same(s[key], who[key])) ? who[key] : next || who[key]);
+  const fillIn = (d: SavedDetails) => {
+    pin.keepCity();
+    setWho({ name: keepTyped("name", d.name), address: d.address, email: keepTyped("email", d.email) });
+    setPincode(d.pincode); setCity(d.city);
+  };
+  const clearPlace = () => { setWho(w => ({ ...w, address: "" })); setPincode(""); setCity(""); };
+  const onSaved = useEffectEvent((list: SavedDetails[]) => {
+    const places = list.filter((d, i) => list.findIndex(x => samePlace(x, d)) === i);
+    setSaved(places);
+    if (places.length && !who.address.trim() && !pincode && !city.trim()) fillIn(places[0]);
+  });
+  useEffect(() => {
+    if (!usesSaved || !otp.proof) return;
+    let live = true;
+    savedDetails(otp.mobile, otp.proof).then(list => { if (live) onSaved(list); }, () => {});
+    return () => { live = false; };
+  }, [usesSaved, otp.proof, otp.mobile]);
+  const picked = saved.findIndex(s => samePlace(s, { address: who.address, city, pincode }));
+  /** Another number may be another person: the details that came with the last one go too (typed ones stay). */
+  const changeMobile = (v: string) => {
+    otp.setMobile(v);
+    if (!saved.length || v.replace(/\D/g, "") === otp.mobile) return;
+    if (picked >= 0) clearPlace();
+    setWho(w => ({ ...w, name: saved.some(s => same(s.name, w.name)) ? "" : w.name, email: saved.some(s => same(s.email, w.email)) ? "" : w.email }));
+    setSaved([]);
+  };
 
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
@@ -149,13 +190,18 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
           required: !f.optional, "aria-invalid": err ? true : undefined, "aria-describedby": described,
           className: `field ${compact ? "!py-[9px]" : ""} ${err ? "!border-pink-shade" : ""}`,
         };
-        return (
+        const role = f.role;
+        // filled in from the saved details, so their value lives in `who`
+        const box = role === "name" || role === "address" || role === "email"
+          ? { ...common, defaultValue: undefined, value: who[role], onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setWho(w => ({ ...w, [role]: e.target.value })) }
+          : common;
+        const field = (
           <div key={f.name} className={f.wide || f.type === "textarea" ? "col-span-2" : compact && !f.pair ? "max-sm:col-span-2" : undefined}>
             <label htmlFor={fid} className="field-label">
               {f.label}{f.optional && <span className="normal-case tracking-normal"> {fm.optional}</span>}
             </label>
             {f.type === "textarea" ? (
-              <textarea {...common} rows={compact ? 2 : 4} className={`${common.className} resize-y ${compact ? "!min-h-0 h-[68px]" : "max-sm:!min-h-0 max-sm:h-[88px]"}`} />
+              <textarea {...box} rows={compact ? 2 : 4} className={`${common.className} resize-y ${compact ? "!min-h-0 h-[68px]" : "max-sm:!min-h-0 max-sm:h-[88px]"}`} />
             ) : f.type === "select" ? (
               <div className="relative">
                 <select {...common} defaultValue={f.defaultValue ?? ""} className={`${common.className} appearance-none pr-12`}>
@@ -168,7 +214,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
               <>
                 <div className="flex gap-2">
                   <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} readOnly={otp.verified}
-                    onChange={e => otp.setMobile(e.target.value)} />
+                    onChange={e => changeMobile(e.target.value)} />
                   {!otp.sent && (
                     <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>
                   )}
@@ -206,7 +252,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                 )}
               </>
             ) : (
-              <input {...common} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />
+              <input {...box} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />
             )}
             {f.hint &&<p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[12px] leading-[1.35] [@media(max-height:720px)]:sr-only" : "meta mt-2"}>{f.hint}</p>}
             {err && (
@@ -215,6 +261,24 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
               </p>
             )}
           </div>
+        );
+        if (role !== "address" || !otp.verified || !saved.length) return field;
+        return (
+          <Fragment key={f.name}>
+            <div className="col-span-2">
+              <label htmlFor={`${id}-saved`} className="field-label">{co.savedLabel}</label>
+              <div className="relative">
+                <select id={`${id}-saved`} aria-describedby={`${id}-saved-hint`} className={`field cursor-pointer appearance-none text-ellipsis !pr-12 font-bold ${compact ? "!py-[9px]" : ""}`} value={picked}
+                  onChange={e => { const s = saved[Number(e.target.value)]; if (s) fillIn(s); else clearPlace(); }}>
+                  {saved.map((s, i) => <option key={i} value={i}>{[s.name, s.address.replace(/\s+/g, " "), `${s.city} ${s.pincode}`].join(", ")}</option>)}
+                  <option value={-1}>{co.savedNew}</option>
+                </select>
+                <ChevronDown aria-hidden size={20} strokeWidth={2.4} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
+              </div>
+              <p id={`${id}-saved-hint`} className={compact ? "meta mt-1.5 text-[12px] leading-[1.35] [@media(max-height:720px)]:sr-only" : "meta mt-2"}>{co.savedHint}</p>
+            </div>
+            {field}
+          </Fragment>
         );
       })}
       <div className={`flex flex-col items-start gap-4 pt-2 sm:flex-row sm:items-center ${compact ? "col-span-2" : "sm:col-span-2"}`}>

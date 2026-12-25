@@ -52,7 +52,7 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
   }
 }
 
-/** Checkout: the delivery details used before with this mobile. Only for a number just verified by OTP; otherwise none. */
+/** Checkout and the sample kit form: the delivery details used before with this mobile. Only for a number just verified by OTP; otherwise none. */
 async function savedDetailsHere(mobile: unknown, proof: unknown): Promise<SavedDetails[]> {
   try {
     if (!hasDatabase()) return [];
