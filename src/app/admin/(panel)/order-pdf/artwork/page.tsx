@@ -17,7 +17,7 @@ export default async function ArtworkPdfPage() {
   return (
     <>
       <PageHeader eyebrow="Orders" title="Artwork approved PDF"
-        intro="The PDF customers get with the artwork approved email, once you tick it in Customer emails. It lists the approved designs and files, with no prices. The colours are those of the order PDF."
+        intro="The PDF customers get with the artwork approved email, unless you untick it in Customer emails. It lists the approved designs and files, with no prices. The colours are those of the order PDF."
         actions={<>
           <Link href="/admin/customer-emails" className="btn btn-outline">Switch it on or off</Link>
           <Link href="/admin/order-pdf" className="btn btn-outline">Order PDF and colours</Link>

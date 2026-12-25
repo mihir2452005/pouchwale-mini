@@ -405,7 +405,7 @@ export const CONTENT = {
   },
   artworkPdf: {
     label: "Artwork approved PDF",
-    description: "The PDF attached to the artwork approved email, when it is ticked in Admin → Customer emails. Its colours are those of the order PDF.",
+    description: "The PDF attached to the artwork approved email. Switch it on or off in Admin → Customer emails. Its colours are those of the order PDF.",
     fields: {
       headline: textarea("Headline", "Artwork approved.\nReady to print.", "One or two lines."),
       stamp: text("Approved stamp", "Approved", "Leave empty to hide."),

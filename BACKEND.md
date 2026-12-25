@@ -232,6 +232,8 @@ and the log says why the main sender failed (`email sent with the backup, the ma
   an animated header. Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or
   JPEG; other types fall back to the built-in logo). Fonts and the header picture are in `assets/pdf`; the header is a fixed
   picture. If the PDF can't be made, the email goes without it and the log says `order confirmation PDF not made`.
+- **Artwork approved PDF:** attached to the artwork approved email unless "Attach the approval PDF" is unticked in Admin → Customer emails.
+  It lists the approved designs and files, without prices. Words: Admin → Order PDF → Artwork approved PDF; colours: those of the order PDF.
 - **Sample kit PDF:** attached to the "we have your request" email (`src/server/kit-pdf.ts`; both PDFs are drawn with `src/server/pdf-pouch.ts`).
   Words and colours: Admin → Sample kit PDF, with the same live preview; what is in the kit comes from Slide 2 of the website.
 

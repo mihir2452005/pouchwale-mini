@@ -325,7 +325,8 @@ export async function saveTeamEmails(input: z.infer<typeof TeamEmailsInput>, adm
 
 /* ---------- Admin → Customer emails: ticks and wording ---------- */
 
-const customerOf = (e: Stored["email"]) => Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, { on: CUSTOMER_EMAILS[k].on, ...CUSTOMER_EMAILS[k].wording, ...e.customer?.[k] }])) as Record<CustomerEmailKey, CustomerEmail>;
+/** The approval PDF goes with the artwork approved email until an admin unticks it. */
+const customerOf = (e: Stored["email"]) => Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, { on: CUSTOMER_EMAILS[k].on, ...(k === "artworkApproved" && { pdf: true }), ...CUSTOMER_EMAILS[k].wording, ...e.customer?.[k] }])) as Record<CustomerEmailKey, CustomerEmail>;
 
 export async function getCustomerEmails({ fresh = true } = {}) {
   const { email: e } = await readStored({ fresh });
