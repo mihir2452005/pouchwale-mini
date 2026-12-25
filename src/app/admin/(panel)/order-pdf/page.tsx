@@ -19,7 +19,7 @@ export default async function OrderPdfPage() {
       <PageHeader eyebrow="Orders" title="Order PDF"
         intro="The PDF customers get by email once their order is paid. Change the words and colours and watch the preview; customers get your changes once you publish them."
         actions={<>
-          <Link href="/admin/artwork-pdf" className="btn btn-outline">Artwork approved PDF</Link>
+          <Link href="/admin/order-pdf/artwork" className="btn btn-outline">Artwork approved PDF</Link>
           <Link href="/admin/content/orderEmail" className="btn btn-outline">Edit the email text</Link>
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />

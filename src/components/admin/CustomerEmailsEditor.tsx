@@ -85,7 +85,7 @@ function EmailCard({ kind, e, set, frame, me, canTest }: { kind: CustomerEmailKe
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
           <label className="flex items-center gap-3 font-bold"><input type="checkbox" className={TICK} checked={!!e.pdf} onChange={x => set({ pdf: x.target.checked })} />Attach the approval PDF</label>
           <span className="meta">The approved designs, files and dispatch date. No prices.</span>
-          <Link className="link-line font-bold sm:ml-auto" href="/admin/artwork-pdf">See and change the PDF</Link>
+          <Link className="link-line font-bold sm:ml-auto" href="/admin/order-pdf/artwork">See and change the PDF</Link>
         </div>
       )}
       {shown && (
