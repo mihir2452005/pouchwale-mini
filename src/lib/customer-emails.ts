@@ -6,7 +6,7 @@ import { fillWording } from "./team-emails";
  * The order confirmation and the sample kit email are older and have their own text in Website content.
  */
 
-export const CUSTOMER_EMAIL_KEYS = ["artworkReceived", "artworkChanges", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest"] as const;
+export const CUSTOMER_EMAIL_KEYS = ["artworkReceived", "artworkChanges", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "addressChanged"] as const;
 export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
@@ -97,6 +97,14 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     wording: {
       subject: "Payment of {amount} for order {order}", headline: "A payment is due", button: "Pay now",
       text: "Hello {name},\n\nThere is an extra payment on your order {order}.\n\nAmount: {amount}\nFor: {reason}\n\nPress the button below, sign in with your mobile number and pay safely online.",
+    },
+  },
+  addressChanged: {
+    label: "Delivery address changed", when: "When the customer changes the address in Your orders, or your team changes it on the order.", on: true, color: BLUE, step: null,
+    details: { oldAddress: { label: "Old address", sample: "4 Old Market, Surat 395003" }, ...COMMON },
+    wording: {
+      subject: "New delivery address for order {order}", headline: "Your delivery address is changed", button: "See your order",
+      text: "Hello {name},\n\nThe delivery address of your order {order} has been changed.\n\nNew address: {address}\nOld address: {oldAddress}\n\nIf you did not ask for this change or the address is not right, reply to this email straight away.",
     },
   },
 };

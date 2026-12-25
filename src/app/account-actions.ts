@@ -18,6 +18,7 @@ import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, setDeliveryAddress, startCustomerSession, type SavedDetails } from "@/server/customer";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
+import { mailAddressChanged } from "@/server/customer-mail";
 import { addressMail, adminLink, tellTeam } from "@/server/team-mail";
 
 /**
@@ -173,7 +174,7 @@ async function changeDeliveryAddressHere(input: unknown): Promise<{ ok: true } |
     // the team hears only about orders it was told of: not a checkout still waiting for its payment
     if (from && (order.paymentStatus === "paid" || order.paymentStatus === "demo_unpaid")) {
       const link = await adminLink(`/admin/orders/${order.code}`);
-      after(() => tellTeam("orders", addressMail(order, from, link), order.id));
+      after(() => Promise.all([tellTeam("orders", addressMail(order, from, link), order.id), mailAddressChanged(order, from)]));
     }
     revalidatePath("/account");
     return { ok: true };

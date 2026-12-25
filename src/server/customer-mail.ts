@@ -10,6 +10,7 @@ import { artworkForAdmin, currentBySlot, designsOf } from "./artwork";
 import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerEmails, getEmailConfig, sendEmail } from "./integrations";
 import { notifyCustomer, type UpdateEvent } from "./whatsapp";
+import { addressOpen } from "@/lib/address";
 import { getContent, getPricing, rulesOf } from "./site";
 import { log } from "./errors";
 import { kitPdf } from "./kit-pdf";
@@ -319,8 +320,18 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
 }
 
 /** Tells the customer what happened to their order: on WhatsApp and by email, each only if it is switched on for that moment. */
-export async function tellCustomer(event: CustomerEmailKey, orderId: string, extra: Record<string, string> = {}, { actorId = null as string | null } = {}) {
+export async function tellCustomer(event: Exclude<CustomerEmailKey, "addressChanged">, orderId: string, extra: Record<string, string> = {}, { actorId = null as string | null } = {}) {
   await Promise.all([notifyCustomer(event, orderId, extra, { actorId }), mailUpdate(event, orderId, extra, { actorId })]);
+}
+
+/**
+ * Confirms a new delivery address by email (there is no WhatsApp message for it). Only for an order the customer knows
+ * is placed and that is still on its way to them: not a checkout waiting for its payment, nor one delivered or cancelled.
+ */
+export async function mailAddressChanged(o: Pick<typeof schema.orders.$inferSelect, "id" | "status" | "paymentStatus">, oldAddress: string, { actorId = null as string | null } = {}) {
+  if (o.paymentStatus !== "paid" && o.paymentStatus !== "demo_unpaid") return;
+  if (!addressOpen(o.status) && o.status !== "dispatched") return;
+  await mailUpdate("addressChanged", o.id, { oldAddress }, { actorId });
 }
 
 /** An admin pressing "Send by email" on an order: goes out even when that email is not ticked. */

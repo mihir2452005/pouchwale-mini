@@ -116,7 +116,8 @@ The person button in the shop's header opens `/account`.
 - The page shows every order placed with that mobile: tracking, items, sizes, totals, address and extra payments.
 - **Change address:** the customer can change the address, pincode and city of an order until it is dispatched (`src/lib/address.ts`). Shipping is
   one price per order, so the amount stays the same. The order's History keeps the old and new address, its "Deliver to" says the customer
-  changed it, and whoever gets the "New order" emails is emailed.
+  changed it, and whoever gets the "New order" emails is emailed. The customer gets the "Delivery address changed" email, also when
+  the team changes the address in Admin (not for a delivered or cancelled order).
 - **Asking for more money:** open the order in Admin → Orders → Ask the customer to pay. Enter the extra pieces (the amount is suggested from the order's price with GST) or any amount and reason.
   - The customer sees it at the top of Your orders and pays with Razorpay.
   - Copy message and WhatsApp send them the link.
@@ -229,8 +230,8 @@ and the log says why the main sender failed (`email sent with the backup, the ma
   Add the events refund.failed and payment.dispute.created to the webhook in Razorpay. Nobody gets them until someone is ticked.
 - **Customer emails** (Admin → Customer emails): which emails a customer gets as the order moves along, with the wording and a preview of
   each (`src/lib/customer-emails.ts` draws them, `src/server/customer-mail.ts` sends them). On to start with: artwork needs changes,
-  artwork approved, dispatched, cancelled and extra payment. Only orders with an email address get them, and never an unpaid order whose
-  mobile was not checked by OTP. Each one is listed on its order, where any of them can also be sent by hand.
+  artwork approved, dispatched, cancelled, extra payment and delivery address changed. Only orders with an email address get them, and never an unpaid order whose
+  mobile was not checked by OTP. Each one is listed on its order, where any of them but the address one can also be sent by hand.
 - **Order confirmation PDF:** once an order is paid, the customer's confirmation email carries a PDF of it (`src/server/order-pdf.ts`) and
   an animated header. Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or
   JPEG; other types fall back to the built-in logo). Fonts and the header picture are in `assets/pdf`; the header is a fixed

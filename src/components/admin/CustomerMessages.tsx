@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { sendCustomerUpdate } from "@/app/admin/actions";
+import { CUSTOMER_EMAILS, isCustomerEmail } from "@/lib/customer-emails";
 import { useSave } from "./useSave";
 import { Status, fmtDateTime } from "./ui";
 
@@ -20,7 +21,7 @@ export function CustomerMessages({ orderId, messages, moments, canSend, enabled,
   const [event, setEvent] = useState(moments[0]?.key ?? "");
   const send = useSave();
   const router = useRouter();
-  const label = (k: string) => moments.find(m => m.key === k)?.label ?? k;
+  const label = (k: string) => moments.find(m => m.key === k)?.label ?? (isCustomerEmail(k) ? CUSTOMER_EMAILS[k].label : k);
   const press = (channel: "whatsapp" | "email") => send.run(async () => {
     const r = await sendCustomerUpdate(orderId, event, channel);
     if (!r.ok) router.refresh(); // a failed try is listed too

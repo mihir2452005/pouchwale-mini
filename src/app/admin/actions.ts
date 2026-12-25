@@ -27,13 +27,13 @@ import { TEXT_KEY, setTextAt } from "@/content/textKeys";
 import { defaultContent } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { liveSiteUrl, pingLiveSite, readLiveSnapshot, saveLiveSnapshot, type LivePart } from "@/server/live";
-import { endAllCustomerSessions, newRequestCode } from "@/server/customer";
+import { addressLine, endAllCustomerSessions, newRequestCode } from "@/server/customer";
 import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate } from "@/server/whatsapp";
-import { mailCustomerNow, mailSample, tellCustomer } from "@/server/customer-mail";
+import { mailAddressChanged, mailCustomerNow, mailSample, tellCustomer } from "@/server/customer-mail";
 import { CUSTOMER_EMAIL_KEYS, isCustomerEmail } from "@/lib/customer-emails";
 import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
 import { CustomerEmailsInput, IntegrationsInput, TeamEmailsInput, buildIntegrations, saveCustomerEmails, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
@@ -879,7 +879,7 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
       pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit pincode."),
       gstin: z.string().trim().toUpperCase().refine(s => s === "" || isValidGstin(s), "That GST number isn't valid."),
     }).parse(data);
-    await getDb().transaction(async tx => {
+    const before = await getDb().transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
       const old = { contactName: before.contactName, mobile: before.mobile, address: before.address, city: before.city, pincode: before.pincode, gstin: before.gstin ?? "" };
@@ -890,7 +890,10 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
       const LABEL = { contactName: "name", mobile: "mobile", address: "address", city: "city", pincode: "pincode", gstin: "GST number" };
       await tx.insert(schema.orderEvents).values({ orderId: id, status: before.status, note: `Details changed by the team: ${changed.map(k => LABEL[k]).join(", ")}`, actorId: admin.id });
       await audit(admin, "order.details", before.code, Object.fromEntries(changed.map(k => [k, old[k]])), Object.fromEntries(changed.map(k => [k, v[k]])));
+      return before;
     });
+    const from = addressLine(before);
+    if (from !== addressLine(v)) after(() => mailAddressChanged(before, from, { actorId: admin.id }));
     return {};
   });
 }
