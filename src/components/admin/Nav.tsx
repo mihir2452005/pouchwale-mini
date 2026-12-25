@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileText, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  Barcode, ClipboardList, FileText, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
   { href: "/admin/orders", label: "Orders", icon: Package, perm: "orders.view" },
   { href: "/admin/artwork", label: "Artwork", icon: ImageUp, perm: ["artwork.manage", "orders.update"] },
+  { href: "/admin/purchase-orders", label: "Purchase orders", icon: ClipboardList, perm: "po.manage" },
   { href: "/admin/payments", label: "Payments", icon: IndianRupee, perm: "orders.view" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
@@ -17,6 +18,7 @@ export const NAV = [
   { href: "/admin/order-pdf", label: "Order PDF", icon: ReceiptText, perm: "content.edit" },
   { href: "/admin/visual", label: "Visual editor", icon: MousePointerClick, perm: "content.edit" },
   { href: "/admin/catalog", label: "Prices & sizes", icon: Tags, perm: "catalog.edit" },
+  { href: "/admin/item-codes", label: "Item codes", icon: Barcode, perm: "catalog.edit" },
   { href: "/admin/live", label: "Live website", icon: Globe, perm: "live.publish" },
   { href: "/admin/users", label: "Admins & roles", icon: UserCog, perm: "users.manage" },
   { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },
@@ -35,14 +37,14 @@ export default function Nav({ permissions, counts = {} }: { permissions: string[
     <nav aria-label="Admin" className="grid gap-1">
       {items.map(({ href, label, icon: Icon }) => {
         const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
-        const n = counts[href] ?? 0;
+        const n = counts[href] ?? 0, what = href === "/admin/purchase-orders" ? "without a PO" : "with artwork to check";
         return (
           <Link key={href} href={href} aria-current={on ? "page" : undefined}
             className={`flex items-center gap-3 rounded-full border-2 px-4 py-2.5 text-[14px] font-extrabold uppercase tracking-[0.03em] transition-colors duration-200 ${on ? "border-ink bg-ink text-white" : "border-transparent hover:border-ink hover:bg-white"}`}>
-            <Icon size={18} strokeWidth={2.4} aria-hidden />{label}
+            <Icon size={18} strokeWidth={2.4} className="shrink-0" aria-hidden />{label}
             {n > 0 && (
               <span className="ml-auto grid min-w-6 place-items-center rounded-full border-2 border-ink bg-pink px-1.5 text-[12px] text-white"
-                title={`${n} with artwork to check`}>{n}<span className="sr-only"> with artwork to check</span></span>
+                title={`${n} ${what}`}>{n}<span className="sr-only"> {what}</span></span>
             )}
           </Link>
         );

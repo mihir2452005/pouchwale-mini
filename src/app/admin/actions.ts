@@ -16,6 +16,7 @@ import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@
 import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
+import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_SCOPES, ARTWORK_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
@@ -800,6 +801,69 @@ export async function cancelOrder(id: string, data: unknown): Promise<Result> {
         { status: "cancelled", reason: v.reason, withdrawnRequests: withdrawn.map(w => w.code) });
       after(() => tellCustomer("cancelled", id, { note: v.reason }, { actorId: admin.id }));
     });
+    return {};
+  });
+}
+
+/* ---------- Item codes and purchase orders ---------- */
+
+/** Enters, changes or (with an empty number) removes the PO of an order. One PO for all its item codes. */
+export async function savePurchaseOrder(orderId: string, data: unknown): Promise<Result> {
+  return act("po.manage", async admin => {
+    const v = z.object({
+      number: z.string().trim().max(60), date: z.string().trim(), note: z.string().trim().max(500),
+      // the PO number the form was opened with: one entered by someone else meanwhile is never overwritten
+      before: z.string(),
+    }).parse(data);
+    if (v.number && !z.iso.date().safeParse(v.date).success) throw badRequest("Pick the PO date.");
+    const o = schema.orders;
+    try {
+      await getDb().transaction(async tx => {
+        const [order] = await tx.select().from(o).where(eq(o.id, z.uuid().parse(orderId))).for("update");
+        if (!order) throw notFound("No such order.");
+        if ((order.poNumber ?? "") !== v.before) throw badRequest("Someone else changed this PO. Reload the page.");
+        if (order.status === "cancelled") throw badRequest("This order is cancelled, so it needs no PO.");
+        if (!["paid", "demo_unpaid"].includes(order.paymentStatus)) throw badRequest("This order isn’t paid yet.");
+        if (!v.number && !order.poNumber) throw badRequest("Enter the PO number.");
+        const set = v.number ? { poNumber: v.number, poDate: v.date, poNote: v.note, poSavedAt: new Date(), poSavedBy: admin.id }
+          : { poNumber: null, poDate: null, poNote: "", poSavedAt: null, poSavedBy: null };
+        await tx.update(o).set({ ...set, updatedAt: new Date() }).where(eq(o.id, order.id));
+        if ((order.poNumber ?? "") !== v.number) {
+          await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, actorId: admin.id,
+            note: !v.number ? `PO ${order.poNumber} removed` : order.poNumber ? `PO changed from ${order.poNumber} to ${v.number}` : `PO ${v.number} entered` });
+        }
+        await audit(admin, "order.po", order.code, { number: order.poNumber, date: order.poDate, note: order.poNote }, { number: v.number || null, date: v.number ? v.date : null, note: v.number ? v.note : "" });
+      });
+    } catch (e) {
+      const all = `${e} ${(e as { cause?: unknown }).cause ?? ""}`;
+      if (!all.includes("orders_po_number_uq")) throw e;
+      const [other] = await getDb().select({ code: o.code }).from(o).where(sql`lower(${o.poNumber}) = ${v.number.toLowerCase()}`).limit(1);
+      throw conflict(`PO ${v.number} is already on order ${other?.code ?? "another order"}. Each order has its own PO.`);
+    }
+    return {};
+  });
+}
+
+/** Gives an order from before item codes existed its codes: the next numbers, like a new order. */
+export async function giveItemCodes(orderId: string): Promise<Result> {
+  return act("orders.update", async admin => {
+    await getDb().transaction(async tx => {
+      const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
+      if (!order) throw notFound("No such order.");
+      if (order.status === "cancelled" || !["paid", "demo_unpaid"].includes(order.paymentStatus)) throw badRequest("Only a paid order that is not cancelled gets item codes.");
+      await assignItemCodes(tx, order);
+      await audit(admin, "order.item_codes", order.code);
+    });
+    return {};
+  });
+}
+
+/** Admin → Item codes: the format of new codes and the next number. Codes already given stay as they are. */
+export async function saveItemCodes(data: unknown): Promise<Result> {
+  return act("catalog.edit", async admin => {
+    const v = z.object({ format: z.string().trim(), digits: z.number(), next: z.number() }).parse(data);
+    const before = await saveItemCodeFormat(v, admin.id);
+    await audit(admin, "item_codes.update", "item_codes", before, v);
     return {};
   });
 }

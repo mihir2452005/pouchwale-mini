@@ -78,6 +78,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   // an artwork manager lands on their own screen
   if (!can(admin, "dashboard.view") && can(admin, "artwork.manage") && !denied) redirect("/admin/artwork");
+  // and so does a PO manager
+  if (!can(admin, "dashboard.view") && can(admin, "po.manage") && !denied) redirect("/admin/purchase-orders");
   if (!can(admin, "dashboard.view")) {
     return (
       <>

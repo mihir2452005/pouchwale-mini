@@ -19,7 +19,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader eyebrow="Sales" title="Orders" intro="Every order placed on the shop. Open one to change its status, add the courier and AWB, or keep notes." />
       <Filters q={get("q")} status={get("status")} statuses={ORDER_STATUSES} from={get("from")} to={get("to")}
-        placeholder="Order number, name, mobile or pincode" exportHref={exportHref} />
+        placeholder="Order number, item code, PO, name, mobile or pincode" exportHref={exportHref} />
       {rows.length ? (
         <Table head={["Order", "Placed", "Customer", "Pouches", "Total", "Payment", "Status"]}>
           {rows.map(o => (

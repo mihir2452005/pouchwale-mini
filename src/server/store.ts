@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
 import { log } from "./errors";
+import { tryAssignItemCodes } from "./item-codes";
 import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
@@ -94,6 +95,8 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
       if (inserted[0]) {
         await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",
           note: paymentStatus === "pending" ? "Placed on the website, waiting for the Razorpay payment" : "Placed on the website (demo, no payment taken)" });
+        // an order to be paid online gets its item codes once it is paid (markOrderPaid)
+        if (paymentStatus !== "pending") await tryAssignItemCodes(tx, inserted[0]);
         return inserted[0];
       }
       if (attempt > 5) throw new Error("Could not allocate an order number");

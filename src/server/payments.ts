@@ -4,6 +4,7 @@ import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { log } from "./errors";
 import { AUTO_CANCEL_NOTE } from "./housekeeping";
+import { tryAssignItemCodes } from "./item-codes";
 import { alertPayment, problemOf } from "./payment-alerts";
 
 /**
@@ -122,6 +123,7 @@ export async function markOrderPaid(razorpayOrderId: string, paymentId: string, 
       if (last?.note === AUTO_CANCEL_NOTE) {
         const [reopened] = await tx.update(schema.orders).set({ status: "placed", updatedAt: new Date() }).where(eq(schema.orders.id, order.id)).returning();
         await tx.insert(schema.orderEvents).values({ orderId: order.id, status: "placed", note: `${paidNote}, after it was closed for not being paid: opened again` });
+        await tryAssignItemCodes(tx, reopened);
         return reopened;
       }
       // cancelled by the team: the money still came in, so say so loudly in the history
@@ -129,6 +131,7 @@ export async function markOrderPaid(razorpayOrderId: string, paymentId: string, 
       return order;
     }
     await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: paidNote });
+    await tryAssignItemCodes(tx, order);
     return order;
   });
   if (paid?.status === "cancelled") alertPayment("late", { razorpayOrderId, paymentId, reason: "The order was cancelled by the team" });

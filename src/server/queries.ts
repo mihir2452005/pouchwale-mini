@@ -18,7 +18,8 @@ const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 export async function listOrders(p: ListParams = {}) {
   const o = schema.orders;
   const where: SQL[] = [];
-  if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.pincode, like(p.q)))!);
+  if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
+    sql`exists (select 1 from item_codes where item_codes.order_id = ${o.id} and item_codes.code ilike ${like(p.q)})`)!);
   if (p.status) where.push(eq(o.status, p.status as OrderStatus));
   if (p.from) where.push(gte(o.placedAt, p.from));
   if (p.to) where.push(lte(o.placedAt, p.to));

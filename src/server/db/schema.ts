@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -218,6 +218,12 @@ export const orders = pgTable("orders", {
    *  not be the customer's and gets no WhatsApp updates. null: placed before this was recorded. */
   phoneVerified: boolean("phone_verified"),
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+  /** The PO the team made for this order (Admin → Purchase orders): one for all its item codes. */
+  poNumber: text("po_number"),
+  poDate: date("po_date"),
+  poNote: text("po_note").notNull().default(""),
+  poSavedAt: timestamp("po_saved_at", { withTimezone: true }),
+  poSavedBy: uuid("po_saved_by").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: created(),
   updatedAt: updated(),
 }, t => [
@@ -226,6 +232,21 @@ export const orders = pgTable("orders", {
   index("orders_placed_idx").on(t.placedAt),
   index("orders_pincode_idx").on(t.pincode),
   uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
+  uniqueIndex("orders_po_number_uq").on(sql`lower(${t.poNumber})`),
+]);
+
+/** The item code of every variant of an order (src/server/item-codes.ts); `slot` counts the order's variants from 1. */
+export const itemCodes = pgTable("item_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  slot: integer("slot").notNull(),
+  number: bigint("number", { mode: "number" }).notNull(),
+  code: text("code").notNull(),
+  createdAt: created(),
+}, t => [
+  uniqueIndex("item_codes_order_slot_uq").on(t.orderId, t.slot),
+  uniqueIndex("item_codes_number_uq").on(t.number),
+  uniqueIndex("item_codes_code_uq").on(t.code),
 ]);
 
 export const orderEvents = pgTable("order_events", {

@@ -12,5 +12,5 @@ export const GET = route(async req => {
   const url = new URL(req.url);
   const { limit, offset } = paging(url);
   const { rows, total } = await listOrders({ ...listParamsFrom(k => url.searchParams.get(k)), limit, offset });
-  return json({ data: rows.map(({ internalNotes: _notes, ...o }) => o), meta: { total, limit, offset } });
+  return json({ data: rows.map(({ internalNotes: _notes, poNote: _poNote, poSavedBy: _poBy, ...o }) => o), meta: { total, limit, offset } });
 });

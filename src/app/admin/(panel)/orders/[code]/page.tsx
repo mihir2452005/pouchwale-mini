@@ -15,6 +15,8 @@ import { ARTWORK_PERMS } from "@/server/permissions";
 import { artworkForAdmin } from "@/server/artwork";
 import { getPricingForAdmin } from "@/server/site";
 import { linePieces, variantsOf } from "@/lib/catalog";
+import { codedItemsOf, indiaToday, poOf } from "@/server/item-codes";
+import { GiveItemCodes, PurchaseOrderForm } from "@/components/admin/PurchaseOrder";
 import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
 import { CustomerMessages } from "@/components/admin/CustomerMessages";
 import { UPDATE_EVENT_KEYS, getWhatsAppView, listCustomerMessages } from "@/server/whatsapp";
@@ -35,12 +37,16 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   // the team emails link here: an artwork manager goes to the same order on their own screen
   const me = await requireAdminPage();
   if (!can(me, "orders.view") && can(me, "artwork.manage")) redirect(`/admin/artwork/${encodeURIComponent(code)}`);
+  if (!can(me, "orders.view") && can(me, "po.manage")) redirect(`/admin/purchase-orders/${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load(code);
-  const [artwork, { live: rules }, messages, wa, mail] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
+  const [coded, po, artwork, { live: rules }, messages, wa, mail] = await Promise.all([codedItemsOf(o), poOf(o), artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
+  // an order still waiting for its online payment gets its codes, and can have a PO, once it is paid
+  const arrived = o.paymentStatus === "paid" || o.paymentStatus === "demo_unpaid";
+  const codeless = arrived && o.status !== "cancelled" && !coded.some(d => d.code);
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 py-1.5"><dt className="text-fg2 font-semibold">{k}</dt><dd className="text-right font-bold">{v}</dd></div>;
 
   return (
@@ -59,9 +65,15 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                   {it.dims && <p className="meta mt-1">Size {it.dims.w} × {it.dims.h} mm, gusset {it.dims.g} mm</p>}
                   <p className="meta mt-1">{linePieces(it).toLocaleString("en-IN")} pouches at {inr(it.perPiece)} each · GST {inr(it.gst)}{it.artworkName ? ` · Artwork: ${it.artworkName}` : ""}</p>
                   {variantsOf(it) > 1 && <p className="meta mt-1 font-bold">{variantsOf(it)} variants × {it.qty.toLocaleString("en-IN")} pouches each</p>}
+                  {coded.some(d => d.line === i && d.code) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2"><span className="meta">Item code{variantsOf(it) > 1 ? "s" : ""}</span>
+                      {coded.filter(d => d.line === i && d.code).map(d => <span key={d.slot} title={d.label} className="rounded-full border-2 border-ink bg-yellow-tint px-3 py-0.5 text-[14px] font-extrabold">{d.code}</span>)}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
+            {codeless && can(admin, "orders.update") && <GiveItemCodes orderId={o.id} />}
             <dl className="mt-5 border-t-2 border-ink pt-3 text-[15px]">
               {row("Subtotal", inr(o.subtotal))}{row("GST", inr(o.gst))}{row("Shipping", o.shipping ? inr(o.shipping) : "Free")}
               <div className="flex justify-between gap-4 pt-2 text-[18px] font-extrabold"><dt>Total</dt><dd className="tabular-nums">{inr(o.total)}</dd></div>
@@ -85,6 +97,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           </Card>
         </div>
         <div className="grid content-start gap-6">
+          {arrived && (
+            <Card>
+              <h2 className="pw-h4 mb-4">Purchase order</h2>
+              <PurchaseOrderForm orderId={o.id} po={po} canEdit={can(admin, "po.manage")} cancelled={o.status === "cancelled"} today={indiaToday()} />
+            </Card>
+          )}
           <Card>
             <h2 className="pw-h4">Deliver to</h2>
             <OrderDetails id={o.id} canEdit={can(admin, "orders.update")}

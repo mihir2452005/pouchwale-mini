@@ -4,6 +4,8 @@ import { inr } from "@/lib/catalog";
 import { TEAM_CHANNEL, getEmailConfig, sendEmail, teamWording, type MailEvent } from "./integrations";
 import { fillWording, type Worded } from "@/lib/team-emails";
 import { log } from "./errors";
+import { codedItemsOf } from "./item-codes";
+import { shortCodes } from "@/lib/item-code";
 import { getDb, schema } from "./db";
 
 /**
@@ -78,11 +80,20 @@ function orderDetails(o: Order, link: string | null): Record<string, string> {
 
 /** The order or artwork email in the admin's wording. */
 export async function wordedMail(kind: Worded, o: Order, link: string | null, extra: Record<string, string> = {}) {
-  return fillWording(await teamWording(kind), { ...orderDetails(o, link), ...extra });
+  const codes = (await codedItemsOf(o)).filter(d => d.code);
+  return fillWording(await teamWording(kind), {
+    ...orderDetails(o, link), itemcodes: codes.map(d => `${d.code}: ${d.label}`).join("\n"),
+    codes: shortCodes(codes.map(d => d.code!)), pouches: o.pieces.toLocaleString("en-IN"), ...extra,
+  });
 }
 
-/** A new order: sent when it is placed with payments off, or when its online payment comes in. */
-export const tellTeamOrder = (o: Order, link: string | null) => tellTeam("orders", async () => ({ mail: await wordedMail("orders", o, link) }), o.id);
+/** A new order: sent when it is placed with payments off, or when its online payment comes in. Whoever makes the PO gets their own. */
+export async function tellTeamOrder(o: Order, link: string | null) {
+  await tellTeam("orders", async () => ({ mail: await wordedMail("orders", o, link) }), o.id);
+  if (o.status === "cancelled") return; // paid after the team cancelled it: nothing to make a PO for
+  const poLink = link?.replace("/admin/orders/", "/admin/purchase-orders/") ?? null;
+  await tellTeam("po", async () => ({ mail: await wordedMail("po", o, poLink) }), o.id);
+}
 
 /** A free sample kit or call-back request. Replying to the email answers the customer when they gave an email. */
 export function leadMail(l: Lead, link: string | null): Mail {

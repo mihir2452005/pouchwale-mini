@@ -7,6 +7,7 @@ export const PERMISSIONS = {
   "orders.view": { module: "Orders", label: "See orders" },
   "orders.update": { module: "Orders", label: "Change order status, courier and notes" },
   "artwork.manage": { module: "Artwork", label: "Check customers' artwork: see it, download it, approve it or ask for changes (no prices, phone or address)" },
+  "po.manage": { module: "Purchase orders", label: "See orders with their item codes and enter the PO number (no prices, phone or address)" },
   "customers.view": { module: "Customers", label: "See customers and their details" },
   "customers.update": { module: "Customers", label: "Edit customer notes and details" },
   "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },
@@ -62,9 +63,16 @@ export const ARTWORK_ROLE: NewRole = {
   permissions: ["artwork.manage"],
 };
 
+export const PO_ROLE: NewRole = {
+  name: "PO manager",
+  description: "Makes the PO for each order and enters its number. No prices, payments, phone numbers or addresses.",
+  permissions: ["po.manage"],
+};
+
 /** Roles created on first start. Admins can edit them, add new ones or delete them afterwards. */
 export const DEFAULT_ROLES: NewRole[] = [
   ARTWORK_ROLE,
+  PO_ROLE,
   {
     name: "Manager",
     description: "Everything except managing admins, API keys, payment/OTP keys, WhatsApp update settings and publishing to the live website.",

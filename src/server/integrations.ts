@@ -1,5 +1,5 @@
 import "server-only";
-import { TEAM_EMAILS, TEAM_EVENTS, WORDED, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
+import { ORDERS_TEXT_BEFORE_CODES, TEAM_EMAILS, TEAM_EVENTS, WORDED, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
 import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerWordingProblem, type CustomerEmail, type CustomerEmailKey } from "@/lib/customer-emails";
 import { createHash } from "node:crypto";
 import { createTransport } from "nodemailer";
@@ -54,7 +54,7 @@ type Stored = {
   };
 };
 
-export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "payments", "customerOrder", "customerKit"] as const;
+export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "payments", "po", "customerOrder", "customerKit"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
 /** The team emails in the log on the order (`customer_messages.channel`). */
 export const TEAM_CHANNEL = "team";
@@ -70,7 +70,7 @@ const EMPTY: Stored = {
     msg91: { widgetId: "", authKey: null },
   },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, customerOrder: true, customerKit: true }, routes: {} },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, po: false, customerOrder: true, customerKit: true }, routes: {} },
 };
 
 /**
@@ -281,7 +281,10 @@ function peopleOf(e: Stored["email"]): TeamPerson[] {
   return [...by.values()];
 }
 
-const wordingOf = (e: Stored["email"]) => Object.fromEntries(WORDED.map(k => [k, e.wording?.[k] ?? TEAM_EMAILS[k].wording])) as Record<Worded, Wording>;
+const wordingOf = (e: Stored["email"]) => Object.fromEntries(WORDED.map(k => {
+  const saved = e.wording?.[k], original = TEAM_EMAILS[k].wording;
+  return [k, !saved ? original : k === "orders" && saved.text === ORDERS_TEXT_BEFORE_CODES ? { ...saved, text: original.text } : saved];
+})) as Record<Worded, Wording>;
 
 export async function getTeamEmails() {
   const { email: e } = await readStored({ fresh: true });
@@ -298,7 +301,7 @@ export const TeamEmailsInput = z.object({
     email: z.string().trim().toLowerCase().max(200).refine(v => EMAIL_RE.test(v), "Enter a full email address for each person, e.g. name@pouchwale.com."),
     gets: z.array(z.enum(TEAM_EVENTS)).max(TEAM_EVENTS.length),
   })).max(20, "Add at most 20 people."),
-  wording: z.object({ orders: WordingInput, artwork: WordingInput, payments: WordingInput }),
+  wording: z.object({ orders: WordingInput, po: WordingInput, artwork: WordingInput, payments: WordingInput }),
 });
 
 export async function saveTeamEmails(input: z.infer<typeof TeamEmailsInput>, adminId: string) {

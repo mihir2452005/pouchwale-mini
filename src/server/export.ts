@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import { codedItems, itemCodesByOrder } from "./item-codes";
 import { listCustomers, listLeads, listOrders, listPayments, PAID_FOR, type ListParams } from "./queries";
 import { linePieces } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
@@ -69,25 +70,30 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Status", key: "status", width: 16 }, { header: "Payment", key: "payment", width: 14 },
       { header: "Customer", key: "name", width: 24 }, { header: "Mobile", key: "mobile", width: 13 },
       { header: "Address", key: "address", width: 40 }, { header: "City", key: "city", width: 16 }, { header: "Pincode", key: "pincode", width: 9 },
-      { header: "GST number", key: "gstin", width: 17 }, { header: "Items", key: "items", width: 46 }, { header: "Pouches", key: "pieces", width: 9 },
+      { header: "GST number", key: "gstin", width: 17 }, { header: "Items", key: "items", width: 46 }, { header: "Item codes", key: "codes", width: 24 }, { header: "PO number", key: "po", width: 14 }, { header: "PO date", key: "poDate", width: 12 }, { header: "Pouches", key: "pieces", width: 9 },
       { header: "Subtotal", key: "subtotal", width: 13, style: money }, { header: "GST", key: "gst", width: 12, style: money },
       { header: "Shipping", key: "shipping", width: 11, style: money }, { header: "Total", key: "total", width: 14, style: money },
       { header: "Courier", key: "courier", width: 14 }, { header: "AWB", key: "awb", width: 16 }, { header: "Notes", key: "notes", width: 36 },
     ]);
     const lines = sheet(wb, "Order lines", [
-      { header: "Order", key: "code", width: 13 }, { header: "Item", key: "description", width: 46 },
+      { header: "Order", key: "code", width: 13 }, { header: "Item", key: "description", width: 46 }, { header: "Item codes", key: "codes", width: 24 },
       { header: "Artwork file", key: "artwork", width: 24 }, { header: "Pouches", key: "qty", width: 9 },
       { header: "Per pouch", key: "perPiece", width: 11, style: money }, { header: "Line total", key: "total", width: 14, style: money },
     ]);
-    for await (const o of pages(offset => listOrders({ ...params, limit: PAGE, offset }))) {
+    const withCodes = async (offset: number) => {
+      const { rows } = await listOrders({ ...params, limit: PAGE, offset });
+      const codes = await itemCodesByOrder(rows.map(o => o.id));
+      return { rows: rows.map(o => ({ ...o, coded: codedItems(o.items, codes.get(o.id)).filter(d => d.code) })) };
+    };
+    for await (const o of pages(withCodes)) {
       ws.addRow({
         code: o.code, placedAt: ist(o.placedAt), status: o.status, payment: o.paymentStatus, name: o.contactName, mobile: o.mobile,
-        address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "", items: o.items.map(i => i.description).join("; "), pieces: o.pieces,
+        address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "", items: o.items.map(i => i.description).join("; "), codes: o.coded.map(d => d.code).join(", "), po: o.poNumber ?? "", poDate: o.poDate ?? "", pieces: o.pieces,
         subtotal: rupees(o.subtotal), gst: rupees(o.gst), shipping: rupees(o.shipping), total: rupees(o.total),
         courier: o.courier ?? "", awb: o.awb ?? "", notes: o.internalNotes,
       });
-      for (const i of o.items) {
-        lines.addRow({ code: o.code, description: i.description, artwork: i.artworkName ?? "", qty: linePieces(i), perPiece: rupees(i.perPiece), total: rupees(i.total) });
+      for (const [line, i] of o.items.entries()) {
+        lines.addRow({ code: o.code, description: i.description, codes: o.coded.filter(d => d.line === line).map(d => d.code).join(", "), artwork: i.artworkName ?? "", qty: linePieces(i), perPiece: rupees(i.perPiece), total: rupees(i.total) });
       }
     }
   }
