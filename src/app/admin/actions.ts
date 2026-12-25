@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { artworkForAdmin, designsOf } from "@/server/artwork";
 import { getDb, schema } from "@/server/db";
 import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, type Admin } from "@/server/auth";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
@@ -641,8 +642,9 @@ export async function sendCustomerUpdate(orderId: unknown, event: unknown): Prom
 /**
  * Approves the customer's artwork: the order moves to "artwork approved", which starts the dispatch clock. The date
  * promised is saved on the order, guaranteed when approved within the approval days of the order (Prices & sizes).
+ * `asSent`: the team asked for changes, then decided to go ahead with the files already here.
  */
-export async function approveArtwork(orderId: string, note: unknown): Promise<Result> {
+export async function approveArtwork(orderId: string, note: unknown, asSent: unknown = false): Promise<Result> {
   return act("orders.update", async admin => {
     const n = z.string().trim().max(500).parse(note ?? "");
     const { live: rules } = await getPricingForAdmin();
@@ -650,15 +652,21 @@ export async function approveArtwork(orderId: string, note: unknown): Promise<Re
     await getDb().transaction(async tx => {
       const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
       if (!o) throw notFound("No such order.");
-      if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
+      if (asSent === true) {
+        // a new file that arrived meanwhile must be looked at first, not approved unseen as "the old one"
+        if (o.status === "artwork_pending") throw badRequest("The customer has just sent a new file. Reload the page and check it first.");
+        if (o.status !== "placed" || !o.artworkFeedback) throw badRequest("This order changed. Reload the page.");
+        const sent = new Set((await artworkForAdmin(o.id)).map(f => f.slot));
+        if (designsOf(o.items).some(d => !sent.has(d.slot))) throw badRequest("Not every variant has artwork yet.");
+      } else if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
       const { dueAt, guaranteed } = dispatchPromise(o.placedAt, new Date(), rules);
       const promise = `Dispatch by ${fmtDate(dueAt)} (${rules.dispatchDays} working days, ${guaranteed ? "guaranteed" : `not guaranteed: approved more than ${rules.approvalDays} days after the order`})`;
       await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
-      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${n || "Artwork approved"}. ${promise}.`, actorId: admin.id });
+      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${n || (asSent === true ? "Artwork approved as first sent, without the changes asked for" : "Artwork approved")}. ${promise}.`, actorId: admin.id });
       message = `Artwork approved. ${promise}. The customer now sees the countdown.`;
       return { id: o.id, code: o.code, before: o.status, dueAt, guaranteed };
     }).then(async r => {
-      await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", note: n, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
+      await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", note: n, asSent: asSent === true, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
       after(() => notifyCustomer("artworkApproved", r.id, { note: n }, { actorId: admin.id }));
     });
     return { message };

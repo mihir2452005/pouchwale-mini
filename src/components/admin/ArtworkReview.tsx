@@ -13,7 +13,8 @@ const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` 
 /**
  * The customer's artwork on an order, design by design: the current files (newest version) with downloads, older
  * versions under them, and the two decisions. Approve starts the dispatch clock (only once every design has a file);
- * Ask for changes shows the note to the customer in Your orders and lets them upload again.
+ * Ask for changes shows the note to the customer in Your orders and lets them upload again; until a new file arrives,
+ * the team can still go ahead with the artwork already here.
  */
 export function ArtworkReview({ orderId, status, feedback, files, designs, canEdit }: {
   orderId: string; status: string; feedback: string | null; files: File[]; designs: Design[]; canEdit: boolean;
@@ -83,7 +84,17 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
           </div>
         </form>
       )}
-      {canEdit && !waiting && files.length > 0 && status === "placed" && feedback && <p className="meta">Waiting for the customer&apos;s new file.</p>}
+      {canEdit && !waiting && files.length > 0 && status === "placed" && feedback && (
+        <div className="grid justify-items-start gap-3">
+          <p className="meta">Waiting for the customer&apos;s new file.{missing ? "" : " Changed your mind? You can go ahead with the artwork they already sent."}</p>
+          {!missing && (
+            <button type="button" className="btn btn-pink" disabled={pending}
+              onClick={() => { if (confirm("Approve the artwork already sent, without the changes you asked for? The dispatch days start now and the customer can no longer upload a new file.")) run(() => approveArtwork(orderId, "", true), ""); }}>
+              <Check size={17} strokeWidth={2.6} aria-hidden /> Approve old artwork
+            </button>
+          )}
+        </div>
+      )}
       <Notice />
     </div>
   );
