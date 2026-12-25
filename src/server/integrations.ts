@@ -1,5 +1,6 @@
 import "server-only";
 import { TEAM_EMAILS, TEAM_EVENTS, WORDED, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
+import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerWordingProblem, type CustomerEmail, type CustomerEmailKey } from "@/lib/customer-emails";
 import { createHash } from "node:crypto";
 import { createTransport } from "nodemailer";
 import { eq, sql } from "drizzle-orm";
@@ -48,6 +49,8 @@ type Stored = {
     /** Admin → Team emails: the people and their ticks. `to`, `routes` and `notify` are made from it when it is saved. */
     people?: TeamPerson[];
     wording?: Partial<Record<Worded, Wording>>;
+    /** Admin → Customer emails: which order updates are emailed to the customer, and what they say */
+    customer?: Partial<Record<CustomerEmailKey, CustomerEmail>>;
   };
 };
 
@@ -128,7 +131,7 @@ export async function getIntegrationsView() {
       keySecret: hint(s.payments.keySecret), webhookSecret: hint(s.payments.webhookSecret),
     },
     email: {
-      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from, customerOrder: s.email.notify.customerOrder, customerKit: s.email.notify.customerKit,
+      enabled: s.email.enabled, provider: s.email.provider, from: s.email.from,
       apiKey: hint(s.email.apiKey), appPassword: hint(s.email.appPassword),
       smtpHost: s.email.smtpHost, smtpPort: s.email.smtpPort, smtpUser: s.email.smtpUser, smtpPassword: hint(s.email.smtpPassword),
       backup: s.email.backup, backupFrom: s.email.backupFrom,
@@ -182,8 +185,6 @@ export const IntegrationsInput = z.object({
     apiKey: secretInput,
     // Google shows the app password as "abcd efgh ijkl mnop": the spaces are not part of it
     appPassword: secretInput.transform(v => v?.replace(/\s+/g, "")),
-    // customerOrder, customerKit: the confirmation emails to the customer (not the team)
-    customerOrder: z.boolean().default(true), customerKit: z.boolean().default(true),
     from: senderInput("Enter the sender as an email address, e.g. Pouchwale Mini <orders@yourdomain.com>."),
   }),
 });
@@ -209,9 +210,9 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     },
     email: {
       enabled: input.email.enabled, provider: input.email.provider, from: input.email.from,
-      // who gets the team's emails is set in Admin → Team emails: kept as saved
-      to: before.email.to, routes: before.email.routes, people: before.email.people, wording: before.email.wording,
-      notify: { ...before.email.notify, customerOrder: input.email.customerOrder, customerKit: input.email.customerKit },
+      // who gets the team's emails is set in Admin → Team emails, and what customers get in Customer emails: kept as saved
+      to: before.email.to, routes: before.email.routes, people: before.email.people, wording: before.email.wording, customer: before.email.customer,
+      notify: before.email.notify,
       apiKey: seal(input.email.apiKey, before.email.apiKey), appPassword: seal(input.email.appPassword, before.email.appPassword),
       smtpHost: input.email.smtpHost, smtpPort: input.email.smtpPort, smtpUser: input.email.smtpUser,
       smtpPassword: seal(input.email.smtpPassword, before.email.smtpPassword),
@@ -315,14 +316,48 @@ export async function saveTeamEmails(input: z.infer<typeof TeamEmailsInput>, adm
     routes: Object.fromEntries(TEAM_EVENTS.map(k => [k, who(k).join(", ")])),
     notify: { ...e.notify, ...Object.fromEntries(TEAM_EVENTS.map(k => [k, who(k).length > 0])) },
   };
-  // only these fields change; the keys and passwords beside them are not touched
+  await saveEmailFields(changes, adminId);
+  return { before: { people: peopleOf(e), wording: wordingOf(e) }, after: { people, wording } };
+}
+
+/* ---------- Admin → Customer emails: ticks and wording ---------- */
+
+const customerOf = (e: Stored["email"]) => Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, { on: CUSTOMER_EMAILS[k].on, ...CUSTOMER_EMAILS[k].wording, ...e.customer?.[k] }])) as Record<CustomerEmailKey, CustomerEmail>;
+
+export async function getCustomerEmails({ fresh = true } = {}) {
+  const { email: e } = await readStored({ fresh });
+  return { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit, enabled: e.enabled, ready: !!e.from && sendersOf(e).length > 0 };
+}
+
+const CustomerEmailInput = z.object({
+  on: z.boolean(), subject: z.string().trim().max(200), headline: z.string().trim().max(80), text: z.string().trim().max(5000), button: z.string().trim().max(40),
+});
+export const CustomerEmailsInput = z.object({
+  confirmation: z.boolean(), kit: z.boolean(),
+  emails: z.object(Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, CustomerEmailInput]))) as unknown as z.ZodType<Record<CustomerEmailKey, CustomerEmail>>,
+});
+
+export async function saveCustomerEmails({ emails, confirmation, kit }: z.infer<typeof CustomerEmailsInput>, adminId: string) {
+  for (const k of CUSTOMER_EMAIL_KEYS) {
+    const problem = customerWordingProblem(k, emails[k]);
+    if (problem) throw badRequest(`${CUSTOMER_EMAILS[k].label}: ${problem}`);
+  }
+  const { email: e } = await readStored({ fresh: true });
+  await saveEmailFields({ customer: emails, notify: { ...e.notify, customerOrder: confirmation, customerKit: kit } }, adminId);
+  return {
+    before: { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit },
+    after: { emails, confirmation, kit },
+  };
+}
+
+/** Changes only these email fields; the keys and passwords beside them are not touched. */
+async function saveEmailFields(changes: Partial<Stored["email"]>, adminId: string) {
   await getDb().insert(schema.settings).values({ key: "integrations", value: { email: changes }, updatedBy: adminId })
     .onConflictDoUpdate({ target: schema.settings.key, set: {
       value: sql`${schema.settings.value} || jsonb_build_object('email', coalesce(${schema.settings.value} -> 'email', '{}'::jsonb) || ${JSON.stringify(changes)}::jsonb)`,
       updatedBy: adminId, updatedAt: new Date(),
     } });
   forgetIntegrations();
-  return { before: { people: peopleOf(e), wording: wordingOf(e) }, after: { people, wording } };
 }
 
 /* ---------- Provider clients (used by the admin tests now, and by the shop's OTP and checkout next) ---------- */

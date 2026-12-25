@@ -224,6 +224,10 @@ and the log says why the main sender failed (`email sent with the backup, the ma
   for `refund.failed` and `payment.dispute.created`; and when Razorpay can't be reached or refuses the keys (also checked every 5 minutes, two
   misses in a row, with an email when it is back). One email per payment, one an hour for shop-wide problems, at most 40 an hour from visitors.
   Add the events refund.failed and payment.dispute.created to the webhook in Razorpay. Nobody gets them until someone is ticked.
+- **Customer emails** (Admin → Customer emails): which emails a customer gets as the order moves along, with the wording and a preview of
+  each (`src/lib/customer-emails.ts` draws them, `src/server/customer-mail.ts` sends them). On to start with: artwork needs changes,
+  artwork approved, dispatched, cancelled and extra payment. Only orders with an email address get them, and never an unpaid order whose
+  mobile was not checked by OTP. Each one is listed on its order, where any of them can also be sent by hand.
 - **Order confirmation PDF:** once an order is paid, the customer's confirmation email carries a PDF of it (`src/server/order-pdf.ts`) and
   an animated header. Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or
   JPEG; other types fall back to the built-in logo). Fonts and the header picture are in `assets/pdf`; the header is a fixed

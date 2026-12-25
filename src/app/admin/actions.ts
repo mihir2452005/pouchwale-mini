@@ -31,9 +31,11 @@ import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
-import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate, type UpdateEvent } from "@/server/whatsapp";
+import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate } from "@/server/whatsapp";
+import { mailCustomerNow, mailSample, tellCustomer } from "@/server/customer-mail";
+import { CUSTOMER_EMAIL_KEYS, isCustomerEmail } from "@/lib/customer-emails";
 import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
-import { IntegrationsInput, TeamEmailsInput, buildIntegrations, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
+import { CustomerEmailsInput, IntegrationsInput, TeamEmailsInput, buildIntegrations, saveCustomerEmails, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -628,6 +630,27 @@ export async function testTeamEmail(kind: unknown): Promise<Result<{ message: st
   });
 }
 
+/* ---------- What customers are emailed (Admin → Customer emails) ---------- */
+
+export async function saveCustomerEmailSettings(data: unknown): Promise<Result> {
+  return act("integrations.manage", async admin => {
+    const { before, after: saved } = await saveCustomerEmails(CustomerEmailsInput.parse(data), admin.id);
+    await audit(admin, "customer_emails.update", "integrations", before, saved);
+    return {};
+  });
+}
+
+/** One of the saved emails, with sample details, to the admin's own address. */
+export async function testCustomerEmail(kind: unknown): Promise<Result<{ message: string }>> {
+  return act("integrations.manage", async admin => {
+    const k = z.enum(CUSTOMER_EMAIL_KEYS).parse(kind);
+    await visitorLimit(`email-test:${admin.id}`, 10, 600);
+    const r = await mailSample(k, admin.email);
+    if (!r.ok) throw badRequest(r.error);
+    return { message: `Sent to ${admin.email}. Check the inbox (and spam).` };
+  });
+}
+
 /* ---------- Customer updates on WhatsApp (Admin → Customer updates) ---------- */
 
 export async function saveWhatsAppSettings(data: unknown): Promise<Result> {
@@ -651,14 +674,15 @@ export async function testWhatsApp(event: unknown, mobile: unknown): Promise<Res
 }
 
 /** Sends (or sends again) one update about an order now, even if that moment is switched off for automatic sending. */
-export async function sendCustomerUpdate(orderId: unknown, event: unknown): Promise<Result<{ message: string }>> {
+export async function sendCustomerUpdate(orderId: unknown, event: unknown, channel: unknown = "whatsapp"): Promise<Result<{ message: string }>> {
   return act("orders.update", async admin => {
     if (!isUpdateEvent(event)) throw badRequest("Pick which update to send.");
     const id = z.uuid().parse(orderId);
     await rateLimit(`whatsapp-send:${admin.id}`, 30, 600);
-    const r = await notifyCustomer(event as UpdateEvent, id, {}, { force: true, actorId: admin.id });
+    const byEmail = channel === "email";
+    const r = byEmail ? await mailCustomerNow(event, id, admin.id) : await notifyCustomer(event, id, {}, { force: true, actorId: admin.id });
     if (!r.ok) throw badRequest(r.error);
-    return { message: "Sent on WhatsApp." };
+    return { message: byEmail ? "Sent by email." : "Sent on WhatsApp." };
   });
 }
 
@@ -697,7 +721,7 @@ export async function approveArtwork(orderId: string, data: unknown): Promise<Re
       return { id: o.id, code: o.code, before: o.status, dueAt, guaranteed };
     }).then(async r => {
       await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", asSent, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
-      after(() => notifyCustomer("artworkApproved", r.id, { note: "" }, { actorId: admin.id }));
+      after(() => tellCustomer("artworkApproved", r.id, { note: "" }, { actorId: admin.id }));
     });
     return { message };
   });
@@ -714,7 +738,7 @@ export async function askArtworkChanges(orderId: string, note: unknown): Promise
       await tx.update(schema.orders).set({ status: "placed", artworkFeedback: n, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
       await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "placed", note: `Asked the customer for new artwork: ${n}`, actorId: admin.id });
       await audit(admin, "order.artwork_changes", o.code, { status: o.status }, { status: "placed", feedback: n });
-      after(() => notifyCustomer("artworkChanges", o.id, { note: n }, { actorId: admin.id }));
+      after(() => tellCustomer("artworkChanges", o.id, { note: n }, { actorId: admin.id }));
     });
     return {};
   });
@@ -750,7 +774,7 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
         { status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
       // a new status that has a customer update (Admin → Customer updates) sends it once the change is saved
       const event = before.status !== status ? STATUS_EVENT[status] : undefined;
-      if (event) after(() => notifyCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
+      if (isCustomerEmail(event)) after(() => tellCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
     });
     return {};
   });
@@ -774,7 +798,7 @@ export async function cancelOrder(id: string, data: unknown): Promise<Result> {
         .where(and(eq(r.orderId, id), eq(r.status, "open"))).returning({ code: r.code });
       await audit(admin, "order.cancel", before.code, { status: before.status },
         { status: "cancelled", reason: v.reason, withdrawnRequests: withdrawn.map(w => w.code) });
-      after(() => notifyCustomer("cancelled", id, { note: v.reason }, { actorId: admin.id }));
+      after(() => tellCustomer("cancelled", id, { note: v.reason }, { actorId: admin.id }));
     });
     return {};
   });
@@ -829,7 +853,7 @@ export async function createPaymentRequest(orderId: string, data: unknown): Prom
       await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `Asked the customer to pay ${(v.amount / 100).toLocaleString("en-IN")} rupees (${code}): ${v.reason}`, actorId: admin.id });
     });
     await audit(admin, "payment_request.create", order.code, undefined, { code, ...v });
-    after(() => notifyCustomer("paymentRequest", order.id, { amount: inr(v.amount), reason: v.reason }, { actorId: admin.id }));
+    after(() => tellCustomer("paymentRequest", order.id, { amount: inr(v.amount), reason: v.reason }, { actorId: admin.id }));
     return { code };
   });
 }

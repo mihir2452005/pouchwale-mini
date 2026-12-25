@@ -320,7 +320,7 @@ export const CONTENT = {
       gstPlaceholder: text("GST field example", "15 characters"),
       gstHint: text("GST field hint", "Add it to get a GST invoice for your business."),
       emailLabel: text("Step 2: email field", "Email", "Optional. Leave the label empty to hide the field."),
-      emailHint: text("Email field hint", "We email your order confirmation here."),
+      emailHint: text("Email field hint", "We email your order confirmation and updates here."),
       gstError: text("Wrong GST number", "This GST number is not valid. Check each character."),
       gstCount: text("GST number not complete", "Enter all 15 characters ({n} so far).", "{n} is how many are typed."),
       payWindowFailed: text("Payment window didn't open", "The payment page couldn’t load. Please check your connection and try again."),
@@ -355,7 +355,7 @@ export const CONTENT = {
   },
   orderEmail: {
     label: "Order confirmation email",
-    description: "The email a customer gets when their order is confirmed (paid online, or placed while online payments are off), if they gave an email at checkout. Switch it on or off in Admin → Payments, OTP & email.",
+    description: "The email a customer gets when their order is confirmed (paid online, or placed while online payments are off), if they gave an email at checkout. Switch it on or off in Admin → Customer emails.",
     fields: {
       subject: text("Subject", "Your order {order} is confirmed", "{order} is the order number."),
       body: textarea("Text", "Hello {name},\n\nThank you for your order with Pouchwale Mini. Your order {order} is confirmed.\n\n{items}\n\nTotal: {total} ({payment})\nDeliver to: {address}\n\nWhat happens next: send us your artwork. Our team checks it, and your pouches are dispatched within {days} working days of the artwork being approved.\n\n{pdf}\n\nSee your order, send your artwork and follow it here: {link}\n\nIf anything is not right, just reply to this email.\n\n{company}",
@@ -405,7 +405,7 @@ export const CONTENT = {
   },
   kitEmail: {
     label: "Sample kit email",
-    description: "The email a customer gets when they ask for a free sample kit. Switch it on or off in Admin → Payments, OTP & email.",
+    description: "The email a customer gets when they ask for a free sample kit. Switch it on or off in Admin → Customer emails.",
     fields: {
       subject: text("Subject", "We've received your sample kit request", "You can add {ref}, the reference of the request."),
       body: textarea("Text", "Hello {name},\n\nThank you for asking for a free sample kit from Pouchwale Mini. We've received your request.\n\nReference: {ref}\nDeliver to: {address}\nShipping: {shipping}\n\nWe'll pack your kit and send it to this address. The kit is free.\n\nIf the address is not right, or you have a question, just reply to this email.\n\n{company}",

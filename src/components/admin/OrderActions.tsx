@@ -66,7 +66,8 @@ export function CancelOrder({ id, code, paid, total }: { id: string; code: strin
     }}>
       <label><span className="field-label">Why is it cancelled?</span>
         <input className="field" value={reason} onChange={e => { setReason(e.target.value); setSure(false); }} maxLength={500} required minLength={3}
-          placeholder="For example: customer asked on call" disabled={pending} /></label>
+          placeholder="For example: cancelled as you asked on call" disabled={pending} />
+        <span className="meta mt-1 block">The customer reads this in the cancellation message, so write it for them.</span></label>
       {paid && <p className="rounded-xl border-2 border-ink bg-pink-tint px-3 py-2 text-[14px] font-bold">
         This order was paid {total}. Cancelling does not send money back: refund it from the Razorpay dashboard.</p>}
       <Notice />

@@ -91,7 +91,7 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
           <label><span className="field-label">What should the customer change?</span>
             <textarea className="field min-h-[100px]" value={note} onChange={e => setNote(e.target.value)} maxLength={1000} required
               placeholder="For example: the barcode is too small to scan. Please send it at least 25 mm wide." />
-            <span className="meta mt-1 block">The customer sees this exactly as written.{seesPhone && " Call or WhatsApp them too, so they know to look."}</span></label>
+            <span className="meta mt-1 block">The customer sees this exactly as written, also by email if they gave an address.{seesPhone && " If they gave none, call or WhatsApp them so they know to look."}</span></label>
           <div className="flex flex-wrap gap-3">
             <button className="btn btn-pink" disabled={pending}>{pending ? "Sending…" : "Send to the customer"}</button>
             <button type="button" className="btn btn-outline" onClick={() => setAsking(false)}>Cancel</button>

@@ -25,7 +25,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
       {(!on.team || !on.customer) && (
         <div role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
           {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>, and check that emails are switched on.</p>}
-          {!on.customer && <p><strong>Customers get no sample kit email.</strong> Tick it under &ldquo;Email customers&rdquo; in <Link className="link-line font-bold" href="/admin/integrations">Payments, OTP & email</Link>.</p>}
+          {!on.customer && <p><strong>Customers get no sample kit email.</strong> Tick &ldquo;Sample kit request received&rdquo; in <Link className="link-line font-bold" href="/admin/customer-emails">Customer emails</Link>, and check that emails are switched on.</p>}
         </div>
       )}
       <Filters q={get("q")} status={get("status")} statuses={LEAD_STATUSES} from={get("from")} to={get("to")} placeholder="Name, phone, reference, pincode or product" exportHref={exportHref} />

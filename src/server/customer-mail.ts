@@ -1,20 +1,23 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { inr, linePieces, variantsOf, type ShopRules } from "@/lib/catalog";
+import { fmtDate, inr, linePieces, variantsOf, type ShopRules } from "@/lib/catalog";
 import { fillTokens, namesFrom } from "@/content/text";
 import type { Content } from "@/content/registry";
+import { CUSTOMER_EMAILS, customerSamples, isCustomerEmail, renderCustomerEmail, type CustomerEmailKey, type CustomerWording, type EmailFrame } from "@/lib/customer-emails";
 import { getDb, hasDatabase, schema } from "./db";
-import { getEmailConfig, sendEmail } from "./integrations";
+import { getCustomerEmails, getEmailConfig, sendEmail } from "./integrations";
+import { notifyCustomer, type UpdateEvent } from "./whatsapp";
 import { getContent, getPricing, rulesOf } from "./site";
 import { log } from "./errors";
 import { orderPdf } from "./order-pdf";
 
 /**
  * Emails to customers: "your order is confirmed", to the address they gave at checkout, and "we have your request"
- * for a free sample kit. Sent with the team's email settings (switches in Admin → Payments, OTP & email → Email
- * customers) and worded in Admin → Website content. Each one is logged with the customer messages.
+ * for a free sample kit (both worded in Admin → Website content), and the updates as an order moves along (worded in
+ * Admin → Customer emails, where all of them are switched on or off). Sent with the team's email settings; each one is
+ * logged with the customer messages.
  * Sent after the customer's answer, and never fails what the customer did.
  */
 
@@ -62,20 +65,33 @@ const withHeader = (body: string, alt: string) => `<!doctype html><html><body st
 <p style="margin:24px 0">${escapeHtml(body).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" style="color:#111111;font-weight:800">${u}</a>`).replace(/\n/g, "<br>")}</p>
 </div></body></html>`;
 
-/** The order confirmation, once per order: called when an order is confirmed (paid, or placed with payments off). */
-export async function mailOrderConfirmed(orderId: string) {
+type Sent = { ok: true } | { ok: false; error: string };
+const no = (error: string): Sent => ({ ok: false, error });
+const NO_EMAIL = "This order has no email address: the customer did not give one at checkout.";
+const EMAILS_OFF = "Emails are switched off in Admin → Payments, OTP & email.";
+const UNCHECKED = "The mobile on this order was not checked by OTP and it is not paid, so the email address may not be the customer's.";
+const FAILED = "Something went wrong while sending.";
+
+/** An unpaid order whose mobile was never checked by OTP: anyone could have typed any address. */
+const unchecked = (o: typeof schema.orders.$inferSelect) => o.phoneVerified === false && o.paymentStatus !== "paid";
+
+/**
+ * The order confirmation, once per order: called when an order is confirmed (paid, or placed with payments off).
+ * `force` (an admin pressing Send) sends it again, even when it is not ticked.
+ */
+export async function mailOrderConfirmed(orderId: string, { force = false, actorId = null as string | null } = {}): Promise<Sent> {
   try {
-    if (!hasDatabase()) return;
+    if (!hasDatabase()) return no("No database here.");
     const db = getDb();
     const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
-    // no email to it, or an unpaid order whose mobile was never checked by OTP (anyone could type any address)
-    if (!o?.email || (o.phoneVerified === false && o.paymentStatus !== "paid")) return;
-    const cfg = await getEmailConfig({ event: "customerOrder" });
-    if (!cfg) return;
+    if (!o?.email) return no(NO_EMAIL);
+    if (unchecked(o)) return no(UNCHECKED);
+    const cfg = await getEmailConfig(force ? {} : { event: "customerOrder" });
+    if (!cfg) return no(EMAILS_OFF);
     const m = schema.customerMessages;
     const [already] = await db.select({ id: m.id }).from(m)
       .where(and(eq(m.orderId, o.id), eq(m.channel, "email"), eq(m.event, "orderConfirmed"), eq(m.status, "sent"))).limit(1);
-    if (already) return;
+    if (already && !force) return no("Already sent.");
 
     const [content, pricing] = await Promise.all([getContent(), getPricing()]);
     const t = content.orderEmail;
@@ -110,13 +126,109 @@ export async function mailOrderConfirmed(orderId: string) {
       ],
     });
     await db.insert(m).values({
-      orderId: o.id, channel: "email", event: "orderConfirmed", to: o.email, template: "Order confirmation email", params: [subject],
+      orderId: o.id, channel: "email", event: "orderConfirmed", to: o.email, template: "Order confirmation email", params: [subject], actorId,
       status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
     });
     if (!r.ok) log("warn", "order confirmation email not sent", { order: o.code, httpStatus: r.httpStatus, message: r.message });
+    return r.ok ? r : no(r.message);
   } catch (err) {
     log("warn", "order confirmation email failed", { orderId, err: String(err) });
+    return no(FAILED);
   }
+}
+
+/** The logo inside the email: the one uploaded in the admin (PNG or JPEG), else ours. */
+async function emailLogo(content: Content) {
+  const [custom] = content.brand.logo
+    ? await getDb().select({ data: schema.media.data }).from(schema.media).where(and(eq(schema.media.id, content.brand.logo), inArray(schema.media.mime, ["image/png", "image/jpeg"]))).limit(1)
+    : [];
+  return custom?.data ?? readFile(join(process.cwd(), "public/brand/logo-email.png"));
+}
+
+/** The parts of the email that are the same whatever happened: link, order steps and company. */
+export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame, "logo"> {
+  const s = content.tracking.stages;
+  // paid, artwork approved, in production, dispatched (the quality check in between is not a status)
+  return { link: accountLink(), company: content.brand.legal, steps: [s[0], s[1], s[2], s[4]].map(x => fillTokens(x.title, content, {}, rules)) };
+}
+
+/** Sends one finished order update to `to` with the wording given. */
+async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: CustomerEmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true } = {}) {
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
+  const logo = await emailLogo(content);
+  // the first step is "Payment received": an unpaid order shows no steps
+  const frame = emailFrame(content, rulesOf(pricing));
+  const mail = renderCustomerEmail(k, w, values, { ...frame, logo: "cid:logo", steps: paid ? frame.steps : [] });
+  const subject = `${prefix}${mail.subject}`;
+  const r = await sendEmail(cfg, {
+    subject, text: mail.text, html: mail.html, to: [to], replyTo: cfg.to[0],
+    attachments: [{ filename: "logo.png", content: logo, cid: "logo" }],
+  });
+  return { r, subject };
+}
+
+/** An order update by email (Admin → Customer emails says which are on and what they say). Never throws: the result is logged on the order. */
+async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<string, string>, { force = false, actorId = null as string | null }): Promise<Sent> {
+  try {
+    if (!hasDatabase()) return no("No database here.");
+    const [cfg, { emails }] = await Promise.all([getEmailConfig(), getCustomerEmails({ fresh: false })]);
+    if (!cfg) return no(EMAILS_OFF);
+    if (!force && !emails[k].on) return no("off");
+    const db = getDb();
+    const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+    if (!o?.email) return no(NO_EMAIL);
+    if (unchecked(o)) return no(UNCHECKED);
+    // sent again from the order page: what the first one said is read back from the order
+    if (k === "artworkChanges" && !extra.note) {
+      if (!o.artworkFeedback) return no("No changes are being asked for on this order.");
+      extra = { note: o.artworkFeedback };
+    }
+    if (k === "cancelled" && !extra.note) {
+      const e = schema.orderEvents;
+      const [last] = await db.select({ note: e.note }).from(e).where(and(eq(e.orderId, o.id), eq(e.status, "cancelled"))).orderBy(desc(e.id)).limit(1);
+      if (o.status !== "cancelled") return no("This order is not cancelled.");
+      extra = { note: (last?.note ?? "").replace(/^Cancelled by the team: /, "") };
+    }
+    if (k === "paymentRequest" && !extra.amount) {
+      const p = schema.paymentRequests;
+      const [req] = await db.select({ amount: p.amount, reason: p.reason }).from(p).where(and(eq(p.orderId, o.id), eq(p.status, "open"))).orderBy(desc(p.createdAt)).limit(1);
+      if (!req) return no("There is no unpaid payment request on this order.");
+      extra = { amount: inr(req.amount), reason: req.reason };
+    }
+    const values = {
+      name: o.contactName, order: o.code, total: inr(o.total), link: accountLink(),
+      items: o.items.map((it, i) => `${i + 1}. ${it.description}`).join("\n"),
+      address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
+      courier: o.courier ?? "", awb: o.awb ?? "", dispatchBy: o.dispatchDueAt ? fmtDate(o.dispatchDueAt) : "", ...extra,
+    };
+    const { r, subject } = await deliver(cfg, k, emails[k], values, o.email, { paid: o.paymentStatus === "paid" });
+    await db.insert(schema.customerMessages).values({
+      orderId: o.id, channel: "email", event: k, to: o.email, template: `${CUSTOMER_EMAILS[k].label} email`, params: [subject], actorId,
+      status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
+    });
+    if (!r.ok) log("warn", "customer update email not sent", { event: k, order: o.code, httpStatus: r.httpStatus, message: r.message });
+    return r.ok ? r : no(r.message);
+  } catch (err) {
+    log("warn", "customer update email failed", { event: k, orderId, err: String(err) });
+    return no(FAILED);
+  }
+}
+
+/** Tells the customer what happened to their order: on WhatsApp and by email, each only if it is switched on for that moment. */
+export async function tellCustomer(event: CustomerEmailKey, orderId: string, extra: Record<string, string> = {}, { actorId = null as string | null } = {}) {
+  await Promise.all([notifyCustomer(event, orderId, extra, { actorId }), mailUpdate(event, orderId, extra, { actorId })]);
+}
+
+/** An admin pressing "Send by email" on an order: goes out even when that email is not ticked. */
+export const mailCustomerNow = (event: UpdateEvent, orderId: string, actorId: string) =>
+  (isCustomerEmail(event) ? mailUpdate(event, orderId, {}, { force: true, actorId }) : mailOrderConfirmed(orderId, { force: true, actorId }));
+
+/** One saved email with sample details, to the admin who asked for it. */
+export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent> {
+  const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
+  if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: accountLink() }, to, { prefix: "Sample: " });
+  return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 
 /** "We have your request", to someone who just asked for a free sample kit. */

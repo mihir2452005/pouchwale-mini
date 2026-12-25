@@ -18,6 +18,7 @@ import { linePieces, variantsOf } from "@/lib/catalog";
 import { CancelOrder, OrderDetails } from "@/components/admin/OrderActions";
 import { CustomerMessages } from "@/components/admin/CustomerMessages";
 import { UPDATE_EVENT_KEYS, getWhatsAppView, listCustomerMessages } from "@/server/whatsapp";
+import { getCustomerEmails } from "@/server/integrations";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -36,7 +37,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   if (!can(me, "orders.view") && can(me, "artwork.manage")) redirect(`/admin/artwork/${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load(code);
-  const [artwork, { live: rules }, messages, wa] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView()]);
+  const [artwork, { live: rules }, messages, wa, mail] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
@@ -100,7 +101,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           <Card>
             <h2 className="pw-h4 mb-4">Customer messages</h2>
             <CustomerMessages orderId={o.id} messages={messages} canSend={can(admin, "orders.update")} enabled={wa.enabled}
-              optedIn={o.whatsappUpdates} moments={UPDATE_EVENT_KEYS.map(k => ({ key: k, label: wa.events[k].label }))} />
+              optedIn={o.whatsappUpdates} email={o.email} emailOn={mail.enabled && mail.ready} moments={UPDATE_EVENT_KEYS.map(k => ({ key: k, label: wa.events[k].label }))} />
           </Card>
           <Card>
             <h2 className="pw-h4 mb-4">Update</h2>

@@ -11,7 +11,7 @@ type View = {
   secretReady: boolean;
   otp: { enabled: boolean; provider: "msg91" | "fast2sms" | "miniorange"; customerKey: string; phonePrefix: string; apiKey: string | null; fast2sms: Fast2sms & { apiKey: string | null }; msg91: { widgetId: string; authKey: string | null } };
   payments: { enabled: boolean; keyId: string; mode: "test" | "live" | null; keySecret: string | null; webhookSecret: string | null };
-  email: { enabled: boolean; provider: "smtp" | "google" | "resend"; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null; backup: boolean; backupFrom: string; from: string; customerOrder: boolean; customerKit: boolean; apiKey: string | null; appPassword: string | null };
+  email: { enabled: boolean; provider: "smtp" | "google" | "resend"; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string | null; backup: boolean; backupFrom: string; from: string; apiKey: string | null; appPassword: string | null };
 };
 
 /** A secret field: never shows the saved value, only its last 4 characters; leaving it blank keeps it. */
@@ -228,17 +228,9 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           <p className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
             Who gets the emails (designers, sales and others) and what they say: <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>.
           </p>
-          <fieldset className="grid gap-2">
-            <legend className="field-label mb-1">Email customers</legend>
-            <label className="flex items-start gap-2">
-              <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.customerOrder} onChange={e => setMail(m => ({ ...m, customerOrder: e.target.checked }))} />
-              <span>Their order confirmation, when the order is confirmed (paid online, or placed while online payments are off). Only to customers who give an email at checkout; sent from the sender above, and replies go to the first person in Team emails. The wording is in Website content → Order confirmation email.</span>
-            </label>
-            <label className="flex items-start gap-2">
-              <input type="checkbox" className="mt-1 size-4 accent-[var(--pw-pink)]" checked={mail.customerKit} onChange={e => setMail(m => ({ ...m, customerKit: e.target.checked }))} />
-              <span>&ldquo;We have your request&rdquo;, when they ask for a free sample kit. Replies go to whoever gets the sample kit emails in Team emails. The wording is in Website content → Sample kit email.</span>
-            </label>
-          </fieldset>
+          <p className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
+            Which emails customers get and what they say: <Link className="link-line font-bold" href="/admin/customer-emails">Customer emails</Link>.
+          </p>
         </section>
 
         <div className="flex flex-wrap items-center gap-3">
