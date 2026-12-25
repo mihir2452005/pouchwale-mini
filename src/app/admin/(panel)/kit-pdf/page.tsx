@@ -24,7 +24,7 @@ export default async function KitPdfPage() {
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />
       <StagingBar target={{ section: "kitPdf" }} drafted={drafted.includes("kitPdf")} preview={false} />
-      <OrderPdfEditor kind="kitPdf" section={CONTENT.kitPdf as Section} initial={draft.kitPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
+      <OrderPdfEditor sectionKey="kitPdf" section={CONTENT.kitPdf as Section} initial={draft.kitPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
         live={live.content.kitPdf as Record<string, unknown>} tokens={tokenValues(live.content, rulesOf(live.pricing))} />
     </>
   );

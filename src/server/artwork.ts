@@ -56,7 +56,7 @@ export function designsOf(items: Order["items"]) {
 
 type FileRow = { slot: number; submission: number | null };
 /** Of a list of complete files, the current ones of each design: the newest submission for that slot. */
-function currentBySlot<T extends FileRow>(files: T[]) {
+export function currentBySlot<T extends FileRow>(files: T[]) {
   const latest = new Map<number, number>();
   for (const f of files) if ((f.submission ?? 0) > (latest.get(f.slot) ?? 0)) latest.set(f.slot, f.submission ?? 0);
   return (slot: number) => files.filter(f => f.slot === slot && (f.submission ?? 0) > 0 && f.submission === latest.get(slot));

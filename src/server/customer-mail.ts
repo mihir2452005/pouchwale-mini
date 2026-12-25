@@ -1,11 +1,12 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, like } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fmtDate, inr, linePieces, variantsOf, type ShopRules } from "@/lib/catalog";
 import { fillTokens, namesFrom } from "@/content/text";
 import type { Content } from "@/content/registry";
 import { CUSTOMER_EMAILS, customerSamples, isCustomerEmail, renderCustomerEmail, type CustomerEmailKey, type CustomerWording, type EmailFrame } from "@/lib/customer-emails";
+import { artworkForAdmin, currentBySlot, designsOf } from "./artwork";
 import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerEmails, getEmailConfig, sendEmail } from "./integrations";
 import { notifyCustomer, type UpdateEvent } from "./whatsapp";
@@ -34,7 +35,93 @@ async function uploadedLogo(content: Content) {
   return custom?.data ?? null;
 }
 
-const pdfDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+const longDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+
+/** What both order PDFs share: whose order it is, the logo and the colours (Admin → Order PDF). */
+async function pdfFrame(o: Pick<PdfOrder, "code" | "contactName" | "mobile" | "address" | "city" | "pincode">, content: Content) {
+  const c = content.orderPdf;
+  return {
+    code: o.code, link: accountLink(), company: content.brand.legal, logo: await uploadedLogo(content), tag: content.brand.tag,
+    colors: { background: c.colorBackground, top: c.colorTop, table: c.colorTable, accent: c.colorAccent },
+    name: o.contactName, mobile: `+91 ${o.mobile}`, address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
+  };
+}
+
+/** The line under a pouch's name: size, measurements and finish. */
+function measures(it: PdfOrder["items"][number], content: Content, rules: ShopRules) {
+  const names = namesFrom(content);
+  // orders from before sizes were recorded have no measurements
+  return it.dims ? fillTokens(content.orderPdf.detail, content, { size: names.size(it.size), finish: names.finish(it.finish).name, ...it.dims }, rules) : `${names.size(it.size)}, ${names.finish(it.finish).name}`;
+}
+
+type Approval = { approvedAt: Date; dispatchDueAt: Date | null; /** the approved files of each design */ files: { slot: number; name: string }[] };
+
+/** The artwork approved PDF (Admin → Order PDF → Artwork approved PDF): one line per design with its files. It shows no prices. */
+export async function approvalPdf(o: PdfOrder, a: Approval, content: Content, rules: ShopRules) {
+  const fill = (s: string, vars?: Record<string, string | number>) => fillTokens(s, content, vars, rules);
+  const t = content.artworkPdf, names = namesFrom(content);
+  const designs = designsOf(o.items);
+  return orderPdf({
+    ...await pdfFrame(o, content), gstin: null,
+    date: longDate(a.approvedAt), paymentId: a.dispatchDueAt ? longDate(a.dispatchDueAt) : "",
+    items: designs.map(d => {
+      const files = a.files.filter(f => f.slot === d.slot).map(f => f.name).join(", ");
+      return {
+        name: names.product(d.product).name,
+        detail: [measures(o.items[d.line], content, rules), files && fill(t.files, { files })].filter(Boolean).join("\n"),
+        pieces: names.pcs(d.qty), designs: d.of > 1 ? fill(t.variant, { n: d.variant, total: d.of }) : "", rate: "", amount: "",
+      };
+    }),
+    sums: [[t.orderedOn, longDate(o.placedAt)], [t.designs, String(designs.length)]],
+    total: designs.reduce((n, d) => n + d.qty, 0).toLocaleString("en-IN"),
+    text: {
+      ...t, date: t.approvedOn, payment: t.dispatchBy, rate: "", amount: "", gstin: "", page: content.orderPdf.page,
+      note: fill(t.note), steps: t.steps.map(s => ({ title: fill(s.title), body: fill(s.body) })),
+    },
+  });
+}
+
+/** The approval PDF of a real order, or null when its artwork is not approved (now) or the PDF can't be made: the email goes without it. */
+async function approvalOf(o: typeof schema.orders.$inferSelect) {
+  if (["placed", "artwork_pending", "cancelled"].includes(o.status)) return null;
+  try {
+    const e = schema.orderEvents;
+    const [[approved], files, content, pricing] = await Promise.all([
+      getDb().select({ at: e.createdAt }).from(e).where(and(eq(e.orderId, o.id), eq(e.status, "artwork_approved"), like(e.note, "Artwork approved%"))).orderBy(desc(e.id)).limit(1),
+      artworkForAdmin(o.id), getContent(), getPricing(),
+    ]);
+    if (!approved) return null;
+    const current = currentBySlot(files);
+    return await approvalPdf(o, { approvedAt: approved.at, dispatchDueAt: o.dispatchDueAt, files: designsOf(o.items).flatMap(d => current(d.slot)) }, content, rulesOf(pricing));
+  } catch (err) {
+    log("warn", "artwork approved PDF not made, the email goes without it", { order: o.code, err: String(err) });
+    return null;
+  }
+}
+
+/** A made-up paid order with this many pouches: previews and samples never show a real customer. */
+export function sampleOrder(count: number) {
+  const items = Array.from({ length: count }, (_, i) => {
+    const [product, finish, size, qty, variants, perPiece, dims] = ([
+      ["standup-zipper", "matte", "m", 1000, 1, 840, { w: 160, h: 240, g: 90 }],
+      ["standup", "gloss", "s", 500, 2, 1120, { w: 120, h: 180, g: 70 }],
+    ] as const)[i % 2];
+    const subtotal = perPiece * qty * variants, gst = Math.round(subtotal * 0.18 / 100) * 100;
+    return { product, finish, size, qty, variants, perPiece, dims, description: "", subtotal, gst, shipping: 0, total: subtotal + gst };
+  });
+  const sum = (k: "subtotal" | "gst" | "total") => items.reduce((a, i) => a + i[k], 0);
+  return {
+    code: "PWM-000000", razorpayPaymentId: "pay_SAMPLE00000000", placedAt: new Date(), contactName: "Sample Customer", mobile: "9800000000",
+    address: "12 Sample Street, Navrangpura", city: "Ahmedabad", pincode: "380009", gstin: "24ABCDE1234F1Z5",
+    items, subtotal: sum("subtotal"), gst: sum("gst"), shipping: 0, total: sum("total"),
+  };
+}
+
+export function sampleApprovalPdf(count: number, content: Content, rules: ShopRules) {
+  const o = sampleOrder(count);
+  const files = designsOf(o.items).flatMap(d => [{ slot: d.slot, name: `design-${d.slot}-front.pdf` }, { slot: d.slot, name: `design-${d.slot}-back.pdf` }]);
+  return approvalPdf(o, { approvedAt: new Date(), dispatchDueAt: new Date(Date.now() + 12 * 86_400_000), files }, content, rules);
+}
 
 /** The confirmation PDF of a paid order, worded and coloured in Admin → Order PDF. */
 export async function confirmationPdf(o: PdfOrder, content: Content, rules: ShopRules) {
@@ -46,14 +133,9 @@ export async function confirmationPdf(o: PdfOrder, content: Content, rules: Shop
     return n === 1 ? t.designOne : fill(t.designMany, { n, each: Math.round(linePieces(it) / n).toLocaleString("en-IN") });
   };
   return orderPdf({
-    code: o.code, paymentId: o.razorpayPaymentId ?? "", link: accountLink(), company: content.brand.legal, logo: await uploadedLogo(content), tag: content.brand.tag,
-    colors: { background: t.colorBackground, top: t.colorTop, table: t.colorTable, accent: t.colorAccent },
-    date: pdfDate(o.placedAt),
-    name: o.contactName, mobile: `+91 ${o.mobile}`, address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","), gstin: o.gstin,
+    ...await pdfFrame(o, content), paymentId: o.razorpayPaymentId ?? "", date: longDate(o.placedAt), gstin: o.gstin,
     items: o.items.map(it => ({
-      name: names.product(it.product).name,
-      // orders from before sizes were recorded have no measurements
-      detail: it.dims ? fill(t.detail, { size: names.size(it.size), finish: names.finish(it.finish).name, ...it.dims }) : `${names.size(it.size)}, ${names.finish(it.finish).name}`,
+      name: names.product(it.product).name, detail: measures(it, content, rules),
       pieces: names.pcs(linePieces(it)), designs: designsLine(it), rate: inr(it.perPiece), amount: inr(it.subtotal),
     })),
     sums: [[t.subtotal, inr(o.subtotal)], [t.gst, inr(o.gst)], [t.shipping, o.shipping ? inr(o.shipping) : t.free]],
@@ -71,7 +153,7 @@ export async function sampleKitPdf(l: PdfKit, content: Content, rules: ShopRules
   const parts = (list: { title: string; body: string }[]) => list.map(s => ({ title: fill(s.title), body: fill(s.body) }));
   const shipping = l.amount ? inr(l.amount) : t.free;
   return kitPdf({
-    facts: [[t.ref, l.ref], [t.date, pdfDate(l.createdAt)], [t.product, l.product ?? ""]],
+    facts: [[t.ref, l.ref], [t.date, longDate(l.createdAt)], [t.product, l.product ?? ""]],
     name: l.name, address: [l.address, l.pincode].filter(Boolean).join(" "), mobile: `+91 ${l.phone}`,
     kit: parts(content.sampleKit.kit),
     sums: [[t.kitLine, t.free], [t.shipping, shipping]],
@@ -174,7 +256,7 @@ export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame,
 }
 
 /** Sends one finished order update to `to` with the wording given. */
-async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: CustomerEmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true } = {}) {
+async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: CustomerEmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true, pdf = null as Buffer | null } = {}) {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const logo = await emailLogo(content);
   // the first step is "Payment received": an unpaid order shows no steps
@@ -183,7 +265,7 @@ async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig
   const subject = `${prefix}${mail.subject}`;
   const r = await sendEmail(cfg, {
     subject, text: mail.text, html: mail.html, to: [to], replyTo: cfg.to[0],
-    attachments: [{ filename: "logo.png", content: logo, cid: "logo" }],
+    attachments: [{ filename: "logo.png", content: logo, cid: "logo" }, ...(pdf ? [{ filename: `Artwork-approved-${values.order}.pdf`, content: pdf }] : [])],
   });
   return { r, subject };
 }
@@ -222,7 +304,8 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
       address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
       courier: o.courier ?? "", awb: o.awb ?? "", dispatchBy: o.dispatchDueAt ? fmtDate(o.dispatchDueAt) : "", ...extra,
     };
-    const { r, subject } = await deliver(cfg, k, emails[k], values, o.email, { paid: o.paymentStatus === "paid" });
+    const pdf = k === "artworkApproved" && emails[k].pdf ? await approvalOf(o) : null;
+    const { r, subject } = await deliver(cfg, k, emails[k], values, o.email, { paid: o.paymentStatus === "paid", pdf });
     await db.insert(schema.customerMessages).values({
       orderId: o.id, channel: "email", event: k, to: o.email, template: `${CUSTOMER_EMAILS[k].label} email`, params: [subject], actorId,
       status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
@@ -248,7 +331,8 @@ export const mailCustomerNow = (event: UpdateEvent, orderId: string, actorId: st
 export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent> {
   const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
   if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
-  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: accountLink() }, to, { prefix: "Sample: " });
+  const pdf = k === "artworkApproved" && emails[k].pdf ? await sampleApprovalPdf(1, await getContent(), rulesOf(await getPricing())) : null;
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: accountLink() }, to, { prefix: "Sample: ", pdf });
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 

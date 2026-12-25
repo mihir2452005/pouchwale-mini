@@ -11,7 +11,7 @@ export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
 export type CustomerWording = { subject: string; headline: string; text: string; /** opens Your orders; empty: no button */ button: string };
-export type CustomerEmail = CustomerWording & { on: boolean };
+export type CustomerEmail = CustomerWording & { on: boolean; /** artwork approved only: goes out with the approval PDF */ pdf?: boolean };
 
 type Detail = { label: string; sample: string };
 const COMMON: Record<string, Detail> = {

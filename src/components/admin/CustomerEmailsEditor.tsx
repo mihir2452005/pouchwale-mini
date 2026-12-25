@@ -13,7 +13,7 @@ type View = { emails: Record<CustomerEmailKey, CustomerEmail>; confirmation: boo
 
 const keyOf = (v: Pick<View, "emails" | "confirmation" | "kit">) => JSON.stringify([v.confirmation, v.kit, CUSTOMER_EMAIL_KEYS.map(k => {
   const e = v.emails[k];
-  return [e.on, e.subject.trim(), e.headline.trim(), e.text.trim(), e.button.trim()];
+  return [e.on, !!e.pdf, e.subject.trim(), e.headline.trim(), e.text.trim(), e.button.trim()];
 })]);
 
 const TICK = "size-5 shrink-0 accent-[var(--pw-pink)]";
@@ -81,6 +81,13 @@ function EmailCard({ kind, e, set, frame, me, canTest }: { kind: CustomerEmailKe
         <span className="meta">{when}</span>
         <button type="button" className="link-line font-bold sm:ml-auto" aria-expanded={open} aria-label={`${open ? "Close" : "See and edit"}: ${label}`} onClick={() => setOpen(o => !o)}>{open ? "Close" : "See and edit"}</button>
       </div>
+      {kind === "artworkApproved" && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label className="flex items-center gap-3 font-bold"><input type="checkbox" className={TICK} checked={!!e.pdf} onChange={x => set({ pdf: x.target.checked })} />Attach the approval PDF</label>
+          <span className="meta">The approved designs, files and dispatch date. No prices.</span>
+          <Link className="link-line font-bold sm:ml-auto" href="/admin/order-pdf/artwork">See and change the PDF</Link>
+        </div>
+      )}
       {shown && (
         <div className="mt-4 grid gap-5 border-t-2 border-ink pt-4 lg:grid-cols-2">
           <div className="grid min-w-0 content-start gap-3">

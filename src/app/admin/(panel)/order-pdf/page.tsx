@@ -19,11 +19,12 @@ export default async function OrderPdfPage() {
       <PageHeader eyebrow="Orders" title="Order PDF"
         intro="The PDF customers get by email once their order is paid. Change the words and colours and watch the preview; customers get your changes once you publish them."
         actions={<>
+          <Link href="/admin/order-pdf/artwork" className="btn btn-outline">Artwork approved PDF</Link>
           <Link href="/admin/content/orderEmail" className="btn btn-outline">Edit the email text</Link>
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />
       <StagingBar target={{ section: "orderPdf" }} drafted={drafted.includes("orderPdf")} preview={false} />
-      <OrderPdfEditor section={CONTENT.orderPdf as Section} initial={draft.orderPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
+      <OrderPdfEditor sectionKey="orderPdf" section={CONTENT.orderPdf as Section} initial={draft.orderPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
         live={live.content.orderPdf as Record<string, unknown>} tokens={tokenValues(live.content, rulesOf(live.pricing))} />
     </>
   );
