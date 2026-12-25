@@ -107,7 +107,7 @@ export default function Configurator() {
               key={config.finish}
               initial={{ clipPath: "circle(0% at 50% 50%)" }} animate={{ clipPath: "circle(75% at 50% 50%)" }}
               transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
-              className="pw-blob absolute left-1/2 top-1/2 aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-pink"
+              className="pw-blob absolute left-1/2 top-[calc(50%+17px)] aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-pink"
             />
             <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="relative h-full" />
             <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">

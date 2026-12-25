@@ -2,14 +2,16 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
-import { useEffect, useImperativeHandle, useRef, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
+import type { Group, PerspectiveCamera } from "three";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import PouchModel, { type PouchModelProps } from "./PouchModel";
 import Studio from "./Studio";
-import { POUCH_H } from "./pouchGeometry";
+import { BASE, POUCH_H, UNIT } from "./pouchGeometry";
 import { Pouch2D, useWebGL } from "./webgl";
-import { useContent } from "@/content/SiteProvider";
+import { SIZES } from "@/lib/catalog";
+import { useContent, useDims } from "@/content/SiteProvider";
 
 export type PouchViewerProps = PouchModelProps & {
   /** turn the pouch to this angle (radians) whenever the value changes, e.g. per configurator step */
@@ -18,7 +20,52 @@ export type PouchViewerProps = PouchModelProps & {
 };
 
 const HOME = { azimuth: 0.35, polar: Math.PI * 0.47, distance: 9 };
-const NEAR = 5.5, FAR = 12;
+const NEAR = 5.5, FAR = 12, FOV = 32;
+/** room kept clear above the pouch (size badge), below it, and beside it (buttons), in px; less on a phone's short preview */
+const roomIn = (height: number) => height < 240 ? { top: 42, bottom: 8, side: 68 } : { top: 56, bottom: 22, side: 76 };
+
+/**
+ * Puts the pouch in the middle of the space the badge and buttons leave free. The largest size fills that space;
+ * smaller ones stay visibly smaller, but less than in life, so Small is still big enough to look at.
+ */
+function Fitted(model: PouchModelProps) {
+  const dimsOf = useDims();
+  const { width, height } = useThree(s => s.size);
+  const camera = useThree(s => s.camera) as PerspectiveCamera;
+  const pouch = useRef<Group>(null), shadow = useRef<Group>(null);
+  const settled = useRef(false);
+
+  // the camera still turns about the pouch's own centre; only the picture is moved down, clear of the badge
+  useLayoutEffect(() => {
+    const { top, bottom } = roomIn(height);
+    camera.setViewOffset(width, height, 0, (bottom - top) / 2, width, height);
+    return () => camera.clearViewOffset();
+  }, [camera, width, height]);
+
+  const room = roomIn(height);
+  const { w, h } = dimsOf(model.size ?? "m");
+  const tallest = Math.max(...SIZES.map(s => dimsOf(s.id).h));
+  const worldPerPx = (2 * Math.tan((FOV * Math.PI) / 360) * HOME.distance) / height;
+  const high = Math.max(40, height - room.top - room.bottom) * worldPerPx * Math.pow(h / tallest, 0.55);
+  const wide = Math.max(40, width - room.side * 2) * worldPerPx;
+  const fit = Math.min(high / (h * UNIT), wide / (w * UNIT)) * 0.96; // the near side of the pouch looks a little larger
+  const floor = -(h / BASE.h) * (POUCH_H / 2) * fit - 0.02;
+
+  useFrame((_, delta) => {
+    if (!pouch.current || !shadow.current) return;
+    const k = settled.current ? 1 - Math.exp(-Math.min(delta, 0.05) * 7) : 1;
+    pouch.current.scale.setScalar(pouch.current.scale.x + (fit - pouch.current.scale.x) * k);
+    shadow.current.position.y += (floor - shadow.current.position.y) * k;
+    settled.current = true;
+  });
+
+  return (
+    <>
+      <group ref={pouch}><PouchModel {...model} backLit /></group>
+      <group ref={shadow}><ContactShadows opacity={0.42} scale={9} blur={2.2} far={3} resolution={512} /></group>
+    </>
+  );
+}
 
 type Goal = { azimuth?: number; polar?: number; distance?: number };
 type RigHandle = { go: (g: Goal) => void; zoom: (factor: number) => void };
@@ -73,7 +120,7 @@ function Rig({ ref, spin }: { ref: Ref<RigHandle>; spin?: RefObject<number> }) {
   );
 }
 
-const tool = "grid h-11 min-w-11 place-items-center rounded-full border-2 border-ink bg-white px-3 text-[12px] font-semibold transition-colors hover:bg-yellow active:translate-y-px";
+const tool = "grid h-9 min-w-9 sm:h-11 sm:min-w-11 place-items-center rounded-full border-2 border-ink bg-white px-3 text-[12px] font-semibold transition-colors hover:bg-yellow active:translate-y-px";
 
 /**
  * Interactive product preview with its own canvas: rotate, zoom, front, back and reset.
@@ -105,23 +152,20 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
         role="img" aria-label={d.viewerLabel}>
         {webgl && (
           <Canvas flat dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}
-            camera={{ fov: 32, position: [Math.sin(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar), Math.cos(HOME.polar) * HOME.distance, Math.cos(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar)] }}>
+            camera={{ fov: FOV, position: [Math.sin(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar), Math.cos(HOME.polar) * HOME.distance, Math.cos(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar)] }}>
             <Studio />
-            <group position={[0, -0.25, 0]}>
-              <PouchModel {...model} grounded backLit />
-              <ContactShadows position={[0, -POUCH_H / 2 - 0.02, 0]} opacity={0.42} scale={9} blur={2.2} far={3} resolution={512} />
-            </group>
+            <Fitted {...model} />
             <Rig ref={rig} spin={spin} />
           </Canvas>
         )}
       </div>
 
-      <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2" role="group" aria-label={d.controlsLabel}>
-        <div className="flex gap-2">
+      <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between gap-2 sm:inset-x-3 sm:bottom-3" role="group" aria-label={d.controlsLabel}>
+        <div className="pointer-events-auto flex flex-col gap-1 sm:gap-2">
           <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: 0, polar: HOME.polar })}>{d.viewFront}</button>
           <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: Math.PI, polar: HOME.polar })}>{d.viewBack}</button>
         </div>
-        <div className="flex gap-2">
+        <div className="pointer-events-auto flex flex-col gap-1 sm:gap-2">
           <button type="button" className={tool} aria-label={d.zoomOut} onClick={() => rig.current?.zoom(1.25)}><Minus size={18} strokeWidth={2.6} aria-hidden /></button>
           <button type="button" className={tool} aria-label={d.zoomIn} onClick={() => rig.current?.zoom(0.8)}><Plus size={18} strokeWidth={2.6} aria-hidden /></button>
           <button type="button" className={tool} aria-label={d.resetView} onClick={() => rig.current?.go(HOME)}><RotateCcw size={18} strokeWidth={2.6} aria-hidden /></button>
