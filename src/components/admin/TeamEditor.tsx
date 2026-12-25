@@ -3,19 +3,26 @@
 import { useState } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { createAdminUser, deleteAdminUser, deleteRole, resetAdminPassword, resetAdminTwoFactor, saveRole, setTwoFactorNeeded, updateAdminUser } from "@/app/admin/actions";
+import { managedLogin } from "@/server/permissions";
 import { useSave } from "./useSave";
 
 type Role = { id: string; name: string; description: string; permissions: string[] };
-type User = { id: string; name: string; email: string; roleId: string | null; isSuperadmin: boolean; enabled: boolean; lastLoginAt: Date | string | null; twoFactor: boolean; twoFactorExempt: boolean; getsEmails: boolean };
+type User = { id: string; name: string; email: string; roleId: string | null; isSuperadmin: boolean; enabled: boolean; lastLoginAt: Date | string | null; twoFactor: boolean; twoFactorExempt: boolean; getsEmails: boolean;
+  /** the shop's main login: can't be deleted, disabled or lose superadmin */
+  owner: boolean };
 type PermCatalog = Record<string, { module: string; label: string }>;
 
+/** Only checks artwork: superadmins look after this login (see managedLogin). */
+const isManaged = (u: { isSuperadmin: boolean; roleId: string | null }, roles: Role[]) =>
+  managedLogin({ isSuperadmin: u.isSuperadmin, permissions: roles.find(r => r.id === u.roleId)?.permissions ?? [] });
+
 /** Shows a one-time password once, with a copy button. */
-function OneTime({ value, who }: { value: string; who: string }) {
+function OneTime({ value, who, managed }: { value: string; who: string; managed: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <div role="status" className="rounded-xl border-2 border-ink bg-yellow p-4">
-      <p className="font-extrabold">One-time password for {who}</p>
-      <p className="meta">Share it privately. It is shown only now, and they must choose their own password the first time they log in.</p>
+      <p className="font-extrabold">{managed ? "Password" : "One-time password"} for {who}</p>
+      <p className="meta">Share it privately. It is shown only now{managed ? ". They log in with it every time; to change it, press Reset password here." : ", and they must choose their own password the first time they log in."}</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <code className="rounded-lg border-2 border-ink bg-white px-3 py-1.5 text-[16px] font-bold">{value}</code>
         <button type="button" className="btn btn-outline !py-2" onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}>
@@ -28,10 +35,10 @@ function OneTime({ value, who }: { value: string; who: string }) {
 export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper: boolean }) {
   const blank: { name: string; email: string; roleId: string | null; isSuperadmin: boolean } = { name: "", email: "", roleId: roles[0]?.id ?? null, isSuperadmin: false };
   const [v, setV] = useState(blank);
-  const [pw, setPw] = useState<{ value: string; who: string } | null>(null);
+  const [pw, setPw] = useState<{ value: string; who: string; managed: boolean } | null>(null);
   const { run, pending, Notice } = useSave();
   return (
-    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); setPw(null); run(() => createAdminUser(v), "Admin added.", r => { setPw({ value: r.password, who: v.email }); setV(blank); }); }}>
+    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); setPw(null); run(() => createAdminUser(v), "Admin added.", r => { setPw({ value: r.password, who: v.email, managed: isManaged(v, roles) }); setV(blank); }); }}>
       <div className="grid gap-4 md:grid-cols-2">
         <label><span className="field-label">Name</span><input className="field" required maxLength={120} value={v.name} onChange={e => setV(s => ({ ...s, name: e.target.value }))} /></label>
         <label><span className="field-label">Email</span><input className="field" type="email" required value={v.email} onChange={e => setV(s => ({ ...s, email: e.target.value }))} /></label>
@@ -46,7 +53,7 @@ export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper:
         )}
       </div>
       <Notice />
-      {pw && <OneTime value={pw.value} who={pw.who} />}
+      {pw && <OneTime {...pw} />}
       <button className="btn btn-pink justify-self-start" disabled={pending}><Plus size={16} strokeWidth={2.6} aria-hidden /> {pending ? "Adding…" : "Add admin"}</button>
     </form>
   );
@@ -57,14 +64,15 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
   const [pw, setPw] = useState<string | null>(null);
   const { run, pending, Notice } = useSave();
   // the site asks everyone for two-step login, and nobody removed it for this admin
-  const needs2fa = siteRequires2fa && !user.twoFactorExempt;
+  const managed = isManaged(user, roles);
+  const needs2fa = siteRequires2fa && !user.twoFactorExempt && !managed;
   const dirty = v.name !== user.name || v.roleId !== user.roleId || v.isSuperadmin !== user.isSuperadmin || v.enabled !== user.enabled;
   return (
     <li className="stamp grid gap-3 p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
           <p className="meta">{user.email} · last login {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "never"}</p></div>
-        <p className="flex gap-2">{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}
+        <p className="flex flex-wrap gap-2">{user.owner && <span className="chip">Main login</span>}{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}
           <span className={`chip ${user.twoFactor ? "!bg-blue-tint" : "!bg-white"}`}>{user.twoFactor ? "Two-step login on" : needs2fa ? "Two-step login not set up yet" : "No two-step login"}</span></p>
       </div>
       <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto_auto] md:items-end">
@@ -73,14 +81,14 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
           <select className="field !py-2" value={v.roleId ?? ""} onChange={e => setV(s => ({ ...s, roleId: e.target.value || null }))}>
             <option value="">No role</option>{roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select></label>
-        <label className="flex items-center gap-2 pb-2 font-bold"><input type="checkbox" className="size-5 accent-[var(--pw-pink)]" disabled={!meSuper} checked={v.isSuperadmin} onChange={e => setV(s => ({ ...s, isSuperadmin: e.target.checked }))} />Superadmin</label>
-        <label className="flex items-center gap-2 pb-2 font-bold"><input type="checkbox" className="size-5 accent-[var(--pw-pink)]" disabled={user.id === me} checked={v.enabled} onChange={e => setV(s => ({ ...s, enabled: e.target.checked }))} />Can log in</label>
+        <label className="flex items-center gap-2 pb-2 font-bold"><input type="checkbox" className="size-5 accent-[var(--pw-pink)]" disabled={!meSuper || (user.owner && user.isSuperadmin)} checked={v.isSuperadmin} onChange={e => setV(s => ({ ...s, isSuperadmin: e.target.checked }))} />Superadmin</label>
+        <label className="flex items-center gap-2 pb-2 font-bold"><input type="checkbox" className="size-5 accent-[var(--pw-pink)]" disabled={user.id === me || (user.owner && user.enabled)} checked={v.enabled} onChange={e => setV(s => ({ ...s, enabled: e.target.checked }))} />Can log in</label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn btn-ink !py-2" disabled={!dirty || pending} onClick={() => run(() => updateAdminUser(user.id, v))}>Save</button>
         {user.id !== me && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new one-time password, which they must change when they next log in.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
+            onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new password${managed ? "" : ", which they must change when they next log in"}.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
             Reset password</button>
         )}
         {user.id !== me && user.twoFactor && needs2fa && meSuper && (
@@ -93,19 +101,19 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
             onClick={() => { if (confirm(`Remove two-step login for ${user.email}? They will log in with only their email and password, so anyone who learns the password can get in.`)) run(() => setTwoFactorNeeded(user.id, false), "Two-step login removed for this person."); }}>
             Remove two-step login</button>
         )}
-        {meSuper && siteRequires2fa && user.twoFactorExempt && (
+        {meSuper && siteRequires2fa && user.twoFactorExempt && !managed && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
             onClick={() => { if (confirm(`Ask ${user.email} for two-step login again?${user.twoFactor ? "" : " They must set it up before they can use the admin panel."}`)) run(() => setTwoFactorNeeded(user.id, true), "Two-step login is required for this person again."); }}>
             Require two-step login</button>
         )}
-        {user.id !== me && meSuper && (
+        {user.id !== me && meSuper && !user.owner && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
             onClick={() => { if (confirm(`Delete ${user.name} (${user.email})? They are logged out at once and can't log in again. This can't be undone. To stop their login for a while, untick "Can log in" instead.${user.getsEmails ? "\n\nThey still get team emails: remove them under Team emails too." : ""}`)) run(() => deleteAdminUser(user.id), "Deleted."); }}>
             <Trash2 size={15} strokeWidth={2.4} aria-hidden /> Delete user</button>
         )}
         <Notice />
       </div>
-      {pw && <OneTime value={pw} who={user.email} />}
+      {pw && <OneTime value={pw} who={user.email} managed={managed} />}
     </li>
   );
 }

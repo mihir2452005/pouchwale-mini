@@ -26,6 +26,12 @@ export const PERMISSIONS = {
 export type Permission = keyof typeof PERMISSIONS;
 /** Who may decide on artwork: the artwork manager, and anyone who may change orders. */
 export const ARTWORK_PERMS: readonly Permission[] = ["artwork.manage", "orders.update"];
+/**
+ * A login the superadmins look after: someone who only checks artwork has no "Your account" page. A superadmin gives
+ * them their password (and resets it), so they are never asked to choose one or to set up two-step login themselves.
+ */
+export const managedLogin = (a: { isSuperadmin: boolean; permissions: readonly string[] }) =>
+  !a.isSuperadmin && a.permissions.length > 0 && a.permissions.every(p => p === "artwork.manage");
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 export const isPermission = (p: string): p is Permission => p in PERMISSIONS;
 

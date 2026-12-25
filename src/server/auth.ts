@@ -8,7 +8,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { randomToken, sha256 } from "./crypto";
 import { forbidden, unauthorized } from "./errors";
-import { ALL_PERMISSIONS, isPermission, type Permission } from "./permissions";
+import { ALL_PERMISSIONS, isPermission, managedLogin, type Permission } from "./permissions";
 
 export const ADMIN_COOKIE = "pwm_admin";
 const SESSION_DAYS = 7;
@@ -36,9 +36,15 @@ export const twoFactorRequired = () => process.env.ADMIN_REQUIRE_2FA === "true";
 export const twoFactorMissing = (a: { twoFactor: boolean; twoFactorExempt: boolean }) => twoFactorRequired() && !a.twoFactor && !a.twoFactorExempt;
 /**
  * Not allowed past "Your account" yet: a starting or reset password still to change, or two-step login still to
- * switch on while it is required.
+ * switch on while it is required. Neither is asked of a login the superadmins look after.
  */
-export const blockedFor2fa = (admin: Admin) => admin.mustChangePassword || twoFactorMissing(admin);
+export const blockedFor2fa = (admin: Admin) => !managedLogin(admin) && (admin.mustChangePassword || twoFactorMissing(admin));
+/**
+ * The shop's main login (as the SHA-256 of its email, so the address isn't in the code): it can't be deleted,
+ * disabled or lose superadmin, whoever asks.
+ */
+const OWNER = "ca0df053652e222208b7f05e91185d59f78f115cde9e3e253ba2cf2f2b2a9913";
+export const isOwner = (email: string) => sha256(email.trim().toLowerCase()) === OWNER;
 /** Where an admin who is blocked is sent, and why. */
 const setupPage = (admin: Admin) => admin.mustChangePassword ? "/admin/account?password=1" : "/admin/account?setup2fa=1";
 /** Where someone trying v1's shop with this admin login is sent first, or null when the login is good. */

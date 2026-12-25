@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireAdminPage, twoFactorRequired } from "@/server/auth";
+import { isOwner, requireAdminPage, twoFactorRequired } from "@/server/auth";
 import { getTeamEmails } from "@/server/integrations";
 import { listTeam, roleUserCounts } from "@/server/admin-queries";
 import { PERMISSIONS } from "@/server/permissions";
@@ -19,7 +19,7 @@ export default async function UsersPage() {
 
       <h2 className="pw-h3 mb-4">Admins</h2>
       <Card className="mb-6"><h3 className="pw-h4 mb-4">Add an admin</h3><AddAdmin roles={roles} canMakeSuper={admin.isSuperadmin} /></Card>
-      <ul className="grid gap-4">{users.map(u => <AdminRow key={u.id} user={{ ...u, getsEmails: getsEmails(u.email) }} roles={roles} me={admin.id} meSuper={admin.isSuperadmin} siteRequires2fa={twoFactorRequired()} />)}</ul>
+      <ul className="grid gap-4">{users.map(u => <AdminRow key={u.id} user={{ ...u, getsEmails: getsEmails(u.email), owner: isOwner(u.email) }} roles={roles} me={admin.id} meSuper={admin.isSuperadmin} siteRequires2fa={twoFactorRequired()} />)}</ul>
 
       <h2 className="pw-h3 mb-4 mt-12">Roles</h2>
       <div className="grid gap-6">

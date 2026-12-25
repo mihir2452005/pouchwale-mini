@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { requireAdminPage, twoFactorRequired } from "@/server/auth";
-import { PERMISSIONS } from "@/server/permissions";
+import { PERMISSIONS, managedLogin } from "@/server/permissions";
 import { Card, PageHeader } from "@/components/admin/ui";
 import { ChangePasswordForm } from "@/components/admin/AuthForms";
 import { TwoFactorCard } from "@/components/admin/TwoFactor";
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: "Your account" };
 export default async function AccountPage() {
   // reachable before two-step login is on, so an admin the site requires it of can set it up here
   const admin = await requireAdminPage(undefined, { allowWithout2fa: true });
+  if (managedLogin(admin)) redirect("/admin");
   const required = twoFactorRequired() && !admin.twoFactorExempt;
   return (
     <>

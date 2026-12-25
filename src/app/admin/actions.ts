@@ -9,7 +9,7 @@ import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { artworkForAdmin, designsOf } from "@/server/artwork";
 import { getDb, schema } from "@/server/db";
-import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, type Admin } from "@/server/auth";
+import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, isOwner, type Admin } from "@/server/auth";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
 import { matchTotp, newTotpSecret, totpUri } from "@/server/totp";
 import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
@@ -17,7 +17,7 @@ import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/serv
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
-import { ALL_SCOPES, ARTWORK_PERMS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "@/server/permissions";
+import { ALL_SCOPES, ARTWORK_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -160,6 +160,7 @@ export async function logout() {
 
 export async function changeOwnPassword(_: unknown, form: FormData): Promise<Result> {
   return act(null, async admin => {
+    if (managedLogin(admin)) throw forbidden("Ask a superadmin: they look after this login.");
     const v = z.object({ current: z.string().min(1), password: Password, confirm: z.string() })
       .refine(x => x.password === x.confirm, "The two new passwords don't match.").parse(Object.fromEntries(form));
     await rateLimit(`pwcheck:${admin.id}`, 5, 600);
@@ -189,6 +190,7 @@ async function myTotp(adminId: string) {
 /** Step 1: a new secret for the admin's authenticator app (not switched on until a code from it is confirmed). */
 export async function startTwoFactor(password: unknown): Promise<Result<{ secret: string; uri: string }>> {
   return act(null, async admin => {
+    if (managedLogin(admin)) throw forbidden("Ask a superadmin: they look after this login.");
     // a starting or reset password was seen by someone else: whoever holds it mustn't be able to tie the account to their phone
     if (admin.mustChangePassword) throw forbidden("Choose your own password first.");
     // the password again: a stolen session alone must not be able to tie the account to the thief's phone
@@ -209,6 +211,7 @@ export async function startTwoFactor(password: unknown): Promise<Result<{ secret
 /** Step 2: a code from the app proves it is set up; two-step login is on, and other devices are logged out. */
 export async function confirmTwoFactor(code: unknown): Promise<Result> {
   return act(null, async admin => {
+    if (managedLogin(admin)) throw forbidden("Ask a superadmin: they look after this login.");
     if (admin.mustChangePassword) throw forbidden("Choose your own password first.");
     await rateLimit(`totp:${admin.id}`, 10, 600);
     const me = await myTotp(admin.id);
@@ -228,6 +231,7 @@ export async function confirmTwoFactor(code: unknown): Promise<Result> {
 /** Switches two-step login off for yourself (a current code is needed). Where the site requires it, only a superadmin may. */
 export async function disableTwoFactor(code: unknown): Promise<Result> {
   return act(null, async admin => {
+    if (managedLogin(admin)) throw forbidden("Ask a superadmin: they look after this login.");
     const required = twoFactorRequired() && !admin.twoFactorExempt;
     if (required && !admin.isSuperadmin) throw badRequest("Two-step login is required on this site. Ask a superadmin to remove it for you.");
     await rateLimit(`totp:${admin.id}`, 10, 600);
@@ -926,6 +930,9 @@ export async function updateAdminUser(id: string, data: unknown): Promise<Result
     const v = z.object({ name: Name, roleId: z.uuid().nullable(), isSuperadmin: z.boolean(), enabled: z.boolean() }).parse(data);
     const [before] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
     if (!before) throw notFound();
+    if (isOwner(before.email) && ((before.isSuperadmin && !v.isSuperadmin) || (before.enabled && !v.enabled))) {
+      throw badRequest("This is the main login. It can't be disabled or lose superadmin.");
+    }
     if ((v.isSuperadmin !== before.isSuperadmin) && !admin.isSuperadmin) throw forbidden("Only a superadmin can grant or remove superadmin.");
     if (before.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can change a superadmin's account.");
     if (id === admin.id && v.roleId !== before.roleId && !admin.isSuperadmin) throw forbidden("You can't change your own role. Ask a superadmin.");
@@ -962,7 +969,7 @@ export async function resetAdminPassword(id: string): Promise<Result<{ password:
 
 /**
  * Deletes an admin for good. Logged out at once and their API keys stop; what they did stays in order histories and in
- * the audit log (which keeps their email). Superadmins only, never yourself, so one superadmin always remains.
+ * the audit log (which keeps their email). Superadmins only, never yourself or the main login, so one superadmin always remains.
  */
 export async function deleteAdminUser(id: unknown): Promise<Result> {
   return act("users.manage", async admin => {
@@ -977,6 +984,7 @@ export async function deleteAdminUser(id: unknown): Promise<Result> {
       await tx.update(k).set({ revokedAt: new Date() }).where(and(eq(k.createdBy, who), isNull(k.revokedAt)));
       const [row] = await tx.delete(u).where(eq(u.id, who)).returning({ email: u.email, name: u.name, roleId: u.roleId, isSuperadmin: u.isSuperadmin });
       if (!row) throw notFound("That admin is already deleted.");
+      if (isOwner(row.email)) throw badRequest("This is the main login. It can't be deleted."); // undoes the delete
       return row;
     });
     await audit(admin, "admin.delete", gone.email, gone);
