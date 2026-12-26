@@ -45,6 +45,7 @@ next-env.d.ts
 pouchwale-mini-frontend.zip
 # copied from pdfjs-dist on install (see package.json postinstall)
 /public/pdf.worker.min.mjs
+/public/pdfjs/
 
 # local development database and editor settings
 /.pgdata/

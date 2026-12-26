@@ -9,6 +9,7 @@ import { variantsOf } from "@/lib/catalog";
 import { ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
 import { namesFrom } from "@/content/text";
 import { log } from "./errors";
+import { checkPdf } from "./pdf-check";
 import { clientInfo } from "./auth";
 import { spendAllowance } from "./rate-limit";
 
@@ -282,32 +283,70 @@ export const mb = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).to
 
 /* ---------- for the admin panel ---------- */
 
-/** Every complete file of an order, newest submission first. */
+/** Every complete file of an order, newest submission first, each with what the safety check found (null: not checked). */
 export async function artworkForAdmin(orderId: string) {
   const af = schema.artworkFiles;
-  return getDb().select({ id: af.id, submission: af.submission, slot: af.slot, name: af.name, mime: af.mime, size: af.size, createdAt: af.createdAt })
+  const files = await getDb().select({ id: af.id, submission: af.submission, slot: af.slot, name: af.name, mime: af.mime, size: af.size, risks: af.risks, createdAt: af.createdAt })
     .from(af).where(and(eq(af.orderId, orderId), eq(af.complete, true))).orderBy(desc(af.submission), asc(af.createdAt));
+  for (const f of files) if (!f.risks) f.risks = await safetyCheck(f);
+  return files;
+}
+
+/** The largest PDF the safety check reads: the whole file is held in memory while it is checked. */
+const CHECK_MAX_BYTES = 100 * 1024 * 1024;
+/** one file at a time, so several big ones can't fill the server's memory together */
+let checking: Promise<unknown> = Promise.resolve();
+
+/** Checks a file once and remembers the answer. Pictures can't hold scripts. Null when it could not be read now: tried again next time. */
+function safetyCheck(f: { id: string; mime: string; size: number }): Promise<string[] | null> {
+  const run = checking.then(async () => {
+    try {
+      const af = schema.artworkFiles;
+      // someone else may have checked it while this one waited
+      const [now] = await getDb().select({ risks: af.risks }).from(af).where(eq(af.id, f.id)).limit(1);
+      if (now?.risks) return now.risks;
+      let risks: string[] = [];
+      if (f.mime === "application/pdf") {
+        if (f.size > CHECK_MAX_BYTES) risks = ["big"];
+        else {
+          const opened = await openArtworkFile(f.id);
+          if (!opened) return null;
+          risks = await checkPdf(Buffer.from(await new Response(opened.stream).arrayBuffer()));
+        }
+      }
+      await getDb().update(af).set({ risks }).where(eq(af.id, f.id));
+      if (risks.length) log("warn", "artwork: the safety check found something", { file: f.id, risks: risks.join(",") });
+      return risks;
+    } catch (err) {
+      log("error", "artwork: the safety check failed", { file: f.id, err: String(err) });
+      return null;
+    }
+  });
+  checking = run;
+  return run;
 }
 
 /**
  * Artwork files to attach to the team's email, up to `budget` bytes in all: one submission's, or (without one) the current
- * files of every design. A file that doesn't fit is only listed, and never read from the database.
+ * files of every design. A file that doesn't fit is only listed, and never read from the database. Nor is one attached
+ * that the safety check stopped at (or could not check): the team sees the warning in Admin first.
  */
 export async function artworkToAttach(order: Pick<Order, "id" | "code">, submission: number | null, budget: number) {
   const all = (await artworkForAdmin(order.id)).sort((a, b) => a.slot - b.slot);
   const current = currentBySlot(all);
   const wanted = submission === null ? [...new Set(all.map(f => f.slot))].flatMap(current) : all.filter(f => f.submission === submission);
   const several = new Set(all.map(f => f.slot)).size > 1;
-  const files: { name: string; size: number; slot: number; content: Buffer | null }[] = [];
+  const files: { name: string; size: number; slot: number; content: Buffer | null; unsafe?: boolean }[] = [];
   let left = budget;
   for (const f of wanted) {
-    const fits = f.size <= left;
+    const unsafe = !f.risks || f.risks.length > 0;
+    const fits = !unsafe && f.size <= left;
     const opened = fits ? await openArtworkFile(f.id) : null;
     const content = opened ? Buffer.from(await new Response(opened.stream).arrayBuffer()) : null;
     if (content) left -= content.length;
     // the order (and variant) in front, so files from different orders don't get mixed up in the designer's downloads
     const name = `${order.code}-${several ? `variant-${f.slot}-` : ""}${f.name.replace(/[\u0000-\u001f\u007f"\\/:*?<>|]/g, "_")}`;
-    files.push({ name, size: f.size, slot: f.slot, content });
+    files.push({ name, size: f.size, slot: f.slot, content, unsafe });
   }
   return files;
 }
