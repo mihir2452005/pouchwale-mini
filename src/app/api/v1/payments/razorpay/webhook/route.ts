@@ -1,4 +1,4 @@
-import { after, connection } from "next/server";
+import { connection } from "next/server";
 import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, codeForRazorpayOrder, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
@@ -9,6 +9,7 @@ import { log } from "@/server/errors";
 import { adminLink, tellTeamOrder } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
 import { mailOrderConfirmed } from "@/server/customer-mail";
+import { afterInTurn } from "@/server/in-turn";
 
 type PaymentEntity = { id?: string; order_id?: string; error_description?: string };
 type Event = {
@@ -56,10 +57,10 @@ export const POST = route(async req => {
       const order = await markOrderPaid(p.order_id, p.id, "webhook");
       if (order) {
         const link = await adminLink(`/admin/orders/${order.code}`);
-        after(() => tellTeamOrder(order, link));
+        afterInTurn(() => tellTeamOrder(order, link));
         if (order.status !== "cancelled") {
-          after(() => notifyCustomer("orderConfirmed", order.id));
-          after(() => mailOrderConfirmed(order.id));
+          afterInTurn(() => notifyCustomer("orderConfirmed", order.id));
+          afterInTurn(() => mailOrderConfirmed(order.id));
         }
       }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
@@ -67,7 +68,7 @@ export const POST = route(async req => {
       const kit = order || request ? null : await markKitPaid(p.order_id, p.id);
       if (kit) {
         const link = await adminLink("/admin/enquiries");
-        after(() => announceKit(kit, link));
+        afterInTurn(() => announceKit(kit, link));
       }
       const code = order?.code ?? request?.code ?? kit?.ref;
       if (code) log("info", "razorpay webhook: paid", { event: evt.event, order: code, payment: p.id });

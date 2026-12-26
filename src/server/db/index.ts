@@ -39,7 +39,8 @@ export function getPool() {
       connectionString: url,
       max: Number(process.env.DB_POOL_MAX ?? 10),
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 5_000,
+      // also how long a query may wait for its turn in a rush: too short, and a payment check fails while the pool is only busy
+      connectionTimeoutMillis: 15_000,
       ssl: sslFor(url, local),
     });
     g.__pwmPool.on("error", err => console.error(JSON.stringify({ level: "error", msg: "pg pool error", err: err.message })));

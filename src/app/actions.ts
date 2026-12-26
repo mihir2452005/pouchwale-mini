@@ -21,6 +21,7 @@ import { artworkPass } from "@/server/artwork";
 import { adminLink, tellTeamOrder } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
 import { mailOrderConfirmed } from "@/server/customer-mail";
+import { afterInTurn } from "@/server/in-turn";
 
 /** Server Function: instant price for one configuration (prices from Admin → Prices). */
 export async function getQuote(config: unknown): Promise<Quote> {
@@ -132,9 +133,9 @@ async function placeOrderHere(input: unknown) {
       const order = await createOrder(data, "demo_unpaid", phoneChecked);
       const link = await adminLink(`/admin/orders/${order.code}`);
       after(() => trackStep("order_placed", false));
-      after(() => tellTeamOrder(order, link));
-      after(() => notifyCustomer("orderConfirmed", order.id));
-      after(() => mailOrderConfirmed(order.id));
+      afterInTurn(() => tellTeamOrder(order, link));
+      afterInTurn(() => notifyCustomer("orderConfirmed", order.id));
+      afterInTurn(() => mailOrderConfirmed(order.id));
       return { ok: true as const, mode: "demo" as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code, order.mobile) };
     }
     if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
@@ -190,11 +191,11 @@ async function confirmPaymentHere(input: unknown) {
       // the team hears about an online order once it is paid (the webhook sends it instead if it gets there first)
       const link = await adminLink(`/admin/orders/${changed.code}`);
       after(() => trackStep("order_placed", false));
-      after(() => tellTeamOrder(changed, link));
+      afterInTurn(() => tellTeamOrder(changed, link));
       // a cancelled order paid anyway: the team sorts it out (refund or reopen); no "order confirmed" to the customer
       if (changed.status !== "cancelled") {
-        after(() => notifyCustomer("orderConfirmed", changed.id));
-        after(() => mailOrderConfirmed(changed.id));
+        afterInTurn(() => notifyCustomer("orderConfirmed", changed.id));
+        afterInTurn(() => mailOrderConfirmed(changed.id));
       }
     }
     // a pass for this browser to send the artwork from the thank-you screen without signing in

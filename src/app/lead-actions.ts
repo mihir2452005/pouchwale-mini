@@ -20,6 +20,7 @@ import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, shopOtpConfig } from
 import { hasDatabase } from "@/server/db";
 import { sha256 } from "@/server/crypto";
 import { adminLink, leadMail, tellTeam } from "@/server/team-mail";
+import { afterInTurn } from "@/server/in-turn";
 
 // accepts "+91 98765 43210", "098765-43210" or "9876543210"
 const phone = z.string()
@@ -128,7 +129,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     if (pay) return await startKitPayment(pay, lead.id, lead.ref, fee, null);
     if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
     const link = await adminLink("/admin/enquiries");
-    after(() => (kind === "sampleKit" ? announceKit(lead, link) : tellTeam(kind, leadMail(lead, link))));
+    afterInTurn(() => (kind === "sampleKit" ? announceKit(lead, link) : tellTeam(kind, leadMail(lead, link))));
     return { status: "ok", ref: lead.ref };
   } catch (err) {
     if (!(err instanceof AppError)) log("error", "submitLead failed", { kind, err: String(err) });
@@ -176,7 +177,7 @@ async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
     if (paid) {
       const link = await adminLink("/admin/enquiries");
       after(() => trackStep("sample_kit", false));
-      after(() => announceKit(paid, link));
+      afterInTurn(() => announceKit(paid, link));
     }
     return { ok: true, paid: kit.amount };
   } catch (err) {

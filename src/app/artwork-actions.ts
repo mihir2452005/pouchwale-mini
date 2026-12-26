@@ -2,7 +2,6 @@
 
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
-import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
@@ -13,6 +12,7 @@ import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from 
 import { ATTACH_MAX_BYTES } from "@/server/integrations";
 import { adminLink, tellTeam, wordedMail } from "@/server/team-mail";
 import { tellCustomer } from "@/server/customer-mail";
+import { afterInTurn } from "@/server/in-turn";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -57,9 +57,9 @@ async function finishArtworkUploadHere(input: unknown) {
     const v = FinishSchema.parse(input);
     const done = await finishUpload(v.code, v.pass, v.fileIds);
     const link = await adminLink(`/admin/orders/${done.order.code}`);
-    after(() => tellTeamArtwork(done, link));
+    afterInTurn(() => tellTeamArtwork(done, link));
     // the customer's update, once every design has its artwork (Admin → Customer emails and Customer updates)
-    if (done.complete) after(() => tellCustomer("artworkReceived", done.order.id));
+    if (done.complete) afterInTurn(() => tellCustomer("artworkReceived", done.order.id));
     revalidatePath("/account");
     return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
   } catch (err) {
