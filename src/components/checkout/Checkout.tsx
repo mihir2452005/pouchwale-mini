@@ -17,7 +17,8 @@ import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { usePincodeCity } from "@/components/ui/usePincodeCity";
 import CityChoices from "@/components/ui/CityChoices";
-import { useContent, useFill, useNames } from "@/content/SiteProvider";
+import { useContent, useFill, useNames, useSiteVersion } from "@/content/SiteProvider";
+import { useHold, useKeep } from "@/store/keep";
 import { isValidGstin } from "@/lib/gstin";
 
 /** The four things the customer must accept before paying: each has its own required tick box (wording from Admin → Website content). */
@@ -38,6 +39,8 @@ type Started = Extract<Awaited<ReturnType<typeof placeOrder>>, { mode: "razorpay
  */
 export default function Checkout() {
   const { items, orders, ready, clear, saveOrder } = useCart();
+  const panel = useRef<HTMLElement>(null);
+  const version = useSiteVersion();
   const { checkout: t, forms: fm, messages: msg } = useContent();
   const fill = useFill();
   const { describe } = useNames();
@@ -79,7 +82,7 @@ export default function Checkout() {
     if (items.length > 0 && placedId) { setPlacedId(null); setError(""); }
   }
   // the amount to pay, priced on the server, shown before Razorpay opens (null while it loads or if it failed)
-  const sig = JSON.stringify(items.map(({ product, finish, size, qty, variants }) => [product, finish, size, qty, variants ?? 1]));
+  const sig = JSON.stringify([version, ...items.map(({ product, finish, size, qty, variants }) => [product, finish, size, qty, variants ?? 1])]);
   const [quoted, setQuoted] = useState<{ for: string; total: number | null } | null>(null);
   const total = quoted?.for === sig ? quoted.total : null;
 
@@ -94,6 +97,21 @@ export default function Checkout() {
 
   // an order waiting for its Razorpay payment: paying again reuses it, unless the cart or details changed
   const [started, setStarted] = useState<{ key: string; order: Started } | null>(null);
+
+  // the four points changed while the page was open (an update): ticks given to the old wording don't count for the new
+  const wording = JSON.stringify(POINTS.map(p => p.text));
+  const [ticked, setTicked] = useState(wording);
+  if (ticked !== wording) { setTicked(wording); setAcks(NONE); }
+
+  // an automatic update of the page keeps everything entered here, and never happens in the middle of paying
+  useHold(pending);
+  useKeep("checkout", () => ({ form, acks, wording, whatsapp, placedId, started, error: placedId ? error : "", y: panel.current?.scrollTop ?? 0 }), k => {
+    pin.keepCity();
+    setForm({ ...EMPTY, ...k.form });
+    if (k.wording === wording) setAcks({ ...NONE, ...k.acks });
+    setWhatsapp(k.whatsapp); setPlacedId(k.placedId); setStarted(k.started); setError(k.error);
+    setTimeout(() => panel.current?.scrollTo(0, k.y), 120);
+  });
 
   const done = (r: { id: string; total: number; placedAt: string; artworkPass?: string }) => {
     saveOrder({ id: r.id, total: r.total, placedAt: r.placedAt, items, mobile, artworkPass: r.artworkPass });
@@ -146,7 +164,6 @@ export default function Checkout() {
 
   // the panel: lock the page behind it, Escape closes it, and focus goes in and comes back out
   const open = useCheckoutOpen();
-  const panel = useRef<HTMLElement>(null);
   // the panel's contents are built the first time it opens (and kept after), so the closed panel's
   // headings and form labels are not part of the page that search engines read
   const [built, setBuilt] = useState(false);
@@ -188,7 +205,7 @@ export default function Checkout() {
   }, [open]);
 
   return (
-    <section id="checkout" ref={panel} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} data-scroll-box inert={!open}
+    <section id="checkout" data-kept ref={panel} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} data-scroll-box inert={!open}
       className={`fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-white outline-none transition-[transform,visibility] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "visible translate-y-0" : "invisible translate-y-full"}`}>
       {built && <>
       <div className="sticky top-0 z-10 border-b-2 border-ink bg-white">

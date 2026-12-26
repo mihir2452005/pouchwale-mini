@@ -14,6 +14,7 @@ import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { usePincodeCity } from "@/components/ui/usePincodeCity";
 import CityChoices from "@/components/ui/CityChoices";
 import { useContent, useFill } from "@/content/SiteProvider";
+import { useHold, useKeep } from "@/store/keep";
 
 export type LeadField = {
   name: string;
@@ -104,6 +105,22 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
     setSaved([]);
   };
 
+  // an automatic update of the page keeps what was entered (or the thank-you), and waits while the form is being sent or paid
+  useHold(pending);
+  useKeep(`form-${kind}`, () => {
+    const data = form.current ? new FormData(form.current) : null;
+    const plain = fields.filter(f => !f.role && !f.otp).map(f => [f.name, String(data?.get(f.name) ?? "")] as const);
+    return { who, pincode, city, plain, sent: state.status === "ok" ? state : null };
+  }, k => {
+    pin.keepCity();
+    setWho(k.who); setPincode(k.pincode); setCity(k.city);
+    for (const [name, value] of k.plain) {
+      const el = form.current?.elements.namedItem(name);
+      if (value && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) el.value = value;
+    }
+    if (k.sent) setState(k.sent);
+  });
+
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
   useEffect(() => {
@@ -180,7 +197,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
   }
 
   return (
-    <form ref={form} onSubmit={onSubmit} noValidate className={`grid ${compact ? "grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4" : "gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5"}`}>
+    <form ref={form} data-kept onSubmit={onSubmit} noValidate className={`grid ${compact ? "grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4" : "gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5"}`}>
       {fields.map(f => {
         const fid = `${id}-${f.name}`;
         const err = errors[f.name]?.[0] ?? (f.otp ? errors.phoneVerified?.[0] : undefined);

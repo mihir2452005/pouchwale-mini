@@ -63,7 +63,7 @@ export function PublishAll({ count }: { count: number }) {
   return (
     <>
       <button type="button" className="btn btn-pink btn-pop" disabled={pending}
-        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? Visitors see them from their next page load.`)) run(() => publishContent(), ""); }}>
+        onClick={() => { if (confirm(`Publish the changes in ${count} ${count === 1 ? "section" : "sections"}? Visitors see them within half a minute, also on pages they already have open.`)) run(() => publishContent(), ""); }}>
         <Upload size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Publishing… (the live website may take a minute to wake up)" : `Publish all (${count})`}
       </button>
       <Notice />

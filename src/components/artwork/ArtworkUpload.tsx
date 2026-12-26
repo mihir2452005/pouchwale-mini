@@ -7,6 +7,7 @@ import { cutArtwork, readArtwork, type Artwork, type CutOptions } from "@/lib/ar
 import { ARTWORK_ACCEPT, ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
 import { PRODUCTS, type Config } from "@/lib/catalog";
 import { useContent, useFill, useRules } from "@/content/SiteProvider";
+import { useHold } from "@/store/keep";
 import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
 import type { ArtworkDesign, ArtworkState } from "@/server/artwork";
 
@@ -295,6 +296,7 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
   };
 
   const sending = percent !== null;
+  useHold(sending || picked.length > 0); // files picked can't be carried over a reload
   useEffect(() => { onBusy?.(sending); }, [sending, onBusy]);
   useEffect(() => () => onBusy?.(false), [onBusy]);
   const sides: [Side, string][] = [["front", t.front], ["back", t.back]];

@@ -4,7 +4,7 @@ import { getDb } from "./db";
 
 /**
  * Dashboard figures for a date range (India time). Cancelled orders never count towards sales.
- * Funnel: unique visitors who reached each step at least once (counted on the server, see src/proxy.ts and src/app/actions.ts).
+ * Funnel: unique visitors who reached each step at least once (counted on the server, see src/server/visits.ts and src/app/actions.ts).
  */
 export type Range = { from: Date; to: Date; days: number };
 
@@ -22,14 +22,14 @@ export async function getSummary(range: Range) {
   const { from, to } = range;
   const prevFrom = new Date(from.getTime() - (to.getTime() - from.getTime()));
 
-  const [kpi, prev, daily, byStatus, byConfig, funnel, topPincodes, newCustomers, leads, devices, pages] = await Promise.all([
+  const [kpi, prev, daily, byStatus, byConfig, funnel, topPincodes, newCustomers, leads, devices, pages, counting] = await Promise.all([
     db.execute(sql`
       select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue, coalesce(sum(pieces),0)::bigint as pieces,
              count(distinct customer_id)::int as buyers
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}`),
     db.execute(sql`
       select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue,
-             (select count(distinct visitor_id) from events where type = 'page_view' and created_at between ${prevFrom} and ${from})::int as visitors,
+             (select count(distinct visitor_id) from events where from_shop and type = 'page_view' and created_at between ${prevFrom} and ${from})::int as visitors,
              (select count(*) from customers where created_at between ${prevFrom} and ${from})::int as customers,
              (select count(*) from leads where created_at between ${prevFrom} and ${from})::int as leads
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${prevFrom} and ${from}`),
@@ -43,7 +43,7 @@ export async function getSummary(range: Range) {
       left join (select date_trunc('day', placed_at at time zone 'Asia/Kolkata') as day, count(*) as orders, sum(total) as revenue
                  from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to} group by 1) o on o.day = d.day
       left join (select date_trunc('day', created_at at time zone 'Asia/Kolkata') as day, count(distinct visitor_id) as visitors
-                 from events where type = 'page_view' and created_at between ${from} and ${to} group by 1) v on v.day = d.day
+                 from events where from_shop and type = 'page_view' and created_at between ${from} and ${to} group by 1) v on v.day = d.day
       order by d.day`),
     db.execute(sql`select status, count(*)::int as n, count(*) filter (where payment_status in ('pending', 'failed'))::int as unpaid from orders where placed_at between ${from} and ${to} group by status order by n desc`),
     db.execute(sql`
@@ -55,7 +55,7 @@ export async function getSummary(range: Range) {
       group by 1,2,3 order by revenue desc limit 12`),
     db.execute(sql`
       select type, count(distinct visitor_id)::int as visitors
-      from events where created_at between ${from} and ${to} group by type`),
+      from events where from_shop and created_at between ${from} and ${to} group by type`),
     db.execute(sql`
       select pincode, count(*)::int as orders, sum(total)::bigint as revenue
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}
@@ -67,10 +67,11 @@ export async function getSummary(range: Range) {
       from leads where created_at between ${from} and ${to} group by rollup(topic)`),
     db.execute(sql`
       select coalesce(device, 'unknown') as device, count(distinct visitor_id)::int as visitors
-      from events where type = 'page_view' and created_at between ${from} and ${to} group by 1 order by 2 desc`),
+      from events where from_shop and type = 'page_view' and created_at between ${from} and ${to} group by 1 order by 2 desc`),
     db.execute(sql`
       select path, count(*)::int as views, count(distinct visitor_id)::int as visitors
-      from events where type = 'page_view' and created_at between ${from} and ${to} group by path order by views desc limit 8`),
+      from events where from_shop and type = 'page_view' and created_at between ${from} and ${to} group by path order by views desc limit 8`),
+    db.execute(sql`select min(created_at) as since from events where from_shop`),
   ]);
 
   const k = kpi.rows[0] as Record<string, unknown>;
@@ -79,6 +80,9 @@ export async function getSummary(range: Range) {
   const leadRows = leads.rows as { total: number; open: number; topic: string | null }[];
   const leadTotal = leadRows.find(r => r.topic === null || r.topic === undefined);
   const orders = num(k.orders), revenue = num(k.revenue), visitors = num(f.page_view);
+
+  const firstVisit = (counting.rows[0] as Record<string, unknown>).since;
+  const since = firstVisit ? new Date(String(firstVisit)) : null;
 
   return {
     range: { from: range.from.toISOString(), to: range.to.toISOString(), days: range.days },
@@ -89,11 +93,14 @@ export async function getSummary(range: Range) {
       conversion: visitors ? orders / visitors : null,
       newCustomers: num((newCustomers.rows[0] as Record<string, unknown>).n),
       enquiries: num(leadTotal?.total), openEnquiries: num(leadTotal?.open),
-      previous: { orders: num(p.orders), revenue: num(p.revenue), visitors: num(p.visitors), newCustomers: num(p.customers), enquiries: num(p.leads) },
+      previous: { orders: num(p.orders), revenue: num(p.revenue), // only a period counted from start to end can be compared
+        visitors: since && since <= prevFrom ? num(p.visitors) : 0, newCustomers: num(p.customers), enquiries: num(p.leads) },
     },
     daily: daily.rows.map(r => ({ day: String(r.day), orders: num(r.orders), revenue: num(r.revenue), visitors: num(r.visitors) })),
     byStatus: byStatus.rows.map(r => ({ status: String(r.status), orders: num(r.n), unpaid: num(r.unpaid) })),
     topConfigs: byConfig.rows.map(r => ({ product: String(r.product), finish: String(r.finish), size: String(r.size), lines: num(r.lines), pieces: num(r.pieces), revenue: num(r.revenue) })),
+    /** when the shop's visitors began to be counted; null before the first one */
+    countingSince: since ? since.toISOString() : null,
     funnel: [
       { step: "Visited the site", visitors: num(f.page_view) },
       { step: "Changed the design", visitors: num(f.configure) },

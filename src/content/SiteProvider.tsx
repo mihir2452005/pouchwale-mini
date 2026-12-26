@@ -14,11 +14,12 @@ export { fillTokens, namesFrom } from "./text";
 const ContentContext = createContext<Content | null>(null);
 const DimsContext = createContext<SizeDims>(DEFAULT_DIMS);
 const RulesContext = createContext<ShopRules>(DEFAULT_RULES);
+const VersionContext = createContext("");
 // Built-in wording, used if a component renders outside the provider (the admin panel's logo, for one).
 const FALLBACK = defaultContent();
 
-export function SiteProvider({ content, dims = DEFAULT_DIMS, rules = DEFAULT_RULES, children }: { content: Content; dims?: SizeDims; rules?: ShopRules; children: ReactNode }) {
-  return <ContentContext value={content}><DimsContext value={dims}><RulesContext value={rules}>{children}</RulesContext></DimsContext></ContentContext>;
+export function SiteProvider({ content, dims = DEFAULT_DIMS, rules = DEFAULT_RULES, version = "", children }: { content: Content; dims?: SizeDims; rules?: ShopRules; version?: string; children: ReactNode }) {
+  return <ContentContext value={content}><DimsContext value={dims}><RulesContext value={rules}><VersionContext value={version}>{children}</VersionContext></RulesContext></DimsContext></ContentContext>;
 }
 
 /** Pouch sizes in mm as set in Admin → Prices: `useDims()("m")` → { w, h, g }. */
@@ -29,6 +30,9 @@ export function useDims(): (size: SizeId) => Dims {
 
 /** Quantities on offer, the ± pieces allowance and the dispatch time, as set in Admin → Prices & sizes. */
 export const useRules = () => use(RulesContext);
+
+/** Fingerprint of the words, prices and sizes on this page: changes when it updates itself, so prices are asked for again. */
+export const useSiteVersion = () => use(VersionContext);
 
 export const useContent = () => use(ContentContext) ?? FALLBACK;
 

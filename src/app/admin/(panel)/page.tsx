@@ -200,6 +200,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="mt-10">
         <Card>
           <h3 className="pw-h4">Visitors per day</h3>
+          <p className="meta mt-1">People who opened the live shop. One person counts once a day; search engines and your team on v1 are not counted.
+            {s.countingSince && s.countingSince > s.range.from ? ` Counted since ${new Date(s.countingSince).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}.` : ""}</p>
           <div className="mt-4"><ColumnChart title="Visitors per day" color="var(--pw-blue)" format={v => n(Math.round(v))}
             data={s.daily.map(d => ({ label: dayLabel(d.day), value: d.visitors, tip: `${dayLabel(d.day)}: ${n(d.visitors)} visitors` }))} /></div>
         </Card>
@@ -231,7 +233,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <>
               <BarList color="var(--pw-blue)" format={n} rows={s.devices.map(d => ({ label: d.device, value: d.visitors }))} />
               <ul className="mt-5 grid gap-1 border-t-2 border-ink pt-4 text-[14px] font-semibold">
-                {s.topPages.map(p => <li key={p.path} className="flex justify-between gap-3"><span className="truncate">{p.path}</span><span className="tabular-nums">{n(p.views)} views</span></li>)}
+                {s.topPages.map(p => <li key={p.path} className="flex justify-between gap-3"><span className="truncate">{p.path === "/" ? "Shop" : p.path === "/account" ? "Your orders" : p.path}</span><span className="tabular-nums">{n(p.views)} views</span></li>)}
               </ul>
             </>
           ) : <p className="meta">No visits recorded yet.</p>}

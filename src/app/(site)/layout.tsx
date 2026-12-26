@@ -7,9 +7,11 @@ import CartDrawer from "@/components/cart/CartDrawer";
 import LegalDrawer from "@/components/legal/LegalDrawer";
 import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
+import SiteUpdates from "@/components/layout/SiteUpdates";
+import CountVisit from "@/components/layout/CountVisit";
 import PouchStage from "@/components/three/PouchStage";
 import { SiteProvider } from "@/content/SiteProvider";
-import { getContent, getPricing, rulesOf } from "@/server/site";
+import { getContent, getPricing, rulesOf, siteVersion } from "@/server/site";
 import { fillTokens } from "@/content/text";
 import PreviewBanner from "@/components/preview/PreviewBanner";
 import VisualEditGate from "@/components/visual/VisualEditGate";
@@ -44,7 +46,7 @@ const headScript = `try{if(!matchMedia('(prefers-reduced-motion: reduce)').match
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the shop's text and logo, as edited in Admin → Website content (cached; refreshed when an admin saves)
-  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
+  const [content, pricing, version] = await Promise.all([getContent(), getPricing(), siteVersion()]);
   // colours and moved parts from Admin → Visual editor (empty until something is changed)
   const style = siteCss(content.theme, content.layout.elements);
   return (
@@ -55,7 +57,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <style id="pw-site-style" dangerouslySetInnerHTML={{ __html: style }} />
       </head>
       <body className="min-h-screen">
-        <SiteProvider content={content} dims={pricing.dims} rules={rulesOf(pricing)}>
+        <SiteProvider content={content} dims={pricing.dims} rules={rulesOf(pricing)} version={version ?? ""}>
         <SmoothScroll />
         <Header />
         <main className="pt-[78px]">
@@ -65,6 +67,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <CartDrawer />
         <Suspense fallback={null}><LegalDrawer /></Suspense>
         <PouchStage />
+        <SiteUpdates />
+        <CountVisit />
         <VisualEditGate />
         </SiteProvider>
         <Suspense fallback={null}><PreviewBanner /></Suspense>

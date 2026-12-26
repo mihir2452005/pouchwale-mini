@@ -28,7 +28,11 @@ function csp(prod: boolean) {
   ].join("; ");
 }
 
+/** A name for this build, the same in the pages and on the server, so an open page can tell that a newer version is up. */
+process.env.PW_BUILD ??= `${process.env.RENDER_GIT_COMMIT?.slice(0, 7) || "local"}-${Date.now().toString(36)}`;
+
 const nextConfig: NextConfig = {
+  env: { PW_BUILD: process.env.PW_BUILD },
   /* config options here */
   cacheComponents: true,
   // one "page not found" for every unknown address (the shop and the admin have separate root layouts)

@@ -11,6 +11,7 @@ export function setCartOpen(open: boolean) {
   cartOpen = open;
   listeners.forEach(l => l());
 }
+export const isCartOpen = () => cartOpen;
 export const openCart = () => setCartOpen(true);
 export const closeCart = () => setCartOpen(false);
 

@@ -52,6 +52,16 @@ export function heightFirst<T>(v: T): T {
   return v;
 }
 
+/** The shop counts its own visits (a random number in a cookie): a cookie policy saved in Admin before that says so too. */
+export function visitsCounted<T>(v: T): T {
+  if (typeof v === "string") return v.replace("We only keep what makes the shop work.", "We only keep what makes the shop work, and a random number to count visits.")
+    .replace("No advertising cookies, no third-party tracking and no analytics today.", "No advertising cookies and no third-party tracking. We count visits ourselves, with one cookie that holds a random number for up to a year. It never holds your name, mobile number or address.")
+    .replace("If we add analytics or login sessions, we will list them", "If we add anything else, we will list it") as T;
+  if (Array.isArray(v)) return v.map(visitsCounted) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, visitsCounted(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
@@ -67,7 +77,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = heightFirst(inPouches(shortDashes(v)));
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = visitsCounted(heightFirst(inPouches(shortDashes(v))));
     }
   }
   return out as unknown as Content;

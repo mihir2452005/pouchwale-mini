@@ -378,7 +378,7 @@ export const leads = pgTable("leads", {
 export const FUNNEL_EVENTS = ["page_view", "configure", "add_to_cart", "checkout_view", "order_placed", "sample_kit"] as const;
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 
-/** Anonymous: a random visitor id kept for the browser session, never a name, number or IP. */
+/** Anonymous: a random visitor id kept in the browser for a year, never a name, number or IP. */
 export const events = pgTable("events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   type: text("type").$type<FunnelEvent>().notNull(),
@@ -386,6 +386,8 @@ export const events = pgTable("events", {
   path: text("path").notNull(),
   referrer: text("referrer"),
   device: text("device"),
+  /** counted on the shop customers use. false: from before 26 Dec 2026, when only the team's own visits to v1 were counted */
+  fromShop: boolean("from_shop").notNull().default(false),
   createdAt: created(),
 }, t => [index("events_created_idx").on(t.createdAt), index("events_type_created_idx").on(t.type, t.createdAt),
   // "counted once every 30 minutes" looks up one visitor's recent steps

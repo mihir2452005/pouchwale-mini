@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { requestOtp, verifyOtp } from "@/app/otp-actions";
 import { useContent } from "@/content/SiteProvider";
+import { useHold, useKeep } from "@/store/keep";
 
 const RESEND_AFTER = 30; // seconds
 
@@ -25,6 +26,12 @@ export function usePhoneOtp(purpose: "sign_in" | "checkout" | "form") {
     const t = setTimeout(() => setWait(w => w - 1), 1000);
     return () => clearTimeout(t);
   }, [wait]);
+
+  // an automatic update keeps the number and its OTP check, and waits for an answer that is on its way
+  useHold(pending);
+  useKeep(`otp-${purpose}`, () => ({ mobile, code, ticket, proof, wait }), k => {
+    setMobileRaw(k.mobile); setCode(k.code); setTicket(k.ticket); setProof(k.proof); setWait(k.wait);
+  });
 
   const mobileOk = /^[6-9]\d{9}$/.test(mobile);
   // bumped whenever the number changes: a reply for the old number must not attach its ticket or proof to the new one

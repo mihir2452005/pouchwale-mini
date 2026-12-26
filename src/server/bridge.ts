@@ -37,7 +37,9 @@ const MAX_SKEW_MS = 60_000;
 export const BRIDGE_HEADERS = { kid: "x-bridge-kid", ts: "x-bridge-ts", nonce: "x-bridge-nonce" } as const;
 
 /** The visitor the live website is acting for. */
-export type Visitor = { ip: string; userAgent: string | null; customer: string | null };
+export type Visitor = { ip: string; userAgent: string | null; customer: string | null;
+  /** their random number for the visit counts (the pwm_vid cookie) */
+  visitorId?: string | null };
 
 export type BridgeContext = Visitor & {
   /** set when the action signed the customer in (a new token) or out ("") */
@@ -183,6 +185,7 @@ const VisitorSchema = z.object({
   ip: z.string().min(1).max(100),
   userAgent: z.string().max(300).nullable(),
   customer: z.string().max(2000).nullable(),
+  visitorId: z.string().regex(/^[\w-]{8,64}$/).nullish().catch(null),
 });
 
 const g = globalThis as unknown as { __pwmBridgeNonces?: Map<string, number> };

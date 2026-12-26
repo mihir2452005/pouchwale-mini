@@ -30,6 +30,7 @@ async function visitor(): Promise<Visitor> {
     ip: clientIpFrom(h),
     userAgent: h.get("user-agent")?.slice(0, 300) || null,
     customer: jar.get(CUSTOMER_COOKIE)?.value?.slice(0, 2000) || null,
+    visitorId: jar.get("pwm_vid")?.value?.slice(0, 64) || null,
   };
 }
 

@@ -622,6 +622,7 @@ export const CONTENT = {
     label: "Error messages",
     description: "What the shop says when something entered is wrong or can't go through (checkout, sample kit, OTP).",
     fields: {
+      siteUpdated: text("The page just updated itself", "The shop was just updated. Everything you entered is still here.", "Shown for a few seconds after new words, prices or a new version went live. Leave empty to show nothing."),
       checkDetails: text("Something entered is not right", "Check your details"),
       badMobile: text("Mobile number not valid", "Enter a 10-digit Indian mobile number."),
       needName: text("Name missing", "Tell us your name"),
@@ -733,12 +734,12 @@ export const CONTENT = {
       cookiesLabel: text("Cookies: footer name", "Cookie policy"),
       cookiesTab: text("Cookies: short tab name", "Cookies"),
       cookiesTitle: text("Cookies: title", "Cookie policy"),
-      cookiesIntro: textarea("Cookies: intro", "Short version: no advertising or tracking cookies. We only keep what makes the shop work."),
+      cookiesIntro: textarea("Cookies: intro", "Short version: no advertising or tracking cookies. We only keep what makes the shop work, and a random number to count visits."),
       cookies: items("Cookies: sections", "Section", { title: text("Title", ""), body: textarea("Text", "") }, [
         { title: "What we store in your browser", body: "- Your cart, so it is still there when you come back.\n- Your recent orders on this device, for quick tracking.\n- A note that you have watched the intro film, so it does not play again." },
         { title: "Where it lives", body: "These are kept in your browser’s local storage on your device. They are not sent to us with every page, and clearing your browser data removes them." },
-        { title: "What we don’t use", body: "No advertising cookies, no third-party tracking and no analytics today." },
-        { title: "If this changes", body: "If we add analytics or login sessions, we will list them here first and ask for your consent where the law requires it." },
+        { title: "What we don’t use", body: "No advertising cookies and no third-party tracking. We count visits ourselves, with one cookie that holds a random number for up to a year. It never holds your name, mobile number or address." },
+        { title: "If this changes", body: "If we add anything else, we will list it here first and ask for your consent where the law requires it." },
       ]),
       termsLabel: text("Terms: footer name", "Terms & conditions"),
       termsTab: text("Terms: short tab name", "Terms"),

@@ -13,7 +13,7 @@ import QuantityNote from "@/components/pricing/QuantityNote";
 import MiniPouch from "@/components/cart/MiniPouch";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { inr, piecesOf, variantsOf } from "@/lib/catalog";
-import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider";
+import { useContent, useFill, useNames, useRules, useSiteVersion } from "@/content/SiteProvider";
 
 type CartQuote = Awaited<ReturnType<typeof quoteCart>>;
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -37,7 +37,9 @@ export default function CartDrawer() {
   const panel = useRef<HTMLDivElement>(null);
 
   // a quote only counts for the exact set of items it was asked for
-  const sig = items.map(i => `${i.key}:${i.variants ?? 1}`).join(",");
+  // (and the prices it was asked under)
+  const version = useSiteVersion();
+  const sig = `${version}|${items.map(i => `${i.key}:${i.variants ?? 1}`).join(",")}`;
   const quote = fetched?.for === sig ? fetched.quote : null;
   const count = ready ? items.length : 0;
 

@@ -3,6 +3,8 @@ import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
+import { bridgeContext } from "./bridge";
+import { countsVisitorsHere, countVisit } from "./visits";
 import { log } from "./errors";
 import { tryAssignItemCodes } from "./item-codes";
 import { priceFor, withoutShipping } from "@/lib/pricing";
@@ -132,35 +134,23 @@ export async function createLead(input: LeadInput) {
 
 /* ---------- Anonymous analytics ---------- */
 
-/** The anonymous visitor cookie set by src/proxy.ts: a random id, never a name, number or IP. */
+/** The anonymous visitor cookie set by src/app/api/v1/visit: a random id, never a name, number or IP. */
 export const VISITOR_COOKIE = "pwm_vid";
 export const isVisitorId = (v: string | undefined): v is string => !!v && /^[\w-]{8,64}$/.test(v);
 export const deviceOf = (ua: string) => (/iPad|Tablet/i.test(ua) ? "tablet" : /Mobi|Android|iPhone/i.test(ua) ? "mobile" : "desktop");
 
 /**
- * Records one funnel step. With `once`, a visitor is counted for that step at most once every 30 minutes,
- * so repeated price checks in the designer don't flood the table.
+ * From a Server Function: counts a funnel step for the visitor making this request. Never throws. On the live website the
+ * step goes to v1; an action that already runs on v1 for the live website carries the visitor's number with it.
  */
-export async function recordEvent(e: { type: FunnelEvent; visitorId: string; path: string; referrer?: string | null; device?: string | null }, once = false) {
-  const db = getDb();
-  if (!once) {
-    await db.insert(schema.events).values({ ...e, referrer: e.referrer ?? null, device: e.device ?? null });
-    return;
-  }
-  await db.execute(sql`
-    insert into events (type, visitor_id, path, referrer, device)
-    select ${e.type}, ${e.visitorId}, ${e.path}, ${e.referrer ?? null}, ${e.device ?? null}
-    where not exists (select 1 from events where visitor_id = ${e.visitorId} and type = ${e.type} and created_at > now() - interval '30 minutes')`);
-}
-
-/** From a Server Function: counts a funnel step for the visitor making this request. Never throws. */
-export async function trackStep(type: FunnelEvent, once = true) {
-  if (!hasDatabase()) return;
+export async function trackStep(type: FunnelEvent) {
   try {
-    const visitorId = (await cookies()).get(VISITOR_COOKIE)?.value;
+    const call = bridgeContext();
+    if (!call && !countsVisitorsHere()) return;
+    const visitorId = call ? call.visitorId ?? undefined : (await cookies()).get(VISITOR_COOKIE)?.value;
     if (!isVisitorId(visitorId)) return;
-    const device = deviceOf((await headers()).get("user-agent") ?? "");
-    await recordEvent({ type, visitorId, path: "/", device }, once);
+    const ua = call ? call.userAgent : (await headers()).get("user-agent");
+    await countVisit({ type, visitorId, path: "/", referrer: null, device: deviceOf(ua ?? ""), at: Date.now() });
   } catch (err) {
     log("warn", "trackStep failed", { type, err: String(err) });
   }

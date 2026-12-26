@@ -126,7 +126,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     });
     // nobody is told about a kit until its shipping is paid
     if (pay) return await startKitPayment(pay, lead.id, lead.ref, fee, null);
-    if (kind === "sampleKit") after(() => trackStep("sample_kit", false));
+    if (kind === "sampleKit") after(() => trackStep("sample_kit"));
     const link = await adminLink("/admin/enquiries");
     after(() => (kind === "sampleKit" ? announceKit(lead, link) : tellTeam(kind, leadMail(lead, link))));
     return { status: "ok", ref: lead.ref };
@@ -175,7 +175,7 @@ async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
     const paid = await markKitPaid(kit.razorpayOrderId, v.razorpay_payment_id);
     if (paid) {
       const link = await adminLink("/admin/enquiries");
-      after(() => trackStep("sample_kit", false));
+      after(() => trackStep("sample_kit"));
       after(() => announceKit(paid, link));
     }
     return { ok: true, paid: kit.amount };
