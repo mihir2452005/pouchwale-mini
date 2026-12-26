@@ -12,9 +12,9 @@ import { trackOrder } from "@/app/actions";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 export type Tracking = NonNullable<Awaited<ReturnType<typeof trackOrder>>>;
-/** Order status (Admin → Orders) → which of the five tracker stages is reached. "Quality checked" has no status of its own. */
+/** Order status (Admin → Orders) → which of the five tracker stages is reached. */
 const STAGE_OF: Record<string, number> = {
-  placed: 0, artwork_pending: 0, artwork_approved: 1, in_production: 2, dispatched: 4, delivered: 4,
+  placed: 0, artwork_pending: 0, artwork_approved: 1, in_production: 2, quality_check: 3, dispatched: 4, delivered: 4,
 };
 
 /** Working days (Mon–Sat) that have fully passed since a date, capped at the promise. */
@@ -72,7 +72,8 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   // the date promised at approval; orders approved before it was saved count from the approval day
   const dueBy = live?.dispatchDueAt ? new Date(live.dispatchDueAt) : approved && endOfDayIndia(addWorkingDays(approved, DISPATCH_WORKING_DAYS));
   const guaranteed = live?.guaranteed ?? null;
-  const shipped = !!live?.awb || live?.status === "dispatched" || live?.status === "delivered";
+  // the AWB number can be entered a day early, so only the status says the order has left
+  const shipped = live?.status === "dispatched" || live?.status === "delivered";
   // before approval: the last day to approve for the guaranteed dispatch time
   const deadline = approvalDeadline(placedAt, approvalDays);
   const counting = !!dueBy && !cancelled && !shipped;

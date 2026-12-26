@@ -31,11 +31,11 @@ export function Empty({ title, body }: { title: string; body?: string }) {
 }
 
 const TONES: Record<string, string> = {
-  placed: "bg-yellow", artwork_pending: "bg-orange-tint", artwork_approved: "bg-blue-tint", in_production: "bg-blue-tint",
+  placed: "bg-yellow", artwork_pending: "bg-orange-tint", artwork_approved: "bg-blue-tint", in_production: "bg-blue-tint", quality_check: "bg-blue-tint",
   dispatched: "bg-pink-tint", delivered: "bg-ink text-white", cancelled: "bg-white line-through",
   new: "bg-pink text-white", contacted: "bg-yellow", closed: "bg-white", paid: "bg-blue-tint",
 };
-const LABELS: Record<string, string> = { artwork_pending: "artwork to check", unpaid: "not paid" };
+const LABELS: Record<string, string> = { artwork_pending: "artwork to check", quality_check: "quality checked", unpaid: "not paid" };
 export const statusLabel = (s: string) => LABELS[s] ?? s.replace(/_/g, " ");
 export function Status({ value }: { value: string }) {
   return <span className={`inline-block shrink-0 self-start whitespace-nowrap rounded-full border-2 border-ink px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em] ${TONES[value] ?? "bg-white"}`}>{statusLabel(value)}</span>;

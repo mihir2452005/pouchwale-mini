@@ -232,9 +232,14 @@ and the log says why the main sender failed (`email sent with the backup, the ma
   for `refund.failed` and `payment.dispute.created`; and when Razorpay can't be reached or refuses the keys (also checked every 5 minutes, two
   misses in a row, with an email when it is back). One email per payment, one an hour for shop-wide problems, at most 40 an hour from visitors.
   Add the events refund.failed and payment.dispute.created to the webhook in Razorpay. Nobody gets them until someone is ticked.
+- **Automatic steps** (`src/lib/pipeline.ts`, `src/server/pipeline.ts`): approving the artwork saves when the order moves to In production and
+  Quality checked (10 am, working days set in Prices & sizes) and to Dispatched (6 pm on the last working day). A timer on v1 calls
+  `POST /api/v1/pipeline` on its own address every 5 minutes; after a sleep or a restart it catches up. Hold on the order page stops them. Each
+  working morning the people ticked for "Dispatch reminder" get one email about orders that are due, on hold, late or without an AWB number.
+  On Render's free plan v1 sleeps without visitors, so steps and the morning email then wait until it is woken.
 - **Customer emails** (Admin → Customer emails): which emails a customer gets as the order moves along, with the wording and a preview of
   each (`src/lib/customer-emails.ts` draws them, `src/server/customer-mail.ts` sends them). On to start with: artwork needs changes,
-  artwork approved, dispatched, cancelled, extra payment and delivery address changed. Only orders with an email address get them, and never an unpaid order whose
+  artwork approved, in production, dispatched, cancelled, extra payment and delivery address changed. Only orders with an email address get them, and never an unpaid order whose
   mobile was not checked by OTP. Each one is listed on its order, where any of them but the address one can also be sent by hand.
 - **Order confirmation PDF:** once an order is paid, the customer's confirmation email carries a PDF of it (`src/server/order-pdf.ts`) and
   an animated header. Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or

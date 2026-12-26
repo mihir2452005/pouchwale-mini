@@ -1,5 +1,5 @@
 /** Until when a customer can change an order's delivery address in Your orders: until it is dispatched. Shared by the page and the server. */
-export const ADDRESS_OPEN = ["placed", "artwork_pending", "artwork_approved", "in_production"] as const;
+export const ADDRESS_OPEN = ["placed", "artwork_pending", "artwork_approved", "in_production", "quality_check"] as const;
 export const addressOpen = (status: string) => (ADDRESS_OPEN as readonly string[]).includes(status);
 
 /** How the order's history says the customer did it (the admin's order page looks for it). */

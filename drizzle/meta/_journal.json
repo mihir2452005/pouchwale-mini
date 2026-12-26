@@ -162,6 +162,13 @@
       "when": 1799020000000,
       "tag": "0022_shop_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1799030000000,
+      "tag": "0023_automatic_steps",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,9 @@ import { getOrder } from "@/server/queries";
 import { AppError } from "@/server/errors";
 import { ORDER_STATUSES } from "@/server/db/schema";
 import { inr } from "@/lib/catalog";
-import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
+import { Card, PageHeader, Status, fmtDateTime, statusLabel } from "@/components/admin/ui";
+import { AutoSteps } from "@/components/admin/AutoSteps";
+import { AUTO_STEPS, rankOf } from "@/lib/pipeline";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
 import { ArtworkCard } from "@/components/admin/ArtworkCard";
@@ -124,6 +126,13 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <CustomerMessages orderId={o.id} messages={messages} canSend={can(admin, "orders.update")} enabled={wa.enabled}
               optedIn={o.whatsappUpdates} email={o.email} emailOn={mail.enabled && mail.ready} moments={UPDATE_EVENT_KEYS.map(k => ({ key: k, label: wa.events[k].label }))} />
           </Card>
+          {o.autoDispatchAt && rankOf(o.status) >= 1 && (
+            <Card>
+              <h2 className="pw-h4 mb-4">Automatic steps</h2>
+              <AutoSteps id={o.id} canEdit={can(admin, "orders.update")} held={o.autoHeldAt && rankOf(o.status) <= 3 ? fmtDateTime(o.autoHeldAt) : null}
+                steps={AUTO_STEPS.map(s => ({ label: statusLabel(s.status).replace(/^./, c => c.toUpperCase()), when: fmtDateTime(o[s.at]!), done: rankOf(o.status) >= rankOf(s.status) }))} />
+            </Card>
+          )}
           <Card>
             <h2 className="pw-h4 mb-4">Update</h2>
             <OrderEditor id={o.id} statuses={ORDER_STATUSES} canEdit={can(admin, "orders.update")} revision={`${o.status}|${o.updatedAt.toISOString()}`}

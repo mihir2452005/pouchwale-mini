@@ -73,11 +73,13 @@ export const MAX_VARIANTS = 100;
  * dispatch time to be guaranteed.
  */
 export type ShopRules = { quantities: number[]; tolerance: number; dispatchDays: number; artworkMaxMb: number; variantPcs: number; approvalDays: number;
+  /** the working days after the approval on which an order moves to In production and to Quality checked by itself */
+  productionDay: number; qualityDay: number;
   /** what the free sample kit costs to send, in paise, GST included; 0 = nothing to pay */
   kitShippingPaise: number };
 export const DEFAULT_RULES: ShopRules = {
   quantities: [...QUANTITIES], tolerance: QTY_TOLERANCE, dispatchDays: DISPATCH_WORKING_DAYS, artworkMaxMb: ARTWORK_MAX_MB,
-  variantPcs: VARIANT_PCS, approvalDays: APPROVAL_DAYS, kitShippingPaise: 199_00,
+  variantPcs: VARIANT_PCS, approvalDays: APPROVAL_DAYS, productionDay: 1, qualityDay: 7, kitShippingPaise: 199_00,
 };
 
 /** The designs of an order line: 1 when not given. */

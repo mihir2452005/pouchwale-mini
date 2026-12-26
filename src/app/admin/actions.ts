@@ -21,6 +21,7 @@ import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVER
 import { ALL_SCOPES, ARTWORK_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
+import { planAfterHold, planFrom, rankOf, stepsLeft } from "@/lib/pipeline";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
 import { TEXT_KEY, setTextAt } from "@/content/textKeys";
@@ -714,11 +715,11 @@ export async function approveArtwork(orderId: string, data: unknown): Promise<Re
         if (designsOf(o.items).some(d => !sent.has(d.slot))) throw badRequest("Not every variant has artwork yet.");
       } else if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
       if (Math.max(0, ...files.map(f => f.submission ?? 0)) !== seen) throw badRequest("The customer has just sent a new file. Reload the page and check it first.");
-      const { dueAt, guaranteed } = dispatchPromise(o.placedAt, new Date(), rules);
+      const now = new Date(), { dueAt, guaranteed } = dispatchPromise(o.placedAt, now, rules);
       const promise = `Dispatch by ${fmtDate(dueAt)} (${rules.dispatchDays} working days, ${guaranteed ? "guaranteed" : `not guaranteed: approved more than ${rules.approvalDays} days after the order`})`;
-      await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
+      await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, ...planFrom(now, rules), autoHeldAt: null, updatedAt: now }).where(eq(schema.orders.id, o.id));
       await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${asSent ? "Artwork approved as first sent, without the changes asked for" : "Artwork approved"}. ${promise}.`, actorId: admin.id });
-      message = `Artwork approved. ${promise}. The customer now sees the countdown.`;
+      message = `Artwork approved. ${promise}. The customer now sees the countdown, and the order moves on by itself.`;
       return { id: o.id, code: o.code, before: o.status, dueAt, guaranteed };
     }).then(async r => {
       await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", asSent, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
@@ -760,24 +761,50 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
     await db.transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
-      if (before.status !== v.expectedStatus) throw badRequest("This order changed. Reload the page.");
-      // the status changes only when it was picked in the form
+      // the status changes only when it was picked in the form; a courier or AWB number typed while the order moved on by
+      // itself is still saved
+      if (v.status !== v.expectedStatus && before.status !== v.expectedStatus) throw badRequest("This order changed. Reload the page.");
       const status = v.status !== v.expectedStatus ? v.status : before.status;
       if (status !== before.status && status === "cancelled") throw badRequest("Use Cancel order below to cancel: it also withdraws unpaid payment requests.");
       if (status !== before.status && status === "artwork_approved") throw badRequest("Use Approve artwork in the Artwork section: it also saves the dispatch date.");
-      await tx.update(schema.orders).set({ status, courier: v.courier || null, awb: v.awb || null, internalNotes: v.internalNotes, updatedAt: new Date() })
+      // moved back or reopened by hand: the automatic steps wait, or they would undo it a few minutes later
+      const back = status !== before.status && rankOf(status) >= 1 && rankOf(status) <= 3 && (rankOf(before.status) === 0 || rankOf(status) < rankOf(before.status));
+      const hold = back && !before.autoHeldAt && !!before.autoDispatchAt;
+      await tx.update(schema.orders).set({ status, courier: v.courier || null, awb: v.awb || null, internalNotes: v.internalNotes, updatedAt: new Date(), ...(hold && { autoHeldAt: new Date() }) })
         .where(eq(schema.orders.id, id));
       if (before.status !== status || v.note) {
         await tx.insert(schema.orderEvents).values({ orderId: id, status, note: v.note ?? "", actorId: admin.id });
       }
+      if (hold) await tx.insert(schema.orderEvents).values({ orderId: id, status, note: "Automatic steps on hold: the order was moved by hand", actorId: admin.id });
       await audit(admin, "order.update", before.code,
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
         { status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
       // a new status that has a customer update (Admin → Customer updates) sends it once the change is saved
-      const event = before.status !== status ? STATUS_EVENT[status] : undefined;
+      // and the AWB number of an order that left without one goes out as soon as it is entered
+      const event = before.status !== status || (status === "dispatched" && !before.awb && v.awb) ? STATUS_EVENT[status] : undefined;
       if (isCustomerEmail(event)) after(() => tellCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
     });
     return {};
+  });
+}
+
+/** Hold stops the automatic steps of one order. Continue moves the steps still to come later by the time it stood still. */
+export async function holdOrder(id: string, hold: unknown): Promise<Result<{ message: string }>> {
+  return act("orders.update", async admin => {
+    const on = z.boolean().parse(hold);
+    return getDb().transaction(async tx => {
+      const o = schema.orders, now = new Date();
+      const [before] = await tx.select().from(o).where(eq(o.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound("No such order.");
+      if (!stepsLeft(before).length || !!before.autoHeldAt === on) throw badRequest("This order changed. Reload the page.");
+      const plan = on ? {} : planAfterHold(before, now);
+      await tx.update(o).set({ ...plan, autoHeldAt: on ? now : null, updatedAt: now }).where(eq(o.id, before.id));
+      const next = stepsLeft({ ...before, ...plan })[0];
+      const message = on ? "On hold. The order stays where it is." : `The order moves by itself again. Next step: ${fmtDate(next.when)}.`;
+      await tx.insert(schema.orderEvents).values({ orderId: before.id, status: before.status, note: on ? "Automatic steps put on hold" : `Automatic steps continue, next on ${fmtDate(next.when)}`, actorId: admin.id });
+      await audit(admin, on ? "order.hold" : "order.continue", before.code, { heldAt: before.autoHeldAt }, { ...plan });
+      return { message };
+    });
   });
 }
 

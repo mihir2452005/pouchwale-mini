@@ -33,6 +33,8 @@ export function PricingForm({ initial }: { initial: Initial }) {
   const [maxMb, setMaxMb] = useState(String(initial.artworkMaxMb));
   const variantPcs = String(initial.variantPcs); // no longer shown: variants have no per-quantity limit
   const [approvalDays, setApprovalDays] = useState(String(initial.approvalDays));
+  const [prodDay, setProdDay] = useState(String(initial.productionDay));
+  const [qualityDay, setQualityDay] = useState(String(initial.qualityDay));
   const [gst, setGst] = useState(String(Math.round(initial.gstRate * 10000) / 100));
   const [ship, setShip] = useState(String(initial.shippingPaise / 100));
   const [kitShip, setKitShip] = useState(String(initial.kitShippingPaise / 100));
@@ -53,7 +55,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
     const list = {
       perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes,
       quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days), artworkMaxMb: num(maxMb),
-      variantPcs: num(variantPcs), approvalDays: num(approvalDays), kitShippingPaise: Math.round(num(kitShip) * 100),
+      variantPcs: num(variantPcs), approvalDays: num(approvalDays), productionDay: num(prodDay), qualityDay: num(qualityDay), kitShippingPaise: Math.round(num(kitShip) * 100),
     };
     if (!live) run(() => savePricing(list), "Draft saved. Preview the prices in the designer, then publish.");
     else if (form.current?.reportValidity() && confirm("Put these prices and sizes on the live website? New orders use them straight away.")) run(() => saveAndPublishPricing(list), "");
@@ -85,6 +87,12 @@ export function PricingForm({ initial }: { initial: Initial }) {
           <label><span className="field-label">Dispatch time (working days)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={days} onChange={e => setDays(e.target.value)} />
             <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking. Counted from the artwork approval.</span></label>
+          <label><span className="field-label">In production on working day</span>
+            <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={prodDay} onChange={e => setProdDay(e.target.value)} />
+            <span className="meta mt-1 block">Counted from the artwork approval. At 10 am that day the order moves to In production by itself.</span></label>
+          <label><span className="field-label">Quality checked on working day</span>
+            <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={qualityDay} onChange={e => setQualityDay(e.target.value)} />
+            <span className="meta mt-1 block">At 10 am. On the last working day (the dispatch time above) the order moves to Dispatched at 6 pm. Orders already approved keep their days.</span></label>
           <label><span className="field-label">Approve artwork within (days of the order)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={approvalDays} onChange={e => setApprovalDays(e.target.value)} />
             <span className="meta mt-1 block">When the artwork is approved within this many days of the order, the dispatch time above is guaranteed and the customer sees a countdown marked &ldquo;Guaranteed&rdquo;. Approved later, the countdown is marked &ldquo;Estimated&rdquo;. Orders already approved keep their date. Shown as {"{approvalDays}"} in the website text.</span></label>

@@ -377,7 +377,7 @@ export async function listArtworkOrders(p: { tab: ArtworkTab; q?: string; limit:
   const is = {
     check: eq(o.status, "artwork_pending"),
     waiting: and(eq(o.status, "placed"), inArray(o.paymentStatus, ["paid", "demo_unpaid"]))!,
-    approved: inArray(o.status, ["artwork_approved", "in_production", "dispatched", "delivered"]),
+    approved: inArray(o.status, ["artwork_approved", "in_production", "quality_check", "dispatched", "delivered"]),
   };
   const like = p.q ? `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
   const found = like ? or(ilike(o.code, like), ilike(o.contactName, like)) : undefined;

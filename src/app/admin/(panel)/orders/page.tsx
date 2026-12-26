@@ -4,10 +4,12 @@ import { requireAdminPage, can } from "@/server/auth";
 import { listOrders, listParamsFrom } from "@/server/queries";
 import { ORDER_STATUSES } from "@/server/db/schema";
 import { inr } from "@/lib/catalog";
+import { rankOf } from "@/lib/pipeline";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Orders" };
 const LIMIT = 25;
+const hasPassed = (d: Date) => Date.now() > d.getTime();
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireAdminPage("orders.view");
@@ -17,7 +19,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader eyebrow="Sales" title="Orders" intro="Every order placed on the shop. Open one to change its status, add the courier and AWB, or keep notes." />
+      <PageHeader eyebrow="Sales" title="Orders" intro="Every order placed on the shop. After the artwork is approved an order moves by itself. Open one to hold it, add the courier and AWB, or keep notes." />
       <Filters q={get("q")} status={get("status")} statuses={ORDER_STATUSES} from={get("from")} to={get("to")}
         placeholder="Order number, item code, PO, name, mobile or pincode" exportHref={exportHref} />
       {rows.length ? (
@@ -30,7 +32,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <td>{o.itemCount} item{o.itemCount === 1 ? "" : "s"}<span className="meta block">{o.pieces.toLocaleString("en-IN")} pouches</span></td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(o.total)}</td>
               <td className="whitespace-nowrap text-[14px] font-bold">{o.paymentStatus === "demo_unpaid" ? "demo" : o.paymentStatus}</td>
-              <td><Status value={o.status} /></td>
+              <td><Status value={o.status} />
+                {rankOf(o.status) >= 1 && rankOf(o.status) <= 3 && <span className="mt-1 block text-[13px] font-extrabold">{[o.dispatchDueAt && hasPassed(o.dispatchDueAt) && "Late", o.autoHeldAt && "On hold"].filter(Boolean).join(", ")}</span>}</td>
             </tr>
           ))}
         </Table>

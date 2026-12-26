@@ -56,29 +56,37 @@ export const PricingSchema = z.object({
     .min(1, "Each design needs at least 1 pouch.").max(1_000_000, "Each design needs at most 10,00,000 pouches.").optional(),
   approvalDays: z.number({ error: "Enter the days to approve the artwork in." }).int("The approval time is a whole number of days.")
     .min(1, "The approval time is at least 1 day.").max(90, "The approval time is at most 90 days.").optional(),
+  productionDay: z.number({ error: "Enter the working day production starts on." }).int("The production day is a whole number.").min(1, "Production starts on working day 1 at the earliest.").max(90).optional(),
+  qualityDay: z.number({ error: "Enter the working day of the quality check." }).int("The quality check day is a whole number.").min(1, "The quality check is on working day 1 at the earliest.").max(90).optional(),
   // Razorpay takes no less than ₹1
   kitShippingPaise: z.number({ error: "Enter the sample kit shipping in rupees." }).int("The sample kit shipping has at most 2 decimals.")
     .min(0, "The sample kit shipping can't be below 0.").max(10_000_00, "The sample kit shipping is at most ₹10,000.")
     .refine(n => n === 0 || n >= 100, "The sample kit shipping is 0 (free) or at least ₹1.").optional(),
 }).refine(p => priceKeysFor(p.quantities ?? QUANTITIES).every(k => k in p.perPiece),
-  { message: "Every combination needs a price.", path: ["perPiece"] });
+  { message: "Every combination needs a price.", path: ["perPiece"] })
+  .refine(p => p.productionDay === undefined || p.qualityDay === undefined || p.productionDay <= p.qualityDay,
+    { message: "Production must start before the quality check, or on the same day.", path: ["productionDay"] })
+  .refine(p => p.qualityDay === undefined || p.qualityDay <= (p.dispatchDays ?? DEFAULT_RULES.dispatchDays),
+    { message: "The quality check can't be after the dispatch day.", path: ["qualityDay"] });
 
 /** A stored price list as the shop uses it: built-in sizes and rules where none were saved; prices for quantities no longer offered dropped. */
 const toPricing = (p: z.infer<typeof PricingSchema>): PricingData => {
   const quantities = p.quantities ?? DEFAULT_RULES.quantities;
   const keys = priceKeysFor(quantities);
+  const dispatchDays = p.dispatchDays ?? DEFAULT_RULES.dispatchDays;
   return {
     perPiece: Object.fromEntries(keys.map(k => [k, p.perPiece[k]])), gstRate: p.gstRate, shippingPaise: p.shippingPaise,
     dims: p.dims ?? DEFAULT_DIMS, quantities, tolerance: p.tolerance ?? DEFAULT_RULES.tolerance,
-    dispatchDays: p.dispatchDays ?? DEFAULT_RULES.dispatchDays, artworkMaxMb: p.artworkMaxMb ?? DEFAULT_RULES.artworkMaxMb,
+    dispatchDays, artworkMaxMb: p.artworkMaxMb ?? DEFAULT_RULES.artworkMaxMb,
     variantPcs: p.variantPcs ?? DEFAULT_RULES.variantPcs, approvalDays: p.approvalDays ?? DEFAULT_RULES.approvalDays,
+    productionDay: p.productionDay ?? 1, qualityDay: p.qualityDay ?? Math.max(1, dispatchDays - 2),
     kitShippingPaise: p.kitShippingPaise ?? DEFAULT_RULES.kitShippingPaise, isSample: false,
   };
 };
 
 /** The order rules from a price list, for the shop's pages. */
-export const rulesOf = ({ quantities, tolerance, dispatchDays, artworkMaxMb, variantPcs, approvalDays, kitShippingPaise }: PricingData): ShopRules =>
-  ({ quantities, tolerance, dispatchDays, artworkMaxMb, variantPcs, approvalDays, kitShippingPaise });
+export const rulesOf = ({ quantities, tolerance, dispatchDays, artworkMaxMb, variantPcs, approvalDays, productionDay, qualityDay, kitShippingPaise }: PricingData): ShopRules =>
+  ({ quantities, tolerance, dispatchDays, artworkMaxMb, variantPcs, approvalDays, productionDay, qualityDay, kitShippingPaise });
 
 /** The sample price list the frontend shipped with (paise per piece). It stays in use until an admin saves real prices. */
 export const DEFAULT_PRICING: PricingData = (() => {

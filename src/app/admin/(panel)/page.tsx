@@ -67,7 +67,7 @@ function SalesBars({ days, label }: { days: { day: string; revenue: number; orde
 }
 
 const STAGES: Record<OrderStatus, string> = {
-  placed: "Placed", artwork_pending: "Check artwork", artwork_approved: "Approved", in_production: "In production",
+  placed: "Placed", artwork_pending: "Check artwork", artwork_approved: "Approved", in_production: "In production", quality_check: "Quality checked",
   dispatched: "Dispatched", delivered: "Delivered", cancelled: "Cancelled",
 };
 
@@ -140,7 +140,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <section className={`${BOX} px-4 py-3`}>
         <h2 className="text-[16px] font-extrabold">Orders from the last {days === 365 ? "year" : `${days} days`}, by stage</h2>
-        <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+        <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
           {ORDER_STATUSES.map(status => {
             const count = inStatus(status), todo = status === "artwork_pending" && count > 0;
             const cell = `flex h-full items-center justify-between gap-2 rounded-xl px-3 py-2 xl:flex-col-reverse xl:items-start xl:justify-end xl:gap-0.5 ${todo ? "bg-pink-tint" : "bg-[#F5F5F2]"}`;

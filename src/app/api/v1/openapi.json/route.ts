@@ -36,7 +36,7 @@ const spec = {
       Meta: { type: "object", properties: { total: { type: "integer" }, limit: { type: "integer" }, offset: { type: "integer" } } },
       OrderItem: { type: "object", properties: { product: { type: "string" }, finish: { type: "string" }, size: { type: "string" }, qty: { type: "integer" }, description: { type: "string" }, perPiece: { type: "integer" }, total: { type: "integer" } } },
       Order: { type: "object", properties: {
-        id: { type: "string" }, code: { type: "string", example: "PWM-123456" }, status: { type: "string", enum: ["placed", "artwork_pending", "artwork_approved", "in_production", "dispatched", "delivered", "cancelled"] },
+        id: { type: "string" }, code: { type: "string", example: "PWM-123456" }, status: { type: "string", enum: ["placed", "artwork_pending", "artwork_approved", "in_production", "quality_check", "dispatched", "delivered", "cancelled"] },
         paymentStatus: { type: "string" }, items: { type: "array", items: { $ref: "#/components/schemas/OrderItem" } }, pieces: { type: "integer" },
         subtotal: { type: "integer" }, gst: { type: "integer" }, shipping: { type: "integer" }, total: { type: "integer" },
         contactName: { type: "string" }, mobile: { type: "string" }, address: { type: "string" }, city: { type: "string" }, pincode: { type: "string" }, gstin: { type: ["string", "null"] },

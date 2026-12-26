@@ -3,9 +3,9 @@
  * writes them in plain words with details in curly braces, e.g. "New order {order}". Shared by the screen and the server.
  */
 
-export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "po"] as const;
+export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "po", "dispatch"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
-export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", po: "PO to make" };
+export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", po: "PO to make", dispatch: "Dispatch reminder" };
 
 export type TeamPerson = { name: string; email: string; gets: TeamEvent[] };
 

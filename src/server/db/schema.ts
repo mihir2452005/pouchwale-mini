@@ -162,7 +162,7 @@ export const customerOtps = pgTable("customer_otps", {
   createdAt: created(),
 }, t => [index("customer_otps_mobile_idx").on(t.mobile, t.createdAt)]);
 
-export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "dispatched", "delivered", "cancelled"] as const;
+export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "quality_check", "dispatched", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PAYMENT_STATUSES = ["demo_unpaid", "pending", "paid", "failed"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
@@ -212,6 +212,12 @@ export const orders = pgTable("orders", {
    *  rules change later. Orders approved before these existed have none. */
   dispatchDueAt: timestamp("dispatch_due_at", { withTimezone: true }),
   dispatchGuaranteed: boolean("dispatch_guaranteed"),
+  /** When the order moves on by itself (src/lib/pipeline.ts), set when the artwork is approved. None: moved by hand. */
+  autoProductionAt: timestamp("auto_production_at", { withTimezone: true }),
+  autoQualityAt: timestamp("auto_quality_at", { withTimezone: true }),
+  autoDispatchAt: timestamp("auto_dispatch_at", { withTimezone: true }),
+  /** Since when the automatic steps are on hold. */
+  autoHeldAt: timestamp("auto_held_at", { withTimezone: true }),
   /** The customer agreed at checkout to get order updates on WhatsApp (Admin → Customer updates). Older orders: yes. */
   whatsappUpdates: boolean("whatsapp_updates").notNull().default(true),
   /** The mobile was checked by OTP when the order was placed. false: a demo order (no SMS keys), so the number may

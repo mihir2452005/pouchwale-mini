@@ -61,7 +61,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   inProduction: {
-    label: "In production", when: "When you set the order to In production.", on: false, color: ORANGE, step: 3,
+    label: "In production", when: "When the order moves to In production, by itself or by hand.", on: true, color: ORANGE, step: 3,
     details: { dispatchBy: { label: "Dispatch date", sample: "Tue, 5 Jan" }, ...COMMON },
     wording: {
       subject: "Your pouches are being made: order {order}", headline: "Your pouches are being made", button: "Track your order",
@@ -69,7 +69,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   dispatched: {
-    label: "Dispatched", when: "When you set the order to Dispatched. Fill in the courier and AWB number first.", on: true, color: BLUE, step: 4,
+    label: "Dispatched", when: "When the order moves to Dispatched, by itself or by hand, and again when you add a missing AWB number.", on: true, color: BLUE, step: 4,
     details: { courier: { label: "Courier", sample: "Delhivery" }, awb: { label: "Tracking (AWB) number", sample: "1234567890" }, ...COMMON },
     wording: {
       subject: "Your order {order} is on its way", headline: "Your pouches are on the way", button: "See your order",
