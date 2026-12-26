@@ -132,7 +132,7 @@ async function placeOrderHere(input: unknown) {
       if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
       const order = await createOrder(data, "demo_unpaid", phoneChecked);
       const link = await adminLink(`/admin/orders/${order.code}`);
-      after(() => trackStep("order_placed", false));
+      after(() => trackStep("order_placed"));
       afterInTurn(() => tellTeamOrder(order, link));
       afterInTurn(() => notifyCustomer("orderConfirmed", order.id));
       afterInTurn(() => mailOrderConfirmed(order.id));
@@ -190,7 +190,7 @@ async function confirmPaymentHere(input: unknown) {
     if (changed) {
       // the team hears about an online order once it is paid (the webhook sends it instead if it gets there first)
       const link = await adminLink(`/admin/orders/${changed.code}`);
-      after(() => trackStep("order_placed", false));
+      after(() => trackStep("order_placed"));
       afterInTurn(() => tellTeamOrder(changed, link));
       // a cancelled order paid anyway: the team sorts it out (refund or reopen); no "order confirmed" to the customer
       if (changed.status !== "cancelled") {

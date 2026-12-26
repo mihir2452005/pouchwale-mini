@@ -15,7 +15,8 @@ import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import QuantityNote from "@/components/pricing/QuantityNote";
-import { useContent, useDims, useFill, useNames, useRules } from "@/content/SiteProvider";
+import { useContent, useDims, useFill, useNames, useRules, useSiteVersion } from "@/content/SiteProvider";
+import { useKeep } from "@/store/keep";
 
 /** Step names, in order (the wording comes from Admin → Website content → Slide 3).
  *  Artwork is uploaded after payment, so there is no artwork step. */
@@ -34,6 +35,7 @@ export default function Configurator() {
   const { add } = useCart();
   const rules = useRules();
   const { quantities } = rules;
+  const version = useSiteVersion(); // new prices were published: ask again
 
   const initialProduct = PRODUCTS.some(p => p.id === params.get("product")) ? (params.get("product") as ProductId) : DEFAULT_CONFIG.product;
   // finish and size can arrive preselected too (the home page's quick configurator hands them over)
@@ -48,6 +50,13 @@ export default function Configurator() {
   const [pending, startTransition] = useTransition();
   const [added, setAdded] = useState(false);
   const spin = useRef(0);
+
+  // an automatic update of the page keeps the design and the step (a choice taken off sale meanwhile falls back)
+  useKeep("designer", () => ({ config, step }), k => {
+    const c = k.config;
+    if (PRODUCTS.some(p => p.id === c.product) && FINISHES.some(f => f.id === c.finish) && SIZES.some(s => s.id === c.size)) setConfig({ ...DEFAULT_CONFIG, ...c });
+    setStep(Math.max(0, Math.min(STEPS.length - 1, k.step)));
+  });
 
   // one quantity per design, in as many variants as wanted; a quantity taken off sale falls back to the default one
   const qty = quantities.includes(config.qty) ? config.qty : defaultQty(quantities);
@@ -69,7 +78,7 @@ export default function Configurator() {
       }
     });
     return () => { stale = true; };
-  }, [lineKey]);
+  }, [lineKey, version]);
 
   // Each step turns the pouch to show something different.
   useEffect(() => { spin.current = [0.35, -0.5, 0.7, 0.35, Math.PI][step]; }, [step]);
@@ -98,7 +107,7 @@ export default function Configurator() {
 
   return (
     // fills what is left of slide 3: preview and price on the left, the steps on the right (stacked on phones and tablets)
-    <div data-move="order.designer" className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]">
+    <div data-move="order.designer" data-kept className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]">
       {/* Preview + live price; the review step (phones and tablets) and the quantity step (phones) hide the preview so everything on them fits */}
       <div className={`flex min-h-0 min-w-0 flex-col ${step === 4 ? "max-lg:hidden" : step === 3 ? "max-sm:hidden" : ""}`}>
         <figure className="flex min-h-0 flex-1 flex-col">

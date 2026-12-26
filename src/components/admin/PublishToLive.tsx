@@ -9,7 +9,7 @@ export function PublishToLive({ changes, drafts, ready }: { changes: number; dra
   const { run, pending, Notice } = useSave();
   const send = (withDrafts: boolean) => {
     const what = withDrafts ? `everything, including the saved changes in ${drafts.join(", ")},` : changes ? "the published changes" : "everything published here again";
-    if (confirm(`Send ${what} to the live website? Visitors see it from their next page load.`)) run(() => publishToLive(withDrafts), "");
+    if (confirm(`Send ${what} to the live website? Visitors see it within half a minute, also on pages they already have open.`)) run(() => publishToLive(withDrafts), "");
   };
   const withDrafts = drafts.length > 0;
   return (

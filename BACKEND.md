@@ -19,7 +19,7 @@ root layout without the shop's header, cart and 3D pouch.
 | Prices in the designer and cart | Read from the price list | Prices |
 | Visits and funnel | Anonymous counts: visit, design changed, cart priced, order, kit request | Dashboard |
 
-Visits are counted on our own server (`src/proxy.ts`) with a random first-party visitor id cookie (`pwm_vid`):
+Visits are counted on our own server (`src/server/visits.ts`; the live website sends them to v1 over the bridge) with a random first-party visitor id cookie (`pwm_vid`):
 never a name, number or IP, and no third parties.
 
 ## Run it on your computer

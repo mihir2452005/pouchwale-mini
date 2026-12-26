@@ -4,6 +4,7 @@ import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CircleAlert, Smartphone } from "lucide-react";
 import { useContent, useFill } from "@/content/SiteProvider";
+import { useHold } from "@/store/keep";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { customerLogin } from "@/app/account-actions";
 
@@ -17,6 +18,7 @@ export default function CustomerLogin({ open }: { open: boolean }) {
   const router = useRouter();
   const otp = usePhoneOtp("sign_in");
   const [signing, start] = useTransition();
+  useHold(signing);
 
   // the OTP was verified: sign in with its proof, then show the orders
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function CustomerLogin({ open }: { open: boolean }) {
           <CircleAlert aria-hidden size={18} strokeWidth={2.6} className="mt-0.5 shrink-0 text-pink-shade" />{fill(messages.loginOff)}
         </p>
       ) : (
-        <form className="mt-6 grid gap-4" onSubmit={e => { e.preventDefault(); if (otp.sent && otp.canVerify) otp.verify(); else if (otp.mobileOk) otp.send(); }}>
+        <form data-kept className="mt-6 grid gap-4" onSubmit={e => { e.preventDefault(); if (otp.sent && otp.canVerify) otp.verify(); else if (otp.mobileOk) otp.send(); }}>
           <label>
             <span className="field-label">{t.mobileLabel}</span>
             <span className="flex gap-2">

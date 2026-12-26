@@ -1173,7 +1173,7 @@ export async function publishToLive(withDrafts = false): Promise<Result<{ messag
     const ping = await sendLive(admin);
     return {
       message: ping.ok
-        ? "Sent to the live website. It shows the new version from the next page load."
+        ? "Sent to the live website. It shows the new version within half a minute, also on pages customers already have open."
         : `Saved for the live website, but ${ping.reason}. It picks the changes up by itself within 15 minutes.`,
     };
   });

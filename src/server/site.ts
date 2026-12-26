@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cacheLife, cacheTag } from "next/cache";
 import { draftMode } from "next/headers";
 import { inArray } from "drizzle-orm";
@@ -221,4 +222,14 @@ export async function getPricingForAdmin() {
   const draft = parse("pricing_draft");
   const drafted = Boolean(draft) && JSON.stringify({ ...draft, isSample: false }) !== JSON.stringify({ ...live, isSample: false });
   return { live, draft, drafted, current: draft ?? live };
+}
+
+/**
+ * A fingerprint of everything an admin can publish (words, logo, colours, prices, sizes), so an open page can tell that
+ * it is out of date. null while the price list can't be read: a page must not swap its real prices for the stand-in list.
+ */
+export async function siteVersion(): Promise<string | null> {
+  const [content, pricing] = await Promise.all([getContent(), getPricing()]);
+  if (pricing.unavailable) return null;
+  return createHash("sha256").update(JSON.stringify([content, pricing])).digest("base64url").slice(0, 16);
 }

@@ -19,6 +19,7 @@ export async function register() {
       console.log(JSON.stringify({ level: "info", msg: "live site mode: content from the replica", source: process.env.LIVE_SOURCE_URL }));
       // in the background: the server starts answering at once
       if (!problem) void import("./server/live").then(m => m.catchUpWithReplica());
+      if (!problem) void import("./server/visits").then(m => m.sendVisitsOnExit());
       return;
     }
     // any other server without a database would silently lose orders: refuse to start

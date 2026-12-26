@@ -78,7 +78,7 @@ export default async function LivePage() {
           <ol className="mt-3 grid list-decimal gap-2 pl-5 text-[15px] font-semibold leading-[1.5]">
             <li>Edit in Website content, Visual editor or Prices &amp; sizes, and save.</li>
             <li>Preview it: only you see it.</li>
-            <li>Press <b>Publish</b>: the live website shows it from its next page load. No second step.</li>
+            <li>Press <b>Publish</b>: the live website shows it within half a minute, also on pages customers already have open. No second step.</li>
             <li>If something is listed here as waiting, press the button on this page to send it. Changes made in the code reach each website only when it is deployed.</li>
           </ol>
           <p className="meta mt-4">Orders, sample kit requests and the OTP on the live website stay as they are today. If the live website can&rsquo;t be reached, it picks the changes up by itself within 15 minutes.</p>

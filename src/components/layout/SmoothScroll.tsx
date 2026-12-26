@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { takeKept } from "@/store/keep";
 import { closeCheckout, isCheckoutOpen, openCheckout } from "@/store/ui";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -39,6 +40,7 @@ export const lockScroll = (on: boolean) => document.documentElement.classList.to
 
 export default function SmoothScroll() {
   const pathname = usePathname();
+  const first = useRef(true);
 
   useEffect(() => {
     if (!reduced()) document.documentElement.classList.add("motion-ok");
@@ -66,7 +68,11 @@ export default function SmoothScroll() {
   useEffect(() => {
     lockScroll(false);
     const hash = decodeURIComponent(location.hash.slice(1));
-    if (!hash || !scrollToId(hash, true)) scrollToTop();
+    // the page reloaded itself for an update: stay where the customer was
+    const kept = first.current ? takeKept<{ y: number }>("page") : undefined;
+    first.current = false;
+    if (kept) glide(kept.y, true);
+    else if (!hash || !scrollToId(hash, true)) scrollToTop();
     const id = requestAnimationFrame(() => ScrollTrigger.refresh());
     return () => cancelAnimationFrame(id);
   }, [pathname]);

@@ -1,5 +1,4 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
-import { deviceOf, isVisitorId, recordEvent, VISITOR_COOKIE } from "@/server/store";
 import { hasDatabase } from "@/server/db";
 import { ADMIN_COOKIE, adminDetour, adminFromToken } from "@/server/auth";
 import { log } from "@/server/errors";
@@ -30,9 +29,8 @@ function wakeV1(event: NextFetchEvent) {
 }
 
 /**
- * Anonymous visit counting for the admin dashboard, without touching the shop's pages:
- * each browser gets a random visitor id in a first-party cookie, and every full page load of the shop
- * is counted once. Never a name, number or IP. Admin pages, the API and files are left alone.
+ * Decides who sees which pages: no admin panel on the live site, and no second public shop on v1.
+ * Visits are counted by the page itself, not here (src/app/api/v1/visit), so programs fetching pages are not visitors.
  */
 export async function proxy(req: NextRequest, event: NextFetchEvent) {
   // the live site has no database and no admin panel: /admin is answered "not found" before any page runs
@@ -54,31 +52,8 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
     if (detour) return NextResponse.redirect(new URL(detour, req.nextUrl), 307);
   }
   const res = NextResponse.next();
-  // no database (the live site): no visit counting, so no visitor cookie either; wake v1 for the shop's actions
-  if (!hasDatabase()) {
-    wakeV1(event);
-    return res;
-  }
-  const isPageLoad = req.method === "GET" && req.headers.get("sec-fetch-dest") !== "iframe"
-    && !req.headers.get("rsc") && !req.headers.get("next-router-prefetch") && req.headers.get("purpose") !== "prefetch"
-    && (req.headers.get("accept") ?? "").includes("text/html");
-  // not a visit: an admin previewing unpublished changes
-  if (!isPageLoad || req.cookies.has("__prerender_bypass")) return res;
-
-  let visitorId = req.cookies.get(VISITOR_COOKIE)?.value;
-  if (!isVisitorId(visitorId)) {
-    visitorId = crypto.randomUUID();
-    res.cookies.set(VISITOR_COOKIE, visitorId, {
-      httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365,
-    });
-  }
-  const ref = req.headers.get("referer");
-  let referrer: string | null = null;
-  try { referrer = ref ? new URL(ref).host : null; } catch {}
-  if (referrer === req.nextUrl.host) referrer = null;
-  event.waitUntil(recordEvent({
-    type: "page_view", visitorId, path: req.nextUrl.pathname, referrer, device: deviceOf(req.headers.get("user-agent") ?? ""),
-  }).catch(() => {}));
+  // no database (the live site): wake v1 for the shop's actions
+  if (!hasDatabase()) wakeV1(event);
   return res;
 }
 

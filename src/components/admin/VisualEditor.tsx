@@ -186,7 +186,7 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
     const doIt = (extra: string[]) => {
       const sections = [...new Set([...pendingDrafts, ...extra])];
       if (!sections.length) return;
-      if (!confirm(`Publish ${sections.map(s => labels[s] ?? s).join(", ")}? ${canSendLive ? "Visitors see it from their next page load." : "The live website gets it when someone allowed to presses Send to live website."}`)) return;
+      if (!confirm(`Publish ${sections.map(s => labels[s] ?? s).join(", ")}? ${canSendLive ? "Visitors see it within half a minute, also on pages they already have open." : "The live website gets it when someone allowed to presses Send to live website."}`)) return;
       run(() => publishContent(sections), "", () => setPendingDrafts([]));
     };
     if (dirty) save(doIt); else doIt([]);
