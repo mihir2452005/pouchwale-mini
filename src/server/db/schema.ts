@@ -330,6 +330,8 @@ export const artworkFiles = pgTable("artwork_files", {
   size: bigint("size", { mode: "number" }).notNull(),
   parts: integer("parts").notNull(),
   complete: boolean("complete").notNull().default(false),
+  /** what the safety check found (src/lib/artwork-risks.ts): null = not checked yet, empty = nothing */
+  risks: text("risks").array(),
   createdAt: created(),
 }, t => [index("artwork_files_order_idx").on(t.orderId), index("artwork_files_created_idx").on(t.createdAt)]);
 

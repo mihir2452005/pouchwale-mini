@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs')\"",
+    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs');require('fs').mkdirSync('public/pdfjs',{recursive:true});for(const f of ['openjpeg_nowasm_fallback.js','jbig2_nowasm_fallback.js'])require('fs').copyFileSync('node_modules/pdfjs-dist/wasm/'+f,'public/pdfjs/'+f)\"",
     "db:dev": "node scripts/dev-db.mjs",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"

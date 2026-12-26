@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Download, MessageSquareWarning } from "lucide-react";
+import { Check, Download, Eye, MessageSquareWarning, ShieldAlert, ShieldCheck } from "lucide-react";
 import { approveArtwork, askArtworkChanges } from "@/app/admin/actions";
+import { ARTWORK_RISKS, foundSomething, isArtworkRisk } from "@/lib/artwork-risks";
+import { ArtworkPreview } from "./ArtworkPreview";
 import { fmtDateTime } from "./ui";
 import { useSave } from "./useSave";
 
-type File = { id: string; submission: number | null; slot: number; name: string; size: number; createdAt: Date | string };
+type File = { id: string; submission: number | null; slot: number; name: string; mime: string; size: number; risks: string[] | null; createdAt: Date | string };
 type Design = { slot: number; label: string };
 const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
@@ -22,6 +24,7 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
+  const [viewing, setViewing] = useState<File | null>(null);
   const { run, pending, Notice } = useSave();
   const waiting = status === "artwork_pending";
   const many = designs.length > 1;
@@ -66,9 +69,14 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
                       <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{all.length === 2 ? (k === 0 ? "Front" : "Back") : "One file"}</span>
                       <span className="min-w-0 flex-1 break-all font-bold">{f.name}</span>
                       <span className="meta tabular-nums">{fmtSize(f.size)}</span>
-                      <a href={`/api/v1/admin/artwork/${f.id}`} className="btn btn-outline !px-3 !py-1.5 text-[13px]" download>
-                        <Download size={15} strokeWidth={2.4} aria-hidden /> Download
+                      <button type="button" className="btn btn-outline !px-3 !py-1.5 text-[13px]" onClick={() => setViewing(f)}>
+                        <Eye size={15} strokeWidth={2.4} aria-hidden /> View safely
+                      </button>
+                      <a href={`/api/v1/admin/artwork/${f.id}`} className="btn btn-outline !px-3 !py-1.5 text-[13px]" download
+                        onClick={e => { if (f.risks?.length && !confirm("The safety check has a warning for this file. Opening it could harm this computer. Download it anyway?")) e.preventDefault(); }}>
+                        <Download size={15} strokeWidth={2.4} aria-hidden /> {f.risks?.length ? "Download anyway" : "Download"}
                       </a>
+                      <SafetyNote file={f} />
                     </li>
                   ))}
                 </ul>
@@ -105,6 +113,23 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
         </div>
       )}
       <Notice />
+      {viewing && <ArtworkPreview file={viewing} onClose={() => setViewing(null)} />}
+    </div>
+  );
+}
+
+/** What the safety check says about a file (src/server/pdf-check.ts). */
+function SafetyNote({ file: f }: { file: File }) {
+  if (!f.risks) return <p className="meta basis-full">Not checked yet. Reload the page to check this file.</p>;
+  if (!f.risks.length) {
+    return f.mime === "application/pdf"
+      ? <p className="meta flex basis-full items-center gap-1.5"><ShieldCheck size={15} strokeWidth={2.4} aria-hidden /> No hidden scripts or files found</p> : null;
+  }
+  return (
+    <div role="alert" className="basis-full rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[14px]">
+      <p className="flex items-center gap-2 font-extrabold"><ShieldAlert size={17} strokeWidth={2.4} aria-hidden /> {foundSomething(f.risks) ? "Warning: don’t open this file on your computer" : "This file couldn’t be checked fully"}</p>
+      <ul className="mt-1 list-disc pl-6">{f.risks.filter(isArtworkRisk).map(r => <li key={r}>{ARTWORK_RISKS[r]}</li>)}</ul>
+      <p className="mt-1">Use View safely to see the design, or ask the customer for a new PDF, JPG or PNG.</p>
     </div>
   );
 }

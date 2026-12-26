@@ -89,7 +89,7 @@ async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, l
     const worded = (attached: boolean) => wordedMail("artwork", o, link, {
       update: replaced ? "New artwork version" : "Artwork received",
       artwork: replaced ? `a new version of ${which}` : designs > 1 ? `the last of ${designs} variants (${which})` : "the artwork",
-      files: files.map(f => `- ${f.name} (${mb(f.size)})${attached && f.content ? "" : ": not attached, download it from the order"}`).join("\n"),
+      files: files.map(f => `- ${f.name} (${mb(f.size)})${f.unsafe ? ": not attached, the safety check needs you to look first. Open the order" : attached && f.content ? "" : ": not attached, download it from the order"}`).join("\n"),
     });
     return { mail: { ...(await worded(true)), attachments }, plain: await worded(false) };
   }, o.id);
