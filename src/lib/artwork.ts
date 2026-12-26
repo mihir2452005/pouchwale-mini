@@ -11,9 +11,8 @@
  *  - a full-bleed design or a logo: used as it is
  *
  * File types:
- *  - JPG and PNG: drawn directly
- *  - PDF: rendered with PDF.js
- *  - one that can't be drawn (a PDF with a password, say): the pouch shows a labelled "file received" panel
+ *  - PDF, and AI files saved with their PDF part (Illustrator does so unless told not to): rendered with PDF.js
+ *  - CDR, and any file that can't be drawn (a PDF with a password, say): the pouch shows a labelled "file received" panel
  * Other types are refused before they get here (see artwork-types.ts).
  */
 
@@ -48,17 +47,6 @@ const ext = (name: string) => name.toLowerCase().split(".").pop() ?? "";
 function blank(w: number, h: number) {
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
-  return c;
-}
-
-/** Copy a drawable onto a canvas (white behind transparent parts, longest side capped). */
-function toCanvas(src: CanvasImageSource, sw: number, sh: number) {
-  const k = Math.min(1, MAX / Math.max(sw, sh));
-  const c = blank(sw * k, sh * k);
-  const x = c.getContext("2d")!;
-  x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, c.width, c.height);
-  x.imageSmoothingQuality = "high";
-  x.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
 
@@ -318,23 +306,6 @@ function trimPart(c: HTMLCanvasElement, part: Rect): HTMLCanvasElement {
 
 /* ---------- reading each kind of file into sheets ---------- */
 
-function loadImage(file: Blob) {
-  return new Promise<HTMLImageElement>((ok, fail) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("Image could not be decoded")); };
-    img.src = url;
-  });
-}
-
-const sheet = (canvas: HTMLCanvasElement): Sheet => ({ canvas, labels: [] });
-
-async function fromImage(file: Blob): Promise<Sheet[]> {
-  const img = await loadImage(file);
-  return [sheet(toCanvas(img, img.naturalWidth, img.naturalHeight))];
-}
-
 /** First two pages, each with the positions of any "front" / "back" words printed on it. */
 async function fromPdf(file: File): Promise<Sheet[]> {
   const pdfjs = await import("pdfjs-dist");
@@ -355,6 +326,8 @@ async function fromPdf(file: File): Promise<Sheet[]> {
       // short words like "FRONT", "Back view", "Front panel" mark which panel is which
       const labels: Sheet["labels"] = [];
       const text = await page.getTextContent();
+      // Illustrator's stand-in page when a file was saved without "Create PDF Compatible File": not the design
+      if (text.items.map(i => ("str" in i ? i.str : "")).join(" ").replace(/\s+/g, " ").includes("saved without PDF Content")) throw new Error("No PDF inside this Illustrator file");
       for (const item of text.items) {
         if (!("str" in item) || !("transform" in item)) continue;
         const m = /^(front|back)(\s+(side|view|panel))?$/.exec(item.str.trim().toLowerCase());
@@ -373,11 +346,9 @@ async function fromPdf(file: File): Promise<Sheet[]> {
 /** Words drawn on artwork panels, from Admin → Website content → 3D pouch words. */
 export type ArtworkWords = {
   received: string; receivedLine1: string; receivedLine2: string; fileWord: string;
-  kindImage: string; kindPdf: string;
 };
 const WORDS: ArtworkWords = {
   received: "FILE RECEIVED", receivedLine1: "Our artwork team will open it", receivedLine2: "and send you a proof.", fileWord: "FILE",
-  kindImage: "Image", kindPdf: "PDF",
 };
 
 /** For files no browser can draw: a clear panel that says the file arrived and who will look at it. */
@@ -406,15 +377,17 @@ async function receivedPanel(file: File, w: ArtworkWords) {
 
 const ONE_SIDE: CutOptions = { split: false, cut: 0.5, axis: "x", swap: false };
 
-/** Read and analyse a PDF, JPG or PNG. Never throws: files the browser can't draw become the "file received" panel. */
+/** Read and analyse a PDF, AI or CDR. Never throws: files the browser can't draw become the "file received" panel. */
 export async function readArtwork(file: File, w: ArtworkWords = WORDS): Promise<Artwork> {
   const e = ext(file.name);
-  const isPdf = e === "pdf";
-  const kind = isPdf ? w.kindPdf : w.kindImage;
+  const kind = e ? e.toUpperCase() : w.fileWord;
 
   let sheets: Sheet[];
-  try { sheets = await (isPdf ? fromPdf(file) : fromImage(file)); } catch {
-    return { canvas: await receivedPanel(file, w), page2: null, exact: false, kind: e ? e.toUpperCase() : w.fileWord, auto: ONE_SIDE, found: null };
+  try {
+    if (e === "cdr") throw new Error("No browser can draw a CorelDRAW file");
+    sheets = await fromPdf(file);
+  } catch {
+    return { canvas: await receivedPanel(file, w), page2: null, exact: false, kind, auto: ONE_SIDE, found: null };
   }
   const [first, second] = sheets;
   if (second) return { canvas: first.canvas, page2: second.canvas, exact: true, kind, auto: { ...ONE_SIDE, split: true }, found: null };

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Check, Download, Eye, MessageSquareWarning, ShieldAlert, ShieldCheck } from "lucide-react";
 import { approveArtwork, askArtworkChanges } from "@/app/admin/actions";
-import { ARTWORK_RISKS, foundSomething, isArtworkRisk } from "@/lib/artwork-risks";
+import { ARTWORK_RISKS, foundSomething, isArtworkRisk, onlyFormat } from "@/lib/artwork-risks";
+import { canShow, maybePdf } from "@/lib/artwork-types";
 import { ArtworkPreview } from "./ArtworkPreview";
 import { fmtDateTime } from "./ui";
 import { useSave } from "./useSave";
@@ -69,12 +70,14 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
                       <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{all.length === 2 ? (k === 0 ? "Front" : "Back") : "One file"}</span>
                       <span className="min-w-0 flex-1 break-all font-bold">{f.name}</span>
                       <span className="meta tabular-nums">{fmtSize(f.size)}</span>
-                      <button type="button" className="btn btn-outline !px-3 !py-1.5 text-[13px]" onClick={() => setViewing(f)}>
-                        <Eye size={15} strokeWidth={2.4} aria-hidden /> View safely
-                      </button>
+                      {canShow(f.mime) && !onlyFormat(f.risks ?? []) && (
+                        <button type="button" className="btn btn-outline !px-3 !py-1.5 text-[13px]" onClick={() => setViewing(f)}>
+                          <Eye size={15} strokeWidth={2.4} aria-hidden /> View safely
+                        </button>
+                      )}
                       <a href={`/api/v1/admin/artwork/${f.id}`} className="btn btn-outline !px-3 !py-1.5 text-[13px]" download
-                        onClick={e => { if (f.risks?.length && !confirm("The safety check has a warning for this file. Opening it could harm this computer. Download it anyway?")) e.preventDefault(); }}>
-                        <Download size={15} strokeWidth={2.4} aria-hidden /> {f.risks?.length ? "Download anyway" : "Download"}
+                        onClick={e => { if (warned(f) && !confirm("The safety check has a warning for this file. Opening it could harm this computer. Download it anyway?")) e.preventDefault(); }}>
+                        <Download size={15} strokeWidth={2.4} aria-hidden /> {warned(f) ? "Download anyway" : "Download"}
                       </a>
                       <SafetyNote file={f} />
                     </li>
@@ -118,18 +121,24 @@ export function ArtworkReview({ orderId, status, feedback, files, designs, canEd
   );
 }
 
+/** The check found something, or should have been able to look and couldn't. */
+const warned = (f: File) => !!f.risks?.length && !onlyFormat(f.risks);
+
 /** What the safety check says about a file (src/server/pdf-check.ts). */
 function SafetyNote({ file: f }: { file: File }) {
   if (!f.risks) return <p className="meta basis-full">Not checked yet. Reload the page to check this file.</p>;
   if (!f.risks.length) {
-    return f.mime === "application/pdf"
+    return maybePdf(f.mime)
       ? <p className="meta flex basis-full items-center gap-1.5"><ShieldCheck size={15} strokeWidth={2.4} aria-hidden /> No hidden scripts or files found</p> : null;
+  }
+  if (onlyFormat(f.risks)) {
+    return <p className="meta basis-full">{ARTWORK_RISKS.format} Download it and open it only in {maybePdf(f.mime) ? "Illustrator" : "CorelDRAW. If it asks about macros, don’t allow them"}.</p>;
   }
   return (
     <div role="alert" className="basis-full rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[14px]">
       <p className="flex items-center gap-2 font-extrabold"><ShieldAlert size={17} strokeWidth={2.4} aria-hidden /> {foundSomething(f.risks) ? "Warning: don’t open this file on your computer" : "This file couldn’t be checked fully"}</p>
       <ul className="mt-1 list-disc pl-6">{f.risks.filter(isArtworkRisk).map(r => <li key={r}>{ARTWORK_RISKS[r]}</li>)}</ul>
-      <p className="mt-1">Use View safely to see the design, or ask the customer for a new PDF, JPG or PNG.</p>
+      <p className="mt-1">Use View safely to see the design, or ask the customer for a new file.</p>
     </div>
   );
 }

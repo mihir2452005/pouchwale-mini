@@ -62,6 +62,16 @@ export function visitsCounted<T>(v: T): T {
   return v;
 }
 
+/** Artwork is taken as PDF, CDR or AI only: wording saved in Admin while JPG and PNG were taken says so too. */
+export function printFormats<T>(v: T): T {
+  if (typeof v === "string") return v.replace("Only PDF, JPG or PNG files", "Only PDF, CDR (CorelDRAW) or AI (Adobe Illustrator) files")
+    .replace("a PDF, JPG or PNG file", "a PDF, CDR or AI (Adobe Illustrator) file").replace(/^Any artwork file works$/, "PDF, CDR or AI artwork")
+    .replace("send a CMYK PDF. RGB files, including every PNG, are converted", "make your file in CMYK. RGB files are converted") as T;
+  if (Array.isArray(v)) return v.map(printFormats) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, printFormats(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
@@ -77,7 +87,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = visitsCounted(heightFirst(inPouches(shortDashes(v))));
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = printFormats(visitsCounted(heightFirst(inPouches(shortDashes(v)))));
     }
   }
   return out as unknown as Content;

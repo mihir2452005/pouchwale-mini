@@ -6,7 +6,7 @@ import { openToken, signToken } from "./secrets";
 import { ShopError } from "./messages";
 import { getContent, getPricing } from "./site";
 import { variantsOf } from "@/lib/catalog";
-import { ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
+import { ARTWORK_HEAD, artworkMime, isArtwork, isPdfInside, maybePdf } from "@/lib/artwork-types";
 import { namesFrom } from "@/content/text";
 import { log } from "./errors";
 import { checkPdf } from "./pdf-check";
@@ -297,7 +297,7 @@ const CHECK_MAX_BYTES = 100 * 1024 * 1024;
 /** one file at a time, so several big ones can't fill the server's memory together */
 let checking: Promise<unknown> = Promise.resolve();
 
-/** Checks a file once and remembers the answer. Pictures can't hold scripts. Null when it could not be read now: tried again next time. */
+/** Checks a file once and remembers the answer. A CDR (it may hold macros) can't be looked into; pictures from before can't hold scripts. Null when it could not be read now: tried again next time. */
 function safetyCheck(f: { id: string; mime: string; size: number }): Promise<string[] | null> {
   const run = checking.then(async () => {
     try {
@@ -306,12 +306,14 @@ function safetyCheck(f: { id: string; mime: string; size: number }): Promise<str
       const [now] = await getDb().select({ risks: af.risks }).from(af).where(eq(af.id, f.id)).limit(1);
       if (now?.risks) return now.risks;
       let risks: string[] = [];
-      if (f.mime === "application/pdf") {
+      if (!maybePdf(f.mime)) risks = f.mime.startsWith("image/") ? [] : ["format"];
+      else {
         if (f.size > CHECK_MAX_BYTES) risks = ["big"];
         else {
           const opened = await openArtworkFile(f.id);
           if (!opened) return null;
-          risks = await checkPdf(Buffer.from(await new Response(opened.stream).arrayBuffer()));
+          const data = Buffer.from(await new Response(opened.stream).arrayBuffer());
+          risks = isPdfInside(data.subarray(0, ARTWORK_HEAD)) ? await checkPdf(data) : ["format"];
         }
       }
       await getDb().update(af).set({ risks }).where(eq(af.id, f.id));

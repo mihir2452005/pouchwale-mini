@@ -233,7 +233,7 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
     if (big) return setError(fill(m.artworkTooBig, { name: big.name }));
     const empty = chosen.find(f => f.size === 0);
     if (empty) return setError(fill(m.artworkEmpty, { name: empty.name }));
-    // a file only renamed to .pdf, .jpg or .png
+    // a file only renamed to .pdf, .cdr or .ai
     for (const f of chosen) {
       const head = await f.slice(0, ARTWORK_HEAD).arrayBuffer().catch(() => null);
       if (!head || !isArtwork(artworkMime(f.name), new Uint8Array(head))) return setError(fill(m.artworkType, { name: f.name }));
