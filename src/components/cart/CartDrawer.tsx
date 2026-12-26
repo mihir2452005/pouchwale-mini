@@ -126,8 +126,8 @@ export default function CartDrawer() {
                         <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink last:border-b-0">
                           <div className="flex items-center gap-4 py-[min(16px,2svh)]">
-                            <span aria-hidden className={`grid h-[72px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink shadow-[3px_3px_0_0_var(--pw-ink)] ${it.finish === "gloss" ? "bg-pink" : "bg-yellow"}`}>
-                              <MiniPouch zipper={it.product === "standup-zipper"} finish={it.finish} size={it.size} className="h-[66px] w-auto translate-y-[2px]" />
+                            <span aria-hidden className="grid h-[72px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-blue shadow-[3px_3px_0_0_var(--pw-ink)]">
+                              <MiniPouch zipper={it.product === "standup-zipper"} finish={it.finish} size={it.size} className="h-[64px] w-auto" />
                             </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-baseline justify-between gap-3">

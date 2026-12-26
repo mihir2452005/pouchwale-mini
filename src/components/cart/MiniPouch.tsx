@@ -1,30 +1,65 @@
+"use client";
+
+import { useId } from "react";
+import { useContent, useFill } from "@/content/SiteProvider";
+
 /**
- * A small flat drawing of the stand-up pouch for the cart's colour boxes: a zipper line when the design
- * has one, a shine when it is gloss, and a little smaller or bigger with the size.
+ * A small flat drawing of the sample pouch (the yellow one from the 3D preview) for the cart's boxes: a zipper with its
+ * slider when the design has one, a shine when it is gloss, and a little smaller or bigger with the size.
  */
-const SCALE = { s: 0.78, m: 0.89, l: 1 } as const;
+const SCALE = { s: 0.8, m: 0.9, l: 1 } as const;
+/** a straight sealed top, sides easing out to a wider, rounded standing base */
+const BODY = "M13 5H47Q48.5 5 48.6 6.6L51 66Q51.2 71 46.5 72.6Q30 77 13.5 72.6Q8.8 71 9 66L11.4 6.6Q11.5 5 13 5Z";
+const INK = "var(--pw-ink)";
+
+/** sunburst behind the brand name: every other 1/16 turn, as ready-made numbers so server and browser agree */
+const RAYS = Array.from({ length: 16 }, (_, i) => {
+  const at = (a: number) => `${(30 + 80 * Math.cos(a)).toFixed(1)} ${(36 + 80 * Math.sin(a)).toFixed(1)}`;
+  const a = (i * Math.PI) / 8;
+  return `M30 36L${at(a)}L${at(a + 0.2)}Z`;
+}).join("");
+const SEAM = Array.from({ length: 11 }, (_, i) => `M${15 + i * 3} 6V10.6`).join("");
+
+const spark = (x: number, y: number, r: number) => {
+  const q = r * 0.18;
+  return `M${x} ${y - r}Q${x + q} ${y - q} ${x + r} ${y}Q${x + q} ${y + q} ${x} ${y + r}Q${x - q} ${y + q} ${x - r} ${y}Q${x - q} ${y - q} ${x} ${y - r}Z`;
+};
 
 export default function MiniPouch({ zipper, finish, size, className = "" }: {
   zipper: boolean; finish: "matte" | "gloss"; size: "s" | "m" | "l"; className?: string;
 }) {
-  const band = finish === "gloss" ? "var(--pw-yellow)" : "var(--pw-pink)";
+  const clip = useId();
+  // the same word as on the 3D pouch (Admin → Website content → 3D pouch words); a longer one is set smaller to fit
+  const brand = useFill()(useContent().pouch3d.brand).toUpperCase();
   return (
-    <svg viewBox="6 2 48 70" aria-hidden className={className} shapeRendering="geometricPrecision">
-      <g transform={`translate(30 70) scale(${SCALE[size] ?? 1}) translate(-30 -70)`}>
-        {/* body: a straight sealed top, sides easing out to a wider standing base */}
-        <path d="M15,6 H45 Q47,6 47,8 L49.5,60 Q50,67 43,68.5 Q30,70.5 17,68.5 Q10,67 10.5,60 L13,8 Q13,6 15,6 Z"
-          fill="#fff" stroke="var(--pw-ink)" strokeWidth="2.6" strokeLinejoin="round" />
-        {/* top seal and tear notch */}
-        <path d="M13.3,12 H46.7" stroke="var(--pw-ink)" strokeWidth="1.4" />
-        <path d="M13.2,9.5 l2.4,1.2 l-2.4,1.2" fill="none" stroke="var(--pw-ink)" strokeWidth="1" />
-        {zipper && <path d="M13.6,18 H46.4" stroke="var(--pw-ink)" strokeWidth="2" strokeDasharray="2 1.5" />}
-        {/* the brand label band */}
-        <rect x="14.6" y="33" width="30.8" height="10" rx="2" fill={band} stroke="var(--pw-ink)" strokeWidth="1.8" />
-        <rect x="21" y="25" width="18" height="4" rx="2" fill="var(--pw-ink)" />
-        {/* plain white bottom gusset */}
-        <path d="M11.2,59 Q30,64 48.8,59" fill="none" stroke="var(--pw-ink)" strokeWidth="1.3" />
-        {finish === "gloss" && <path d="M18.5,14 Q16.5,34 17.5,54" fill="none" stroke="#fff" strokeOpacity="0.9" strokeWidth="2.4" strokeLinecap="round" />}
-        {finish === "gloss" && <path d="M18.5,14 Q16.5,34 17.5,54" fill="none" stroke="var(--pw-blue)" strokeOpacity="0.25" strokeWidth="1" strokeLinecap="round" transform="translate(2 0)" />}
+    <svg viewBox="5 2 50 76" aria-hidden className={className} shapeRendering="geometricPrecision">
+      <defs><clipPath id={clip}><path d={BODY} /></clipPath></defs>
+      <g transform={`translate(30 76) scale(${SCALE[size] ?? 1}) translate(-30 -76)`}>
+        <g clipPath={`url(#${clip})`}>
+          <rect width="60" height="80" fill="var(--pw-yellow)" />
+          <path d={RAYS} fill="var(--pw-yellow-tint)" />
+          {/* the right side falls into shade, so the pouch looks filled */}
+          <path d="M42 0H60V80H45Q47 40 42 0Z" fill={INK} opacity="0.09" />
+          {finish === "gloss" && <path d="M15.5 12Q13.5 40 14 66L18 67Q17 40 19 12Z M43.6 22Q45.2 44 44.8 62L46.8 62Q47 44 45.4 22Z" fill="var(--pw-white)" opacity="0.6" />}
+          <path d={spark(18, 29, 3)} fill="var(--pw-pink)" />
+          <path d={spark(43, 28, 2.4)} fill={INK} />
+          <g transform="rotate(-3 30 50)"><rect x="4" y="46" width="52" height="7.5" fill="var(--pw-pink)" stroke={INK} strokeWidth="1.2" /></g>
+          <path d="M20 58.5H40" stroke={INK} strokeWidth="1.8" />
+          <text x="30" y="41" textAnchor="middle" fontSize={Math.min(11.6, 58 / Math.max(1, brand.length))} fontWeight="900" fill="var(--pw-white)" stroke={INK} strokeWidth="2.4"
+            strokeLinejoin="round" style={{ fontFamily: "var(--font-display)", paintOrder: "stroke" }}>{brand}</text>
+          {/* plain white bottom gusset */}
+          <path d="M0 64Q30 71.5 60 64V80H0Z" fill="var(--pw-white)" />
+          <path d="M0 64Q30 71.5 60 64" stroke={INK} strokeWidth="1.2" fill="none" />
+          {/* heat-sealed top edge */}
+          <rect y="4" width="60" height="7" fill="var(--pw-yellow)" />
+          <path d={SEAM} stroke={INK} strokeWidth="0.6" opacity="0.45" />
+          <path d="M8 11H52" stroke={INK} strokeWidth="1.1" />
+          {zipper && <>
+            <path d="M11 17.2H49M11 19.8H49" stroke={INK} strokeWidth="1" />
+            <rect x="42.5" y="15.7" width="4.6" height="5.6" rx="1" fill="var(--pw-blue)" stroke={INK} strokeWidth="1" />
+          </>}
+        </g>
+        <path d={BODY} fill="none" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
       </g>
     </svg>
   );
