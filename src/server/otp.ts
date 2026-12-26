@@ -125,14 +125,14 @@ export async function isPhoneProven(mobile: string, proof: string | null | undef
 
 /**
  * Limits for orders whose mobile was not checked (demo orders): per IP, per mobile and for the whole shop, so a bot
- * can't fill the order list with strangers' numbers. DEMO_ORDERS_PER_DAY sets the shop-wide ceiling (default 30).
+ * can't fill the order list with strangers' numbers. The DEMO_ORDERS_* settings change them.
  */
 export async function limitUncheckedOrder(ip: string, mobile: string) {
   // OTP_DEMO is there to try the payment again and again with one phone
   const testing = otpDemo();
-  await rateLimit(`demo-order:ip:${ip}`, testing ? 20 : 3, 3600);
-  await rateLimit(`demo-order:mobile:${sha256(mobile)}`, testing ? 20 : 2, 86400);
-  await rateLimit("demo-order:all", Math.max(1, Number(process.env.DEMO_ORDERS_PER_DAY) || 30), 86400);
+  await rateLimit(`demo-order:ip:${ip}`, limit("DEMO_ORDERS_PER_VISITOR", testing ? 20 : undefined), 3600);
+  await rateLimit(`demo-order:mobile:${sha256(mobile)}`, limit("DEMO_ORDERS_PER_MOBILE", testing ? 20 : undefined), 86400);
+  await rateLimit("demo-order:all", limit("DEMO_ORDERS_PER_DAY"), 86400);
 }
 
 export async function isPhoneVerified(mobile: string, proof: string | null | undefined) {

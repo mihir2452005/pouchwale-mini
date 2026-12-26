@@ -54,8 +54,12 @@ npm run db:studio                 # browse the database
 | `OTP_MOBILE_LONG_MAX`, `OTP_MOBILE_LONG_HOURS` | Optional, and at most 8 in 3 hours. The hours (at most 24) are also the longest wait a customer can be shown. |
 | `OTP_VISITOR_MAX`, `OTP_VISITOR_MINUTES`, `OTP_VISITOR_HOURLY_MAX` | Optional, OTP texts from one internet connection: 8 in 10 minutes and 15 an hour. |
 | `OTP_WRONG_MAX`, `OTP_WRONG_HOURS` | Optional, wrong codes typed for one number: 10 in 3 hours (at most 50). |
-| `ORDERS_PER_VISITOR` | Optional, orders started from one connection in 10 minutes (default 10). |
-| `LEADS_PER_VISITOR`, `LEADS_PER_MOBILE` | Optional, sample kit and call-back requests: 5 per connection in 10 minutes, 2 per number a day. |
+| `ORDERS_PER_VISITOR`, `ORDERS_VISITOR_MINUTES` | Optional, orders started from one connection: 10 in 10 minutes. |
+| `LEADS_PER_VISITOR`, `LEADS_VISITOR_MINUTES` | Optional, sample kit and call-back requests from one connection: 5 in 10 minutes. |
+| `LEADS_PER_MOBILE`, `LEADS_MOBILE_HOURS`, `LEADS_PER_DAY` | Optional, and 2 per number in 24 hours, 100 of each kind a day for the whole shop. |
+| `PAY_PER_VISITOR`, `LOGIN_PER_VISITOR`, `SAVED_DETAILS_PER_VISITOR`, `TRACK_PER_VISITOR` | Optional, from one connection in 10 minutes: 20 kit or extra payments (and 20 payment checks), 20 sign-ins, 30 saved-details lookups, 60 order lookups. |
+| `ARTWORK_PER_VISITOR`, `ADDRESS_PER_MOBILE` | Optional, in an hour: 30 artwork uploads started from one connection, 10 address changes by one number. |
+| `DEMO_ORDERS_PER_VISITOR`, `DEMO_ORDERS_PER_MOBILE`, `DEMO_ORDERS_PER_DAY` | Optional, orders without a real OTP check: 3 per connection an hour, 2 per number a day (both 20 while `OTP_DEMO` is on), 30 a day for the whole shop. |
 
 All of these are set on v1 and read in `src/server/limits.ts`. A value that is not a whole number in range is ignored, with a warning in the logs. The wording is in **Website content → Error messages**.
 

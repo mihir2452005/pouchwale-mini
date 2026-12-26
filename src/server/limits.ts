@@ -21,18 +21,35 @@ const LIMITS = {
   OTP_WRONG_HOURS: [3, 1, 24],
   /** OTP texts the whole shop sends in an hour: the ceiling on the SMS bill */
   OTP_SENDS_PER_HOUR: [120, 1, 100_000],
-  /** orders started from one internet connection in 10 minutes */
+  /** orders started from one internet connection, in MINUTES */
   ORDERS_PER_VISITOR: [10, 1, 1000],
-  /** sample kit and call-back requests: from one connection in 10 minutes, and for one mobile number in a day */
+  ORDERS_VISITOR_MINUTES: [10, 1, 60],
+  /** sample kit and call-back requests: from one connection in MINUTES, for one mobile number in HOURS, and for the whole shop in a day (each kind) */
   LEADS_PER_VISITOR: [5, 1, 1000],
+  LEADS_VISITOR_MINUTES: [10, 1, 60],
   LEADS_PER_MOBILE: [2, 1, 100],
+  LEADS_MOBILE_HOURS: [24, 1, 24],
+  LEADS_PER_DAY: [100, 1, 100_000],
+  /** from one internet connection in 10 minutes: tries at paying a kit's shipping or an extra payment, payments checked, sign-ins to Your orders, saved details looked up, orders tracked */
+  PAY_PER_VISITOR: [20, 5, 1000],
+  LOGIN_PER_VISITOR: [20, 1, 1000],
+  SAVED_DETAILS_PER_VISITOR: [30, 1, 1000],
+  TRACK_PER_VISITOR: [60, 1, 1000],
+  /** artwork uploads started from one internet connection in an hour */
+  ARTWORK_PER_VISITOR: [30, 1, 1000],
+  /** delivery address changes by one mobile number in an hour */
+  ADDRESS_PER_MOBILE: [10, 1, 100],
+  /** orders whose mobile was not checked by a real OTP: from one connection in an hour, for one mobile and for the whole shop in a day */
+  DEMO_ORDERS_PER_VISITOR: [3, 1, 1000],
+  DEMO_ORDERS_PER_MOBILE: [2, 1, 1000],
+  DEMO_ORDERS_PER_DAY: [30, 1, 100_000],
 } as const satisfies Record<string, readonly [normal: number, min: number, max: number]>;
 
 const warned = new Set<string>();
 
-/** The limit in force: the setting when it is valid, otherwise its default. */
-export function limit(name: keyof typeof LIMITS): number {
-  const [normal, min, max] = LIMITS[name];
+/** The limit in force: the setting when it is valid, otherwise its default (or `instead`, where another default applies). */
+export function limit(name: keyof typeof LIMITS, instead?: number): number {
+  const [usual, min, max] = LIMITS[name], normal = instead ?? usual;
   const raw = process.env[name]?.trim();
   if (!raw) return normal;
   const n = Number(raw);

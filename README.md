@@ -68,7 +68,7 @@ Never put real values in the code or in this repository.
 | `ALLOW_DEMO_ORDERS` | v1 | `true` allows test orders without payment. **Remove before going live.** |
 | `OTP_DEMO` | v1 | `true` puts only the OTP in demo mode (no SMS, any 6 digits pass); payments stay real. **Remove before going live.** |
 | `OTP_NO_SEND_LIMITS` | v1 | `true` lifts the limits on OTPs, sample kits, orders and uploads per mobile and per visitor, for testing. **Remove before going live.** |
-| `OTP_MOBILE_*`, `OTP_VISITOR_*`, `OTP_WRONG_*`, `OTP_SENDS_PER_HOUR`, `ORDERS_PER_VISITOR`, `LEADS_PER_*`, `DB_POOL_MAX`, `ARTWORK_*`, `DEMO_ORDERS_PER_DAY` | optional | Limits (see `.env.example` and BACKEND.md) |
+| `OTP_MOBILE_*`, `OTP_VISITOR_*`, `OTP_WRONG_*`, `OTP_SENDS_PER_HOUR`, `ORDERS_*`, `LEADS_*`, `*_PER_VISITOR`, `*_PER_MOBILE`, `DB_POOL_MAX`, `ARTWORK_*`, `DEMO_ORDERS_PER_DAY` | optional | Limits (see `.env.example` and BACKEND.md) |
 
 Make a random secret with:
 

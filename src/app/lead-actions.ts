@@ -112,13 +112,13 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     if (same?.paymentStatus === "paid") return { status: "ok", ref: same.ref, paid: fee };
     const { ip } = await clientInfo();
     if (pay && same) {
-      await visitorLimit(`kit-pay:${ip}`, 20, 600);
+      await visitorLimit(`kit-pay:${ip}`, limit("PAY_PER_VISITOR"), 600);
       return await startKitPayment(pay, same.id, same.ref, fee, same.razorpayOrderId);
     }
-    await visitorLimit(`lead:${ip}`, limit("LEADS_PER_VISITOR"), 600);
+    await visitorLimit(`lead:${ip}`, limit("LEADS_PER_VISITOR"), limit("LEADS_VISITOR_MINUTES") * 60);
     // per number and for the whole shop per day, so strangers' numbers can't flood the list and the team's inbox
-    await visitorLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, limit("LEADS_PER_MOBILE"), 86400);
-    await rateLimit(`lead:all:${kind}`, Math.max(1, Number(process.env.LEADS_PER_DAY) || 100), 86400);
+    await visitorLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, limit("LEADS_PER_MOBILE"), limit("LEADS_MOBILE_HOURS") * 3600);
+    await rateLimit(`lead:all:${kind}`, limit("LEADS_PER_DAY"), 86400);
     const lead = await createLead({
       kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
       email: d.email, address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
@@ -161,7 +161,7 @@ async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
   const v = parsed.data;
   try {
     const { ip } = await clientInfo();
-    await rateLimit(`pay-confirm:${ip}`, 20, 600);
+    await rateLimit(`pay-confirm:${ip}`, limit("PAY_PER_VISITOR"), 600);
     const [pay, kit] = await Promise.all([getPaymentConfig({ requireEnabled: false }), findKitForPayment(v.ref, v.mobile)]);
     if (!pay || !kit?.razorpayOrderId || !kit.amount || kit.razorpayOrderId !== v.razorpay_order_id
       || !checkoutSignatureOk(pay.keySecret, kit.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {

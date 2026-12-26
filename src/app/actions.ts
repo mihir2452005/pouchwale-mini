@@ -99,7 +99,7 @@ async function placeOrderHere(input: unknown) {
     // the browser shows the OTP box again for this number (reverify)
     if (!(await isPhoneVerified(data.mobile, otpProof))) return { ok: false as const, error: await message("verifyAgain"), reverify: true as const };
     const { ip } = await clientInfo();
-    await visitorLimit(`order:${ip}`, limit("ORDERS_PER_VISITOR"), 600);
+    await visitorLimit(`order:${ip}`, limit("ORDERS_PER_VISITOR"), limit("ORDERS_VISITOR_MINUTES") * 60);
     // a demo phone check proves nothing: such orders are few, get no WhatsApp and can't rename a customer
     const phoneChecked = await isPhoneProven(data.mobile, otpProof);
     const pay = await getPaymentConfig();
@@ -173,7 +173,7 @@ async function confirmPaymentHere(input: unknown) {
   const v = parsed.data;
   try {
     const { ip } = await clientInfo();
-    await rateLimit(`pay-confirm:${ip}`, 20, 600);
+    await rateLimit(`pay-confirm:${ip}`, limit("PAY_PER_VISITOR"), 600);
     const [pay, order] = await Promise.all([getPaymentConfig({ requireEnabled: false }), findOrderForPayment(v.code, v.mobile)]);
     if (!pay || !order?.razorpayOrderId || order.razorpayOrderId !== v.razorpay_order_id
       || !checkoutSignatureOk(pay.keySecret, order.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
@@ -215,7 +215,7 @@ async function trackOrderHere(input: unknown) {
   if (!parsed.success) return null;
   try {
     const { ip } = await clientInfo();
-    await rateLimit(`track:${ip}`, 60, 600);
+    await rateLimit(`track:${ip}`, limit("TRACK_PER_VISITOR"), 600);
     return await getOrderTracking(parsed.data.code, parsed.data.mobile);
   } catch (err) {
     if (!(err instanceof AppError)) log("error", "trackOrder failed", { err: String(err) });

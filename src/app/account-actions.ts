@@ -9,6 +9,7 @@ import { after } from "next/server";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
+import { limit } from "@/server/limits";
 import { sha256 } from "@/server/crypto";
 import { hasDatabase, getDb, schema } from "@/server/db";
 import { eq } from "drizzle-orm";
@@ -34,7 +35,7 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
     if (!hasDatabase()) return { ok: false as const, error: await message("loginOff") };
     const m = Mobile.parse(mobile);
     const { ip } = await clientInfo();
-    await visitorLimit(`customer-login:${ip}`, 20, 600);
+    await visitorLimit(`customer-login:${ip}`, limit("LOGIN_PER_VISITOR"), 600);
     if (!(await shopOtpConfig()) && !(await mobileFromLoginProof(m, "demo"))) return { ok: false as const, error: await message("loginOff") };
     const verified = await mobileFromLoginProof(m, typeof proof === "string" ? proof : null);
     if (!verified) return { ok: false as const, error: await message("loginFailed") };
@@ -57,7 +58,7 @@ async function savedDetailsHere(mobile: unknown, proof: unknown): Promise<SavedD
   try {
     if (!hasDatabase()) return [];
     const { ip } = await clientInfo();
-    await visitorLimit(`saved-details:${ip}`, 30, 600);
+    await visitorLimit(`saved-details:${ip}`, limit("SAVED_DETAILS_PER_VISITOR"), 600);
     const verified = await mobileFromLoginProof(Mobile.parse(mobile), typeof proof === "string" ? proof : null);
     return verified ? await savedDetailsOf(verified) : [];
   } catch (err) {
@@ -94,7 +95,7 @@ async function startExtraPaymentHere(code: unknown) {
     const pay = await getPaymentConfig();
     if (!pay) return { ok: false as const, error: await message("payOff") };
     const { ip } = await clientInfo();
-    await rateLimit(`extra-pay:${ip}`, 20, 600);
+    await rateLimit(`extra-pay:${ip}`, limit("PAY_PER_VISITOR"), 600);
     const { request: r, order } = found;
     let rzp = r.razorpayOrderId;
     if (!rzp) {
@@ -167,7 +168,7 @@ async function changeDeliveryAddressHere(input: unknown): Promise<{ ok: true } |
     const parsed = AddressSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: await fieldMessage(parsed.error.issues[0]?.path[0], { address: "badAddress", city: "badCity", pincode: "badPincode" }) };
     const { order: code, ...to } = parsed.data;
-    await rateLimit(`address:${mobile}`, 10, 3600);
+    await rateLimit(`address:${mobile}`, limit("ADDRESS_PER_MOBILE"), 3600);
     const done = await setDeliveryAddress(code, mobile, to);
     if (!done) return { ok: false, error: await message("addressClosed"), closed: true };
     const { order, from } = done;
