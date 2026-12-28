@@ -9,6 +9,7 @@ import type { FinishId, SizeId } from "@/lib/catalog";
 import PouchModel from "./PouchModel";
 import Studio from "./Studio";
 import { POUCH_H, POUCH_W } from "./pouchGeometry";
+import { watchContext } from "./webgl";
 import { anchorsOf, getActorsKey, hostOf, measure, pointer, subscribe } from "./stage";
 
 const FOV = 22, CAM_Z = 16;
@@ -131,6 +132,7 @@ export default function StageCanvas() {
   return createPortal(
     <div aria-hidden className="pointer-events-none absolute inset-0">
       <Canvas flat frameloop="never" dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }} camera={{ fov: FOV, position: [0, 0, CAM_Z], near: 1, far: 60 }}
+        onCreated={s => watchContext(s.gl.domElement)}
         style={{ pointerEvents: "none" }}>
         <Studio mirror />
         <Actors calm={calm} />

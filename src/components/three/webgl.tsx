@@ -1,31 +1,96 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { useContent } from "@/content/SiteProvider";
+import { SIZES, type SizeId } from "@/lib/catalog";
+import { useContent, useDims } from "@/content/SiteProvider";
 
-let cache: boolean | undefined;
-function detect() {
-  if (cache === undefined) {
-    try {
-      const c = document.createElement("canvas");
-      cache = !!(c.getContext("webgl2") || c.getContext("webgl"));
-    } catch { cache = false; }
-  }
-  return cache;
+/**
+ * Whether this browser can draw 3D right now. "No" is often temporary (the graphics card was restarted, too many tabs
+ * use it), so it is asked again after a while and when the visitor returns to the tab: the 3D pouch then takes the
+ * place of its picture without a reload.
+ */
+let can: boolean | undefined;
+let tries = 0, losses = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const WAIT = [1, 2, 4, 8, 15, 30]; // seconds
+
+function probe() {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext(); // a browser allows only a few at a time: give this one back
+    return !!gl;
+  } catch { return false; }
 }
-const never = () => () => {};
+function set(next: boolean) {
+  if (can === next) return;
+  can = next;
+  listeners.forEach(l => l());
+}
+function again() {
+  if (can !== false || losses > 2) return; // 3D that keeps failing stays a picture
+  if (probe()) { tries = 0; set(true); } else plan();
+}
+function plan() {
+  clearTimeout(timer);
+  if (can === false && listeners.size && tries < WAIT.length) timer = setTimeout(again, WAIT[tries++] * 1000);
+}
+const back = () => { if (!document.hidden) again(); };
+
+function subscribe(l: () => void) {
+  if (!listeners.size) document.addEventListener("visibilitychange", back);
+  listeners.add(l);
+  plan();
+  return () => {
+    listeners.delete(l);
+    if (!listeners.size) { document.removeEventListener("visibilitychange", back); clearTimeout(timer); }
+  };
+}
 
 /** null on the server and during hydration, then whether this device can draw 3D */
-export const useWebGL = () => useSyncExternalStore<boolean | null>(never, detect, () => null);
+export const useWebGL = () => useSyncExternalStore<boolean | null>(subscribe, () => (can ??= probe()), () => null);
 
-/** Shown in place of the 3D pouch on devices that cannot run WebGL. */
-export function Pouch2D({ className = "" }: { className?: string }) {
-  const { pouch3d } = useContent();
+/** For a canvas in use: when its 3D is taken away and not given back, the picture is shown instead of an empty box. */
+export function watchContext(canvas: HTMLCanvasElement) {
+  canvas.addEventListener("webglcontextlost", () => setTimeout(() => {
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    if (!canvas.isConnected || (gl && !gl.isContextLost())) return; // the page has moved on, or 3D is back
+    losses++; tries = 0;
+    set(false);
+    plan();
+  }, 2500));
+}
+
+/** The 3D pouch's picture, for browsers that cannot draw 3D: same pouch, same place, same size. */
+export function PouchPicture({ label, fit, hidden, className = "" }: { label: string; fit: number; hidden: boolean; className?: string }) {
+  const side = `${fit * 100}%`;
   return (
-    <div className={`grid place-items-center ${className}`}>
-      <div className="grid aspect-[2/3] h-3/5 place-items-center border-2 border-ink bg-yellow p-4 text-center text-[12px] font-bold uppercase shadow-pw-lg">
-        {pouch3d.no3dTitle}<br />{pouch3d.no3dBody}
+    <div className={`flex items-center justify-center ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/pouch-hero.webp" alt={label} draggable={false} style={{ width: side, height: side }}
+        className={`object-contain transition-opacity duration-500 ${hidden ? "opacity-0" : ""}`} />
+    </div>
+  );
+}
+
+/** The same for the interactive preview: the chosen size, or the customer's own artwork, and why it does not turn. */
+export function Preview2D({ size = "m", front, back: rear, className = "" }: { size?: SizeId; front?: string | null; back?: string | null; className?: string }) {
+  const { pouch3d, designer } = useContent();
+  const dimsOf = useDims();
+  const { w, h } = dimsOf(size);
+  const tall = Math.pow(h / Math.max(...SIZES.map(s => dimsOf(s.id).h)), 0.55) * 100; // as in the 3D preview (Fitted)
+  const art = [front, rear].filter((u): u is string => !!u);
+  return (
+    <div className={`relative ${className}`}>
+      <div className="absolute inset-x-3 bottom-10 top-14 flex items-end justify-center gap-4">
+        {art.length
+          // eslint-disable-next-line @next/next/no-img-element
+          ? art.map(u => <img key={u} src={u} alt={designer.viewerLabel} className="h-full min-w-0 object-contain" />)
+          // eslint-disable-next-line @next/next/no-img-element
+          : <img src="/brand/pouch-front.webp" alt={designer.viewerLabel} draggable={false} style={{ height: `${tall}%`, aspectRatio: `${w} / ${h}` }} />}
       </div>
+      <p className="absolute inset-x-3 bottom-2 text-center text-[11px] font-semibold text-ink"><span className="inline-block rounded-full bg-white px-2.5 py-0.5">{pouch3d.no3dTitle} - {pouch3d.no3dBody}</span></p>
     </div>
   );
 }

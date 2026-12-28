@@ -9,7 +9,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import PouchModel, { type PouchModelProps } from "./PouchModel";
 import Studio from "./Studio";
 import { BASE, POUCH_H, UNIT } from "./pouchGeometry";
-import { Pouch2D, useWebGL } from "./webgl";
+import { Preview2D, useWebGL, watchContext } from "./webgl";
 import { SIZES } from "@/lib/catalog";
 import { useContent, useDims } from "@/content/SiteProvider";
 
@@ -144,14 +144,14 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
     return () => { el.removeEventListener("wheel", onWheel, { capture: true }); cancelAnimationFrame(id); };
   }, [webgl]);
 
-  if (webgl === false) return <Pouch2D className={className} />;
+  if (webgl === false) return <Preview2D size={model.size} front={model.artFront?.url} back={model.artBack?.url} className={className} />;
 
   return (
     <div ref={wrap} className={`relative ${className}`}>
       <div className="h-full w-full cursor-grab active:cursor-grabbing" data-cursor="drag"
         role="img" aria-label={d.viewerLabel}>
         {webgl && (
-          <Canvas flat dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}
+          <Canvas flat dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }} onCreated={s => watchContext(s.gl.domElement)}
             camera={{ fov: FOV, position: [Math.sin(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar), Math.cos(HOME.polar) * HOME.distance, Math.cos(HOME.azimuth) * HOME.distance * Math.sin(HOME.polar)] }}>
             <Studio />
             <Fitted {...model} />

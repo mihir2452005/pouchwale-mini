@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { FinishId, SizeId } from "@/lib/catalog";
 import { addAnchor } from "./stage";
-import { Pouch2D, useWebGL } from "./webgl";
+import { PouchPicture, useWebGL } from "./webgl";
 
 type Props = {
   /** pouches with the same actor name are one pouch that travels between its anchors */
@@ -33,6 +33,6 @@ export default function PouchAnchor({
     return addAnchor({ el: ref.current, rect: null, spec: { actor, zipper, finish, size, fit, rotY, turn, hidden, grounded } });
   }, [webgl, actor, zipper, finish, size, fit, rotY, turn, hidden, grounded]);
 
-  if (webgl === false) return <Pouch2D className={className} />;
+  if (webgl === false) return <PouchPicture label={label} fit={fit} hidden={hidden} className={className} />;
   return <div ref={ref} role="img" aria-label={label} className={className} />;
 }
