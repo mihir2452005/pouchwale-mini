@@ -103,7 +103,7 @@ export default function CartDrawer() {
             <header className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-[min(20px,2.4svh)]">
               <div>
                 <h2 className="pw-h3">{t.title}</h2>
-                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px]">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
+                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px] max-sm:[@media(max-height:620px)]:hidden">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
               </div>
               <button type="button" data-autofocus onClick={closeCart} aria-label={t.close}
                 className="loud-round hover:!bg-ink hover:text-white">
@@ -139,9 +139,9 @@ export default function CartDrawer() {
                               <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
                               {variantsOf(it) > 1 && <p className="text-[13px] font-extrabold tabular-nums">{fill(t.linePieces, { total: piecesOf(it).toLocaleString("en-IN") })}</p>}
                               <div className="mt-1 flex items-center justify-between gap-3">
-                                <p className="meta truncate text-[12px]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
+                                <p className="meta line-clamp-2 text-[12px] [overflow-wrap:anywhere]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
                                 <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
-                                  className="flex shrink-0 items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
+                                  className="-my-2 -mr-2 flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
                                   <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
                                 </button>
                               </div>
@@ -152,7 +152,7 @@ export default function CartDrawer() {
                     </AnimatePresence>
                   </ul>
                   <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,2.4svh)] pt-[min(16px,2svh)]">
-                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[64px] w-full !text-[17px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
+                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[64px] w-full !text-[17px] [@media(max-height:620px)]:min-h-[46px] [@media(max-height:620px)]:!py-2 [@media(max-height:620px)]:!text-[15px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
                   </div>
                 </div>
 
@@ -167,7 +167,7 @@ export default function CartDrawer() {
                   </dl>
                   <div className="mt-[min(14px,1.6svh)] flex items-baseline justify-between gap-3 border-t-2 border-ink pt-[min(12px,1.4svh)]">
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}
-                      <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
+                      <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums max-sm:[@media(max-height:620px)]:hidden">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
                     </span>
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] tabular-nums" />
                   </div>
