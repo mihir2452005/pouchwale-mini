@@ -36,10 +36,10 @@ export async function adminLink(path: string) {
  * `mail` can be a function, so heavy work (reading artwork files) only happens when this kind of email is on. With
  * `plain`, an email whose attachments were refused is sent again as that one, without them.
  */
-export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null) {
+export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null): Promise<{ ok: boolean; message: string }> {
   try {
     const cfg = await getEmailConfig({ event });
-    if (!cfg) return;
+    if (!cfg) return { ok: false, message: "Nobody gets this email yet, or emails are switched off (Admin → Team emails)." };
     const made = typeof mail === "function" ? await mail() : { mail };
     mail = made.mail;
     let r = await sendEmail(cfg, mail);
@@ -52,8 +52,10 @@ export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ m
       orderId, channel: TEAM_CHANNEL, event, to: cfg.to.join(", "), template: mail.subject.slice(0, 300), status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
     });
     if (!r.ok) log("warn", "team email not sent", { event, subject: mail.subject, httpStatus: r.httpStatus, message: r.message });
+    return r.ok ? { ok: true, message: `Sent to ${cfg.to.join(", ")}.` } : { ok: false, message: `Not sent. ${r.message}` };
   } catch (err) {
     log("warn", "team email failed", { event, err: String(err) });
+    return { ok: false, message: "Not sent. Something went wrong while sending." };
   }
 }
 
@@ -87,12 +89,9 @@ export async function wordedMail(kind: Worded, o: Order, link: string | null, ex
   });
 }
 
-/** A new order: sent when it is placed with payments off, or when its online payment comes in. Whoever makes the PO gets their own. */
+/** A new order: sent when it is placed with payments off, or when its online payment comes in. */
 export async function tellTeamOrder(o: Order, link: string | null) {
   await tellTeam("orders", async () => ({ mail: await wordedMail("orders", o, link) }), o.id);
-  if (o.status === "cancelled") return; // paid after the team cancelled it: nothing to make a PO for
-  const poLink = link?.replace("/admin/orders/", "/admin/purchase-orders/") ?? null;
-  await tellTeam("po", async () => ({ mail: await wordedMail("po", o, poLink) }), o.id);
 }
 
 /** The customer changed the delivery address in Your orders: goes to whoever gets the new order emails. */

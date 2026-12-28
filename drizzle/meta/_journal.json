@@ -169,6 +169,13 @@
       "when": 1799030000000,
       "tag": "0023_automatic_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1799040000000,
+      "tag": "0024_production_workflow",
+      "breakpoints": true
     }
   ]
 }

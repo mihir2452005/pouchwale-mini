@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { artworkForAdmin, designsOf } from "@/server/artwork";
+import { designsOf, jobsBySlot } from "@/server/artwork";
 import { getDb, schema } from "@/server/db";
 import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, isOwner, type Admin } from "@/server/auth";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
@@ -18,10 +18,15 @@ import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { audit } from "@/server/audit";
 import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
-import { ALL_SCOPES, ARTWORK_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope, type Permission } from "@/server/permissions";
+import { ALL_SCOPES, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope, type Permission } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
-import { dispatchPromise, fmtDate, inr } from "@/lib/catalog";
-import { planAfterHold, planFrom, rankOf, stepsLeft } from "@/lib/pipeline";
+import { fmtDate, inr } from "@/lib/catalog";
+import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
+import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
+import {
+  ProofStart, SetupInput, askNewFile, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellNewPo, undoStage,
+} from "@/server/production";
+import { adminLink } from "@/server/team-mail";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
 import { TEXT_KEY, setTextAt } from "@/content/textKeys";
@@ -690,59 +695,93 @@ export async function sendCustomerUpdate(orderId: unknown, event: unknown, chann
 
 /* ---------- Orders, enquiries and customers ---------- */
 
-/**
- * Approves the customer's artwork: the order moves to "artwork approved", which starts the dispatch clock. The date
- * promised is saved on the order, guaranteed when approved within the approval days of the order (Prices & sizes).
- * `typed`: the word "Approved", typed by whoever approves. `seen`: the newest upload on their screen, so a file that
- * arrived while they were typing is never approved unseen.
- * `asSent`: the team asked for changes, then decided to go ahead with the files already here.
- */
-export async function approveArtwork(orderId: string, data: unknown): Promise<Result> {
+/** Sends the customer's artwork to the designer: every variant that isn't with them yet. */
+export async function routeArtwork(orderId: string, data: unknown): Promise<Result> {
   return act(ARTWORK_PERMS, async admin => {
-    const { typed, seen, asSent } = z.object({ typed: z.string().max(50), seen: z.number().int().min(0), asSent: z.boolean() }).parse(data);
-    if (typed.trim().toLowerCase() !== "approved") throw badRequest("Type the word Approved to approve this artwork.");
-    const { live: rules } = await getPricingForAdmin();
-    let message = "";
-    await getDb().transaction(async tx => {
-      const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
-      if (!o) throw notFound("No such order.");
-      const files = await artworkForAdmin(o.id);
-      if (asSent) {
-        // a new file that arrived meanwhile must be looked at first, not approved unseen as "the old one"
-        if (o.status === "artwork_pending") throw badRequest("The customer has just sent a new file. Reload the page and check it first.");
-        if (o.status !== "placed" || !o.artworkFeedback) throw badRequest("This order changed. Reload the page.");
-        const sent = new Set(files.map(f => f.slot));
-        if (designsOf(o.items).some(d => !sent.has(d.slot))) throw badRequest("Not every variant has artwork yet.");
-      } else if (o.status !== "artwork_pending") throw badRequest("Only artwork waiting to be checked can be approved. Reload the page.");
-      if (Math.max(0, ...files.map(f => f.submission ?? 0)) !== seen) throw badRequest("The customer has just sent a new file. Reload the page and check it first.");
-      const now = new Date(), { dueAt, guaranteed } = dispatchPromise(o.placedAt, now, rules);
-      const promise = `Dispatch by ${fmtDate(dueAt)} (${rules.dispatchDays} working days, ${guaranteed ? "guaranteed" : `not guaranteed: approved more than ${rules.approvalDays} days after the order`})`;
-      await tx.update(schema.orders).set({ status: "artwork_approved", artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, ...planFrom(now, rules), autoHeldAt: null, updatedAt: now }).where(eq(schema.orders.id, o.id));
-      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "artwork_approved", note: `${asSent ? "Artwork approved as first sent, without the changes asked for" : "Artwork approved"}. ${promise}.`, actorId: admin.id });
-      message = `Artwork approved. ${promise}. The customer now sees the countdown, and the order moves on by itself.`;
-      return { id: o.id, code: o.code, before: o.status, dueAt, guaranteed };
-    }).then(async r => {
-      await audit(admin, "order.artwork_approve", r.code, { status: r.before }, { status: "artwork_approved", asSent, dispatchDueAt: r.dueAt.toISOString(), guaranteed: r.guaranteed });
-      after(() => tellCustomer("artworkApproved", r.id, { note: "" }, { actorId: admin.id }));
-    });
-    return { message };
+    const v = z.object({ note: z.string().trim().max(1000, "Keep the note under 1,000 characters."), seen: z.number().int().min(0) }).parse(data);
+    const { order, slots } = await sendToDesigner(orderId, v, admin);
+    const link = await adminLink(`/admin/artwork/${order.code}`);
+    after(() => tellDesigner(order, slots, v.note, link));
+    return {};
   });
 }
 
 /** Asks the customer for a new file: they see the note in Your orders and can upload again. */
-export async function askArtworkChanges(orderId: string, note: unknown): Promise<Result> {
+export async function askArtworkChanges(orderId: string, note: unknown, slots: unknown = null): Promise<Result> {
   return act(ARTWORK_PERMS, async admin => {
     const n = z.string().trim().min(5, "Tell the customer what to change.").max(1000, "Keep it under 1,000 characters.").parse(note);
-    await getDb().transaction(async tx => {
-      const [o] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
-      if (!o) throw notFound("No such order.");
-      if (!["placed", "artwork_pending"].includes(o.status)) throw badRequest("This order is past the artwork stage.");
-      await tx.update(schema.orders).set({ status: "placed", artworkFeedback: n, updatedAt: new Date() }).where(eq(schema.orders.id, o.id));
-      await tx.insert(schema.orderEvents).values({ orderId: o.id, status: "placed", note: `Asked the customer for new artwork: ${n}`, actorId: admin.id });
-      await audit(admin, "order.artwork_changes", o.code, { status: o.status }, { status: "placed", feedback: n });
-      after(() => tellCustomer("artworkChanges", o.id, { note: n }, { actorId: admin.id }));
-    });
+    const only = z.array(z.number().int().min(1).max(500)).min(1, "Pick at least one variant.").nullable().parse(slots);
+    const r = await askNewFile(orderId, n, only, admin);
+    after(() => tellCustomer("artworkChanges", r.id, { note: r.note }, { actorId: admin.id }));
     return {};
+  });
+}
+
+/** The designer's version: where its pieces go (PUT /api/v1/admin/proof/:fileId/:part). */
+export async function startDesignUpload(input: unknown): Promise<Result<Awaited<ReturnType<typeof startProof>>>> {
+  return act(DESIGN_PERMS, () => startProof(ProofStart.parse(input)));
+}
+
+/** The designer's version has arrived: the customer can look at it and approve it. They are told once every variant is ready. */
+export async function finishDesignUpload(orderId: string, fileIds: unknown, previewIds: unknown): Promise<Result<{ message: string }>> {
+  return act(DESIGN_PERMS, async admin => {
+    const ids = z.array(z.uuid()).min(1).max(6);
+    const r = await finishProof(z.uuid().parse(orderId), ids.parse(fileIds), ids.parse(previewIds), admin);
+    if (r.ready) after(() => tellCustomer("artworkToApprove", r.id, {}, { actorId: admin.id }));
+    return { message: r.ready ? "Sent. The customer can approve it in Your orders now." : "Sent. The customer is told once the other variants are ready too." };
+  });
+}
+
+/** Writes down an approval the customer gave by phone or WhatsApp (only when switched on in Production setup). */
+export async function recordCustomerApproval(orderId: string, data: unknown): Promise<Result<{ message: string }>> {
+  return act("orders.update", async admin => {
+    const v = z.object({ slot: z.number().int().min(1), version: z.number().int().min(1), how: z.string().trim().min(5, "Write how and when the customer approved it.").max(300) }).parse(data);
+    const done = await recordApproval(orderId, v.slot, v.version, v.how, admin);
+    const link = await adminLink(`/admin/purchase-orders/${done.order.code}`);
+    after(() => tellNewPo(done.jobId, link));
+    if (done.all) after(() => tellCustomer("artworkApproved", done.order.id, { note: "" }, { actorId: admin.id }));
+    return { message: `Approval recorded. Item code ${done.itemCode}, PO ${done.po}.` };
+  });
+}
+
+/* ---------- Production ---------- */
+
+export async function finishJobStage(jobId: string, stage: unknown, data: unknown): Promise<Result<{ message: string }>> {
+  if (!isStage(stage)) return { ok: false, error: "No such stage." };
+  return act(stagePerm(stage), async admin => {
+    const v = z.object({ note: z.string().trim().max(300), courier: z.string().trim().max(80).optional(), awb: z.string().trim().max(80).optional() }).parse(data);
+    const r = await finishStage(jobId, stage, v, admin);
+    const soon = "will be shared soon";
+    // no AWB number yet: say so, instead of leaving a gap. Entering it later sends the message again (updateOrder)
+    const extra: Record<string, string> = r.event === "dispatched" && !r.awb ? { awb: soon, ...(!r.courier && { courier: soon }) } : {};
+    if (r.event) { const event = r.event; after(() => tellCustomer(event, r.orderId, extra, { actorId: admin.id })); }
+    return { message: r.to === "done" ? (r.event ? "Done. The order is dispatched, and the customer is told." : "Done. The customer is told once every variant has left.") : `Done. It is now in ${STAGE_LABEL[r.to]}.` };
+  });
+}
+
+export async function undoJobStage(jobId: string, stage: unknown): Promise<Result> {
+  if (!isStage(stage)) return { ok: false, error: "No such stage." };
+  return act(stagePerm(stage), async admin => { await undoStage(jobId, stage, admin); return {}; });
+}
+
+export async function saveProductionSetup(data: unknown): Promise<Result> {
+  return act("catalog.edit", async admin => { await saveSetup(SetupInput.parse(data), admin); return {}; });
+}
+
+/** Changes the layers of one PO; without `layers` it takes today's from Production setup. */
+export async function savePoLayers(jobId: string, layers: unknown = null): Promise<Result> {
+  return act("po.manage", async admin => { await setPoLayers(z.uuid().parse(jobId), SetupInput.shape.layers.shape.matte.nullable().parse(layers), admin); return {}; });
+}
+
+/** Emails one PO again to operations (Admin → Team emails: New PO). */
+export async function resendPo(jobId: string): Promise<Result<{ message: string }>> {
+  return act("po.manage", async admin => {
+    const v = await jobView(z.uuid().parse(jobId));
+    if (!v?.po) throw notFound("No such PO.");
+    const r = await tellNewPo(v.id, await adminLink(`/admin/purchase-orders/${v.order.code}`));
+    if (!r.ok) throw badRequest(r.message);
+    await audit(admin, "po.resend", v.po);
+    return { message: r.message };
   });
 }
 
@@ -764,9 +803,18 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       // the status changes only when it was picked in the form; a courier or AWB number typed while the order moved on by
       // itself is still saved
       if (v.status !== v.expectedStatus && before.status !== v.expectedStatus) throw badRequest("This order changed. Reload the page.");
-      const status = v.status !== v.expectedStatus ? v.status : before.status;
+      let status = v.status !== v.expectedStatus ? v.status : before.status;
+      const jobs = [...(await jobsBySlot(before.id, tx)).values()];
+      if (status !== before.status && status !== "cancelled" && jobs.length) {
+        // its variants say where it stands (designer, customer, the five stages); by hand it can only become delivered
+        const real = orderStatusOf(jobs, designsOf(before.items).length);
+        if (before.status === "cancelled") status = real;
+        else if (!(real === "dispatched" && (status === "delivered" || status === "dispatched"))) throw badRequest("This order moves on by itself, as its variants are approved and marked done in Production. Once it is dispatched you can set it to Delivered.");
+      } else if (status !== before.status && rankOf(status) >= 2 && ["placed", "artwork_pending"].includes(before.status)) {
+        throw badRequest("The customer approves our design first. Send the artwork to the designer in the Artwork section.");
+      }
       if (status !== before.status && status === "cancelled") throw badRequest("Use Cancel order below to cancel: it also withdraws unpaid payment requests.");
-      if (status !== before.status && status === "artwork_approved") throw badRequest("Use Approve artwork in the Artwork section: it also saves the dispatch date.");
+      if (status !== before.status && status === "artwork_approved" && !jobs.length) throw badRequest("An order becomes approved when the customer approves our design of every variant.");
       // moved back or reopened by hand: the automatic steps wait, or they would undo it a few minutes later
       const back = status !== before.status && rankOf(status) >= 1 && rankOf(status) <= 3 && (rankOf(before.status) === 0 || rankOf(status) < rankOf(before.status));
       const hold = back && !before.autoHeldAt && !!before.autoDispatchAt;
@@ -878,6 +926,7 @@ export async function giveItemCodes(orderId: string): Promise<Result> {
       const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(orderId))).for("update");
       if (!order) throw notFound("No such order.");
       if (order.status === "cancelled" || !["paid", "demo_unpaid"].includes(order.paymentStatus)) throw badRequest("Only a paid order that is not cancelled gets item codes.");
+      if (["placed", "artwork_pending"].includes(order.status)) throw badRequest("Item codes are given when the customer approves the design.");
       await assignItemCodes(tx, order);
       await audit(admin, "order.item_codes", order.code);
     });

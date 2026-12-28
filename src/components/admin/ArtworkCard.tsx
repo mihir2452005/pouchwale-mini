@@ -1,4 +1,7 @@
-import { designLabels, type artworkForAdmin, type artworkOrder } from "@/server/artwork";
+import { artworkForAdmin, designLabels, jobsBySlot, type artworkOrder } from "@/server/artwork";
+import { can, type Admin } from "@/server/auth";
+import { ARTWORK_PERMS, DESIGN_PERMS } from "@/server/permissions";
+import { getSetup } from "@/server/production";
 import { approvalDeadline, fmtDate } from "@/lib/catalog";
 import { ArtworkReview } from "./ArtworkReview";
 import { Card, Status } from "./ui";
@@ -9,11 +12,12 @@ const hasPassed = (d: Date) => Date.now() > d.getTime();
 type Order = Pick<NonNullable<Awaited<ReturnType<typeof artworkOrder>>>, "id" | "status" | "items" | "artworkFeedback" | "placedAt" | "dispatchDueAt" | "dispatchGuaranteed">;
 
 /** The artwork of one order with its decisions and dates: on the order's page, and on the Artwork screen. */
-export function ArtworkCard({ order: o, files, rules, canEdit, seesPhone = false }: {
-  order: Order; files: Awaited<ReturnType<typeof artworkForAdmin>>; rules: { approvalDays: number; dispatchDays: number }; canEdit: boolean;
+export async function ArtworkCard({ order: o, admin, rules, seesPhone = false }: {
+  order: Order; admin: Admin; rules: { approvalDays: number; dispatchDays: number };
   /** this admin can see the customer's number, so the screen may suggest calling */
   seesPhone?: boolean;
 }) {
+  const [files, proofs, jobs, setup] = await Promise.all([artworkForAdmin(o.id), artworkForAdmin(o.id, "proof"), jobsBySlot(o.id), getSetup()]);
   const deadline = approvalDeadline(o.placedAt, rules.approvalDays);
   return (
     <Card>
@@ -22,14 +26,16 @@ export function ArtworkCard({ order: o, files, rules, canEdit, seesPhone = false
         {o.status === "artwork_pending" && <Status value="artwork_pending" />}
       </div>
       <div className="mt-4">
-        <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={files} designs={designLabels(o.items)} canEdit={canEdit} seesPhone={seesPhone} />
+        <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={files} proofs={proofs} designs={designLabels(o.items)}
+          jobs={[...jobs.values()].map(j => ({ slot: j.slot, art: j.art, designerNote: j.designerNote, customerNote: j.customerNote, proof: j.proof }))}
+          canRoute={can(admin, ARTWORK_PERMS)} canDesign={can(admin, DESIGN_PERMS)} canRecord={setup.phoneApproval && can(admin, "orders.update")} seesPhone={seesPhone} />
       </div>
       <div className="mt-5 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
         {o.dispatchDueAt ? (
           <p><span className="font-extrabold">Dispatch by {fmtDate(o.dispatchDueAt)}</span>{" "}
             {o.dispatchGuaranteed ? "· guaranteed (artwork approved in time)" : o.dispatchGuaranteed === false ? `· not guaranteed (approved more than ${rules.approvalDays} days after the order)` : ""}</p>
         ) : o.status === "cancelled" ? <p>Cancelled.</p> : ["placed", "artwork_pending"].includes(o.status) ? (
-          <p><span className="font-extrabold">Approve by {fmtDate(deadline)}</span> to guarantee dispatch within {rules.dispatchDays} working days of approval
+          <p><span className="font-extrabold">The customer approves by {fmtDate(deadline)}</span> to guarantee dispatch within {rules.dispatchDays} working days of approval
             {hasPassed(deadline) ? " (this has passed: the date will show as estimated)" : ""}.{seesPhone && " Change these days in Prices & sizes."}</p>
         ) : <p className="meta">Approved before dispatch dates were saved on orders.</p>}
       </div>

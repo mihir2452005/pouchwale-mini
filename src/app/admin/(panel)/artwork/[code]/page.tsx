@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { can, requireAdminPage } from "@/server/auth";
-import { ARTWORK_PERMS } from "@/server/permissions";
-import { artworkForAdmin, artworkOrder } from "@/server/artwork";
+import { DESIGN_PERMS } from "@/server/permissions";
+import { artworkOrder } from "@/server/artwork";
 import { getPricingForAdmin } from "@/server/site";
 import { linePieces, variantsOf } from "@/lib/catalog";
 import { ArtworkCard } from "@/components/admin/ArtworkCard";
@@ -13,10 +13,10 @@ import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 export const metadata: Metadata = { title: "Artwork" };
 
 export default async function ArtworkOrderPage({ params }: { params: Promise<{ code: string }> }) {
-  const admin = await requireAdminPage(ARTWORK_PERMS);
+  const admin = await requireAdminPage(DESIGN_PERMS);
   const o = await artworkOrder((await params).code);
   if (!o) notFound();
-  const [files, { live: rules }] = await Promise.all([artworkForAdmin(o.id), getPricingForAdmin()]);
+  const { live: rules } = await getPricingForAdmin();
   const unpaid = o.status === "placed" && !["paid", "demo_unpaid"].includes(o.paymentStatus);
   return (
     <>
@@ -24,7 +24,7 @@ export default async function ArtworkOrderPage({ params }: { params: Promise<{ c
       <PageHeader eyebrow={`Placed ${fmtDateTime(o.placedAt)}`} title={o.code} intro={o.name} actions={<Status value={o.status} />} />
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         {unpaid ? <Card><p className="font-bold">This order isn’t paid yet. The customer can send artwork once it is.</p></Card>
-          : <ArtworkCard order={o} files={files} rules={rules} canEdit />}
+          : <ArtworkCard order={o} admin={admin} rules={rules} />}
         <Card className="self-start">
           <h2 className="pw-h4">What to print</h2>
           <ul className="mt-4 grid gap-3">

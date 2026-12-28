@@ -4,9 +4,10 @@ import { LogOut } from "lucide-react";
 import Logo from "@/components/ui/Logo";
 import Nav from "@/components/admin/Nav";
 import { can, requireAdminPage } from "@/server/auth";
-import { artworkWaitingCount } from "@/server/artwork";
+import { artworkWaitingCount, designWaitingCount } from "@/server/artwork";
+import { stageCounts } from "@/server/production";
 import { poWaitingCount } from "@/server/item-codes";
-import { ARTWORK_PERMS, managedLogin } from "@/server/permissions";
+import { ARTWORK_PERMS, DESIGN_PERMS, STAGE_PERMS, managedLogin } from "@/server/permissions";
 import { logout } from "../actions";
 
 /** The admin frame: brand bar, side menu by permission, and the logged-in admin. Everything here needs a session. */
@@ -20,9 +21,10 @@ async function Shell({ children }: { children: React.ReactNode }) {
     </>
   );
   // orders whose artwork is waiting to be checked, shown beside Artwork (or Orders, for someone who only looks at orders)
-  const [artwork, po] = await Promise.all([
-    can(admin, ["orders.view", ...ARTWORK_PERMS]) ? artworkWaitingCount().catch(() => 0) : 0,
+  const [artwork, po, stages] = await Promise.all([
+    can(admin, ["orders.view", ...ARTWORK_PERMS]) ? artworkWaitingCount().catch(() => 0) : can(admin, "artwork.design") ? designWaitingCount().catch(() => 0) : 0,
     can(admin, "po.manage") ? poWaitingCount().catch(() => 0) : 0,
+    can(admin, STAGE_PERMS) ? stageCounts().catch((): Record<string, number> => ({})) : {} as Record<string, number>,
   ]);
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[264px_1fr]">
@@ -31,7 +33,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/admin" aria-label="Admin home"><Logo className="h-11" /></Link>
           <span className="chip !bg-pink !text-white">Admin</span>
         </div>
-        <div className="mt-6"><Nav permissions={admin.permissions} counts={{ [can(admin, ARTWORK_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po }} /></div>
+        <div className="mt-6"><Nav permissions={admin.permissions} counts={{ [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, ...Object.fromEntries(Object.entries(stages).map(([s, n]) => [`/admin/production/${s}`, n])) }} /></div>
         <div className="mt-8 border-t-2 border-ink pt-5">
           {managedLogin(admin) ? <div className="px-2 py-1.5">{who}</div>
             : <Link href="/admin/account" className="block rounded-xl px-2 py-1.5 hover:bg-white">{who}</Link>}

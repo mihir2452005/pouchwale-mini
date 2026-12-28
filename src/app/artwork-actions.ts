@@ -13,6 +13,7 @@ import { ATTACH_MAX_BYTES } from "@/server/integrations";
 import { adminLink, tellTeam, wordedMail } from "@/server/team-mail";
 import { tellCustomer } from "@/server/customer-mail";
 import { afterInTurn } from "@/server/in-turn";
+import { approveProof, askProofChange, proofPage, tellDesigner, tellNewPo } from "@/server/production";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -93,6 +94,60 @@ async function tellTeamArtwork(done: Awaited<ReturnType<typeof finishUpload>>, l
     });
     return { mail: { ...(await worded(true)), attachments }, plain: await worded(false) };
   }, o.id);
+}
+
+/* ---------- our design, for the customer to approve ---------- */
+
+const Proof = z.object({ code: Code, pass: Pass, slot: z.number().int().min(1).max(500), version: z.number().int().min(1) });
+
+async function getProofPageHere(input: unknown) {
+  try {
+    const v = Proof.omit({ version: true }).extend({ page: z.number().int().min(0).max(20) }).parse(input);
+    return { ok: true as const, ...(await proofPage(v.code, v.pass, v.slot, v.page)) };
+  } catch (err) {
+    return { ok: false as const, error: await visitorMessage(err, "proofFailed") };
+  }
+}
+
+async function approveDesignHere(input: unknown) {
+  try {
+    const v = Proof.extend({ agreed: z.literal(true) }).parse(input);
+    const done = await approveProof(v.code, v.pass, v.slot, v.version);
+    const link = await adminLink(`/admin/purchase-orders/${done.order.code}`);
+    afterInTurn(() => tellNewPo(done.jobId, link));
+    if (done.all) afterInTurn(() => tellCustomer("artworkApproved", done.order.id, { note: "" }));
+    revalidatePath("/account");
+    return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
+  } catch (err) {
+    if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "approveDesign failed", { err: String(err) });
+    return { ok: false as const, error: await visitorMessage(err, "proofSaveFailed") };
+  }
+}
+
+async function askDesignChangeHere(input: unknown) {
+  try {
+    const v = Proof.extend({ note: z.string().trim().min(3).max(1000) }).parse(input);
+    const { order } = await askProofChange(v.code, v.pass, v.slot, v.version, v.note);
+    const link = await adminLink(`/admin/artwork/${order.code}`);
+    afterInTurn(() => tellDesigner(order, [v.slot], v.note, link, true));
+    revalidatePath("/account");
+    return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
+  } catch (err) {
+    if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "askDesignChange failed", { err: String(err) });
+    return { ok: false as const, error: await visitorMessage(err, "proofSaveFailed") };
+  }
+}
+
+export async function getProofPage(input: unknown) {
+  return shopAction("getProofPage", [input], getProofPageHere, async () => ({ ok: false as const, error: await message("proofFailed") }));
+}
+
+export async function approveDesign(input: unknown) {
+  return shopAction("approveDesign", [input], approveDesignHere, async () => ({ ok: false as const, error: await message("proofSaveFailed") }));
+}
+
+export async function askDesignChange(input: unknown) {
+  return shopAction("askDesignChange", [input], askDesignChangeHere, async () => ({ ok: false as const, error: await message("proofSaveFailed") }));
 }
 
 export async function getArtworkState(code: unknown, pass: unknown) {

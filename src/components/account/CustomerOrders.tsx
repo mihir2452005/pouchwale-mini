@@ -69,15 +69,18 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
             {orders.map((o, i) => {
               const owes = o.requests.some(r => r.status === "open");
               // paid, still open for artwork, and nothing sent yet (or the team asked for a change)
-              const needsArt = o.artwork.canUpload && (!(o.artwork.complete ?? o.artwork.files.length > 0) || !!o.artwork.feedback);
+              const needsArt = o.artwork.canUpload && (!!o.artwork.feedback || o.artwork.designs.some(d => d.canUpload && !d.files.length));
+              // our print design waits for their yes
+              const toApprove = o.status !== "cancelled" && o.artwork.designs.some(d => d.step === "approve");
               return (
-                <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt}
+                <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt || toApprove}
                   order={{ id: o.code, total: o.total, placedAt: o.placedAt, mobile, items: o.items.map((it, k) => ({ ...it, key: `${o.code}-${k}`, artworkName: it.artworkName ?? undefined })) as never }}
-                  tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt ?? null, guaranteed: o.guaranteed ?? null }}
+                  tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt ?? null, guaranteed: o.guaranteed ?? null, quality: o.quality }}
                   placedLine={fill(t.placedLine, { date: fmtDay(o.placedAt), total: inr(o.total), payment: PAYMENT[o.paymentStatus] ?? o.paymentStatus })}
                   stageLabel={o.status === "placed" && o.paymentStatus !== "paid" ? PAYMENT[o.paymentStatus] : undefined}
                   badge={<>
                     {owes && <span className="chip !bg-pink text-white">{t.dueBadge}</span>}
+                    {toApprove && <span className="chip !bg-pink text-white">{t.approveBadge}</span>}
                     {needsArt && <span className="chip !bg-orange-tint">{t.artworkBadge}</span>}
                   </>}>
                   {o.status !== "cancelled" && (

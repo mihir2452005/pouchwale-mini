@@ -5,19 +5,21 @@ import { route } from "@/server/http";
 import { blockedFor2fa, can, getAdmin } from "@/server/auth";
 import { openArtworkFile } from "@/server/artwork";
 import { audit } from "@/server/audit";
+import { DESIGN_PERMS, STAGE_PERMS } from "@/server/permissions";
 
 /**
- * GET /api/v1/admin/artwork/:fileId — downloads a customer's artwork file (admins who can view orders or manage artwork).
+ * GET /api/v1/admin/artwork/:fileId — downloads a customer's artwork file (admins who can view orders or work on artwork; the production stages and the PO manager only get the design to print).
  * ?view=1: read by the safe preview, which draws it as a picture; only the audit log tells the two apart.
  */
 export const GET = route<{ params: Promise<{ fileId: string }> }>(async (req, { params }) => {
   const admin = await getAdmin();
   if (!admin || blockedFor2fa(admin)) throw unauthorized();
-  if (!can(admin, ["orders.view", "artwork.manage"])) throw forbidden();
+  const all = can(admin, ["orders.view", ...DESIGN_PERMS]);
+  if (!all && !can(admin, ["po.manage", ...STAGE_PERMS])) throw forbidden();
   const { fileId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) throw notFound();
   const found = await openArtworkFile(fileId);
-  if (!found) throw notFound("No such file.");
+  if (!found || (!all && found.file.kind === "customer")) throw notFound("No such file.");
   const [order] = await getDb().select({ code: schema.orders.code }).from(schema.orders).where(eq(schema.orders.id, found.file.orderId)).limit(1);
   const name = `${order?.code ?? "order"}-${found.file.name}`;
   await audit(admin, new URL(req.url).searchParams.get("view") === "1" ? "artwork.view" : "artwork.download", order?.code ?? fileId, undefined, { file: found.file.name, size: found.file.size });

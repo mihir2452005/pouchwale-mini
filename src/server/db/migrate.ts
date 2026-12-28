@@ -1,9 +1,9 @@
 import path from "node:path";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { getPool, schema } from "./index";
-import { ARTWORK_ROLE, DEFAULT_ROLES, PO_ROLE } from "../permissions";
+import { ARTWORK_ROLE, DEFAULT_ROLES, PO_ROLE, PRODUCTION_ROLES, STAGE_PERMS } from "../permissions";
 import { log } from "../errors";
 
 /**
@@ -28,6 +28,13 @@ export async function migrateAndSeed() {
       for (const [key, role] of [["artwork_role_added", ARTWORK_ROLE], ["po_role_added", PO_ROLE]] as const) {
         const [first] = await db.insert(schema.settings).values({ key, value: true }).onConflictDoNothing().returning({ key: schema.settings.key });
         if (first) await db.insert(schema.roles).values(role).onConflictDoNothing();
+      }
+      const [fresh] = await db.insert(schema.settings).values({ key: "production_roles_added", value: true }).onConflictDoNothing().returning({ key: schema.settings.key });
+      if (fresh) {
+        await db.insert(schema.roles).values(PRODUCTION_ROLES).onConflictDoNothing();
+        // the Manager role has everything but the admin settings, so it gets the new screens too
+        const [manager] = await db.select({ id: schema.roles.id, permissions: schema.roles.permissions }).from(schema.roles).where(eq(schema.roles.name, "Manager")).limit(1);
+        if (manager) await db.update(schema.roles).set({ permissions: [...new Set([...manager.permissions, "artwork.design", ...STAGE_PERMS])] }).where(eq(schema.roles.id, manager.id));
       }
       log("info", "database ready");
     } finally {

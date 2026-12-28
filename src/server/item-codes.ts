@@ -1,16 +1,17 @@
 import "server-only";
-import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import { linePieces } from "@/lib/catalog";
+import { poNumber } from "@/lib/production";
 import { DEFAULT_ITEM_CODE, itemCodeProblem, makeItemCode, type ItemCodeFormat } from "@/lib/item-code";
 import { designsOf } from "./artwork";
 import { getDb, schema } from "./db";
-import { badRequest, log } from "./errors";
+import { badRequest } from "./errors";
 import type { Tx } from "./store";
 
 /**
- * Item codes and purchase orders. Every variant of an order gets the next item code when the order comes in (online
- * payments: once it is paid, so an abandoned checkout uses up no numbers). The PO manager makes one PO for the whole
- * order and enters its number in Admin → Purchase orders.
+ * Item codes and purchase orders. Every variant gets the next item code when the customer approves its artwork
+ * (src/server/production.ts, which also makes its production order). Orders approved before that keep the codes they
+ * got when they came in, and one PO for the whole order, entered by hand in Admin → Production orders.
  */
 
 const KEY = "item_codes";
@@ -26,31 +27,30 @@ async function lockFormat(tx: Tx) {
   return settle(row.value);
 }
 
-/** Gives each variant of the order its code. An order that has codes keeps them. The caller holds the order's row. */
-export async function assignItemCodes(tx: Tx, order: Pick<Order, "id" | "items">) {
+/**
+ * Gives each variant of the order its code, or only the one in `slot` (its artwork was just approved: a code given
+ * when the order came in, the old way, is replaced). An order that has codes keeps them. The caller holds the order's row.
+ */
+export async function assignItemCodes(tx: Tx, order: Pick<Order, "id" | "items">, slot?: number) {
   const c = schema.itemCodes;
   const f = await lockFormat(tx);
-  const [has] = await tx.select({ id: c.id }).from(c).where(eq(c.orderId, order.id)).limit(1);
-  if (has) return;
+  if (slot === undefined) {
+    const [has] = await tx.select({ id: c.id }).from(c).where(eq(c.orderId, order.id)).limit(1);
+    if (has) return "";
+  }
   const now = new Date();
-  let next = f.next;
-  for (const d of designsOf(order.items)) {
+  let next = f.next, last = "";
+  for (const d of designsOf(order.items).filter(d => slot === undefined || d.slot === slot)) {
     // a changed format can make a code that was used before (PWM-1 + 23, PWM-12 + 3): that number is skipped
     let code = makeItemCode(f, next, d, now);
     while ((await tx.select({ id: c.id }).from(c).where(or(eq(c.code, code), eq(c.number, next))).limit(1)).length) code = makeItemCode(f, ++next, d, now);
-    await tx.insert(c).values({ orderId: order.id, slot: d.slot, number: next, code });
+    await tx.insert(c).values({ orderId: order.id, slot: d.slot, number: next, code })
+      .onConflictDoUpdate({ target: [c.orderId, c.slot], set: { number: next, code, createdAt: now } });
+    last = code;
     next++;
   }
   await tx.update(schema.settings).set({ value: { ...f, next }, updatedAt: now }).where(eq(schema.settings.key, KEY));
-}
-
-/** The same while an order or a payment is being saved: a problem with the codes never undoes that. */
-export async function tryAssignItemCodes(tx: Tx, order: Pick<Order, "id" | "code" | "items">) {
-  try {
-    await tx.transaction(sp => assignItemCodes(sp, order));
-  } catch (err) {
-    log("error", "item codes not given, use the button on the order", { order: order.code, err: String(err) });
-  }
+  return last;
 }
 
 /* ---------- reading ---------- */
@@ -60,6 +60,15 @@ export async function itemCodesByOrder(orderIds: string[]) {
   if (!orderIds.length) return out;
   const rows = await getDb().select({ orderId: c.orderId, slot: c.slot, code: c.code }).from(c).where(inArray(c.orderId, orderIds));
   for (const r of rows) out.set(r.orderId, (out.get(r.orderId) ?? new Map()).set(r.slot, r.code));
+  return out;
+}
+
+/** The production orders of these orders (one per approved variant), in variant order. */
+export async function posByOrder(orderIds: string[]) {
+  const j = schema.productionJobs, out = new Map<string, { number: string; date: string | null }[]>();
+  if (!orderIds.length) return out;
+  const rows = await getDb().select({ orderId: j.orderId, poYear: j.poYear, poSeq: j.poSeq, poDate: j.poDate }).from(j).where(and(inArray(j.orderId, orderIds), isNotNull(j.poSeq))).orderBy(asc(j.slot));
+  for (const r of rows) out.set(r.orderId, [...(out.get(r.orderId) ?? []), { number: poNumber(r)!, date: r.poDate }]);
   return out;
 }
 
@@ -106,14 +115,16 @@ export async function saveItemCodeFormat(input: ItemCodeFormat, adminId: string)
   });
 }
 
-/* ---------- Admin → Purchase orders ---------- */
+/* ---------- Admin → Production orders: the orders from before every variant got its own ---------- */
 
 export const PO_TABS = ["todo", "done"] as const;
 export type PoTab = (typeof PO_TABS)[number];
 
 const o = schema.orders;
+// only orders approved before every variant got its own PO (they have no jobs); one not approved yet gets its PO by itself
+const oldWay = () => and(notInArray(o.status, ["placed", "artwork_pending"]), notExists(getDb().select({ id: schema.productionJobs.id }).from(schema.productionJobs).where(eq(schema.productionJobs.orderId, o.id))))!;
 const coded = () => exists(getDb().select({ id: schema.itemCodes.id }).from(schema.itemCodes).where(eq(schema.itemCodes.orderId, o.id)));
-const inTab = (t: PoTab) => (t === "todo" ? and(isNull(o.poNumber), ne(o.status, "cancelled"), coded())! : isNotNull(o.poNumber));
+const inTab = (t: PoTab) => (t === "todo" ? and(isNull(o.poNumber), ne(o.status, "cancelled"), coded(), oldWay())! : isNotNull(o.poNumber));
 
 /** Orders waiting for a PO (oldest first), or with one. Only what a PO needs: no prices, phone numbers or addresses. */
 export async function listPoOrders(p: { tab: PoTab; q?: string; limit: number; offset: number }) {

@@ -13,8 +13,9 @@ import { AUTO_STEPS, rankOf } from "@/lib/pipeline";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
 import { ArtworkCard } from "@/components/admin/ArtworkCard";
-import { ARTWORK_PERMS } from "@/server/permissions";
-import { artworkForAdmin } from "@/server/artwork";
+import { designsOf } from "@/server/artwork";
+import { jobsOfOrder } from "@/server/production";
+import { ART_LABEL, STAGE_LABEL, orderStatusOf } from "@/lib/production";
 import { getPricingForAdmin } from "@/server/site";
 import { linePieces, variantsOf } from "@/lib/catalog";
 import { ADDRESS_CHANGED } from "@/lib/address";
@@ -39,18 +40,23 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const { code } = await params;
   // the team emails link here: an artwork manager goes to the same order on their own screen
   const me = await requireAdminPage();
-  if (!can(me, "orders.view") && can(me, "artwork.manage")) redirect(`/admin/artwork/${encodeURIComponent(code)}`);
+  if (!can(me, "orders.view") && can(me, ["artwork.manage", "artwork.design"])) redirect(`/admin/artwork/${encodeURIComponent(code)}`);
   if (!can(me, "orders.view") && can(me, "po.manage")) redirect(`/admin/purchase-orders/${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load(code);
-  const [coded, po, artwork, { live: rules }, messages, wa, mail] = await Promise.all([codedItemsOf(o), poOf(o), artworkForAdmin(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
+  const [coded, po, jobs, { live: rules }, messages, wa, mail] = await Promise.all([codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
   // an order still waiting for its online payment gets its codes, and can have a PO, once it is paid
   const arrived = o.paymentStatus === "paid" || o.paymentStatus === "demo_unpaid";
   const moved = events.find(e => e.note.startsWith(ADDRESS_CHANGED)); // newest first
-  const codeless = arrived && o.status !== "cancelled" && !coded.some(d => d.code);
+  const codeless = arrived && !["cancelled", "placed", "artwork_pending"].includes(o.status) && !jobs.length && !coded.some(d => d.code);
+  // what can be picked by hand: an order with production orders moves on by itself, up to dispatched
+  const early = ["placed", "artwork_pending"] as const;
+  const picks: readonly string[] = jobs.length
+    ? o.status === "cancelled" ? ["cancelled", orderStatusOf(jobs, designsOf(o.items).length)] : ["dispatched", "delivered"].includes(o.status) ? ["dispatched", "delivered"] : [o.status]
+    : (early as readonly string[]).includes(o.status) ? early : ORDER_STATUSES.filter(s => s === o.status || (s !== "cancelled" && s !== "artwork_approved"));
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 py-1.5"><dt className="text-fg2 font-semibold">{k}</dt><dd className="text-right font-bold">{v}</dd></div>;
 
   return (
@@ -90,7 +96,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {o.razorpayOrderId && row("Razorpay order", <code>{o.razorpayOrderId}</code>)}
             </dl>
           </Card>
-          <ArtworkCard order={o} files={artwork} rules={rules} canEdit={can(admin, ARTWORK_PERMS)} seesPhone />
+          <ArtworkCard order={o} admin={admin} rules={rules} seesPhone />
           <Card>
             <h2 className="pw-h4">History</h2>
             <ol className="mt-4 grid gap-3">
@@ -101,9 +107,23 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           </Card>
         </div>
         <div className="grid content-start gap-6">
-          {arrived && (
+          {arrived && jobs.length > 0 && (
             <Card>
-              <h2 className="pw-h4 mb-4">Purchase order</h2>
+              <h2 className="pw-h4 mb-4">Production</h2>
+              <ul className="grid gap-3">
+                {jobs.map(v => (
+                  <li key={v.id} className="rounded-xl border-2 border-ink p-4">
+                    <p className="font-extrabold">{v.po ? `${v.code} · PO ${v.po}` : v.variants > 1 ? `Variant ${v.slot} of ${v.variants}` : "Artwork"}</p>
+                    <p className="meta mt-1">{v.stage ? (v.stage === "done" ? "Dispatched" : `Now in ${STAGE_LABEL[v.stage]}`) : ART_LABEL[v.art]}</p>
+                  </li>
+                ))}
+              </ul>
+              {jobs.some(v => v.po) && <Link href={`/admin/purchase-orders/${o.code}`} className="link-line mt-4 inline-block font-bold">Open the production orders</Link>}
+            </Card>
+          )}
+          {arrived && !jobs.length && (po.number || !(early as readonly string[]).includes(o.status)) && (
+            <Card>
+              <h2 className="pw-h4 mb-4">Production order</h2>
               <PurchaseOrderForm orderId={o.id} po={po} canEdit={can(admin, "po.manage")} cancelled={o.status === "cancelled"} today={indiaToday()} />
             </Card>
           )}
@@ -135,14 +155,14 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           )}
           <Card>
             <h2 className="pw-h4 mb-4">Update</h2>
-            <OrderEditor id={o.id} statuses={ORDER_STATUSES} canEdit={can(admin, "orders.update")} revision={`${o.status}|${o.updatedAt.toISOString()}`}
+            <OrderEditor id={o.id} statuses={picks} canEdit={can(admin, "orders.update")} revision={`${o.status}|${o.updatedAt.toISOString()}`}
               initial={{ status: o.status, courier: o.courier ?? "", awb: o.awb ?? "", internalNotes: o.internalNotes ?? "" }} />
           </Card>
           {can(admin, "orders.update") && (
             <Card>
               <h2 className="pw-h4 mb-4">{o.status === "cancelled" ? "Cancelled" : "Cancel order"}</h2>
               {o.status === "cancelled"
-                ? <p className="text-[15px] font-semibold">This order is cancelled. To reopen it, pick another Status in Update and save.</p>
+                ? <p className="text-[15px] font-semibold">This order is cancelled. To reopen it, pick the other Status in Update and save.</p>
                 : <CancelOrder id={o.id} code={o.code} paid={o.paymentStatus === "paid"} total={inr(o.total)} />}
             </Card>
           )}

@@ -103,6 +103,8 @@ export type CustomerOrder = {
   courier: string | null; awb: string | null; approvedAt: string | null; paidAt: string | null;
   /** set at artwork approval: dispatch by this moment, and whether it is guaranteed */
   dispatchDueAt: string | null; guaranteed: boolean | null;
+  /** approved the old way: the tracker has a quality check step */
+  quality: boolean;
   requests: CustomerRequest[];
   artwork: ArtworkState;
 };
@@ -147,7 +149,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
       contactName: x.contactName, address: x.address, city: x.city, pincode: x.pincode, gstin: x.gstin,
       courier: x.courier, awb: x.awb, paidAt: iso(x.paidAt),
       approvedAt: iso(approvals.find(a => a.orderId === x.id)?.at),
-      dispatchDueAt: iso(x.dispatchDueAt), guaranteed: x.dispatchGuaranteed,
+      dispatchDueAt: iso(x.dispatchDueAt), guaranteed: x.dispatchGuaranteed, quality: !!x.autoQualityAt || x.status === "quality_check",
       requests: requests.filter(q => q.orderId === x.id).map(q => ({
         code: q.code, amount: q.amount, reason: q.reason, extraPieces: q.extraPieces, status: q.status,
         paidAt: iso(q.paidAt), createdAt: q.createdAt.toISOString(),

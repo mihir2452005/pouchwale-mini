@@ -1,19 +1,19 @@
 import type { FinishId, ProductId, SizeId } from "./catalog";
 
 /**
- * Item codes: every variant of an order gets its own, e.g. PWM-0001 and PWM-0002. The number counts on from order to
+ * Item codes: every variant of an order gets its own when the customer approves it, e.g. DG 1001 and DG 1002. The number counts on from order to
  * order and never starts again; the rest of the code follows the format set in Admin → Item codes. Shared by the
  * screen (preview) and the server.
  */
 export type ItemCodeFormat = {
-  /** the code, with details in curly braces, e.g. "PWM-{number}" */
+  /** the code, with details in curly braces, e.g. "DG {number}" */
   format: string;
   /** the number is filled up with zeros to this many digits */
   digits: number;
   /** the number the next variant gets */
   next: number;
 };
-export const DEFAULT_ITEM_CODE: ItemCodeFormat = { format: "PWM-{number}", digits: 4, next: 1 };
+export const DEFAULT_ITEM_CODE: ItemCodeFormat = { format: "DG {number}", digits: 4, next: 1001 };
 export const MAX_DIGITS = 8;
 
 export const CODE_DETAILS = {
@@ -40,12 +40,12 @@ export function itemCodeProblem(f: ItemCodeFormat): string | null {
   const unknown = used.find(k => !Object.hasOwn(CODE_DETAILS, k));
   if (unknown !== undefined) return `{${unknown}} can't be used in an item code. Pick a detail from the buttons.`;
   if (used.filter(k => k === "number").length !== 1) return "Use {number} once: it is what makes every code different.";
-  if (!/^[A-Za-z0-9/_.-]*$/.test(f.format.replace(/\{\w+\}/g, ""))) return "Use only letters, digits and - / _ . around the details.";
+  if (!/^[A-Za-z0-9 /_.-]*$/.test(f.format.replace(/\{\w+\}/g, ""))) return "Use only letters, digits, spaces and - / _ . around the details.";
   if (f.format.length > 60) return "Make the format shorter.";
   if (!Number.isInteger(f.digits) || f.digits < 1 || f.digits > MAX_DIGITS) return `Use 1 to ${MAX_DIGITS} digits.`;
   if (!Number.isInteger(f.next) || f.next < 1 || f.next > 99_999_999) return "The next number must be between 1 and 99999999.";
   return null;
 }
 
-/** "PWM-0001, PWM-0002", or "PWM-0001 to PWM-0009" when there are many. */
+/** "DG 1001, DG 1002", or "DG 1001 to DG 1009" when there are many. */
 export const shortCodes = (codes: string[]) => (codes.length > 3 ? `${codes[0]} to ${codes[codes.length - 1]}` : codes.join(", "));

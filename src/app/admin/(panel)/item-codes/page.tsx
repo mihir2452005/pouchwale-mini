@@ -15,7 +15,7 @@ export default async function ItemCodesPage() {
   const seesOrders = can(admin, "orders.view");
   return (
     <>
-      <PageHeader eyebrow="Orders" title="Item codes" intro="Every variant of an order gets its own item code when the order comes in. The number counts on from order to order and never starts again." />
+      <PageHeader eyebrow="Orders" title="Item codes" intro="Every variant of an order gets its own item code when the customer approves its design. The number counts on from order to order and never starts again." />
       <div className="grid gap-8">
         <Card className="max-w-[760px]"><h2 className="pw-h4 mb-4">Format</h2><ItemCodeEditor initial={format} now={new Date().toISOString()} /></Card>
         <section className="min-w-0">
@@ -29,7 +29,7 @@ export default async function ItemCodesPage() {
                 </tr>
               ))}
             </Table>
-          ) : <p className="meta">No codes given yet. The first order gets the first one.</p>}
+          ) : <p className="meta">No codes given yet. The first approved variant gets the first one.</p>}
         </section>
       </div>
     </>

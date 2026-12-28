@@ -7,6 +7,7 @@ import { cutArtwork, readArtwork, type Artwork, type CutOptions } from "@/lib/ar
 import { ARTWORK_ACCEPT, ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
 import { PRODUCTS, type Config } from "@/lib/catalog";
 import { useContent, useFill, useRules } from "@/content/SiteProvider";
+import DesignApproval, { DesignPages } from "./DesignApproval";
 import { useHold } from "@/store/keep";
 import { finishArtworkUpload, getArtworkState, startArtworkUpload } from "@/app/artwork-actions";
 import type { ArtworkDesign, ArtworkState } from "@/server/artwork";
@@ -24,7 +25,7 @@ const PLACED = { scale: 1, x: 0, y: 0 };
  * The artwork box for one paid order: on the thank-you screen right after checkout, and on the order in Your orders.
  * The customer picks one file (front and back together) or two (front, then back), sees them on the 3D pouch, and
  * sends them. Files go up in 4 MB pieces with a progress bar. After that it shows what was received, what the team
- * asked to change, or that the artwork is approved. Wording: Admin → Website content → Artwork upload.
+ * asked to change, our print design to approve (DesignApproval), or that everything is approved. Wording: Admin → Website content → Artwork upload.
  *
  * `pass` comes with an order placed from this browser; a signed-in customer's orders come with `initial` instead.
  */
@@ -61,12 +62,14 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
   const designs: ArtworkDesign[] = state.designs?.length ? state.designs : [{
     slot: 1, label: "", variant: 1, of: 1, product: look?.product ?? "standup", finish: look?.finish ?? "matte", size: look?.size ?? "m",
     files: state.files, receivedAt: state.receivedAt,
+    step: state.approvedAt ? "approved" : state.files.length ? "checking" : "upload", canUpload: state.canUpload, proof: null, change: null,
   }];
   const many = designs.length > 1;
   const complete = state.complete ?? state.files.length > 0;
   // the design to pick files for: the one chosen, else the first still missing, else (one design, changes asked) that one
-  const firstMissing = designs.find(d => !d.files.length)?.slot ?? null;
-  const open = state.canUpload && !state.approvedAt ? active ?? firstMissing ?? (state.feedback && !many ? 1 : null) : null;
+  const firstMissing = designs.find(d => d.canUpload && !d.files.length)?.slot ?? null;
+  const chosen = designs.find(d => d.slot === active)?.canUpload ? active : null;
+  const open = state.canUpload && !state.approvedAt ? chosen ?? firstMissing ?? (state.feedback && !many && designs[0].canUpload ? 1 : null) : null;
   const left = designs.filter(d => !d.files.length).length;
 
   if (state.approvedAt) {
@@ -78,27 +81,42 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
   }
   if (state.waitingForPayment) return box(<>{heading}<p className="mt-3 max-w-[60ch] text-[16px] font-semibold">{fill(m.artworkNotYet)}</p></>);
 
+  // our print design of at least one variant is ready: that comes first, whatever the others wait for
+  if (designs.some(d => d.step === "approve")) {
+    return box(<>
+      {feedback()}
+      <h2 id={`art-${code}`} className="pw-h3">{t.approveTitle}</h2>
+      <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.approveLead)}</p>
+      {designList()}
+    </>);
+  }
 
   if (complete && !state.feedback && open === null) {
+    const designing = designs.some(d => d.step === "designing");
     return box(<>
-      <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{t.sentTitle}</p>
-      <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(t.sentBody)}</p>
+      <p className="flex items-center gap-2 pw-h3"><CircleCheck size={26} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink" />{designing ? t.designingTitle : t.sentTitle}</p>
+      <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{fill(designing ? t.designingBody : t.sentBody)}</p>
       {designList()}
     </>, "bg-yellow-tint");
   }
 
   return box(<>
-    {state.feedback ? (
-      <div role="alert" className="mb-6 rounded-xl border-2 border-ink bg-pink-tint p-4">
-        <p className="text-[18px] font-extrabold">{t.changesTitle}</p>
-        <p className="mt-1 whitespace-pre-line font-semibold">{fill(t.changesBody, { note: state.feedback })}</p>
-      </div>
-    ) : null}
+    {feedback()}
     {heading}
     <p className="mt-3 max-w-[60ch] text-[16px] font-semibold leading-[1.5]">{many ? fill(t.leadMany, { n: designs.length }) : fill(t.lead)}</p>
     {many && left > 0 && <p className="chip mt-4 !bg-orange-tint">{fill(t.left, { left, total: designs.length })}</p>}
     {designList()}
   </>);
+
+  /** What the team asked to change in the customer's own file. */
+  function feedback() {
+    return state?.feedback ? (
+      <div role="alert" className="mb-6 rounded-xl border-2 border-ink bg-pink-tint p-4">
+        <p className="text-[18px] font-extrabold">{t.changesTitle}</p>
+        <p className="mt-1 whitespace-pre-line font-semibold">{fill(t.changesBody, { note: state.feedback })}</p>
+      </div>
+    ) : null;
+  }
 
   /**
    * Every design: its files (or that none came yet), with the picker opened under the one being uploaded.
@@ -110,6 +128,7 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
       <ol className="mt-5 grid gap-4">
         {designs.map(d => {
           const picking = open === d.slot;
+          const label = { upload: null, checking: null, designing: t.variantDesigning, approve: t.variantApprove, approved: t.variantApproved }[d.step];
           return (
             <li key={d.slot} className={many ? "rounded-[16px] border-2 border-ink bg-white p-4 md:p-5" : ""}>
               {many && (
@@ -118,16 +137,25 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
                     <p className="text-[15px] font-extrabold uppercase tracking-[0.04em]">{fill(t.design, { n: d.slot, total: designs.length })}</p>
                     <p className="meta text-[13px]">{d.label}{d.of > 1 ? ` · ${d.variant}/${d.of}` : ""}</p>
                   </div>
-                  {!d.files.length && !picking && <span className="chip !bg-orange-tint">{t.notYet}</span>}
-                  {state!.canUpload && !state!.approvedAt && !picking && (
+                  {label && <span className={`chip ${d.step === "approve" ? "!bg-pink text-white" : "!bg-yellow"}`}>{label}</span>}
+                  {d.canUpload && !d.files.length && !picking && <span className="chip !bg-orange-tint">{t.notYet}</span>}
+                  {d.canUpload && !state!.approvedAt && !picking && (
                     <button type="button" className="btn btn-outline !py-2 text-[14px]" disabled={busy} onClick={() => setActive(d.slot)}>
                       <Upload size={15} strokeWidth={2.4} aria-hidden /> {d.files.length ? t.replace : t.upload}
                     </button>
                   )}
                 </div>
               )}
-              {d.files.length > 0 && !picking && filesOf(d)}
-              {!many && complete && !picking && state!.canUpload && !state!.approvedAt && (
+              {d.change && (
+                <div className="mt-4 rounded-xl border-2 border-ink bg-white p-4">
+                  <p className="font-bold">{t.changesSent}</p>
+                  <p className="mt-1 whitespace-pre-line text-fg2">{d.change}</p>
+                </div>
+              )}
+              {d.step === "approve" && d.proof && <DesignApproval key={d.proof.version} code={code} pass={pass} slot={d.slot} proof={d.proof} onDone={setState} />}
+              {d.step === "approved" && d.proof && <Approved code={code} pass={pass} slot={d.slot} proof={d.proof} />}
+              {d.files.length > 0 && !picking && !d.proof && filesOf(d)}
+              {!many && complete && !picking && d.canUpload && !state!.approvedAt && (
                 <button type="button" className="btn btn-outline mt-5" disabled={busy} onClick={() => setActive(d.slot)}><Upload size={16} strokeWidth={2.4} aria-hidden /> {t.replace}</button>
               )}
               {picking && (
@@ -160,6 +188,13 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
       </div>
     );
   }
+}
+
+/** The design as it was approved, loaded only when the customer opens it. */
+function Approved(p: { code: string; pass?: string; slot: number; proof: { version: number; pages: number } }) {
+  const { artwork: t } = useContent();
+  const [open, setOpen] = useState(false);
+  return open ? <DesignPages {...p} /> : <button type="button" className="btn btn-outline mt-4 !py-2 text-[14px]" onClick={() => setOpen(true)}>{t.proofShow}</button>;
 }
 
 /** Choosing the files, the 3D preview, and sending them. */

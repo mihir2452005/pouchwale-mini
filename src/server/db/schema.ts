@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint, bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
+import type { ArtStep, JobStage, Layer, Stage } from "../../lib/production";
 
 /**
  * Pouchwale Mini database (v1).
@@ -325,10 +326,13 @@ export const paymentRequests = pgTable("payment_requests", {
  * print file never has to sit in memory whole. Files sent together share a submission number; a later submission
  * replaces the earlier one, which stays here for the team. `complete` turns true once every piece has arrived.
  */
+export type ArtworkKind = "customer" | "proof" | "preview";
 export const artworkFiles = pgTable("artwork_files", {
   id: uuid("id").primaryKey().defaultRandom(),
   orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
   submission: integer("submission"),
+  /** customer: what the customer sent; proof: the designer's version in the company format; preview: pictures of the proof */
+  kind: text("kind").$type<ArtworkKind>().notNull().default("customer"),
   /** which design of the order the file is for (1 = the first); an order has one design per variant of each line */
   slot: integer("slot").notNull().default(1),
   name: text("name").notNull(),
@@ -346,6 +350,58 @@ export const artworkChunks = pgTable("artwork_chunks", {
   part: integer("part").notNull(),
   data: bytea("data").notNull(),
 }, t => [primaryKey({ columns: [t.fileId, t.part] })]);
+
+/**
+ * One variant of an order from the moment its artwork goes to the designer (src/server/production.ts): the designer's
+ * version, the customer's approval, its production order, and the stage it is at. An order without rows was approved
+ * before this existed and keeps the old way.
+ */
+export const productionJobs = pgTable("production_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  slot: integer("slot").notNull(),
+  art: text("art").$type<ArtStep>().notNull().default("designing"),
+  /** what the artwork manager told the designer */
+  designerNote: text("designer_note").notNull().default(""),
+  routedAt: timestamp("routed_at", { withTimezone: true }).notNull().defaultNow(),
+  routedBy: uuid("routed_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  /** the submission (artwork_files) that is the designer's newest version */
+  proof: integer("proof"),
+  proofAt: timestamp("proof_at", { withTimezone: true }),
+  proofBy: uuid("proof_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  /** what the customer asked to change; cleared by the designer's next version */
+  customerNote: text("customer_note"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  /** the admin who recorded an approval given by phone; none: the customer approved it on the shop */
+  approvedBy: uuid("approved_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  /** the production order: 26-27/1 is year "26-27", number 1 */
+  poYear: text("po_year"),
+  poSeq: integer("po_seq"),
+  poDate: date("po_date"),
+  /** the layers as they were set for this finish when the PO was made */
+  layers: jsonb("layers").$type<Layer[]>(),
+  /** where it waits now; "done" once dispatched; none before the approval */
+  stage: text("stage").$type<JobStage>(),
+  stageAt: timestamp("stage_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [
+  uniqueIndex("production_jobs_order_slot_uq").on(t.orderId, t.slot),
+  uniqueIndex("production_jobs_po_uq").on(t.poYear, t.poSeq),
+  index("production_jobs_stage_idx").on(t.stage),
+  index("production_jobs_art_idx").on(t.art),
+]);
+
+/** Every Done (and Undo) pressed on a job, with who and when. */
+export const jobSteps = pgTable("job_steps", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  jobId: uuid("job_id").notNull().references(() => productionJobs.id, { onDelete: "cascade" }),
+  stage: text("stage").$type<Stage>().notNull(),
+  undone: boolean("undone").notNull().default(false),
+  note: text("note").notNull().default(""),
+  actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, t => [index("job_steps_job_idx").on(t.jobId)]);
 
 export const LEAD_STATUSES =["new", "contacted", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];

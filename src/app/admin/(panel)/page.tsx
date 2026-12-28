@@ -6,6 +6,7 @@ import { getSummary, rangeFromDays } from "@/server/analytics";
 import { requireAdminPage, can } from "@/server/auth";
 import { finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
 import { PERMISSIONS, isPermission } from "@/server/permissions";
+import { STAGES as PRODUCTION, stagePerm } from "@/lib/production";
 import { ORDER_STATUSES, type OrderStatus } from "@/server/db/schema";
 import { Card, Empty, PageHeader, readParams } from "@/components/admin/ui";
 import { BarList, ColumnChart } from "@/components/admin/Charts";
@@ -67,7 +68,7 @@ function SalesBars({ days, label }: { days: { day: string; revenue: number; orde
 }
 
 const STAGES: Record<OrderStatus, string> = {
-  placed: "Placed", artwork_pending: "Check artwork", artwork_approved: "Approved", in_production: "In production", quality_check: "Quality checked",
+  placed: "Placed", artwork_pending: "Artwork pending", artwork_approved: "Approved", in_production: "In production", quality_check: "Quality checked",
   dispatched: "Dispatched", delivered: "Delivered", cancelled: "Cancelled",
 };
 
@@ -77,9 +78,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const denied = get("denied");
 
   // an artwork manager lands on their own screen
-  if (!can(admin, "dashboard.view") && can(admin, "artwork.manage") && !denied) redirect("/admin/artwork");
+  if (!can(admin, "dashboard.view") && can(admin, ["artwork.manage", "artwork.design"]) && !denied) redirect("/admin/artwork");
   // and so does a PO manager
   if (!can(admin, "dashboard.view") && can(admin, "po.manage") && !denied) redirect("/admin/purchase-orders");
+  const stage = PRODUCTION.find(s => can(admin, stagePerm(s)));
+  if (!can(admin, "dashboard.view") && stage && !denied) redirect(`/admin/production/${stage}`);
   if (!can(admin, "dashboard.view")) {
     return (
       <>

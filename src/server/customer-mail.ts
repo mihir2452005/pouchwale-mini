@@ -87,12 +87,13 @@ async function approvalOf(o: typeof schema.orders.$inferSelect) {
   if (["placed", "artwork_pending", "cancelled"].includes(o.status)) return null;
   try {
     const e = schema.orderEvents;
-    const [[approved], files, content, pricing] = await Promise.all([
+    const [[approved], sent, proofs, content, pricing] = await Promise.all([
       getDb().select({ at: e.createdAt }).from(e).where(and(eq(e.orderId, o.id), eq(e.status, "artwork_approved"), like(e.note, "Artwork approved%"))).orderBy(desc(e.id)).limit(1),
-      artworkForAdmin(o.id), getContent(), getPricing(),
+      artworkForAdmin(o.id), artworkForAdmin(o.id, "proof"), getContent(), getPricing(),
     ]);
     if (!approved) return null;
-    const current = currentBySlot(files);
+    // what the customer approved: our print version (orders from before those existed: their own files)
+    const current = currentBySlot(proofs.length ? proofs : sent);
     return await approvalPdf(o, { approvedAt: approved.at, dispatchDueAt: o.dispatchDueAt, files: designsOf(o.items).flatMap(d => current(d.slot)) }, content, rulesOf(pricing));
   } catch (err) {
     log("warn", "artwork approved PDF not made, the email goes without it", { order: o.code, err: String(err) });

@@ -24,8 +24,9 @@ export const UPDATE_EVENTS = {
   orderConfirmed: { label: "Order confirmed", when: "The order is placed (online orders: once the payment is verified)." },
   artworkReceived: { label: "Artwork received", when: "The customer has sent all the artwork for the order." },
   artworkChanges: { label: "Artwork needs changes", when: "The team asks the customer for a new file ({note} is what to change)." },
-  artworkApproved: { label: "Artwork approved", when: "The team approves the artwork ({dispatchBy} is the dispatch date promised)." },
-  inProduction: { label: "In production", when: "The order is moved to In production." },
+  artworkToApprove: { label: "Design ready to approve", when: "The designer has sent the print design of every variant for the customer to approve." },
+  artworkApproved: { label: "Artwork approved", when: "The customer has approved every variant ({dispatchBy} is the dispatch date promised)." },
+  inProduction: { label: "In production", when: "The first stage of production is done." },
   dispatched: { label: "Dispatched", when: "The order is moved to Dispatched ({courier} and {awb} are filled from the order)." },
   delivered: { label: "Delivered", when: "The order is moved to Delivered." },
   cancelled: { label: "Order cancelled", when: "The team cancels the order ({note} is the reason)." },
@@ -82,6 +83,7 @@ const DEFAULT_BODY: Record<UpdateEvent, string> = {
   orderConfirmed: "{name}\n{order}\n{total}",
   artworkReceived: "{name}\n{order}",
   artworkChanges: "{name}\n{order}\n{note}",
+  artworkToApprove: "{name}\n{order}",
   artworkApproved: "{name}\n{order}\n{dispatchBy}",
   inProduction: "{name}\n{order}",
   dispatched: "{name}\n{order}\n{courier}\n{awb}",
@@ -92,7 +94,7 @@ const DEFAULT_BODY: Record<UpdateEvent, string> = {
 
 const TEMPLATE_NAME: Record<UpdateEvent, string> = {
   orderConfirmed: "order_confirmed", artworkReceived: "artwork_received", artworkChanges: "artwork_changes",
-  artworkApproved: "artwork_approved", inProduction: "order_in_production", dispatched: "order_dispatched",
+  artworkToApprove: "design_to_approve", artworkApproved: "artwork_approved", inProduction: "order_in_production", dispatched: "order_dispatched",
   delivered: "order_delivered", cancelled: "order_cancelled", paymentRequest: "payment_request",
 };
 

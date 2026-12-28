@@ -26,7 +26,7 @@ export function ItemCodeEditor({ initial, now }: { initial: ItemCodeFormat; now:
   };
 
   return (
-    <form className="grid gap-5" onSubmit={e => { e.preventDefault(); run(() => saveItemCodes(v), "Saved. New orders use this format."); }}>
+    <form className="grid gap-5" onSubmit={e => { e.preventDefault(); run(() => saveItemCodes(v), "Saved. New codes use this format."); }}>
       <label className="grid gap-1"><span className="field-label">Format</span>
         <input ref={box} className="field font-bold" value={v.format} maxLength={60} spellCheck={false} autoComplete="off" onChange={e => setV({ ...v, format: e.target.value })} /></label>
       <div>

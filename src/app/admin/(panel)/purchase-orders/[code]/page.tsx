@@ -4,22 +4,35 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { can, requireAdminPage } from "@/server/auth";
 import { indiaToday, poOrder } from "@/server/item-codes";
+import { jobsOfOrder } from "@/server/production";
+import { ART_LABEL } from "@/lib/production";
+import { JobCard } from "@/components/admin/JobCard";
+import { PoTools } from "@/components/admin/JobActions";
 import { fmtDate } from "@/lib/catalog";
 import { PurchaseOrderForm } from "@/components/admin/PurchaseOrder";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 
-export const metadata: Metadata = { title: "Purchase order" };
+export const metadata: Metadata = { title: "Production order" };
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ code: string }> }) {
   const admin = await requireAdminPage(["po.manage", "orders.view"]);
   const o = await poOrder((await params).code);
   if (!o) notFound();
   const unpaid = o.status === "placed" && !["paid", "demo_unpaid"].includes(o.paymentStatus);
+  const jobs = await jobsOfOrder(o.id);
+  const early = !jobs.length && !o.po.number && ["placed", "artwork_pending"].includes(o.status);
   return (
     <>
-      <Link href="/admin/purchase-orders" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All purchase orders</Link>
+      <Link href="/admin/purchase-orders" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All production orders</Link>
       <PageHeader eyebrow={`Placed ${fmtDateTime(o.placedAt)}`} title={o.code} intro={o.name} actions={<Status value={o.status} />} />
-      <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+      {jobs.length > 0 && (
+        <div className="grid gap-6">
+          {jobs.map(v => (v.po ? <JobCard key={v.id} job={v}>{can(admin, "po.manage") && <PoTools jobId={v.id} layers={v.layers} />}</JobCard>
+            : <Card key={v.id}><p className="font-extrabold">{v.variants > 1 ? `Variant ${v.slot} of ${v.variants}: ` : ""}{v.label}</p><p className="meta mt-1">{ART_LABEL[v.art]}. Its PO is made when the customer approves the design.</p></Card>))}
+          {can(admin, "orders.view") && <Link href={`/admin/orders/${o.code}`} className="link-line justify-self-start font-bold">Open the full order</Link>}
+        </div>
+      )}
+      {!jobs.length && <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <Card className="self-start">
           <h2 className="pw-h4">What to make</h2>
           <ul className="mt-4 grid gap-3">
@@ -37,11 +50,12 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           {can(admin, "orders.view") && <Link href={`/admin/orders/${o.code}`} className="link-line mt-4 inline-block font-bold">Open the full order</Link>}
         </Card>
         <Card className="self-start">
-          <h2 className="pw-h4 mb-4">Purchase order</h2>
+          <h2 className="pw-h4 mb-4">Production order</h2>
           {unpaid ? <p className="font-bold">This order isn’t paid yet. Make its PO once it is.</p>
+            : early ? <p className="font-bold">The PO is made by itself when the customer approves the design.</p>
             : <PurchaseOrderForm orderId={o.id} po={o.po} canEdit={can(admin, "po.manage")} cancelled={o.status === "cancelled"} today={indiaToday()} />}
         </Card>
-      </div>
+      </div>}
     </>
   );
 }

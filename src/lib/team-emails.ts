@@ -3,14 +3,14 @@
  * writes them in plain words with details in curly braces, e.g. "New order {order}". Shared by the screen and the server.
  */
 
-export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "po", "dispatch"] as const;
+export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "design", "po", "dispatch"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
-export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", po: "PO to make", dispatch: "Dispatch reminder" };
+export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", design: "Artwork to design", po: "New PO", dispatch: "Dispatch reminder" };
 
 export type TeamPerson = { name: string; email: string; gets: TeamEvent[] };
 
 /** The emails whose wording can be changed. */
-export const WORDED = ["orders", "po", "artwork", "payments"] as const;
+export const WORDED = ["orders", "artwork", "design", "po", "payments"] as const;
 export type Worded = (typeof WORDED)[number];
 export type Wording = { subject: string; text: string };
 
@@ -22,7 +22,7 @@ const ORDER: Record<string, Detail> = {
   address: { label: "Delivery address", sample: "12 Sample Road, Ahmedabad 380001" },
   gstin: { label: "GSTIN", sample: "24ABCDE1234F1Z5" },
   designs: { label: "Designs ordered", sample: "1. Stand-Up · Medium · Matte · 1,000 pouches: ₹5,800" },
-  itemcodes: { label: "Item codes", sample: "PWM-0001: Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)\nPWM-0002: Stand-Up · Medium · Matte · 1,000 pouches (variant 2 of 2)" },
+  itemcodes: { label: "Item codes", sample: "DG 1001: Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
   total: { label: "Order total", sample: "₹6,844" },
   amounts: { label: "Price with GST and shipping", sample: "Subtotal ₹5,800 + GST ₹1,044 + shipping ₹0 = ₹6,844" },
   payment: { label: "Payment", sample: "Paid online" },
@@ -30,28 +30,58 @@ const ORDER: Record<string, Detail> = {
   link: { label: "Link to the order", sample: "https://example.com/admin/orders/PWM-123456" },
 };
 
-/** The new order email before item codes existed: a saved copy of exactly this gets the one with item codes. */
-export const ORDERS_TEXT_BEFORE_CODES = "New order {order} on the website.\n\nCustomer: {name}\nMobile: {mobile}\nAddress: {address}\nGSTIN: {gstin}\n\nDesigns:\n{designs}\n\n{amounts}\nPayment: {payment}\n\nOpen the order: {link}";
+/** The original wordings of before: a saved copy of exactly one of these gets today's (a wording the admin wrote is kept). */
+const ORDERS_BEFORE = "New order {order} on the website.\n\nCustomer: {name}\nMobile: {mobile}\nAddress: {address}\nGSTIN: {gstin}\n\nDesigns:\n{designs}\n\n{amounts}\nPayment: {payment}\n\nOpen the order: {link}";
+
+const ORDERS_WITH_CODES = ORDERS_BEFORE.replace("{amounts}", "Item codes:\n{itemcodes}\n\n{amounts}");
+export const OLD_WORDINGS: Partial<Record<Worded, { subjects: string[]; texts: string[] }>> = {
+  orders: { subjects: [], texts: [ORDERS_BEFORE, ORDERS_WITH_CODES] },
+  po: {
+    subjects: ["PO to make: order {order} ({codes})"],
+    texts: ["Order {order} from {name} needs a PO.\n\nItem codes:\n{itemcodes}\n\nPouches in all: {pouches}\n\nMake the PO, then enter its number here: {link}"],
+  },
+  artwork: { subjects: [], texts: ["{name} ({mobile}) sent {artwork} for order {order}:\n\n{files}\n\nDesigns ordered:\n{designs}\n\nCheck it and approve it here: {link}"] },
+};
 
 export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details: Record<string, Detail>; wording: Wording }> = {
   orders: {
     label: "New order email", when: "Sent when an order is placed (online payments: once it is paid).", details: ORDER,
     wording: {
       subject: "New order {order}: {total}, {name} ({paid})",
-      text: "New order {order} on the website.\n\nCustomer: {name}\nMobile: {mobile}\nAddress: {address}\nGSTIN: {gstin}\n\nDesigns:\n{designs}\n\nItem codes:\n{itemcodes}\n\n{amounts}\nPayment: {payment}\n\nOpen the order: {link}",
+      text: "New order {order} on the website.\n\nCustomer: {name}\nMobile: {mobile}\nAddress: {address}\nGSTIN: {gstin}\n\nDesigns:\n{designs}\n\n{amounts}\nPayment: {payment}\n\nOpen the order: {link}",
     },
   },
   po: {
-    label: "PO to make email", when: "Sent when an order comes in, to whoever makes the PO. It shows no prices, phone number or address.",
+    label: "New PO email", when: "Sent each time a customer approves a variant, with the job bag sheet attached as a PDF. It shows no prices, phone number or address.",
     details: {
-      order: ORDER.order, name: ORDER.name, itemcodes: ORDER.itemcodes,
-      codes: { label: "Item codes in one line", sample: "PWM-0001, PWM-0002" },
-      pouches: { label: "Pouches in all", sample: "2,000" },
-      link: { label: "Link to enter the PO", sample: "https://example.com/admin/purchase-orders/PWM-123456" },
+      po: { label: "PO number", sample: "26-27/1" },
+      codes: { label: "Item code", sample: "DG 1001" },
+      order: ORDER.order, name: ORDER.name,
+      variant: { label: "What to make", sample: "Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
+      dims: { label: "Size in mm", sample: "H 240 × W 160 mm, gusset 90 mm" },
+      layers: { label: "Layers", sample: "Layer 1: 12 micron\nLayer 2: 25 micron\nLayer 3: 75 micron" },
+      pouches: { label: "Pouches", sample: "1,000" },
+      itemcodes: { label: "Item code with what to make", sample: "DG 1001: Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
+      link: { label: "Link to the PO", sample: "https://example.com/admin/purchase-orders/PWM-123456" },
     },
     wording: {
-      subject: "PO to make: order {order} ({codes})",
-      text: "Order {order} from {name} needs a PO.\n\nItem codes:\n{itemcodes}\n\nPouches in all: {pouches}\n\nMake the PO, then enter its number here: {link}",
+      subject: "PO {po}: {codes}, order {order}",
+      text: "PO {po} is ready for printing. The job bag sheet is attached.\n\nItem code: {codes}\nOrder: {order}, {name}\nMake: {variant}\nSize: {dims}\nPouches: {pouches}\n\n{layers}\n\nOpen the PO: {link}",
+    },
+  },
+  design: {
+    label: "Artwork to design email", when: "Sent when artwork goes to the designer (the customer’s files are attached, up to 17 MB in all), and when the customer asks for changes. It shows no prices, phone number or address.",
+    details: {
+      what: { label: "New design / Changes asked", sample: "New artwork to design" },
+      order: ORDER.order, name: ORDER.name,
+      note: { label: "Note to the designer, or what the customer wants changed", sample: "Please move the barcode to the back." },
+      variants: { label: "Variants to make", sample: "- Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
+      files: { label: "List of files", sample: "- PWM-123456-front.pdf (2.4 MB)" },
+      link: { label: "Link to upload the design", sample: "https://example.com/admin/artwork/PWM-123456" },
+    },
+    wording: {
+      subject: "{what}: order {order} ({name})",
+      text: "{what} for order {order} from {name}.\n\nNote: {note}\n\nMake:\n{variants}\n\nThe customer’s files:\n{files}\n\nMake it in the company format and upload it here: {link}",
     },
   },
   artwork: {
@@ -64,7 +94,7 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
     },
     wording: {
       subject: "{update}: {order} ({name})",
-      text: "{name} ({mobile}) sent {artwork} for order {order}:\n\n{files}\n\nDesigns ordered:\n{designs}\n\nCheck it and approve it here: {link}",
+      text: "{name} ({mobile}) sent {artwork} for order {order}:\n\n{files}\n\nDesigns ordered:\n{designs}\n\nCheck it and send it to the designer here: {link}",
     },
   },
   payments: {

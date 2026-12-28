@@ -89,13 +89,13 @@ export function PricingForm({ initial }: { initial: Initial }) {
             <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking. Counted from the artwork approval.</span></label>
           <label><span className="field-label">In production on working day</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={prodDay} onChange={e => setProdDay(e.target.value)} />
-            <span className="meta mt-1 block">Counted from the artwork approval. At 10 am that day the order moves to In production by itself.</span></label>
+            <span className="meta mt-1 block">Counted from the artwork approval. Only for orders approved before the production stages existed. Newer ones move when Printing is marked done.</span></label>
           <label><span className="field-label">Quality checked on working day</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={qualityDay} onChange={e => setQualityDay(e.target.value)} />
-            <span className="meta mt-1 block">At 10 am. On the last working day (the dispatch time above) the order moves to Dispatched at 6 pm. Orders already approved keep their days.</span></label>
+            <span className="meta mt-1 block">Also only for those older orders.</span></label>
           <label><span className="field-label">Approve artwork within (days of the order)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={approvalDays} onChange={e => setApprovalDays(e.target.value)} />
-            <span className="meta mt-1 block">When the artwork is approved within this many days of the order, the dispatch time above is guaranteed and the customer sees a countdown marked &ldquo;Guaranteed&rdquo;. Approved later, the countdown is marked &ldquo;Estimated&rdquo;. Orders already approved keep their date. Shown as {"{approvalDays}"} in the website text.</span></label>
+            <span className="meta mt-1 block">When the customer approves the design within this many days of the order, the dispatch time above is guaranteed and the customer sees a countdown marked &ldquo;Guaranteed&rdquo;. Approved later, the countdown is marked &ldquo;Estimated&rdquo;. Orders already approved keep their date. Shown as {"{approvalDays}"} in the website text.</span></label>
           <label><span className="field-label">Largest artwork file (MB)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={2000} required value={maxMb} onChange={e => setMaxMb(e.target.value)} />
             <span className="meta mt-1 block">The biggest file a customer can upload after paying. Files are kept in the website&apos;s database, so large files fill it quickly. Shown as {"{maxMb}"} in the website text.</span></label>

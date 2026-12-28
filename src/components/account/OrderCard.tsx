@@ -66,6 +66,9 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   const unpaid = !!live?.paymentStatus && live.paymentStatus !== "paid";
   const reached = STAGE_OF[live?.status ?? "placed"] ?? 0;
   const CURRENT = unpaid && reached === 0 ? -1 : reached;
+  // the quality check is only a step of orders approved before the production stages existed
+  const shownStages = STAGES.map((s, i) => ({ ...s, i })).filter(s => s.i !== 3 || live?.quality);
+  const progress = Math.max(shownStages.findIndex(s => s.i === CURRENT), 0) / (shownStages.length - 1);
   const placedAt = new Date(order.placedAt);
   // the dispatch clock only starts once the artwork is approved
   const approved = live?.approvedAt ? new Date(live.approvedAt) : null;
@@ -120,11 +123,11 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
               <ol className={`relative self-start space-y-6 ${cancelled ? "opacity-40" : ""}`}>
                 <span aria-hidden className="absolute bottom-4 left-[14px] top-4 w-[3px] bg-ink/20" />
                 <motion.span aria-hidden className="absolute bottom-4 left-[14px] top-4 w-[3px] origin-top bg-pink"
-                  initial={{ scaleY: 0 }} animate={{ scaleY: Math.max(CURRENT, 0) / (STAGES.length - 1) }} transition={{ duration: 0.9, delay: 0.2, ease: EASE }} />
-                {STAGES.map((s, i) => {
-                  const done = i <= CURRENT;
+                  initial={{ scaleY: 0 }} animate={{ scaleY: progress }} transition={{ duration: 0.9, delay: 0.2, ease: EASE }} />
+                {shownStages.map((s, i) => {
+                  const done = s.i <= CURRENT;
                   return (
-                    <motion.li key={s.title} aria-current={i === CURRENT ? "step" : undefined} className="relative flex gap-4"
+                    <motion.li key={s.title} aria-current={s.i === CURRENT ? "step" : undefined} className="relative flex gap-4"
                       initial={{ x: -12, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.4, delay: 0.1 + i * 0.07, ease: EASE }}>
                       <span className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full text-[14px] font-extrabold border-2 ${done ? "border-ink bg-pink text-white" : "border-ink bg-white text-ink"}`}>
                         {done ? <Check size={15} strokeWidth={3} aria-hidden /> : i + 1}

@@ -6,8 +6,14 @@ export const PERMISSIONS = {
   "dashboard.view": { module: "Dashboard", label: "See the dashboard and analytics" },
   "orders.view": { module: "Orders", label: "See orders" },
   "orders.update": { module: "Orders", label: "Change order status, courier and notes" },
-  "artwork.manage": { module: "Artwork", label: "Check customers' artwork: see it, download it, approve it or ask for changes (no prices, phone or address)" },
-  "po.manage": { module: "Purchase orders", label: "See orders with their item codes and enter the PO number (no prices, phone or address)" },
+  "artwork.manage": { module: "Artwork", label: "Check customers' artwork: see it, download it, send it to the designer or ask for a new file (no prices, phone or address)" },
+  "artwork.design": { module: "Artwork", label: "Designer: see artwork to redraw and upload the company-format version for the customer to approve (no prices, phone or address)" },
+  "po.manage": { module: "Purchase orders", label: "See production orders and their job bag sheets, and enter the PO number of older orders (no prices, phone or address)" },
+  "production.printing": { module: "Production", label: "Printing: see approved jobs and mark them done" },
+  "production.lamination": { module: "Production", label: "Lamination: see jobs done in Printing and mark them done" },
+  "production.slitting": { module: "Production", label: "Slitting: see jobs done in Lamination and mark them done" },
+  "production.pouching": { module: "Production", label: "Pouching: see jobs done in Slitting and mark them done" },
+  "production.dispatch": { module: "Production", label: "Dispatch: see jobs done in Pouching with the delivery address, enter courier and AWB, and mark them done" },
   "customers.view": { module: "Customers", label: "See customers and their details" },
   "customers.update": { module: "Customers", label: "Edit customer notes and details" },
   "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },
@@ -27,6 +33,9 @@ export const PERMISSIONS = {
 export type Permission = keyof typeof PERMISSIONS;
 /** Who may decide on artwork: the artwork manager, and anyone who may change orders. */
 export const ARTWORK_PERMS: readonly Permission[] = ["artwork.manage", "orders.update"];
+/** Who may upload the company-format version: the designer, and those who send the artwork to them. */
+export const DESIGN_PERMS: readonly Permission[] = ["artwork.design", ...ARTWORK_PERMS];
+export const STAGE_PERMS: readonly Permission[] = ["production.printing", "production.lamination", "production.slitting", "production.pouching", "production.dispatch"];
 /**
  * A login the superadmins look after: someone who only checks artwork has no "Your account" page. A superadmin gives
  * them their password (and resets it), so they are never asked to choose one or to set up two-step login themselves.
@@ -59,7 +68,7 @@ type NewRole = { name: string; description: string; permissions: Permission[] };
 /** Added once to sites that were already running when it was made (see migrate.ts). */
 export const ARTWORK_ROLE: NewRole = {
   name: "Artwork manager",
-  description: "Checks customers' artwork: approves it or asks for changes. No prices, payments, phone numbers or addresses.",
+  description: "Checks customers' artwork: sends it to the designer or asks for a new file. No prices, payments, phone numbers or addresses.",
   permissions: ["artwork.manage"],
 };
 
@@ -69,10 +78,21 @@ export const PO_ROLE: NewRole = {
   permissions: ["po.manage"],
 };
 
+/** The designer and one role for each production stage: added once to sites that were already running (see migrate.ts). */
+export const PRODUCTION_ROLES: NewRole[] = [
+  { name: "Designer", description: "Redraws artwork in the company format and sends it to the customer to approve. No prices, payments, phone numbers or addresses.", permissions: ["artwork.design"] },
+  { name: "Printing", description: "Sees approved jobs and marks them done.", permissions: ["production.printing"] },
+  { name: "Lamination", description: "Sees jobs done in Printing and marks them done.", permissions: ["production.lamination"] },
+  { name: "Slitting", description: "Sees jobs done in Lamination and marks them done.", permissions: ["production.slitting"] },
+  { name: "Pouching", description: "Sees jobs done in Slitting and marks them done.", permissions: ["production.pouching"] },
+  { name: "Dispatch", description: "Sees jobs done in Pouching with the delivery address, and marks them done with courier and AWB number.", permissions: ["production.dispatch"] },
+];
+
 /** Roles created on first start. Admins can edit them, add new ones or delete them afterwards. */
 export const DEFAULT_ROLES: NewRole[] = [
   ARTWORK_ROLE,
   PO_ROLE,
+  ...PRODUCTION_ROLES,
   {
     name: "Manager",
     description: "Everything except managing admins, API keys, payment/OTP keys, WhatsApp update settings and publishing to the live website.",

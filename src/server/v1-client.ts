@@ -19,7 +19,7 @@ export type BridgeAction =
   | "placeOrder" | "confirmPayment" | "trackOrder"
   | "requestOtp" | "verifyOtp"
   | "customerLogin" | "customerLogout" | "savedDetails" | "startExtraPayment" | "confirmExtraPayment" | "changeDeliveryAddress" | "accountView"
-  | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload"
+  | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload" | "getProofPage" | "approveDesign" | "askDesignChange"
   | "submitLead" | "confirmKitPayment" | "reportPayTrouble"
   | "lookupPincode";
 

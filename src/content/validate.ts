@@ -52,6 +52,26 @@ export function heightFirst<T>(v: T): T {
   return v;
 }
 
+const CUSTOMER_APPROVES: [string, string][] = [
+  ["Our artwork team checks every file, and the {days}-day clock starts the day we approve it.", "Our artwork team checks every file and prepares the print design. The {days}-day clock starts the day you approve that design."],
+  ["Our artwork team checks every file, and the {days}-day clock starts the day we approve them.", "Our artwork team checks every file and prepares the print designs. The {days}-day clock starts the day you approve them all."],
+  ["Our artwork team will check it and contact you if anything needs changing.", "Our artwork team checks it and prepares the print design. You approve that design here before anything is printed."],
+  ["Our team checked your file. The {days}-day clock starts now.", "You approved the print design. The {days}-day clock starts now."],
+  ["The clock starts the day our team approves your artwork.", "The clock starts the day you approve our print design."],
+  ["Send your files early so our team has time to check them.", "Send your files early so our team has time to prepare the print design."],
+  ["Uploading is not approval: our artwork team checks every file before printing.", "Uploading is not approval: our artwork team checks every file and prepares a print design, and we print only after you approve that design in Your orders."],
+  ["Please check the size, wording and layout before you send your files. We print what you send, so a mistake in your design is not a print defect.", "Please check the size, wording and layout before you approve the print design. We print what you approve, so a mistake in an approved design is not a print defect."],
+  ["The clock starts when our team approves your artwork and stops", "The clock starts when you approve our print design and stops"],
+  ["Once our team has approved your artwork, the order goes to print", "Once you have approved the print design, the order goes to print"],
+];
+/** The customer approves our print design (it used to be our team that approved the file): wording saved in Admin before that says so too. */
+export function customerApproves<T>(v: T): T {
+  if (typeof v === "string") return CUSTOMER_APPROVES.reduce((s, [a, b]) => s.replace(a, b), v as string) as T;
+  if (Array.isArray(v)) return v.map(customerApproves) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, customerApproves(x)])) as T;
+  return v;
+}
+
 /** The shop counts its own visits (a random number in a cookie): a cookie policy saved in Admin before that says so too. */
 export function visitsCounted<T>(v: T): T {
   if (typeof v === "string") return v.replace("We only keep what makes the shop work.", "We only keep what makes the shop work, and a random number to count visits.")
@@ -77,7 +97,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = visitsCounted(heightFirst(inPouches(shortDashes(v))));
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v)))));
     }
   }
   return out as unknown as Content;

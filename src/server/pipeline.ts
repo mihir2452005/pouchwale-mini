@@ -79,13 +79,13 @@ async function morningEmail(now: Date) {
     const by = r.dispatchDueAt ? `, promised by ${fmtDate(r.dispatchDueAt)}` : "";
     const hold = key === "late" && r.autoHeldAt ? ", on hold" : "";
     const awb = (key === "today" || key === "next") && !r.awb ? ", no AWB number yet" : "";
-    const hand = (key === "today" || key === "next") && !r.autoDispatchAt ? ", set it to Dispatched by hand" : "";
+    const hand = (key === "today" || key === "next") && !r.autoDispatchAt ? ", press Done in Production when it leaves" : "";
     lists[key].push(`- ${r.code}, ${r.contactName}${by}${hold}${awb}${hand}`);
   }
   const part = (title: string, list: string[]) => (list.length ? [`${title}\n${list.join("\n")}`] : []);
   const parts = [
     ...part("LATE: past the promised date and not dispatched", lists.late),
-    ...part("Due today: they become Dispatched by themselves at 6 pm. Not ready? Press Hold on the order before then.", lists.today),
+    ...part("Due today", lists.today),
     ...part("Due on the next working day", lists.next),
     ...part("On hold: these do not move until you press Continue", lists.held),
     ...part("Dispatched, but the customer has no AWB number yet", lists.noAwb),

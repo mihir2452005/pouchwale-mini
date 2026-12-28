@@ -6,7 +6,6 @@ import { shortRef } from "./crypto";
 import { bridgeContext } from "./bridge";
 import { countsVisitorsHere, countVisit } from "./visits";
 import { log } from "./errors";
-import { tryAssignItemCodes } from "./item-codes";
 import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
@@ -97,8 +96,6 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
       if (inserted[0]) {
         await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",
           note: paymentStatus === "pending" ? "Placed on the website, waiting for the Razorpay payment" : "Placed on the website (demo, no payment taken)" });
-        // an order to be paid online gets its item codes once it is paid (markOrderPaid)
-        if (paymentStatus !== "pending") await tryAssignItemCodes(tx, inserted[0]);
         return inserted[0];
       }
       if (attempt > 5) throw new Error("Could not allocate an order number");
@@ -164,7 +161,7 @@ export async function getOrderTracking(code: string, mobile: string) {
   if (!hasDatabase()) return null; // the live site keeps no orders: the tracker shows what the browser saved
   const db = getDb();
   const o = schema.orders;
-  const [order] = await db.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, placedAt: o.placedAt, dueAt: o.dispatchDueAt, guaranteed: o.dispatchGuaranteed })
+  const [order] = await db.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, placedAt: o.placedAt, dueAt: o.dispatchDueAt, guaranteed: o.dispatchGuaranteed, qualityAt: o.autoQualityAt })
     .from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
   if (!order) return null;
   const e = schema.orderEvents;
@@ -175,6 +172,7 @@ export async function getOrderTracking(code: string, mobile: string) {
     approvedAt: (approved?.at.toISOString() ?? null) as string | null,
     // the dispatch date promised at approval and whether it is guaranteed (none on orders approved before these were saved)
     placedAt: order.placedAt.toISOString() as string | null, dispatchDueAt: (order.dueAt?.toISOString() ?? null) as string | null, guaranteed: order.guaranteed as boolean | null,
+    quality: (!!order.qualityAt || order.status === "quality_check") as boolean | undefined,
   };
 }
 

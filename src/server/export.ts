@@ -1,6 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import { codedItems, itemCodesByOrder } from "./item-codes";
+import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
 import { listCustomers, listLeads, listOrders, listPayments, PAID_FOR, type ListParams } from "./queries";
 import { linePieces } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
@@ -82,13 +82,13 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
     ]);
     const withCodes = async (offset: number) => {
       const { rows } = await listOrders({ ...params, limit: PAGE, offset });
-      const codes = await itemCodesByOrder(rows.map(o => o.id));
-      return { rows: rows.map(o => ({ ...o, coded: codedItems(o.items, codes.get(o.id)).filter(d => d.code) })) };
+      const ids = rows.map(o => o.id), [codes, pos] = await Promise.all([itemCodesByOrder(ids), posByOrder(ids)]);
+      return { rows: rows.map(o => ({ ...o, pos: pos.get(o.id) ?? [], coded: codedItems(o.items, codes.get(o.id)).filter(d => d.code) })) };
     };
     for await (const o of pages(withCodes)) {
       ws.addRow({
         code: o.code, placedAt: ist(o.placedAt), status: o.status, payment: o.paymentStatus, name: o.contactName, mobile: o.mobile,
-        address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "", items: o.items.map(i => i.description).join("; "), codes: o.coded.map(d => d.code).join(", "), po: o.poNumber ?? "", poDate: o.poDate ?? "", pieces: o.pieces,
+        address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "", items: o.items.map(i => i.description).join("; "), codes: o.coded.map(d => d.code).join(", "), po: o.poNumber ?? o.pos.map(p => p.number).join(", "), poDate: o.poDate ?? [...new Set(o.pos.map(p => p.date))].join(", "), pieces: o.pieces,
         subtotal: rupees(o.subtotal), gst: rupees(o.gst), shipping: rupees(o.shipping), total: rupees(o.total),
         courier: o.courier ?? "", awb: o.awb ?? "", notes: o.internalNotes,
       });

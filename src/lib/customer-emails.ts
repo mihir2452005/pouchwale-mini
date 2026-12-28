@@ -6,7 +6,7 @@ import { fillWording } from "./team-emails";
  * The order confirmation and the sample kit email are older and have their own text in Website content.
  */
 
-export const CUSTOMER_EMAIL_KEYS = ["artworkReceived", "artworkChanges", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "addressChanged"] as const;
+export const CUSTOMER_EMAIL_KEYS = ["artworkReceived", "artworkChanges", "artworkToApprove", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "addressChanged"] as const;
 export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
@@ -41,7 +41,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     label: "Artwork received", when: "When the customer has sent all the artwork.", on: false, color: BLUE, step: 1, details: COMMON,
     wording: {
       subject: "We have your artwork for order {order}", headline: "We have your artwork", button: "See your order",
-      text: "Hello {name},\n\nThank you, we have received the artwork for your order {order}. Our team is checking it now.\n\nWe will tell you when it is approved, or if anything needs to change.",
+      text: "Hello {name},\n\nThank you, we have received the artwork for your order {order}. Our team is checking it now.\n\nNext we prepare the print design and send it to you to approve. We will tell you if anything needs to change.",
     },
   },
   artworkChanges: {
@@ -49,11 +49,18 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     details: { ...NOTE("What to change", "Please send the back side in CMYK."), ...COMMON },
     wording: {
       subject: "Your artwork needs a small change: order {order}", headline: "Your artwork needs a change", button: "Send new artwork",
-      text: "Hello {name},\n\nWe checked the artwork for your order {order}. Please change this and send it again:\n\n{note}\n\nPress the button below, sign in with your mobile number and upload the new file. We start printing once your artwork is approved.",
+      text: "Hello {name},\n\nWe checked the artwork for your order {order}. Please change this and send it again:\n\n{note}\n\nPress the button below, sign in with your mobile number and upload the new file. We start printing once you have approved the print design.",
+    },
+  },
+  artworkToApprove: {
+    label: "Design ready to approve", when: "When your designer has sent the print design of every variant.", on: true, color: PINK, step: 1, details: COMMON,
+    wording: {
+      subject: "Please approve your print design: order {order}", headline: "Your print design is ready", button: "See and approve",
+      text: "Hello {name},\n\nThe print design for your order {order} is ready.\n\nPress the button below and sign in with your mobile number. Check every word, number, colour and barcode. Then approve it, or write what to change.\n\nWe start printing only after you approve.",
     },
   },
   artworkApproved: {
-    label: "Artwork approved", when: "When your team approves the artwork.", on: true, color: YELLOW, step: 2,
+    label: "Artwork approved", when: "When the customer has approved every variant.", on: true, color: YELLOW, step: 2,
     details: { dispatchBy: { label: "Dispatch date", sample: "Tue, 5 Jan" }, ...COMMON },
     wording: {
       subject: "Artwork approved: order {order}", headline: "Your artwork is approved", button: "Track your order",
@@ -61,7 +68,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   inProduction: {
-    label: "In production", when: "When the order moves to In production, by itself or by hand.", on: true, color: ORANGE, step: 3,
+    label: "In production", when: "When the first stage of production is done.", on: true, color: ORANGE, step: 3,
     details: { dispatchBy: { label: "Dispatch date", sample: "Tue, 5 Jan" }, ...COMMON },
     wording: {
       subject: "Your pouches are being made: order {order}", headline: "Your pouches are being made", button: "Track your order",
@@ -69,7 +76,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   dispatched: {
-    label: "Dispatched", when: "When the order moves to Dispatched, by itself or by hand, and again when you add a missing AWB number.", on: true, color: BLUE, step: 4,
+    label: "Dispatched", when: "When every variant is marked done in Dispatch, and again when you add a missing AWB number.", on: true, color: BLUE, step: 4,
     details: { courier: { label: "Courier", sample: "Delhivery" }, awb: { label: "Tracking (AWB) number", sample: "1234567890" }, ...COMMON },
     wording: {
       subject: "Your order {order} is on its way", headline: "Your pouches are on the way", button: "See your order",

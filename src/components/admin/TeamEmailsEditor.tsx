@@ -13,8 +13,9 @@ import { useSave } from "./useSave";
 type View = { people: TeamPerson[]; wording: Record<Worded, Wording>; enabled: boolean; ready: boolean };
 
 const ADD: { label: string; person: TeamPerson }[] = [
-  { label: "Add a designer", person: { name: "Designer", email: "", gets: ["orders", "artwork"] } },
-  { label: "Add a PO manager", person: { name: "PO manager", email: "", gets: ["po"] } },
+  { label: "Add a designer", person: { name: "Designer", email: "", gets: ["design"] } },
+  { label: "Add an artwork manager", person: { name: "Artwork manager", email: "", gets: ["orders", "artwork"] } },
+  { label: "Add operations", person: { name: "Operations", email: "", gets: ["po"] } },
   { label: "Add sales", person: { name: "Sales team", email: "", gets: ["orders", "sampleKit", "callback"] } },
   { label: "Add accounts", person: { name: "Accounts", email: "", gets: ["orders", "payments"] } },
   { label: "Add someone else", person: { name: "", email: "", gets: ["orders"] } },
