@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { X, ZoomIn, ZoomOut } from "lucide-react";
+import { maybePdf } from "@/lib/artwork-types";
 
 type Previewed = { id: string; name: string; size: number; mime: string };
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -11,8 +12,8 @@ const LONGEST = 3000;
 const ZOOMS = [1, 1.5, 2, 3, 4];
 
 /**
- * Safe preview: the file is drawn as a picture inside this page, so nothing is saved on or opened by the computer. A PDF is
- * drawn by PDF.js, which shows only what is printed on the page; scripts, attachments and commands in it are never run.
+ * Safe preview: the file is drawn as a picture inside this page, so nothing is saved on or opened by the computer. A PDF (or
+ * the PDF inside an Illustrator file) is drawn by PDF.js, which shows only what is printed on the page; scripts, attachments and commands in it are never run.
  */
 export function ArtworkPreview({ file, onClose }: { file: Previewed; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null), holder = useRef<HTMLDivElement>(null);
@@ -38,7 +39,7 @@ export function ArtworkPreview({ file, onClose }: { file: Previewed; onClose: ()
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? "The file could not be opened. Try again.");
       const data = await res.arrayBuffer();
       if (stop.signal.aborted) return;
-      if (file.mime !== "application/pdf") {
+      if (!maybePdf(file.mime)) {
         const img = new Image();
         img.src = url = URL.createObjectURL(new Blob([data], { type: file.mime }));
         await img.decode().catch(() => { throw new Error("This picture can’t be shown. It may be damaged."); });
@@ -52,6 +53,7 @@ export function ArtworkPreview({ file, onClose }: { file: Previewed; onClose: ()
       end = () => void task.destroy();
       if (stop.signal.aborted) return end();
       const doc = await task.promise.catch(err => {
+        if (file.mime !== "application/pdf") throw new Error("This Illustrator file can’t be shown here. Download it and open it in Illustrator.");
         throw new Error((err as Error)?.name === "PasswordException" ? "This PDF has a password, so it can’t be shown. Ask the customer for one without a password." : "This PDF can’t be shown. It may be damaged.");
       });
       const pages = Math.min(MAX_PAGES, doc.numPages);

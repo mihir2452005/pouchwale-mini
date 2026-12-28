@@ -7,7 +7,7 @@ import { openToken, signToken } from "./secrets";
 import { ShopError } from "./messages";
 import { getContent, getPricing } from "./site";
 import { variantsOf } from "@/lib/catalog";
-import { ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
+import { ARTWORK_HEAD, artworkMime, isArtwork, isJpeg, isPdfInside, maybePdf } from "@/lib/artwork-types";
 import { namesFrom } from "@/content/text";
 import { log } from "./errors";
 import type { ArtStep } from "@/lib/production";
@@ -261,7 +261,7 @@ export async function announce(orderId: string, slot: number, kind: ArtworkKind,
   const at = Date.now();
   return getDb().insert(af).values(files.map((f, i) => ({
     orderId, slot, kind, createdAt: new Date(at + i), name: f.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200) || "artwork",
-    mime: artworkMime(f.name)!, size: f.size, parts: Math.ceil(f.size / PART_BYTES),
+    mime: kind === "preview" ? "image/jpeg" : artworkMime(f.name)!, size: f.size, parts: Math.ceil(f.size / PART_BYTES),
   }))).returning({ id: af.id, parts: af.parts });
 }
 
@@ -281,7 +281,8 @@ export async function storePart(orderId: string | null, kinds: ArtworkKind[], fi
   const expected = part === file.parts - 1 ? file.size - part * PART_BYTES : PART_BYTES;
   if (data.length !== expected) throw new ShopError("artworkFailed");
   // the file itself must be what its name says, whatever the browser claimed
-  if (part === 0 && !isArtwork(file.mime, data.subarray(0, ARTWORK_HEAD))) throw new ShopError("artworkType", { name: file.name }, 415);
+  const head = data.subarray(0, ARTWORK_HEAD);
+  if (part === 0 && !(file.kind === "customer" ? isArtwork(file.mime, head) : file.kind === "preview" ? isJpeg(head) : isPdfInside(head))) throw new ShopError("artworkType", { name: file.name }, 415);
   // write-once: a piece already stored stays (a retry of the same piece is answered ok). Overwriting it again and
   // again would leave dead copies behind and grow the database without counting against any budget.
   await db.insert(schema.artworkChunks).values({ fileId, part, data })
@@ -360,7 +361,7 @@ const CHECK_MAX_BYTES = 100 * 1024 * 1024;
 /** one file at a time, so several big ones can't fill the server's memory together */
 let checking: Promise<unknown> = Promise.resolve();
 
-/** Checks a file once and remembers the answer. Pictures can't hold scripts. Null when it could not be read now: tried again next time. */
+/** Checks a file once and remembers the answer. A CDR (it may hold macros) can't be looked into; pictures from before can't hold scripts. Null when it could not be read now: tried again next time. */
 function safetyCheck(f: { id: string; mime: string; size: number }): Promise<string[] | null> {
   const run = checking.then(async () => {
     try {
@@ -369,12 +370,14 @@ function safetyCheck(f: { id: string; mime: string; size: number }): Promise<str
       const [now] = await getDb().select({ risks: af.risks }).from(af).where(eq(af.id, f.id)).limit(1);
       if (now?.risks) return now.risks;
       let risks: string[] = [];
-      if (f.mime === "application/pdf") {
+      if (!maybePdf(f.mime)) risks = f.mime.startsWith("image/") ? [] : ["format"];
+      else {
         if (f.size > CHECK_MAX_BYTES) risks = ["big"];
         else {
           const opened = await openArtworkFile(f.id);
           if (!opened) return null;
-          risks = await checkPdf(Buffer.from(await new Response(opened.stream).arrayBuffer()));
+          const data = Buffer.from(await new Response(opened.stream).arrayBuffer());
+          risks = isPdfInside(data.subarray(0, ARTWORK_HEAD)) ? await checkPdf(data) : ["format"];
         }
       }
       await getDb().update(af).set({ risks }).where(eq(af.id, f.id));

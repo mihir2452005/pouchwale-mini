@@ -8,7 +8,7 @@ import {
 } from "@/lib/production";
 import { announce, arrived, artworkToAttach, designsOf, hasRoom, jobsBySlot, mb, openArtworkFile, orderFor, PART_BYTES, storePart } from "./artwork";
 import { audit } from "./audit";
-import { artworkMime } from "@/lib/artwork-types";
+import { isDesign } from "@/lib/artwork-types";
 import type { Admin } from "./auth";
 import { getDb, schema } from "./db";
 import { AppError, badRequest, log, notFound } from "./errors";
@@ -187,7 +187,7 @@ const PREVIEW_MAX = 1_500_000, PAGES_MAX = 6;
 export const ProofStart = z.object({
   orderId: z.uuid(), slot: z.number().int().min(1).max(500),
   files: z.array(z.object({ name: z.string().trim().min(1).max(300), size: z.number().int().positive("A file is empty. Choose it again.") })).min(1).max(2, "Choose one file, or a front and a back."),
-  previews: z.array(z.number().int().positive().max(PREVIEW_MAX)).min(1, "The file could not be drawn, so the customer couldn’t see it. Save it again as a PDF, JPG or PNG.").max(PAGES_MAX),
+  previews: z.array(z.number().int().positive().max(PREVIEW_MAX)).min(1, "The file could not be drawn, so the customer couldn’t see it. Save it again as a PDF.").max(PAGES_MAX),
 });
 
 function checkDesignable(job: Job | undefined) {
@@ -204,7 +204,7 @@ export async function startProof(input: z.infer<typeof ProofStart>) {
   if (order.status === "cancelled") throw badRequest("This order is cancelled.");
   checkDesignable((await jobsBySlot(input.orderId)).get(input.slot));
   for (const f of input.files) {
-    if (!artworkMime(f.name)) throw badRequest(`${f.name} can’t be used. Upload a PDF, JPG or PNG.`);
+    if (!isDesign(f.name)) throw badRequest(`${f.name} can’t be used. Upload a PDF, or an AI file saved with “Create PDF Compatible File” on.`);
     if (f.size > PROOF_MAX_MB * 1048576) throw badRequest(`${f.name} is larger than ${PROOF_MAX_MB} MB.`);
   }
   const pages = input.previews.map((size, i) => ({ name: `page-${i + 1}.jpg`, size }));

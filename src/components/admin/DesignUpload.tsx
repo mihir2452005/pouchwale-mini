@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CircleAlert, Send, Upload } from "lucide-react";
 import { finishDesignUpload, startDesignUpload } from "@/app/admin/actions";
-import { ARTWORK_ACCEPT, ARTWORK_HEAD, artworkMime, isArtwork } from "@/lib/artwork-types";
+import { ARTWORK_HEAD, DESIGN_ACCEPT, isDesign, isPdfInside } from "@/lib/artwork-types";
 import { drawDesign } from "./draw-design";
 
 type Ready = { files: File[]; pages: Blob[]; urls: string[] };
@@ -26,7 +26,7 @@ export function DesignUpload({ orderId, slot, again }: { orderId: string; slot: 
     setState({ busy: "Reading the design…" });
     try {
       for (const f of files) {
-        if (!isArtwork(artworkMime(f.name), new Uint8Array(await f.slice(0, ARTWORK_HEAD).arrayBuffer()))) throw new Error(`${f.name} can’t be used. Upload a PDF, JPG or PNG.`);
+        if (!isDesign(f.name) || !isPdfInside(new Uint8Array(await f.slice(0, ARTWORK_HEAD).arrayBuffer()))) throw new Error(`${f.name} can’t be used. Upload a PDF, or an AI file saved with “Create PDF Compatible File” on.`);
       }
       const pages = await drawDesign(files);
       urls.current = pages.map(p => URL.createObjectURL(p));
@@ -68,10 +68,10 @@ export function DesignUpload({ orderId, slot, again }: { orderId: string; slot: 
   return (
     <div className="mt-4 rounded-xl border-2 border-dashed border-ink bg-yellow-tint p-4">
       <p className="font-extrabold">{again ? "Send a new version of our design" : "Upload our design in the company format"}</p>
-      <p className="meta mt-1">One PDF, JPG or PNG with every side, or two files: front and back. The customer sees it in Your orders and approves it there.</p>
+      <p className="meta mt-1">One PDF or AI file with every side, or two files: front and back. The customer sees it in Your orders and approves it there.</p>
       <label className={`btn btn-outline mt-3 cursor-pointer ${state.busy ? "pointer-events-none opacity-60" : ""}`}>
         <Upload size={16} strokeWidth={2.4} aria-hidden /> {ready ? "Choose another file" : "Choose the file"}
-        <input type="file" multiple accept={ARTWORK_ACCEPT} className="sr-only" disabled={!!state.busy} onChange={e => { void choose(e.target.files); e.target.value = ""; }} />
+        <input type="file" multiple accept={DESIGN_ACCEPT} className="sr-only" disabled={!!state.busy} onChange={e => { void choose(e.target.files); e.target.value = ""; }} />
       </label>
       {ready && (
         <>

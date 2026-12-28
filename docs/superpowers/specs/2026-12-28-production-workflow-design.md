@@ -7,7 +7,7 @@ approves it, and everything after that starts by itself. What is not known yet i
 
 ## What happens
 - The customer uploads. The artwork manager sends it to the designer, or asks the customer for a new file.
-- The designer uploads the company-format version (PDF, JPG or PNG, 100 MB). Its pages are drawn in the browser, so the
+- The designer uploads the company-format version (PDF or AI, 100 MB). Its pages are drawn in the browser, so the
   customer sees them in Your orders without downloading anything.
 - The customer ticks "I have checked this design and approve it for printing" for each variant, or writes what to
   change. A change goes back to the designer, whose new version replaces the old one.

@@ -1,5 +1,3 @@
-import { artworkMime } from "@/lib/artwork-types";
-
 /** One picture per page of our design, made in the designer's browser: what the customer looks at before approving. */
 const LONG = 1600, MAX_BYTES = 1_450_000, MAX_PAGES = 6;
 
@@ -8,7 +6,7 @@ async function jpeg(canvas: HTMLCanvasElement): Promise<Blob> {
     const b = await new Promise<Blob | null>(res => canvas.toBlob(res, "image/jpeg", q));
     if (b && b.size <= MAX_BYTES) return b;
   }
-  throw new Error("This design is too detailed to show to the customer. Save it again as a JPG and upload that.");
+  throw new Error("This design is too detailed to show to the customer. Save it again as a PDF with smaller pictures and upload that.");
 }
 
 function sheet(w: number, h: number) {
@@ -22,14 +20,6 @@ function sheet(w: number, h: number) {
 export async function drawDesign(files: File[]): Promise<Blob[]> {
   const out: Blob[] = [];
   for (const file of files) {
-    if (artworkMime(file.name) !== "application/pdf") {
-      const img = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} can’t be shown. It may be damaged.`); });
-      const { canvas, ctx } = sheet(img.width, img.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      img.close();
-      out.push(await jpeg(canvas));
-      continue;
-    }
     const pdfjs = await import("pdfjs-dist");
     pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"; // copied from pdfjs-dist on install (see package.json)
     const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), wasmUrl: "/pdfjs/", useWasm: false });
@@ -40,6 +30,9 @@ export async function drawDesign(files: File[]): Promise<Blob[]> {
       if (doc.numPages + out.length > MAX_PAGES) throw new Error(`The design has more than ${MAX_PAGES} pages. The customer has to see every page, so upload at most ${MAX_PAGES}.`);
       for (let n = 1; n <= doc.numPages; n++) {
         const page = await doc.getPage(n), base = page.getViewport({ scale: 1 });
+        // Illustrator's stand-in page when a file was saved without its PDF part: the customer must never approve that
+        const words = (await page.getTextContent()).items.map(i => ("str" in i ? i.str : "")).join(" ").replace(/\s+/g, " ");
+        if (words.includes("saved without PDF Content")) throw new Error(`${file.name} has no PDF inside. In Illustrator, save it with “Create PDF Compatible File” on, or as a PDF.`);
         const { canvas, scale } = sheet(base.width, base.height);
         await page.render({ canvas, viewport: page.getViewport({ scale }), intent: "print", annotationMode: pdfjs.AnnotationMode.DISABLE }).promise;
         page.cleanup();

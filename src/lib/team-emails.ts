@@ -85,7 +85,7 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
     },
   },
   artwork: {
-    label: "Artwork email", when: "Sent when the artwork for every design is in, and again for a new version. The files are attached, up to 17 MB in all.",
+    label: "Artwork email", when: "Sent when the artwork for every design is in, and again for a new version. The files are attached, up to 17 MB in all. CorelDRAW (CDR) files are not attached: download them from the order.",
     details: {
       update: { label: "Artwork received / New artwork version", sample: "Artwork received" },
       artwork: { label: "What was sent", sample: "the artwork" },
