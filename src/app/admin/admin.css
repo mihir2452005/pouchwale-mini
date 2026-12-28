@@ -16,3 +16,33 @@
 /* no text in the admin is smaller than 13px */
 .admin .text-\[11px\] { font-size: 13px; }
 .admin .text-\[12px\], .admin .text-\[13px\] { font-size: 14px; }
+
+/* phones */
+@media (max-width: 767px) {
+  /* a grid column never grows wider than the screen because of what is in it; it wraps instead */
+  .admin .grid > * { min-width: 0; }
+  /* iPhones zoom the page in when a box with smaller text is tapped */
+  .admin .field { font-size: 16px; }
+  /* a long button breaks onto a second line instead of running off the screen */
+  .admin .btn { white-space: normal; max-width: 100%; line-height: 1.2; }
+
+  /* lists: one card per row, the column's name (set by Table as --h1, --h2, ...) beside each value */
+  .admin .cards :is(table, tbody, tr, td) { display: block; min-width: 0; max-width: none; }
+  .admin .cards thead { display: none; }
+  .admin .cards tr { padding: 14px 16px; }
+  .admin .cards td { display: flow-root; padding: 5px 0 5px 100px; white-space: normal; overflow-wrap: anywhere; }
+  .admin .cards td:empty { display: none; }
+  .admin .cards td:first-child { padding-left: 0; font-size: 16px; }
+  .admin .cards td + td::before {
+    content: var(--h, ""); float: left; width: 90px; margin-left: -100px; padding-top: 3px;
+    font: 800 13px/1.3 var(--font-body); color: var(--pw-fg2); overflow-wrap: break-word;
+  }
+  .admin .cards td:nth-child(2) { --h: var(--h2); }
+  .admin .cards td:nth-child(3) { --h: var(--h3); }
+  .admin .cards td:nth-child(4) { --h: var(--h4); }
+  .admin .cards td:nth-child(5) { --h: var(--h5); }
+  .admin .cards td:nth-child(6) { --h: var(--h6); }
+  .admin .cards td:nth-child(7) { --h: var(--h7); }
+  .admin .cards td:nth-child(8) { --h: var(--h8); }
+  .admin .cards td:nth-child(9) { --h: var(--h9); }
+}
