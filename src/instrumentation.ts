@@ -18,7 +18,7 @@ export async function register() {
       if (problem) console.error(JSON.stringify({ level: "error", msg: bridgeOff }));
       console.log(JSON.stringify({ level: "info", msg: "live site mode: content from the replica", source: process.env.LIVE_SOURCE_URL }));
       // in the background: the server starts answering at once
-      if (!problem) void import("./server/live").then(m => m.catchUpWithReplica());
+      if (!problem) void import("./server/live").then(m => m.keepUpWithReplica());
       if (!problem) void import("./server/visits").then(m => m.sendVisitsOnExit());
       return;
     }

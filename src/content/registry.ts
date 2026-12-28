@@ -569,6 +569,8 @@ export const CONTENT = {
       emptyButton: text("No orders: button", "Design your pouch"),
       localTitle: text("Live website without login: title", "Orders on this device"),
       localBody: textarea("Live website without login: text", "These are the orders placed from this browser."),
+      downTitle: text("Orders can't be loaded: title", "We can't load your orders right now"),
+      downBody: textarea("Orders can't be loaded: text", "Your orders are safe. This page keeps trying and shows them by itself, usually within a minute or two."),
       artworkBadge: text("Order badge: artwork needed", "Artwork needed"),
       approveBadge: text("Order badge: design to approve", "Design to approve"),
     },

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { hasDatabase } from "@/server/db";
-import { accountView } from "@/server/customer";
 import { bridged } from "@/server/bridge";
-import { viaV1 } from "@/server/v1-client";
-import { log } from "@/server/errors";
+import { loadAccount, versionOf } from "@/server/account";
 import { getContent } from "@/server/site";
 import CustomerLogin from "@/components/account/CustomerLogin";
 import CustomerOrders from "@/components/account/CustomerOrders";
+import LiveOrders from "@/components/account/LiveOrders";
 import LocalOrders from "@/components/account/LocalOrders";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,18 +42,17 @@ export default async function AccountPage() {
 
 async function Account() {
   await connection(); // who is signed in is known only per request
-  let view: Awaited<ReturnType<typeof accountView>> | null = null;
-  if (hasDatabase()) view = await accountView();
-  else if (bridged()) {
-    // the live website: the orders are on v1 (see src/server/bridge.ts). At most 20 s, so the page never hangs
-    // while v1 wakes; after that the visitor sees the orders kept in this browser.
-    view = await viaV1<Awaited<ReturnType<typeof accountView>>>("accountView", [], { setCookie: false, timeoutMs: 20_000 }).catch(err => {
-      log("error", "bridge unavailable", { action: "accountView", err: String(err) });
-      return null;
-    });
+  const view = await loadAccount();
+  if (!view) {
+    // the live website, and v1 can't be reached: say so, and show the orders as soon as it answers.
+    // Without any backend to ask: only the orders placed from this browser.
+    return bridged() ? <><LiveOrders shown={null} /><LocalOrders down /></> : <LocalOrders />;
   }
-  // no backend to ask: the orders placed from this browser
-  if (!view) return <LocalOrders />;
   if (!view.signedIn) return <CustomerLogin open={view.open} />;
-  return <CustomerOrders mobile={view.mobile} name={view.name} orders={view.orders} payOn={view.payOn} />;
+  return (
+    <>
+      <LiveOrders shown={versionOf(view)} />
+      <CustomerOrders mobile={view.mobile} name={view.name} orders={view.orders} payOn={view.payOn} />
+    </>
+  );
 }
