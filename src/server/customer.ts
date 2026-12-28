@@ -13,6 +13,7 @@ import { demoLoginAllowed, shopOtpConfig } from "./otp";
 import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from "./db/schema";
 import { ADDRESS_CHANGED, addressOpen } from "@/lib/address";
 import { artworkStates, type ArtworkState } from "./artwork";
+import { customerChats } from "./chat";
 
 /**
  * Customer login for "Your orders" (the person button on the shop). The customer proves their mobile with an OTP;
@@ -107,6 +108,8 @@ export type CustomerOrder = {
   quality: boolean;
   requests: CustomerRequest[];
   artwork: ArtworkState;
+  /** the chat with the designer, once one is chosen */
+  chat: { designer: string | null; unread: number } | null;
 };
 
 /**
@@ -134,11 +137,12 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
   }
   const ids = rows.map(r => r.id);
   const e = schema.orderEvents, r = schema.paymentRequests;
-  const [approvals, requests, artwork] = await Promise.all([
+  const [approvals, requests, artwork, chats] = await Promise.all([
     db.select({ orderId: e.orderId, at: sql<Date>`min(${e.createdAt})` }).from(e)
       .where(and(inArray(e.orderId, ids), eq(e.status, "artwork_approved"))).groupBy(e.orderId),
     db.select().from(r).where(and(inArray(r.orderId, ids), inArray(r.status, ["open", "paid"]))).orderBy(r.createdAt),
     artworkStates(rows),
+    customerChats(ids),
   ]);
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
   return {
@@ -155,6 +159,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
         paidAt: iso(q.paidAt), createdAt: q.createdAt.toISOString(),
       })),
       artwork: artwork.get(x.id)!,
+      chat: chats.get(x.id) ?? null,
     })),
   };
 }

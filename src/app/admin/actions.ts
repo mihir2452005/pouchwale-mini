@@ -8,6 +8,8 @@ import { revalidatePath, updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { designsOf, jobsBySlot } from "@/server/artwork";
+import { teamSays } from "@/server/chat";
+import type { ChatView } from "@/lib/chat";
 import { getDb, schema } from "@/server/db";
 import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, isOwner, type Admin } from "@/server/auth";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
@@ -24,7 +26,7 @@ import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
 import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
 import {
-  ProofStart, SetupInput, askNewFile, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewPo, undoStage,
+  ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -698,12 +700,27 @@ export async function sendCustomerUpdate(orderId: unknown, event: unknown, chann
 /** Sends the customer's artwork to the designer: every variant that isn't with them yet. */
 export async function routeArtwork(orderId: string, data: unknown): Promise<Result> {
   return act(ARTWORK_PERMS, async admin => {
-    const v = z.object({ note: z.string().trim().max(1000, "Keep the note under 1,000 characters."), seen: z.number().int().min(0) }).parse(data);
+    const v = z.object({ note: z.string().trim().max(1000, "Keep the note under 1,000 characters."), seen: z.number().int().min(0), designerId: z.uuid("Choose a designer.") }).parse(data);
     const { order, slots } = await sendToDesigner(orderId, v, admin);
     const link = await adminLink(`/admin/artwork/${order.code}`);
     after(() => tellDesigner(order, slots, v.note, link));
     return {};
   });
+}
+
+/** Gives an order that is already with the designer to another one. */
+export async function giveToDesigner(orderId: string, designerId: unknown): Promise<Result<{ message: string }>> {
+  return act(ARTWORK_PERMS, async admin => {
+    const r = await changeDesigner(orderId, z.uuid("Choose a designer.").parse(designerId), admin);
+    const link = await adminLink(`/admin/artwork/${r.order.code}`);
+    if (r.changed) after(() => tellNewDesigner(r.order, link));
+    return { message: r.changed ? `${r.name} is the designer now.` : `${r.name} already is the designer.` };
+  });
+}
+
+/** A message to the customer, from the order's designer or the artwork manager. */
+export async function sendOrderChat(orderId: string, text: unknown, key: unknown): Promise<Result<{ chat: ChatView }>> {
+  return act(DESIGN_PERMS, async admin => ({ chat: await teamSays(orderId, text, key, admin) }));
 }
 
 /** Asks the customer for a new file: they see the note in Your orders and can upload again. */
@@ -719,7 +736,7 @@ export async function askArtworkChanges(orderId: string, note: unknown, slots: u
 
 /** The designer's version: where its pieces go (PUT /api/v1/admin/proof/:fileId/:part). */
 export async function startDesignUpload(input: unknown): Promise<Result<Awaited<ReturnType<typeof startProof>>>> {
-  return act(DESIGN_PERMS, () => startProof(ProofStart.parse(input)));
+  return act(DESIGN_PERMS, admin => startProof(ProofStart.parse(input), admin));
 }
 
 /** The designer's version has arrived: the customer can look at it and approve it. They are told once every variant is ready. */

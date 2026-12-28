@@ -39,6 +39,8 @@ const LIMITS = {
   ARTWORK_PER_VISITOR: [30, 1, 1000],
   /** delivery address changes by one mobile number in an hour */
   ADDRESS_PER_MOBILE: [10, 1, 100],
+  /** chat messages to the designer from one mobile number in 10 minutes */
+  CHAT_PER_MOBILE: [30, 1, 1000],
   /** orders whose mobile was not checked by a real OTP: from one connection in an hour, for one mobile and for the whole shop in a day */
   DEMO_ORDERS_PER_VISITOR: [3, 1, 1000],
   DEMO_ORDERS_PER_MOBILE: [2, 1, 1000],

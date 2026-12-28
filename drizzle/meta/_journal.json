@@ -176,6 +176,13 @@
       "when": 1799040000000,
       "tag": "0024_production_workflow",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1799060000000,
+      "tag": "0026_designer_chat",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,6 @@ export const PUT = route<{ params: Promise<{ fileId: string; part: string }> }>(
   if (host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) throw forbidden();
   const { fileId, part } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(fileId) || !/^\d{1,6}$/.test(part)) throw notFound();
-  await saveProofPart(fileId, Number(part), await readBodyLimited(req, PART_BYTES));
+  await saveProofPart(fileId, Number(part), await readBodyLimited(req, PART_BYTES), admin);
   return json({ ok: true });
 });

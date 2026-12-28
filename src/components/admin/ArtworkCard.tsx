@@ -1,9 +1,12 @@
 import { artworkForAdmin, designLabels, jobsBySlot, type artworkOrder } from "@/server/artwork";
 import { can, type Admin } from "@/server/auth";
-import { ARTWORK_PERMS, DESIGN_PERMS } from "@/server/permissions";
+import { designerList, designerOf, worksOn } from "@/server/designers";
+import { ARTWORK_PERMS } from "@/server/permissions";
 import { getSetup } from "@/server/production";
 import { approvalDeadline, fmtDate } from "@/lib/catalog";
+import { chatOpen } from "@/lib/chat";
 import { ArtworkReview } from "./ArtworkReview";
+import { DesignerPicker } from "./DesignerPicker";
 import { Card, Status } from "./ui";
 
 /** Read when the page is built for the admin (a dynamic page, never cached). */
@@ -17,7 +20,10 @@ export async function ArtworkCard({ order: o, admin, rules, seesPhone = false }:
   /** this admin can see the customer's number, so the screen may suggest calling */
   seesPhone?: boolean;
 }) {
-  const [files, proofs, jobs, setup] = await Promise.all([artworkForAdmin(o.id), artworkForAdmin(o.id, "proof"), jobsBySlot(o.id), getSetup()]);
+  const canRoute = can(admin, ARTWORK_PERMS);
+  const [files, proofs, jobs, setup, designer, designers, canDesign] = await Promise.all([
+    artworkForAdmin(o.id), artworkForAdmin(o.id, "proof"), jobsBySlot(o.id), getSetup(), designerOf(o.id), canRoute ? designerList() : [], worksOn(admin, o.id),
+  ]);
   const deadline = approvalDeadline(o.placedAt, rules.approvalDays);
   return (
     <Card>
@@ -25,10 +31,12 @@ export async function ArtworkCard({ order: o, admin, rules, seesPhone = false }:
         <h2 className="pw-h4">Artwork</h2>
         {o.status === "artwork_pending" && <Status value="artwork_pending" />}
       </div>
+      {canRoute && jobs.size > 0 && chatOpen(o.status) && <div className="mt-4"><DesignerPicker orderId={o.id} designers={designers} current={designer} /></div>}
       <div className="mt-4">
         <ArtworkReview orderId={o.id} status={o.status} feedback={o.artworkFeedback} files={files} proofs={proofs} designs={designLabels(o.items)}
           jobs={[...jobs.values()].map(j => ({ slot: j.slot, art: j.art, designerNote: j.designerNote, customerNote: j.customerNote, proof: j.proof }))}
-          canRoute={can(admin, ARTWORK_PERMS)} canDesign={can(admin, DESIGN_PERMS)} canRecord={setup.phoneApproval && can(admin, "orders.update")} seesPhone={seesPhone} />
+          designers={designers} designer={designer?.active ? designer.id : null}
+          canRoute={canRoute} canDesign={canDesign} canRecord={setup.phoneApproval && can(admin, "orders.update")} seesPhone={seesPhone} />
       </div>
       <div className="mt-5 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
         {o.dispatchDueAt ? (

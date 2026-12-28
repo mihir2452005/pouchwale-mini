@@ -13,6 +13,8 @@ import { approveDesign, askDesignChange, finishArtworkUpload, getArtworkState, g
 import { confirmKitPayment, submitLead, type LeadKind } from "@/app/lead-actions";
 import { lookupPincode } from "@/app/pincode-actions";
 import { reportPayTrouble } from "@/app/payment-actions";
+import { sendChat } from "@/app/chat-actions";
+import { CustomerLook, customerChat } from "@/server/chat";
 
 /**
  * POST /api/v1/bridge — for the live website only (see src/server/bridge.ts). It has no database, so it sends its
@@ -26,7 +28,8 @@ const ACTIONS: Record<BridgeAction, (...args: any[]) => Promise<unknown>> = {
   requestOtp, verifyOtp,
   customerLogin, customerLogout, savedDetails, startExtraPayment, confirmExtraPayment, changeDeliveryAddress, accountView,
   getArtworkState, startArtworkUpload, finishArtworkUpload, getProofPage, approveDesign, askDesignChange,
-  lookupPincode, confirmKitPayment, reportPayTrouble,
+  lookupPincode, confirmKitPayment, reportPayTrouble, sendChat,
+  customerChat: (look: unknown) => customerChat(CustomerLook.parse(look)),
   // the form arrives as plain fields; the action reads FormData
   submitLead: (kind: LeadKind, fields: unknown) => {
     const form = new FormData();

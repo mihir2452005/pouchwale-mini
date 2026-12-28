@@ -12,6 +12,7 @@ import { AutoSteps } from "@/components/admin/AutoSteps";
 import { AUTO_STEPS, rankOf } from "@/lib/pipeline";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
+import { OrderChatCard } from "@/components/admin/OrderChatCard";
 import { ArtworkCard } from "@/components/admin/ArtworkCard";
 import { designsOf } from "@/server/artwork";
 import { jobsOfOrder } from "@/server/production";
@@ -97,6 +98,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             </dl>
           </Card>
           <ArtworkCard order={o} admin={admin} rules={rules} seesPhone />
+          <OrderChatCard orderId={o.id} admin={admin} />
           <Card>
             <h2 className="pw-h4">History</h2>
             <ol className="mt-4 grid gap-3">

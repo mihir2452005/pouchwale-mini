@@ -392,6 +392,35 @@ export const productionJobs = pgTable("production_jobs", {
   index("production_jobs_art_idx").on(t.art),
 ]);
 
+/** The designer an order was given to, and the state of its chat with the customer (src/server/designers.ts, chat.ts). */
+export const orderChats = pgTable("order_chats", {
+  orderId: uuid("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+  designerId: uuid("designer_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  assignedBy: uuid("assigned_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  /** the newest message each side has read, and the newest one it was emailed about */
+  customerRead: bigint("customer_read", { mode: "number" }).notNull().default(0),
+  designerRead: bigint("designer_read", { mode: "number" }).notNull().default(0),
+  customerMailed: bigint("customer_mailed", { mode: "number" }).notNull().default(0),
+  customerMailedAt: timestamp("customer_mailed_at", { withTimezone: true }),
+  designerMailed: bigint("designer_mailed", { mode: "number" }).notNull().default(0),
+  designerMailedAt: timestamp("designer_mailed_at", { withTimezone: true }),
+}, t => [index("order_chats_designer_idx").on(t.designerId)]);
+
+/** Kept for good: triggers in the database (drizzle/0026) refuse to delete or change a message, also when its order is deleted. */
+export const orderMessages = pgTable("order_messages", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orderChats.orderId, { onDelete: "restrict" }),
+  fromCustomer: boolean("from_customer").notNull(),
+  adminId: uuid("admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  /** the name at the time, so it stays when a login is removed */
+  author: text("author").notNull(),
+  body: text("body").notNull(),
+  /** made by the sender's screen: the same message sent twice is kept once */
+  clientKey: uuid("client_key").notNull(),
+  createdAt: created(),
+}, t => [index("order_messages_order_idx").on(t.orderId, t.id), uniqueIndex("order_messages_key_uq").on(t.orderId, t.clientKey)]);
+
 /** Every Done (and Undo) pressed on a job, with who and when. */
 export const jobSteps = pgTable("job_steps", {
   id: bigserial("id", { mode: "number" }).primaryKey(),

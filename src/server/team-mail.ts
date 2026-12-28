@@ -35,10 +35,12 @@ export async function adminLink(path: string) {
 /**
  * `mail` can be a function, so heavy work (reading artwork files) only happens when this kind of email is on. With
  * `plain`, an email whose attachments were refused is sent again as that one, without them.
+ * `people`: one person besides those chosen for this kind of email, or only that person (then it goes even when this kind is off).
  */
-export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null): Promise<{ ok: boolean; message: string }> {
+export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null, people: { only?: string; also?: string } = {}): Promise<{ ok: boolean; message: string }> {
   try {
-    const cfg = await getEmailConfig({ event });
+    const found = await getEmailConfig(people.only ? {} : { event });
+    const cfg = found && { ...found, to: people.only ? [people.only] : [...found.to, ...(people.also && !found.to.some(a => a.toLowerCase() === people.also!.toLowerCase()) ? [people.also] : [])] };
     if (!cfg) return { ok: false, message: "Nobody gets this email yet, or emails are switched off (Admin → Team emails)." };
     const made = typeof mail === "function" ? await mail() : { mail };
     mail = made.mail;

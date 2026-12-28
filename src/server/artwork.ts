@@ -11,6 +11,7 @@ import { ARTWORK_HEAD, artworkMime, isArtwork, isJpeg, isPdfInside, maybePdf } f
 import { namesFrom } from "@/content/text";
 import { log } from "./errors";
 import type { ArtStep } from "@/lib/production";
+import { givenTo, unreadByDesigner } from "./designers";
 import { checkPdf } from "./pdf-check";
 import { clientInfo } from "./auth";
 import { spendAllowance } from "./rate-limit";
@@ -423,9 +424,9 @@ export async function artworkWaitingCount() {
   return n;
 }
 
-/** Orders with something for the designer to make. */
-export async function designWaitingCount() {
-  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(inTab.designer());
+/** This designer's orders with a design to make or a message to read. */
+export async function designWaitingCount(designerId: string) {
+  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(and(givenTo(designerId), or(inTab.designer(), sql`${unreadByDesigner} > 0`)));
   return n;
 }
 
@@ -450,23 +451,32 @@ const inTab: Record<ArtworkTab, () => SQL> = {
 /**
  * Orders by where their artwork is (Admin → Artwork): to send to the designer (longest waiting first), with the designer,
  * waiting for the customer's approval, waiting for the customer's files, and approved. Only what someone checking artwork
- * needs: no prices, payments, phone numbers or addresses.
+ * needs: no prices, payments, phone numbers or addresses. `designerId`: only the orders given to this designer.
  */
-export async function listArtworkOrders(p: { tab: ArtworkTab; q?: string; limit: number; offset: number }) {
+export async function listArtworkOrders(p: { tab: ArtworkTab; designerId?: string; q?: string; limit: number; offset: number }) {
   const o = schema.orders;
   const db = getDb();
   const like = p.q ? `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
-  const found = like ? or(ilike(o.code, like), ilike(o.contactName, like)) : undefined;
+  const found = and(p.designerId ? givenTo(p.designerId) : undefined, like ? or(ilike(o.code, like), ilike(o.contactName, like)) : undefined);
   const count = (t: ArtworkTab) => sql<number>`count(*) filter (where ${inTab[t]()})::int`;
   const [rows, [counts]] = await Promise.all([
     db.select({
       code: o.code, name: o.contactName, items: o.items, status: o.status, feedback: o.artworkFeedback, placedAt: o.placedAt,
       dispatchDueAt: o.dispatchDueAt, sentAt: sql<string | null>`(select max(f.created_at) from artwork_files f where f.order_id = orders.id and f.complete and f.kind = 'customer')`,
       sent: sql<number>`(select count(distinct f.slot)::int from artwork_files f where f.order_id = orders.id and f.complete and f.kind = 'customer')`,
+      designer: sql<string | null>`(select d.name from order_chats oc join admin_users d on d.id = oc.designer_id where oc.order_id = orders.id)`, unread: unreadByDesigner,
     }).from(o).where(and(inTab[p.tab](), found)).orderBy(p.tab === "check" || p.tab === "designer" ? asc(o.placedAt) : desc(o.placedAt), desc(o.id)).limit(p.limit).offset(p.offset),
     db.select({ check: count("check"), designer: count("designer"), customer: count("customer"), waiting: count("waiting"), approved: count("approved") }).from(o).where(found),
   ]);
   return { rows, counts };
+}
+
+/** Orders with messages from the customer their designer has not read, the longest waiting first. */
+export async function unreadChats(designerId?: string) {
+  const o = schema.orders;
+  return getDb().select({ code: o.code, name: o.contactName, unread: unreadByDesigner }).from(o)
+    .where(and(sql`${unreadByDesigner} > 0`, designerId ? givenTo(designerId) : undefined))
+    .orderBy(sql`(select min(m.created_at) from order_messages m join order_chats oc on oc.order_id = m.order_id where m.order_id = orders.id and m.from_customer and m.id > oc.designer_read)`).limit(50);
 }
 
 /** One order as the Artwork screen shows it: again without prices, payments, phone or address. */
