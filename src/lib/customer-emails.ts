@@ -6,7 +6,7 @@ import { fillWording } from "./team-emails";
  * The order confirmation and the sample kit email are older and have their own text in Website content.
  */
 
-export const CUSTOMER_EMAIL_KEYS = ["artworkReceived", "artworkChanges", "artworkToApprove", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "addressChanged"] as const;
+export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged"] as const;
 export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
@@ -37,8 +37,23 @@ type Kind = {
 const YELLOW = "#F3E33F", BLUE = "#9CD9EE", PINK = "#FFB5D1", ORANGE = "#FFB59A";
 
 export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
+  paymentFailed: {
+    label: "Payment failed", when: "15 minutes after an order’s payment failed, if the customer has not ordered again.", on: true, color: PINK, step: null, details: COMMON,
+    wording: {
+      subject: "Your payment did not go through: order {order}", headline: "Your payment did not go through", button: "Try again",
+      text: "Hello {name},\n\nThe payment of {total} for your order {order} did not go through, so the order is not placed yet.\n\nYour pouches are still in the cart on the phone or computer you ordered from. Open the shop there and pay again.\n\nIf the money has left your account, please don't pay again. Reply to this email and we will check it for you.",
+    },
+  },
+  artworkReminder: {
+    label: "Artwork reminder", when: "When we have waited 2 days for the customer’s artwork, and once more 3 days later. Working days, 10 am to 6 pm.", on: true, color: YELLOW, step: 1,
+    details: { ...NOTE("What to change (only when you asked for a new file)", "Please send the back side in CMYK."), ...COMMON },
+    wording: {
+      subject: "We are waiting for your artwork: order {order}", headline: "Please send your artwork", button: "Send artwork",
+      text: "Hello {name},\n\nWe can't start your order {order} yet, because we don't have all of its artwork.\n\nWhat to change: {note}\n\nPress the button below, sign in with your mobile number and upload the file for each design. If you have a question, just reply to this email.",
+    },
+  },
   artworkReceived: {
-    label: "Artwork received", when: "When the customer has sent all the artwork.", on: false, color: BLUE, step: 1, details: COMMON,
+    label: "Artwork received", when: "When the customer has sent all the artwork.", on: true, color: BLUE, step: 1, details: COMMON,
     wording: {
       subject: "We have your artwork for order {order}", headline: "We have your artwork", button: "See your order",
       text: "Hello {name},\n\nThank you, we have received the artwork for your order {order}. Our team is checking it now.\n\nNext we prepare the print design and send it to you to approve. We will tell you if anything needs to change.",
@@ -57,6 +72,13 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     wording: {
       subject: "Please approve your print design: order {order}", headline: "Your print design is ready", button: "See and approve",
       text: "Hello {name},\n\nThe print design for your order {order} is ready.\n\nPress the button below and sign in with your mobile number. Check every word, number, colour and barcode. Then type APPROVE in the box to approve it, or write what to change.\n\nWe start printing only after you approve.",
+    },
+  },
+  approvalReminder: {
+    label: "Approval reminder", when: "When a print design has waited 2 days for the customer’s answer, and once more 3 days later. Working days, 10 am to 6 pm.", on: true, color: PINK, step: 1, details: COMMON,
+    wording: {
+      subject: "Your print design is waiting for you: order {order}", headline: "Please check your design", button: "See and approve",
+      text: "Hello {name},\n\nThe print design for your order {order} is still waiting for your answer. We start printing only after you approve it.\n\nPress the button below, sign in with your mobile number and check the design. Then approve it, or write what to change.",
     },
   },
   artworkApproved: {
@@ -84,7 +106,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   delivered: {
-    label: "Delivered", when: "When you set the order to Delivered.", on: false, color: YELLOW, step: 4, details: COMMON,
+    label: "Delivered", when: "When you set the order to Delivered.", on: true, color: YELLOW, step: 4, details: COMMON,
     wording: {
       subject: "Your order {order} is delivered", headline: "Your pouches have arrived", button: "Order again",
       text: "Hello {name},\n\nYour order {order} is marked as delivered. Thank you for choosing us.\n\nIf the parcel has not reached you or anything is not right, just reply to this email.",
@@ -104,6 +126,22 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     wording: {
       subject: "Payment of {amount} for order {order}", headline: "A payment is due", button: "Pay now",
       text: "Hello {name},\n\nThere is an extra payment on your order {order}.\n\nAmount: {amount}\nFor: {reason}\n\nPress the button below, sign in with your mobile number and pay safely online.",
+    },
+  },
+  paymentReceived: {
+    label: "Extra payment received", when: "When the customer has paid an extra amount your team asked for.", on: true, color: BLUE, step: null,
+    details: { amount: { label: "Amount paid", sample: "₹1,160" }, reason: { label: "What it was for", sample: "200 extra pouches" }, ...COMMON },
+    wording: {
+      subject: "We received your payment of {amount}: order {order}", headline: "Payment received", button: "See your order",
+      text: "Hello {name},\n\nThank you, we have received your extra payment for order {order}.\n\nAmount: {amount}\nFor: {reason}\n\nYou don't need to do anything now.",
+    },
+  },
+  refunded: {
+    label: "Refund sent", when: "When Razorpay says a refund went through. Needs the event refund.processed in the Razorpay webhook.", on: true, color: BLUE, step: null,
+    details: { amount: { label: "Amount refunded", sample: "₹6,844" }, ...COMMON },
+    wording: {
+      subject: "Refund of {amount} for order {order}", headline: "Your refund is on its way", button: "",
+      text: "Hello {name},\n\nWe have sent you a refund for your order {order}.\n\nAmount: {amount}\n\nIt goes back to the card, bank account or UPI you paid with. Banks usually show it within 5 to 7 working days.\n\nIf you don't see it after that, just reply to this email.",
     },
   },
   addressChanged: {

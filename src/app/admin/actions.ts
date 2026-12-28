@@ -26,7 +26,7 @@ import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production
 import {
   ProofStart, SetupInput, askNewFile, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewPo, undoStage,
 } from "@/server/production";
-import { adminLink } from "@/server/team-mail";
+import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
 import { TEXT_KEY, setTextAt } from "@/content/textKeys";
@@ -863,6 +863,7 @@ export async function holdOrder(id: string, hold: unknown): Promise<Result<{ mes
  */
 export async function cancelOrder(id: string, data: unknown): Promise<Result> {
   return act("orders.update", async admin => {
+    const orders = await adminLink("/admin/orders");
     const v = z.object({ reason: z.string().trim().min(3, "Write why the order is cancelled.").max(500) }).parse(data);
     await getDb().transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
@@ -876,6 +877,10 @@ export async function cancelOrder(id: string, data: unknown): Promise<Result> {
       await audit(admin, "order.cancel", before.code, { status: before.status },
         { status: "cancelled", reason: v.reason, withdrawnRequests: withdrawn.map(w => w.code) });
       after(() => tellCustomer("cancelled", id, { note: v.reason }, { actorId: admin.id }));
+      // the team hears only about orders it was told of: not a checkout that was never paid
+      if (before.paymentStatus === "paid" || before.paymentStatus === "demo_unpaid") {
+        after(() => tellTeam("orders", cancelledMail(before, v.reason, admin.name || admin.email, orders && `${orders}/${before.code}`), id));
+      }
     });
     return {};
   });

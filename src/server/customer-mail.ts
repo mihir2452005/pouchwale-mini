@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, like } from "drizzle-orm";
+import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fmtDate, inr, linePieces, variantsOf, type ShopRules } from "@/lib/catalog";
@@ -24,7 +24,10 @@ import { orderPdf } from "./order-pdf";
  * Sent after the customer's answer, and never fails what the customer did.
  */
 
-const accountLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "")}/account`;
+const shopLink = () => (process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
+const accountLink = () => `${shopLink()}/account`;
+/** Where an email's button goes. An order that was never paid is not in Your orders: its cart is in the shop. */
+const linkFor = (k: CustomerEmailKey) => (k === "paymentFailed" ? shopLink() : accountLink());
 
 type PdfOrder = Pick<typeof schema.orders.$inferSelect, "code" | "razorpayPaymentId" | "placedAt" | "contactName" | "mobile" | "address" | "city" | "pincode" | "gstin" | "items" | "subtotal" | "gst" | "shipping" | "total">;
 
@@ -263,7 +266,7 @@ async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig
   const logo = await emailLogo(content);
   // the first step is "Payment received": an unpaid order shows no steps
   const frame = emailFrame(content, rulesOf(pricing));
-  const mail = renderCustomerEmail(k, w, values, { ...frame, logo: "cid:logo", steps: paid ? frame.steps : [] });
+  const mail = renderCustomerEmail(k, w, values, { ...frame, link: values.link, logo: "cid:logo", steps: paid ? frame.steps : [] });
   const subject = `${prefix}${mail.subject}`;
   const r = await sendEmail(cfg, {
     subject, text: mail.text, html: mail.html, to: [to], replyTo: cfg.to[0],
@@ -288,9 +291,12 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
       if (!o.artworkFeedback) return no("No changes are being asked for on this order.");
       extra = { note: o.artworkFeedback };
     }
+    if (k === "artworkReminder") extra = { note: o.artworkFeedback ?? "" };
     if (k === "cancelled" && !extra.note) {
       const e = schema.orderEvents;
-      const [last] = await db.select({ note: e.note }).from(e).where(and(eq(e.orderId, o.id), eq(e.status, "cancelled"))).orderBy(desc(e.id)).limit(1);
+      const [last] = await db.select({ note: e.note }).from(e).where(and(eq(e.orderId, o.id), eq(e.status, "cancelled")))
+        // money that comes in or goes back later is noted under the same status: the reason is in the team's own line
+        .orderBy(sql`${e.note} like 'Cancelled by the team: %' desc`, desc(e.id)).limit(1);
       if (o.status !== "cancelled") return no("This order is not cancelled.");
       extra = { note: (last?.note ?? "").replace(/^Cancelled by the team: /, "") };
     }
@@ -301,7 +307,7 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
       extra = { amount: inr(req.amount), reason: req.reason };
     }
     const values = {
-      name: o.contactName, order: o.code, total: inr(o.total), link: accountLink(),
+      name: o.contactName, order: o.code, total: inr(o.total), link: linkFor(k),
       items: o.items.map((it, i) => `${i + 1}. ${it.description}`).join("\n"),
       address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
       courier: o.courier ?? "", awb: o.awb ?? "", dispatchBy: o.dispatchDueAt ? fmtDate(o.dispatchDueAt) : "", ...extra,
@@ -321,9 +327,12 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
 }
 
 /** Tells the customer what happened to their order: on WhatsApp and by email, each only if it is switched on for that moment. */
-export async function tellCustomer(event: Exclude<CustomerEmailKey, "addressChanged">, orderId: string, extra: Record<string, string> = {}, { actorId = null as string | null } = {}) {
+export async function tellCustomer(event: CustomerEmailKey & UpdateEvent, orderId: string, extra: Record<string, string> = {}, { actorId = null as string | null } = {}) {
   await Promise.all([notifyCustomer(event, orderId, extra, { actorId }), mailUpdate(event, orderId, extra, { actorId })]);
 }
+
+/** The updates that go by email only (WhatsApp has no message for them). */
+export const mailCustomer = (event: Exclude<CustomerEmailKey, UpdateEvent>, orderId: string, extra: Record<string, string> = {}) => mailUpdate(event, orderId, extra, {});
 
 /**
  * Confirms a new delivery address by email (there is no WhatsApp message for it). Only for an order the customer knows
@@ -344,7 +353,7 @@ export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent>
   const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
   if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
   const pdf = k === "artworkApproved" && emails[k].pdf ? await sampleApprovalPdf(1, await getContent(), rulesOf(await getPricing())) : null;
-  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: accountLink() }, to, { prefix: "Sample: ", pdf });
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf });
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 

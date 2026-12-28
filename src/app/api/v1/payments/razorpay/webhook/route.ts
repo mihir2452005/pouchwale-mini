@@ -3,6 +3,7 @@ import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, codeForRazorpayOrder, markOrderFailed, markOrderPaid, unpaidOrderFor, webhookSignatureOk } from "@/server/payments";
 import { markRequestPaid } from "@/server/customer";
 import { announceKit, kitByRazorpayOrder, markKitPaid } from "@/server/kit-payment";
+import { announceExtraPaid, refundSent } from "@/server/payment-mail";
 import { alertPayment } from "@/server/payment-alerts";
 import { json, route } from "@/server/http";
 import { log } from "@/server/errors";
@@ -23,7 +24,7 @@ type Event = {
 
 /**
  * POST /api/v1/payments/razorpay/webhook — set this URL in Razorpay → Account & Settings → Webhooks
- * (events: payment.authorized, payment.captured, order.paid, payment.failed, and for the team's emails refund.failed, payment.dispute.created). Every call must carry X-Razorpay-Signature, an HMAC of the
+ * (events: payment.authorized, payment.captured, order.paid, payment.failed, refund.processed for the customer's refund email, and for the team's emails refund.failed, payment.dispute.created). Every call must carry X-Razorpay-Signature, an HMAC of the
  * raw body with the Webhook Secret saved in Admin → Payments & OTP; anything else is refused.
  * Razorpay may send an event twice or out of order: marking paid only happens once, and a failure never undoes "paid".
  */
@@ -64,6 +65,7 @@ export const POST = route(async req => {
         }
       }
       const request = order ? null : await markRequestPaid(p.order_id, p.id, "webhook");
+      if (request) await announceExtraPaid(request);
       // or the shipping of a sample kit
       const kit = order || request ? null : await markKitPaid(p.order_id, p.id);
       if (kit) {
@@ -80,6 +82,9 @@ export const POST = route(async req => {
     } else if (evt.event === "payment.failed") {
       await markOrderFailed(p.order_id, p.id, p.error_description ?? "");
       alertPayment("failed", { razorpayOrderId: p.order_id, paymentId: p.id, reason: p.error_description });
+    } else if (evt.event === "refund.processed") {
+      const r = evt.payload?.refund?.entity;
+      if (r?.id && r.amount) await refundSent(p.order_id, r.id, r.amount);
     } else if (evt.event === "refund.failed") {
       alertPayment("refund", { razorpayOrderId: p.order_id, paymentId: p.id, amount: evt.payload?.refund?.entity?.amount, reason: `Refund ${evt.payload?.refund?.entity?.id ?? ""} did not go through` });
     } else if (evt.event === "payment.dispute.created") {

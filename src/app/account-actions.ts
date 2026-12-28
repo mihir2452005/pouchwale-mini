@@ -18,6 +18,7 @@ import { alertPayment } from "@/server/payment-alerts";
 import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, setDeliveryAddress, startCustomerSession, type SavedDetails } from "@/server/customer";
+import { announceExtraPaid } from "@/server/payment-mail";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { mailAddressChanged } from "@/server/customer-mail";
 import { addressMail, adminLink, tellTeam } from "@/server/team-mail";
@@ -142,7 +143,9 @@ async function confirmExtraPaymentHere(input: unknown) {
       if (money === "mismatch") return { ok: false as const, error: await message("payRejected", { id: v.code }) };
       if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
     }
-    await markRequestPaid(v.razorpay_order_id, v.razorpay_payment_id, "checkout");
+    const paid = await markRequestPaid(v.razorpay_order_id, v.razorpay_payment_id, "checkout");
+    // null: the webhook was first, and sends the emails
+    if (paid) await announceExtraPaid(paid);
     revalidatePath("/account");
     return { ok: true as const };
   } catch (err) {

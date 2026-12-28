@@ -110,6 +110,40 @@ export function addressMail(o: Order, from: string, link: string | null): Mail {
   };
 }
 
+/** The customer paid an extra amount the team asked for: goes to whoever gets the new order emails. */
+export function extraPaidMail(o: Order, p: { code: string; amount: number; reason: string; razorpayPaymentId: string | null }, link: string | null): Mail {
+  return {
+    subject: `Extra payment received: ${inr(p.amount)}, order ${o.code}, ${o.contactName}`,
+    text: [
+      `${o.contactName} paid the extra amount for order ${o.code}.`,
+      "",
+      `Amount: ${inr(p.amount)}`,
+      `For: ${p.reason}`,
+      `Payment: ${p.code}${p.razorpayPaymentId ? ` (Razorpay ${p.razorpayPaymentId})` : ""}`,
+      `Mobile: ${o.mobile}`,
+      "",
+      link ? `Open the order: ${link}` : "Open it in the admin panel under Orders.",
+    ].join("\n"),
+  };
+}
+
+/** The team cancelled an order: goes to whoever gets the new order emails. */
+export function cancelledMail(o: Order, reason: string, by: string, link: string | null): Mail {
+  return {
+    subject: `Order cancelled: ${o.code}, ${o.contactName}`,
+    text: [
+      `Order ${o.code} from ${o.contactName} is cancelled. Stop any work on it.`,
+      "",
+      `Reason: ${reason}`,
+      `Cancelled by: ${by}`,
+      `Total: ${inr(o.total)}`,
+      o.paymentStatus === "paid" ? "The customer has paid. The refund is not automatic: send it from the Razorpay dashboard." : `Payment: ${PAYMENT[o.paymentStatus] ?? o.paymentStatus}`,
+      "",
+      link ? `Open the order: ${link}` : "Open it in the admin panel under Orders.",
+    ].join("\n"),
+  };
+}
+
 /** A free sample kit or call-back request. Replying to the email answers the customer when they gave an email. */
 export function leadMail(l: Lead, link: string | null): Mail {
   const kit = l.kind === "sampleKit";

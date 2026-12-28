@@ -237,7 +237,7 @@ export async function markRequestPaid(razorpayOrderId: string, paymentId: string
     return req;
   });
   if (withdrawn) alertPayment("late", { razorpayOrderId, paymentId, reason: "The extra payment had been withdrawn" });
-  return paid;
+  return paid && { ...paid, withdrawn };
 }
 
 /** Everything the Your orders page needs: the sign-in box, or the signed-in customer's orders. */

@@ -45,7 +45,7 @@ export const OLD_WORDINGS: Partial<Record<Worded, { subjects: string[]; texts: s
 
 export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details: Record<string, Detail>; wording: Wording }> = {
   orders: {
-    label: "New order email", when: "Sent when an order is placed (online payments: once it is paid).", details: ORDER,
+    label: "New order email", when: "Sent when an order is placed (online payments: once it is paid). The same people get a short fixed email when an order is cancelled, an extra payment comes in, or a customer changes the address.", details: ORDER,
     wording: {
       subject: "New order {order}: {total}, {name} ({paid})",
       text: "New order {order} on the website.\n\nCustomer: {name}\nMobile: {mobile}\nAddress: {address}\nGSTIN: {gstin}\n\nDesigns:\n{designs}\n\n{amounts}\nPayment: {payment}\n\nOpen the order: {link}",
