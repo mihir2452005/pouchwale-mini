@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { getPool, schema } from "./index";
-import { ARTWORK_ROLE, DEFAULT_ROLES, PO_ROLE, PRODUCTION_ROLES, STAGE_PERMS } from "../permissions";
+import { ACCOUNTANT_ROLE, ARTWORK_ROLE, DEFAULT_ROLES, PO_ROLE, PRODUCTION_ROLES, STAGE_PERMS } from "../permissions";
 import { log } from "../errors";
 
 /**
@@ -25,9 +25,11 @@ export async function migrateAndSeed() {
         log("info", "seeded default roles", { roles: DEFAULT_ROLES.map(r => r.name) });
       }
       // these roles came later: added once to sites that already had roles, and never again if they are deleted
-      for (const [key, role] of [["artwork_role_added", ARTWORK_ROLE], ["po_role_added", PO_ROLE]] as const) {
+      for (const [key, role] of [["artwork_role_added", ARTWORK_ROLE], ["po_role_added", PO_ROLE], ["accountant_role_added", ACCOUNTANT_ROLE]] as const) {
         const [first] = await db.insert(schema.settings).values({ key, value: true }).onConflictDoNothing().returning({ key: schema.settings.key });
         if (first) await db.insert(schema.roles).values(role).onConflictDoNothing();
+        // a manager can see the invoices, but not approve them
+        if (first && role === ACCOUNTANT_ROLE) await db.update(schema.roles).set({ permissions: sql`array_append(${schema.roles.permissions}, 'invoices.view')` }).where(sql`${schema.roles.name} = 'Manager' and not 'invoices.view' = any(${schema.roles.permissions})`);
       }
       const [fresh] = await db.insert(schema.settings).values({ key: "production_roles_added", value: true }).onConflictDoNothing().returning({ key: schema.settings.key });
       if (fresh) {

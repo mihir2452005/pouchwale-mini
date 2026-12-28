@@ -9,16 +9,18 @@ import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { designsOf, jobsBySlot } from "@/server/artwork";
 import { getDb, schema } from "@/server/db";
-import { createSession, destroySession, clientInfo, requireAdminAction, twoFactorRequired, can, isOwner, type Admin } from "@/server/auth";
+import { createSession, destroySession, clientInfo, twoFactorRequired, can, isOwner, type Admin } from "@/server/auth";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
 import { matchTotp, newTotpSecret, totpUri } from "@/server/totp";
 import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
-import { AppError, badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
+import { badRequest, conflict, forbidden, log, notFound } from "@/server/errors";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
+import { act } from "@/server/act";
 import { audit } from "@/server/audit";
+import { draftWhenReady, tellCreditNeeded } from "@/server/invoices";
 import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
-import { ALL_SCOPES, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope, type Permission } from "@/server/permissions";
+import { ALL_SCOPES, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
@@ -45,19 +47,6 @@ import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "
 import { CustomerEmailsInput, IntegrationsInput, TeamEmailsInput, buildIntegrations, saveCustomerEmails, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
-
-/** Runs an admin action: checks the permission on the server, turns errors into a message the screen can show. */
-async function act<T extends object>(perm: Permission | readonly Permission[] | null, fn: (admin: Admin) => Promise<T>, opts: { allowWithout2fa?: boolean } = {}): Promise<Result<T>> {
-  try {
-    const admin = await requireAdminAction(perm ?? undefined, opts);
-    return { ok: true, ...(await fn(admin)) };
-  } catch (err) {
-    if (err instanceof AppError) return { ok: false, error: err.message };
-    if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the details and try again." };
-    log("error", "admin action failed", { err: err instanceof Error ? err.stack : String(err) });
-    return { ok: false, error: "Something went wrong. Try again in a moment." };
-  }
-}
 
 const Email = z.email("Enter a valid email address.").max(200).transform(s => s.trim().toLowerCase());
 const Password = z.string().min(10, "Use at least 10 characters.").max(200);
@@ -756,6 +745,8 @@ export async function finishJobStage(jobId: string, stage: unknown, data: unknow
     // no AWB number yet: say so, instead of leaving a gap. Entering it later sends the message again (updateOrder)
     const extra: Record<string, string> = r.event === "dispatched" && !r.awb ? { awb: soon, ...(!r.courier && { courier: soon }) } : {};
     if (r.event) { const event = r.event; after(() => tellCustomer(event, r.orderId, extra, { actorId: admin.id })); }
+    // the invoice travels with the goods, so its draft is made as soon as every variant is made
+    if (stage === "pouching") after(() => draftWhenReady(r.orderId));
     return { message: r.to === "done" ? (r.event ? "Done. The order is dispatched, and the customer is told." : "Done. The customer is told once every variant has left.") : `Done. It is now in ${STAGE_LABEL[r.to]}.` };
   });
 }
@@ -877,6 +868,7 @@ export async function cancelOrder(id: string, data: unknown): Promise<Result> {
       await audit(admin, "order.cancel", before.code, { status: before.status },
         { status: "cancelled", reason: v.reason, withdrawnRequests: withdrawn.map(w => w.code) });
       after(() => tellCustomer("cancelled", id, { note: v.reason }, { actorId: admin.id }));
+      after(() => tellCreditNeeded(id, `Order ${before.code} was cancelled: ${v.reason}`));
       // the team hears only about orders it was told of: not a checkout that was never paid
       if (before.paymentStatus === "paid" || before.paymentStatus === "demo_unpaid") {
         after(() => tellTeam("orders", cancelledMail(before, v.reason, admin.name || admin.email, orders && `${orders}/${before.code}`), id));

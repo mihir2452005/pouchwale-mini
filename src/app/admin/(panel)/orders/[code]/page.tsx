@@ -14,6 +14,9 @@ import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
 import { ArtworkCard } from "@/components/admin/ArtworkCard";
 import { designsOf } from "@/server/artwork";
+import { invoicesOfOrder } from "@/server/invoices";
+import { rupees } from "@/lib/invoice";
+import { InvoiceAgain, MakeInvoice } from "@/components/admin/InvoiceActions";
 import { jobsOfOrder } from "@/server/production";
 import { ART_LABEL, STAGE_LABEL, orderStatusOf } from "@/lib/production";
 import { getPricingForAdmin } from "@/server/site";
@@ -42,9 +45,10 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const me = await requireAdminPage();
   if (!can(me, "orders.view") && can(me, ["artwork.manage", "artwork.design"])) redirect(`/admin/artwork/${encodeURIComponent(code)}`);
   if (!can(me, "orders.view") && can(me, "po.manage")) redirect(`/admin/purchase-orders/${encodeURIComponent(code)}`);
+  if (!can(me, "orders.view") && can(me, "invoices.view")) redirect(`/admin/invoices?q=${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load(code);
-  const [coded, po, jobs, { live: rules }, messages, wa, mail] = await Promise.all([codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
+  const [invoices, coded, po, jobs, { live: rules }, messages, wa, mail] = await Promise.all([invoicesOfOrder(o.id), codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
@@ -125,6 +129,21 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <Card>
               <h2 className="pw-h4 mb-4">Production order</h2>
               <PurchaseOrderForm orderId={o.id} po={po} canEdit={can(admin, "po.manage")} cancelled={o.status === "cancelled"} today={indiaToday()} />
+            </Card>
+          )}
+          {arrived && (invoices.length > 0 || rankOf(o.status) >= 3) && (
+            <Card>
+              <h2 className="pw-h4 mb-4">Invoice</h2>
+              <ul className="grid gap-3">
+                {invoices.map(x => (
+                  <li key={x.id} className="rounded-xl border-2 border-ink p-4">
+                    <p className="flex flex-wrap justify-between gap-3 font-extrabold">{can(admin, "invoices.view") ? <Link className="link-line" href={`/admin/invoices/${x.id}`}>{x.number ?? "Draft invoice"}</Link> : x.number ?? "Draft invoice"}<span className="tabular-nums">{rupees(x.total)}</span></p>
+                    <p className="meta mt-1">{x.kind === "credit_note" ? `Credit note, ${fmtDateTime(x.issuedAt)}` : x.status === "approved" ? `Approved ${fmtDateTime(x.issuedAt)}${x.closed ? ", credited in full" : ""}` : x.status === "sent_back" ? "Sent back by the accountant" : "Waiting for the accountant"}</p>
+                    {x.status === "sent_back" && <><p className="mt-2 rounded-xl border-2 border-ink bg-pink-tint px-3 py-2 text-[15px] font-bold">To correct: {x.backNote}</p>{can(admin, ["orders.update", "invoices.approve"]) && <InvoiceAgain id={x.id} />}</>}
+                  </li>
+                ))}
+              </ul>
+              {o.status !== "cancelled" && !invoices.some(x => x.kind === "invoice" && !x.closed) && can(admin, ["orders.update", "invoices.approve"]) && <div className={invoices.length ? "mt-4" : ""}><MakeInvoice orderId={o.id} stay /></div>}
             </Card>
           )}
           <Card>

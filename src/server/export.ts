@@ -12,15 +12,15 @@ import { customerNo } from "@/lib/customer-no";
 export const EXPORT_KINDS = ["customers", "orders", "leads", "payments"] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
-const rupees = (paise: number) => Math.round(paise) / 100;
+export const rupees = (paise: number) => Math.round(paise) / 100;
 const PAGE = 1000;
 const MAX_ROWS = 100_000;
 
-type Col = { header: string; key: string; width: number; style?: Partial<ExcelJS.Style> };
-const money: Partial<ExcelJS.Style> = { numFmt: '"₹"#,##,##0.00' };
-const date: Partial<ExcelJS.Style> = { numFmt: "dd-mmm-yyyy hh:mm" };
+export type Col = { header: string; key: string; width: number; style?: Partial<ExcelJS.Style> };
+export const money: Partial<ExcelJS.Style> = { numFmt: '"₹"#,##,##0.00' };
+export const date: Partial<ExcelJS.Style> = { numFmt: "dd-mmm-yyyy hh:mm" };
 
-function sheet(wb: ExcelJS.Workbook, name: string, cols: Col[]) {
+export function sheet(wb: ExcelJS.Workbook, name: string, cols: Col[]) {
   const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
   ws.columns = cols;
   const head = ws.getRow(1);
@@ -40,7 +40,7 @@ async function* pages<T>(fetch: (offset: number) => Promise<{ rows: T[] }>) {
 }
 
 /** IST wall-clock time, so Excel shows the time the team saw it happen. */
-const ist = (d: Date | null) => (d ? new Date(d.getTime() + 5.5 * 3600e3) : null);
+export const ist = (d: Date | null) => (d ? new Date(d.getTime() + 5.5 * 3600e3) : null);
 
 export async function buildExport(kind: ExportKind, params: ListParams) {
   const wb = new ExcelJS.Workbook();

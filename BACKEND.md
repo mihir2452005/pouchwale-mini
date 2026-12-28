@@ -252,6 +252,18 @@ and the log says why the main sender failed (`email sent with the backup, the ma
 - **Sample kit PDF:** attached to the "we have your request" email (`src/server/kit-pdf.ts`; both PDFs are drawn with `src/server/pdf-pouch.ts`).
   Words and colours: Admin → Sample kit PDF, with the same live preview; what is in the kit comes from Slide 2 of the website.
 
+## GST invoices
+
+Admin → **Invoices** and **Invoice setup** (`src/server/invoices.ts`; the arithmetic is in `src/lib/invoice.ts`, the page in `src/server/invoice-pdf.ts`).
+
+- When every variant of an order is done in Pouching, a draft is made and the people ticked for **Invoices** in Team emails are told. Older orders get theirs by hand under *No invoice yet*.
+- The **Accountant** role sees only these two screens. They correct names, GSTIN, HSN codes and quantities, send the draft back to the team with a note, or approve it. Prices and GST rates always come from the order.
+- Approving gives the next number of the financial year (the counter is locked, so there are no gaps), freezes the document and emails the PDF to the customer, who can also download it in Your orders. A database trigger refuses any later change or deletion: corrections are credit notes.
+- Deliveries in the state of the company GSTIN get CGST + SGST, others IGST. The place of supply starts as the state of the delivery pincode.
+- Nothing can be approved until the company name, address, GSTIN and HSN code are filled in. Dispatch is warned about a missing invoice, never blocked.
+- The monthly Excel file (B2B, B2C, credit notes, HSN totals, numbers used) is for the GST return.
+- Not included: government e-invoicing (IRN and QR code). Credit notes move no money: refunds are made in the Razorpay dashboard.
+
 ## API v1
 
 | Endpoint | Access |

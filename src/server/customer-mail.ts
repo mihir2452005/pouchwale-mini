@@ -250,6 +250,8 @@ export async function mailOrderConfirmed(orderId: string, { force = false, actor
   }
 }
 
+const approvalFile = (order: string, content: Buffer): MailFile => ({ filename: `Artwork-approved-${order}.pdf`, content });
+
 /** The logo inside the email: the one uploaded in the admin, else ours. */
 const emailLogo = async (content: Content) => (await uploadedLogo(content)) ?? readFile(join(process.cwd(), "public/brand/logo-email.png"));
 
@@ -260,8 +262,10 @@ export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame,
   return { link: accountLink(), company: content.brand.legal, steps: [s[0], s[1], s[2], s[4]].map(x => fillTokens(x.title, content, {}, rules)) };
 }
 
+type MailFile = { filename: string; content: Buffer };
+
 /** Sends one finished order update to `to` with the wording given. */
-async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: CustomerEmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true, pdf = null as Buffer | null } = {}) {
+async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: CustomerEmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true, pdf = null as MailFile | null } = {}) {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
   const logo = await emailLogo(content);
   // the first step is "Payment received": an unpaid order shows no steps
@@ -270,13 +274,13 @@ async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig
   const subject = `${prefix}${mail.subject}`;
   const r = await sendEmail(cfg, {
     subject, text: mail.text, html: mail.html, to: [to], replyTo: cfg.to[0],
-    attachments: [{ filename: "logo.png", content: logo, cid: "logo" }, ...(pdf ? [{ filename: `Artwork-approved-${values.order}.pdf`, content: pdf }] : [])],
+    attachments: [{ filename: "logo.png", content: logo, cid: "logo" }, ...(pdf ? [pdf] : [])],
   });
   return { r, subject };
 }
 
 /** An order update by email (Admin → Customer emails says which are on and what they say). Never throws: the result is logged on the order. */
-async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<string, string>, { force = false, actorId = null as string | null }): Promise<Sent> {
+async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<string, string>, { force = false, actorId = null as string | null, file = null as MailFile | null }): Promise<Sent> {
   try {
     if (!hasDatabase()) return no("No database here.");
     const [cfg, { emails }] = await Promise.all([getEmailConfig(), getCustomerEmails({ fresh: false })]);
@@ -312,7 +316,8 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
       address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
       courier: o.courier ?? "", awb: o.awb ?? "", dispatchBy: o.dispatchDueAt ? fmtDate(o.dispatchDueAt) : "", ...extra,
     };
-    const pdf = k === "artworkApproved" && emails[k].pdf ? await approvalOf(o) : null;
+    const approval = k === "artworkApproved" && emails[k].pdf ? await approvalOf(o) : null;
+    const pdf = file ?? (approval && approvalFile(o.code, approval));
     const { r, subject } = await deliver(cfg, k, emails[k], values, o.email, { paid: o.paymentStatus === "paid", pdf });
     await db.insert(schema.customerMessages).values({
       orderId: o.id, channel: "email", event: k, to: o.email, template: `${CUSTOMER_EMAILS[k].label} email`, params: [subject], actorId,
@@ -334,6 +339,12 @@ export async function tellCustomer(event: CustomerEmailKey & UpdateEvent, orderI
 /** The updates that go by email only (WhatsApp has no message for them). */
 export const mailCustomer = (event: Exclude<CustomerEmailKey, UpdateEvent>, orderId: string, extra: Record<string, string> = {}) => mailUpdate(event, orderId, extra, {});
 
+/** An approved invoice or credit note, with its PDF. The answer says why when it did not go out. */
+export async function mailInvoice(kind: "invoice" | "creditNote", orderId: string, extra: Record<string, string>, file: MailFile, { force = false, actorId = null as string | null } = {}): Promise<Sent> {
+  const r = await mailUpdate(kind, orderId, extra, { force, actorId, file });
+  return r.ok || r.error !== "off" ? r : no(`The ${kind === "invoice" ? "invoice" : "credit note"} email is not ticked in Admin → Customer emails.`);
+}
+
 /**
  * Confirms a new delivery address by email (there is no WhatsApp message for it). Only for an order the customer knows
  * is placed and that is still on its way to them: not a checkout waiting for its payment, nor one delivered or cancelled.
@@ -353,7 +364,7 @@ export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent>
   const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
   if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
   const pdf = k === "artworkApproved" && emails[k].pdf ? await sampleApprovalPdf(1, await getContent(), rulesOf(await getPricing())) : null;
-  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf });
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf: pdf && approvalFile("PWM-123456", pdf) });
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 

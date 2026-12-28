@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint, bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  type AnyPgColumn, bigint, bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
+import type { FinalInvoice, InvoiceDraft, InvoiceKind, InvoiceStatus } from "../../lib/invoice";
 import type { ArtStep, JobStage, Layer, Stage } from "../../lib/production";
 
 /**
@@ -402,6 +403,51 @@ export const jobSteps = pgTable("job_steps", {
   actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: created(),
 }, t => [index("job_steps_job_idx").on(t.jobId)]);
+
+/**
+ * GST invoices and credit notes (src/server/invoices.ts). `draft` is what the accountant checks; approving freezes the
+ * whole document in `final` and gives it the next number of the financial year. After that a database trigger refuses
+ * every change to it and its deletion (drizzle/0025_invoices.sql); corrections are credit notes.
+ */
+export const invoices = pgTable("invoices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").$type<InvoiceKind>().notNull().default("invoice"),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
+  /** credit notes: the invoice it takes back */
+  invoiceId: uuid("invoice_id").references((): AnyPgColumn => invoices.id, { onDelete: "restrict" }),
+  status: text("status").$type<InvoiceStatus>().notNull().default("draft"),
+  /** taken back in full by credit notes: the order can have a new invoice */
+  closed: boolean("closed").notNull().default(false),
+  /** goes up with every change, so two people never overwrite each other */
+  version: integer("version").notNull().default(1),
+  draft: jsonb("draft").$type<InvoiceDraft>(),
+  /** fingerprint of the order the draft was made from: a later change to the order is noticed */
+  source: text("source"),
+  final: jsonb("final").$type<FinalInvoice>(),
+  fy: text("fy"),
+  seq: integer("seq"),
+  number: text("number"),
+  issuedAt: timestamp("issued_at", { withTimezone: true }),
+  taxable: integer("taxable").notNull().default(0),
+  cgst: integer("cgst").notNull().default(0),
+  sgst: integer("sgst").notNull().default(0),
+  igst: integer("igst").notNull().default(0),
+  total: integer("total").notNull().default(0),
+  /** why the accountant sent it back */
+  backNote: text("back_note"),
+  approvedBy: uuid("approved_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  approvedByName: text("approved_by_name"),
+  emailedAt: timestamp("emailed_at", { withTimezone: true }),
+  emailError: text("email_error"),
+  createdAt: created(),
+  updatedAt: updated(),
+}, t => [
+  uniqueIndex("invoices_order_open_uq").on(t.orderId).where(sql`${t.kind} = 'invoice' and not ${t.closed}`),
+  uniqueIndex("invoices_seq_uq").on(t.kind, t.fy, t.seq),
+  uniqueIndex("invoices_number_uq").on(t.number),
+  index("invoices_order_idx").on(t.orderId),
+  index("invoices_issued_idx").on(t.issuedAt),
+]);
 
 export const LEAD_STATUSES =["new", "contacted", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];

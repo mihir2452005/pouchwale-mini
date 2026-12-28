@@ -83,6 +83,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!can(admin, "dashboard.view") && can(admin, "po.manage") && !denied) redirect("/admin/purchase-orders");
   const stage = PRODUCTION.find(s => can(admin, stagePerm(s)));
   if (!can(admin, "dashboard.view") && stage && !denied) redirect(`/admin/production/${stage}`);
+  if (!can(admin, "dashboard.view") && can(admin, "invoices.view") && !denied) redirect("/admin/invoices");
   if (!can(admin, "dashboard.view")) {
     return (
       <>

@@ -4,6 +4,7 @@ import { inr } from "@/lib/catalog";
 import { mailCustomer } from "./customer-mail";
 import { getDb, schema } from "./db";
 import { afterInTurn } from "./in-turn";
+import { tellCreditNeeded } from "./invoices";
 import { adminLink, extraPaidMail, tellTeam } from "./team-mail";
 
 /** Emails about money after the order itself: an extra payment that came in, and a refund that went out. */
@@ -36,5 +37,7 @@ export async function refundSent(razorpayOrderId: string, refundId: string, amou
     await tx.insert(e).values({ orderId: order.id, status: order.status, note: `${note}: ${inr(amount)} sent back to the customer` });
     return order.id;
   });
-  if (orderId) afterInTurn(() => mailCustomer("refunded", orderId, { amount: inr(amount) }));
+  if (!orderId) return;
+  afterInTurn(() => mailCustomer("refunded", orderId, { amount: inr(amount) }));
+  afterInTurn(() => tellCreditNeeded(orderId, `A refund of ${inr(amount)} went to the customer.`));
 }

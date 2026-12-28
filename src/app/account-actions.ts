@@ -19,6 +19,7 @@ import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, setDeliveryAddress, startCustomerSession, type SavedDetails } from "@/server/customer";
 import { announceExtraPaid } from "@/server/payment-mail";
+import { customerPdf } from "@/server/invoices";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { mailAddressChanged } from "@/server/customer-mail";
 import { addressMail, adminLink, tellTeam } from "@/server/team-mail";
@@ -70,6 +71,24 @@ async function savedDetailsHere(mobile: unknown, proof: unknown): Promise<SavedD
 
 export async function savedDetails(mobile: unknown, proof: unknown) {
   return shopAction("savedDetails", [mobile, proof], savedDetailsHere, () => []);
+}
+
+/** The PDF of an approved invoice or credit note, only for the customer whose order it is. */
+async function downloadInvoiceHere(id: unknown) {
+  try {
+    const mobile = hasDatabase() ? await getCustomerMobile() : null;
+    if (!mobile) return { ok: false as const, error: await message("loginFailed") };
+    await rateLimit(`invoice:${mobile}`, 60, 600);
+    const file = await customerPdf(z.uuid().parse(id), mobile);
+    return file ? { ok: true as const, name: file.name, data: file.pdf.toString("base64") } : { ok: false as const, error: await message("somethingWrong") };
+  } catch (err) {
+    if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "invoice download failed", { err: String(err) });
+    return { ok: false as const, error: await visitorMessage(err, "somethingWrong") };
+  }
+}
+
+export async function downloadInvoice(id: unknown) {
+  return shopAction("downloadInvoice", [id], downloadInvoiceHere, async () => ({ ok: false as const, error: await message("somethingWrong") }));
 }
 
 async function customerLogoutHere(): Promise<{ ok: boolean }> {

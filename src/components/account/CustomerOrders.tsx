@@ -3,14 +3,14 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck, CreditCard, LogOut, PackageOpen } from "lucide-react";
+import { CircleAlert, CircleCheck, CreditCard, Download, LogOut, PackageOpen } from "lucide-react";
 import { inr, linePieces } from "@/lib/catalog";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import OrderCard from "./OrderCard";
 import DeliveryAddress from "./DeliveryAddress";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
-import { confirmExtraPayment, customerLogout, startExtraPayment } from "@/app/account-actions";
+import { confirmExtraPayment, customerLogout, downloadInvoice, startExtraPayment } from "@/app/account-actions";
 import type { CustomerOrder, CustomerRequest } from "@/server/customer";
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -128,6 +128,13 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
         </div>
         <div className="grid content-start gap-6">
           <DeliveryAddress o={o} />
+          {/* a v1 from before invoices existed sends none */}
+          {(o.invoices ?? []).length > 0 && (
+            <div>
+              <h3 className="eyebrow">{t.invoiceTitle}</h3>
+              <ul className="mt-2 grid gap-2">{o.invoices.map(i => <InvoiceRow key={i.id} inv={i} />)}</ul>
+            </div>
+          )}
           {o.requests.length > 0 && (
             <div>
               <h3 className="eyebrow">{t.extraTitle}</h3>
@@ -146,6 +153,29 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
       </div>
     );
   }
+}
+
+/** Downloads one invoice or credit note: the PDF comes through the same signed-in call as everything else here. */
+function InvoiceRow({ inv }: { inv: CustomerOrder["invoices"][number] }) {
+  const { account: t, forms: fm } = useContent();
+  const fill = useFill();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  const get = () => start(async () => {
+    setError("");
+    const r = await downloadInvoice(inv.id).catch(() => null);
+    if (!r?.ok) return setError(r?.error ?? fm.offline);
+    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), c => c.charCodeAt(0))], { type: "application/pdf" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: r.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
+  return (
+    <li>
+      <button type="button" className="btn btn-outline" onClick={get} disabled={pending}><Download size={16} strokeWidth={2.4} aria-hidden /> {fill(inv.kind === "invoice" ? t.invoiceDownload : t.creditDownload, { number: inv.number })}</button>
+      {error && <p role="alert" className="mt-2 text-[14px] font-bold">{error}</p>}
+    </li>
+  );
 }
 
 /** One payment asked for, with its Pay button: Razorpay's window, then our server checks the signature. */

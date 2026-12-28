@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Barcode, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  Barcode, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
@@ -16,6 +16,7 @@ export const NAV = [
   { href: "/admin/production/slitting", label: "Slitting", icon: Scissors, perm: "production.slitting" },
   { href: "/admin/production/pouching", label: "Pouching", icon: ShoppingBag, perm: "production.pouching" },
   { href: "/admin/production/dispatch", label: "Dispatch", icon: Truck, perm: "production.dispatch" },
+  { href: "/admin/invoices", label: "Invoices", icon: FileCheck, perm: "invoices.view" },
   { href: "/admin/payments", label: "Payments", icon: IndianRupee, perm: "orders.view" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
@@ -26,6 +27,7 @@ export const NAV = [
   { href: "/admin/catalog", label: "Prices & sizes", icon: Tags, perm: "catalog.edit" },
   { href: "/admin/item-codes", label: "Item codes", icon: Barcode, perm: "catalog.edit" },
   { href: "/admin/production-setup", label: "Production setup", icon: SlidersHorizontal, perm: "catalog.edit" },
+  { href: "/admin/invoice-setup", label: "Invoice setup", icon: FilePen, perm: "invoices.setup" },
   { href: "/admin/live", label: "Live website", icon: Globe, perm: "live.publish" },
   { href: "/admin/users", label: "Admins & roles", icon: UserCog, perm: "users.manage" },
   { href: "/admin/api-keys", label: "API keys", icon: KeyRound, perm: "apikeys.manage" },
@@ -44,7 +46,7 @@ export default function Nav({ permissions, counts = {} }: { permissions: string[
     <nav aria-label="Admin" className="grid gap-1">
       {items.map(({ href, label, icon: Icon }) => {
         const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
-        const n = counts[href] ?? 0, what = href === "/admin/purchase-orders" ? "without a PO" : href.startsWith("/admin/production/") ? "to do" : permissions.some(p => p === "artwork.manage" || p === "orders.view" || p === "orders.update") ? "with artwork to check" : "to design";
+        const n = counts[href] ?? 0, what = href === "/admin/purchase-orders" ? "without a PO" : href === "/admin/invoices" ? "to approve" : href.startsWith("/admin/production/") ? "to do" : permissions.some(p => p === "artwork.manage" || p === "orders.view" || p === "orders.update") ? "with artwork to check" : "to design";
         return (
           <Link key={href} href={href} aria-current={on ? "page" : undefined}
             className={`flex items-center gap-3 rounded-full border-2 px-4 py-2.5 text-[14px] font-extrabold uppercase tracking-[0.03em] transition-colors duration-200 ${on ? "border-ink bg-ink text-white" : "border-transparent hover:border-ink hover:bg-white"}`}>

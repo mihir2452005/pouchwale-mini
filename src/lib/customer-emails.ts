@@ -6,7 +6,7 @@ import { fillWording } from "./team-emails";
  * The order confirmation and the sample kit email are older and have their own text in Website content.
  */
 
-export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged"] as const;
+export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged", "invoice", "creditNote"] as const;
 export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
@@ -150,6 +150,22 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     wording: {
       subject: "New delivery address for order {order}", headline: "Your delivery address is changed", button: "See your order",
       text: "Hello {name},\n\nThe delivery address of your order {order} has been changed.\n\nNew address: {address}\nOld address: {oldAddress}\n\nIf you did not ask for this change or the address is not right, reply to this email straight away.",
+    },
+  },
+  invoice: {
+    label: "GST invoice", when: "When the accountant approves the invoice. The invoice goes with it as a PDF.", on: true, color: YELLOW, step: null,
+    details: { number: { label: "Invoice number", sample: "INV/26-27/0001" }, amount: { label: "Invoice total", sample: "₹6,844.00" }, ...COMMON },
+    wording: {
+      subject: "Invoice {number} for order {order}", headline: "Your GST invoice", button: "See your order",
+      text: "Hello {name},\n\nYour GST invoice for order {order} is attached to this email.\n\nInvoice number: {number}\nAmount: {amount}\n\nYou can also download it in Your orders. If a detail such as your GST number is not right, just reply to this email.",
+    },
+  },
+  creditNote: {
+    label: "Credit note", when: "When the accountant makes a credit note against an invoice. It goes with the email as a PDF.", on: true, color: BLUE, step: null,
+    details: { number: { label: "Credit note number", sample: "CN/26-27/0001" }, amount: { label: "Amount credited", sample: "₹1,160.00" }, invoice: { label: "Invoice it corrects", sample: "INV/26-27/0001" }, reason: { label: "Reason", sample: "200 pouches less were delivered" }, ...COMMON },
+    wording: {
+      subject: "Credit note {number} for order {order}", headline: "Your credit note", button: "",
+      text: "Hello {name},\n\nWe have made a credit note for your order {order}. It is attached to this email.\n\nCredit note number: {number}\nAgainst invoice: {invoice}\nAmount: {amount}\nReason: {reason}\n\nIf you have a question about this, just reply to this email.",
     },
   },
 };

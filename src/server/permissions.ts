@@ -13,7 +13,10 @@ export const PERMISSIONS = {
   "production.lamination": { module: "Production", label: "Lamination: see jobs done in Printing and mark them done" },
   "production.slitting": { module: "Production", label: "Slitting: see jobs done in Lamination and mark them done" },
   "production.pouching": { module: "Production", label: "Pouching: see jobs done in Slitting and mark them done" },
-  "production.dispatch": { module: "Production", label: "Dispatch: see jobs done in Pouching with the delivery address, enter courier and AWB, and mark them done" },
+  "production.dispatch": { module: "Production", label: "Dispatch: see jobs done in Pouching with the delivery address, enter courier and AWB, print the approved invoice, and mark them done" },
+  "invoices.view": { module: "Invoices", label: "See invoices and credit notes, download them and the monthly GST Excel file" },
+  "invoices.approve": { module: "Invoices", label: "Accountant: correct, approve and send invoices, send them back, and make credit notes" },
+  "invoices.setup": { module: "Invoices", label: "Change what is printed on invoices: company GSTIN, HSN code, numbers, bank details and terms" },
   "customers.view": { module: "Customers", label: "See customers and their details" },
   "customers.update": { module: "Customers", label: "Edit customer notes and details" },
   "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },
@@ -88,15 +91,25 @@ export const PRODUCTION_ROLES: NewRole[] = [
   { name: "Dispatch", description: "Sees jobs done in Pouching with the delivery address, and marks them done with courier and AWB number.", permissions: ["production.dispatch"] },
 ];
 
+/** Sees only Invoices. Added once to sites that were already running (see migrate.ts). */
+export const ACCOUNTANT_ROLE: NewRole = {
+  name: "Accountant",
+  description: "Checks and approves GST invoices, which then go to the customer, makes credit notes and downloads the monthly GST file.",
+  permissions: ["invoices.view", "invoices.approve", "invoices.setup"],
+};
+/** Left out of the Manager role: only the accountant (or a superadmin) approves invoices. */
+const ACCOUNTANT_ONLY: readonly Permission[] = ["invoices.approve", "invoices.setup"];
+
 /** Roles created on first start. Admins can edit them, add new ones or delete them afterwards. */
 export const DEFAULT_ROLES: NewRole[] = [
   ARTWORK_ROLE,
   PO_ROLE,
   ...PRODUCTION_ROLES,
+  ACCOUNTANT_ROLE,
   {
     name: "Manager",
-    description: "Everything except managing admins, API keys, payment/OTP keys, WhatsApp update settings and publishing to the live website.",
-    permissions: ALL_PERMISSIONS.filter(p => p !== "users.manage" && p !== "apikeys.manage" && p !== "integrations.manage" && p !== "updates.manage" && p !== "live.publish"),
+    description: "Everything except approving invoices, managing admins, API keys, payment/OTP keys, WhatsApp update settings and publishing to the live website.",
+    permissions: ALL_PERMISSIONS.filter(p => p !== "users.manage" && p !== "apikeys.manage" && p !== "integrations.manage" && p !== "updates.manage" && p !== "live.publish" && !ACCOUNTANT_ONLY.includes(p)),
   },
   {
     name: "Sales",
