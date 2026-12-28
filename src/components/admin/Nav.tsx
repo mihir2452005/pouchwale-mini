@@ -41,12 +41,14 @@ export const NAV = [
 /** Side menu: only the screens this admin is allowed to open (the server checks again on every page and action). */
 export default function Nav({ permissions, counts = {} }: { permissions: string[]; counts?: Record<string, number> }) {
   const path = usePathname();
-  const items = NAV.filter(i => [i.perm].flat().some(p => permissions.includes(p)));
+  // someone who only designs sees just the orders given to them
+  const own = !permissions.some(p => p === "artwork.manage" || p === "orders.update");
+  const items = NAV.filter(i => [i.perm].flat().some(p => permissions.includes(p))).map(i => (own && i.href === "/admin/artwork" ? { ...i, label: "My designs" } : i));
   return (
     <nav aria-label="Admin" className="grid gap-1">
       {items.map(({ href, label, icon: Icon }) => {
         const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
-        const n = counts[href] ?? 0, what = href === "/admin/purchase-orders" ? "without a PO" : href === "/admin/invoices" ? "to approve" : href.startsWith("/admin/production/") ? "to do" : permissions.some(p => p === "artwork.manage" || p === "orders.view" || p === "orders.update") ? "with artwork to check" : "to design";
+        const n = counts[href] ?? 0, what = href === "/admin/purchase-orders" ? "without a PO" : href === "/admin/invoices" ? "to approve" : href.startsWith("/admin/production/") ? "to do" : permissions.some(p => p === "artwork.manage" || p === "orders.view" || p === "orders.update") ? "with artwork to check" : "to design or answer";
         return (
           <Link key={href} href={href} aria-current={on ? "page" : undefined}
             className={`flex items-center gap-3 rounded-full border-2 px-4 py-2.5 text-[14px] font-extrabold uppercase tracking-[0.03em] transition-colors duration-200 ${on ? "border-ink bg-ink text-white" : "border-transparent hover:border-ink hover:bg-white"}`}>

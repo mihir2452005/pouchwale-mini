@@ -21,7 +21,8 @@ export type BridgeAction =
   | "customerLogin" | "customerLogout" | "savedDetails" | "startExtraPayment" | "confirmExtraPayment" | "changeDeliveryAddress" | "accountView" | "downloadInvoice"
   | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload" | "getProofPage" | "approveDesign" | "askDesignChange"
   | "submitLead" | "confirmKitPayment" | "reportPayTrouble"
-  | "lookupPincode";
+  | "lookupPincode"
+  | "customerChat" | "sendChat";
 
 /** The visitor's details for v1: IP and browser for rate limits, and their customer-login cookie. */
 async function visitor(): Promise<Visitor> {

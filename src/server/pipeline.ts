@@ -7,6 +7,7 @@ import { getDb, hasDatabase, schema } from "./db";
 import { tellCustomer } from "./customer-mail";
 import { log } from "./errors";
 import { inTurn } from "./in-turn";
+import { sendChatAlerts } from "./chat";
 import { sendReminders } from "./reminders";
 import { adminLink, tellTeam } from "./team-mail";
 import { STATUS_EVENT } from "./whatsapp";
@@ -101,6 +102,7 @@ export async function runPipeline(now = new Date()) {
   const moved = await moveOrders(now);
   await morningEmail(now).catch(err => log("warn", "the morning order email failed", { err: String(err) }));
   await sendReminders(now).catch(err => log("warn", "the reminders to customers failed", { err: String(err) }));
+  await sendChatAlerts().catch(err => log("warn", "the emails about unread chat messages failed", { err: String(err) }));
   return moved;
 }
 

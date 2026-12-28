@@ -7,6 +7,7 @@ import { ARTWORK_RISKS, foundSomething, isArtworkRisk, onlyFormat } from "@/lib/
 import { ART_LABEL, type ArtStep } from "@/lib/production";
 import { canShow, maybePdf } from "@/lib/artwork-types";
 import { ArtworkPreview } from "./ArtworkPreview";
+import { DesignerSelect, type DesignerChoice } from "./DesignerPicker";
 import { DesignUpload } from "./DesignUpload";
 import { fmtDateTime } from "./ui";
 import { useSave } from "./useSave";
@@ -23,12 +24,16 @@ const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` 
  * version; the customer approves it in Your orders. Nobody here approves for them, unless recording an approval given
  * by phone is switched on (Production setup).
  */
-export function ArtworkReview({ orderId, status, feedback, files, proofs, jobs, designs, canRoute, canDesign, canRecord, seesPhone }: {
+export function ArtworkReview({ orderId, status, feedback, files, proofs, jobs, designs, designers, designer, canRoute, canDesign, canRecord, seesPhone }: {
   orderId: string; status: string; feedback: string | null; files: File[]; proofs: File[]; jobs: ArtJob[]; designs: Design[];
+  /** who the artwork can go to, and who has it already */
+  designers: DesignerChoice[]; designer: string | null;
   canRoute: boolean; canDesign: boolean; canRecord: boolean; seesPhone: boolean;
 }) {
   const [note, setNote] = useState("");
   const [forDesigner, setForDesigner] = useState("");
+  const only = designers.filter(d => d.designerOnly);
+  const [to, setTo] = useState(designer ?? (only.length === 1 ? only[0].id : ""));
   const [asking, setAsking] = useState(false);
   const [slots, setSlots] = useState<number[]>([]);
   const [viewing, setViewing] = useState<File | null>(null);
@@ -102,11 +107,12 @@ export function ArtworkReview({ orderId, status, feedback, files, proofs, jobs, 
       })}
 
       {canSend && !asking && (
-        <form className="grid gap-3 rounded-xl border-2 border-ink p-4" onSubmit={e => { e.preventDefault(); run(() => routeArtwork(orderId, { note: forDesigner, seen }), "Sent to the designer.", () => setForDesigner("")); }}>
+        <form className="grid gap-3 rounded-xl border-2 border-ink p-4" onSubmit={e => { e.preventDefault(); run(() => routeArtwork(orderId, { note: forDesigner, seen, designerId: to }), "Sent to the designer.", () => setForDesigner("")); }}>
+          <DesignerSelect designers={designers} value={to} onChange={setTo} label="Designer" />
           <label><span className="field-label">Note for the designer (optional)</span>
             <textarea className="field min-h-[80px]" value={forDesigner} onChange={e => setForDesigner(e.target.value)} maxLength={1000} placeholder="For example: keep the logo exactly as sent, the barcode goes on the back." />
             <span className="meta mt-1 block">Only the team sees this note.{many && toSend.length < designs.length ? ` Goes with variant ${toSend.map(d => d.slot).join(", ")}.` : ""}</span></label>
-          <button className="btn btn-pink justify-self-start" disabled={pending}><Send size={17} strokeWidth={2.4} aria-hidden /> {pending ? "Sending…" : feedback ? "Send what is here to the designer" : "Send to the designer"}</button>
+          <button className="btn btn-pink justify-self-start" disabled={pending || !to}><Send size={17} strokeWidth={2.4} aria-hidden /> {pending ? "Sending…" : feedback ? "Send what is here to the designer" : "Send to the designer"}</button>
         </form>
       )}
       {canAsk && !asking && (

@@ -24,7 +24,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   );
   // orders whose artwork is waiting to be checked, shown beside Artwork (or Orders, for someone who only looks at orders)
   const [artwork, po, invoices, stages] = await Promise.all([
-    can(admin, ["orders.view", ...ARTWORK_PERMS]) ? artworkWaitingCount().catch(() => 0) : can(admin, "artwork.design") ? designWaitingCount().catch(() => 0) : 0,
+    can(admin, ["orders.view", ...ARTWORK_PERMS]) ? artworkWaitingCount().catch(() => 0) : can(admin, "artwork.design") ? designWaitingCount(admin.id).catch(() => 0) : 0,
     can(admin, "po.manage") ? poWaitingCount().catch(() => 0) : 0,
     can(admin, "invoices.approve") ? invoicesToApprove().catch(() => 0) : 0,
     can(admin, STAGE_PERMS) ? stageCounts().catch((): Record<string, number> => ({})) : {} as Record<string, number>,

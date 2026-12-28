@@ -14,6 +14,7 @@ import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from
 import { ADDRESS_CHANGED, addressOpen } from "@/lib/address";
 import { artworkStates, type ArtworkState } from "./artwork";
 import type { InvoiceKind } from "@/lib/invoice";
+import { customerChats } from "./chat";
 
 /**
  * Customer login for "Your orders" (the person button on the shop). The customer proves their mobile with an OTP;
@@ -110,6 +111,8 @@ export type CustomerOrder = {
   artwork: ArtworkState;
   /** approved invoices and credit notes, to download */
   invoices: { id: string; kind: InvoiceKind; number: string; total: number }[];
+  /** the chat with the designer, once one is chosen */
+  chat: { designer: string | null; unread: number } | null;
 };
 
 /**
@@ -137,12 +140,13 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
   }
   const ids = rows.map(r => r.id);
   const e = schema.orderEvents, r = schema.paymentRequests, v = schema.invoices;
-  const [approvals, requests, artwork, invoices] = await Promise.all([
+  const [approvals, requests, artwork, invoices, chats] = await Promise.all([
     db.select({ orderId: e.orderId, at: sql<Date>`min(${e.createdAt})` }).from(e)
       .where(and(inArray(e.orderId, ids), eq(e.status, "artwork_approved"))).groupBy(e.orderId),
     db.select().from(r).where(and(inArray(r.orderId, ids), inArray(r.status, ["open", "paid"]))).orderBy(r.createdAt),
     artworkStates(rows),
     db.select({ orderId: v.orderId, id: v.id, kind: v.kind, number: v.number, total: v.total }).from(v).where(and(inArray(v.orderId, ids), eq(v.status, "approved"))).orderBy(v.issuedAt),
+    customerChats(ids),
   ]);
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
   return {
@@ -160,6 +164,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
       })),
       artwork: artwork.get(x.id)!,
       invoices: invoices.filter(i => i.orderId === x.id).map(({ id, kind, number, total }) => ({ id, kind, number: number!, total })),
+      chat: chats.get(x.id) ?? null,
     })),
   };
 }

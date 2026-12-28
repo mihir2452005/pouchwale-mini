@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
+import { chatOpen } from "@/lib/chat";
 import { dispatchPromise, finishOf, fmtDate } from "@/lib/catalog";
 import {
   DEFAULT_SETUP, LAYER_COUNT, STAGES, STAGE_LABEL, financialYear, layerText, nextStage, orderStatusOf, poNumber,
@@ -15,6 +16,7 @@ import { AppError, badRequest, log, notFound } from "./errors";
 import { ATTACH_MAX_BYTES } from "./integrations";
 import { assignItemCodes, codedItems, indiaToday, itemCodesByOrder } from "./item-codes";
 import { jobBagPdf } from "./job-bag-pdf";
+import { assignDesigner, designerOf, mustWorkOn } from "./designers";
 import { ShopError } from "./messages";
 import { getContent, getPricing } from "./site";
 import type { Tx } from "./store";
@@ -115,9 +117,9 @@ async function readFile(id: string) {
 
 /**
  * Sends every variant that isn't with the designer yet to them. `seen` is the newest file the artwork manager looked at,
- * so a file that arrived a moment ago is not sent on unseen.
+ * so a file that arrived a moment ago is not sent on unseen. The whole order goes to one designer.
  */
-export async function sendToDesigner(orderId: string, input: { note: string; seen: number }, admin: Admin) {
+export async function sendToDesigner(orderId: string, input: { note: string; seen: number; designerId: string }, admin: Admin) {
   return getDb().transaction(async tx => {
     const order = await lockOrder(tx, orderId);
     // "placed" with a note: a new file was asked for, and the team goes ahead with what was sent after all
@@ -129,17 +131,44 @@ export async function sendToDesigner(orderId: string, input: { note: string; see
     const jobs = await jobsBySlot(order.id, tx);
     const send = slots.filter(s => !jobs.has(s) || jobs.get(s)!.art === "new_file");
     if (!send.length) throw badRequest("The designer already has every variant. Reload the page.");
+    const designer = await assignDesigner(tx, order.id, input.designerId, admin);
     const now = new Date();
     const fresh = { art: "designing" as const, designerNote: input.note, routedAt: now, routedBy: admin.id, customerNote: null, updatedAt: now };
     await tx.insert(j).values(send.map(slot => ({ orderId: order.id, slot, ...fresh }))).onConflictDoUpdate({ target: [j.orderId, j.slot], set: fresh });
     await tx.update(o).set({ status: "artwork_pending", artworkFeedback: null, updatedAt: now }).where(eq(o.id, order.id));
-    await addEvent(tx, order.id, "artwork_pending", `Sent to the designer${send.length < slots.length ? ` (variant ${send.join(", ")})` : ""}${input.note ? `: ${input.note}` : ""}`, admin.id);
-    await audit(admin, "artwork.to_designer", order.code, undefined, { variants: send, note: input.note });
+    await addEvent(tx, order.id, "artwork_pending", `Sent to the designer ${designer.name}${send.length < slots.length ? ` (variant ${send.join(", ")})` : ""}${input.note ? `: ${input.note}` : ""}`, admin.id);
+    await audit(admin, "artwork.to_designer", order.code, undefined, { variants: send, designer: designer.name, note: input.note });
     return { order, slots: send };
   });
 }
 
-/** Emails the designer (Admin → Team emails): new artwork with the customer's files attached, or what the customer wants changed. */
+/** Gives an order that is already with the designer to another one, who then sees it with its files and its chat. */
+export async function changeDesigner(orderId: string, designerId: string, admin: Admin) {
+  return getDb().transaction(async tx => {
+    const order = await lockOrder(tx, orderId);
+    if (!chatOpen(order.status)) throw badRequest("This order is already dispatched.");
+    if (!(await jobsBySlot(order.id, tx)).size) throw badRequest("Send the artwork to the designer first.");
+    const done = await assignDesigner(tx, order.id, designerId, admin);
+    if (done.changed) {
+      await addEvent(tx, order.id, order.status, `Designer: ${done.name}${done.before ? ` (before: ${done.before})` : ""}`, admin.id);
+      await audit(admin, "artwork.designer", order.code, { designer: done.before }, { designer: done.name });
+    }
+    return { order, ...done };
+  });
+}
+
+/** Tells a designer an order was given to them after it had already been sent. */
+export async function tellNewDesigner(order: Order, link: string | null) {
+  const designer = await designerOf(order.id);
+  if (!designer) return;
+  await tellTeam("design", {
+    subject: `Order ${order.code} is now yours`,
+    text: [`You are now the designer for order ${order.code} (${order.contactName}).`, "", "The customer’s files, the notes and the chat with the customer are on the order.",
+      ...(link ? ["", `Open it: ${link}`] : [])].join("\n"),
+  }, order.id, { only: designer.email });
+}
+
+/** Emails the designer of the order, and whoever else gets these (Admin → Team emails): new artwork with the customer's files attached, or what the customer wants changed. */
 export async function tellDesigner(order: Order, slots: number[], note: string, link: string | null, changes = false) {
   const designs = codedItems(order.items, undefined).filter(d => slots.includes(d.slot));
   await tellTeam("design", async () => {
@@ -155,7 +184,7 @@ export async function tellDesigner(order: Order, slots: number[], note: string, 
         : changes ? "Same as before, on the order" : "On the order",
     });
     return { mail: { ...(await worded(true)), attachments: files.flatMap(f => (f.content ? [{ filename: f.name, content: f.content }] : [])) }, plain: await worded(false) };
-  }, order.id);
+  }, order.id, { also: (await designerOf(order.id))?.email });
 }
 
 /**
@@ -197,7 +226,8 @@ function checkDesignable(job: Job | undefined) {
 }
 
 /** Announces the designer's file and the pictures of its pages the customer will look at. */
-export async function startProof(input: z.infer<typeof ProofStart>) {
+export async function startProof(input: z.infer<typeof ProofStart>, admin: Admin) {
+  await mustWorkOn(admin, input.orderId);
   const db = getDb();
   const [order] = await db.select({ status: o.status }).from(o).where(eq(o.id, input.orderId)).limit(1);
   if (!order) throw notFound("No such order.");
@@ -216,10 +246,16 @@ export async function startProof(input: z.infer<typeof ProofStart>) {
   return { files, previews, partBytes: PART_BYTES };
 }
 
-export const saveProofPart = (fileId: string, part: number, data: Buffer) => storePart(null, ["proof", "preview"], fileId, part, data);
+export async function saveProofPart(fileId: string, part: number, data: Buffer, admin: Admin) {
+  const [file] = await getDb().select({ orderId: af.orderId }).from(af).where(eq(af.id, fileId)).limit(1);
+  if (!file) throw notFound("No such upload.");
+  await mustWorkOn(admin, file.orderId);
+  return storePart(null, ["proof", "preview"], fileId, part, data);
+}
 
 /** The whole version has arrived: it goes to the customer. `ready`: nothing of this order is left with the designer. */
 export async function finishProof(orderId: string, fileIds: string[], previewIds: string[], admin: Admin) {
+  await mustWorkOn(admin, orderId);
   return getDb().transaction(async tx => {
     const order = await lockOrder(tx, orderId);
     const [files, previews] = [await arrived(tx, order.id, "proof", fileIds), await arrived(tx, order.id, "preview", previewIds)];
@@ -387,7 +423,7 @@ export async function tellNewPo(jobId: string, link: string | null) {
   }, order.id);
 }
 
-/** Tells whoever gets the "Artwork to design" emails that the customer approved a variant. */
+/** Tells the designer, and whoever else gets the "Artwork to design" emails, that the customer approved a variant. */
 export async function tellDesignerApproved(jobId: string) {
   const v = await jobView(jobId);
   if (!v?.po) return;
@@ -396,7 +432,7 @@ export async function tellDesignerApproved(jobId: string) {
     subject: `Artwork approved: order ${v.order.code}, ${v.code}`,
     text: [`The customer approved your design for order ${v.order.code} (${v.label}).`, "", `Item code: ${v.code}`, `PO: ${v.po}`, "",
       "It is now in Printing. Nothing more to do.", ...(link ? ["", `Open the artwork: ${link}`] : [])].join("\n"),
-  }, v.order.id);
+  }, v.order.id, { also: (await designerOf(v.order.id))?.email });
 }
 export const jobBagName = (v: Pick<JobView, "po" | "code">) => `PO-${v.po}-${v.code}.pdf`.replace(/[^\w.-]+/g, "-");
 

@@ -6,7 +6,7 @@ import { fillWording } from "./team-emails";
  * The order confirmation and the sample kit email are older and have their own text in Website content.
  */
 
-export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged", "invoice", "creditNote"] as const;
+export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "designerMessage", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged", "invoice", "creditNote"] as const;
 export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
@@ -72,6 +72,14 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     wording: {
       subject: "Please approve your print design: order {order}", headline: "Your print design is ready", button: "See and approve",
       text: "Hello {name},\n\nThe print design for your order {order} is ready.\n\nPress the button below and sign in with your mobile number. Check every word, number, colour and barcode. Then type APPROVE in the box to approve it, or write what to change.\n\nWe start printing only after you approve.",
+    },
+  },
+  designerMessage: {
+    label: "Message from the designer", when: "When a message your team wrote in the order’s chat is still unread after about 5 minutes.", on: true, color: BLUE, step: 1,
+    details: { designer: { label: "Who wrote", sample: "Asha" }, message: { label: "The message", sample: "Should the barcode go on the back?" }, ...COMMON },
+    wording: {
+      subject: "{designer} wrote to you about order {order}", headline: "You have a new message", button: "Read and answer",
+      text: "Hello {name},\n\n{designer}, who is working on the design for your order {order}, wrote to you:\n\n{message}\n\nPress the button below and sign in with your mobile number to answer.",
     },
   },
   approvalReminder: {

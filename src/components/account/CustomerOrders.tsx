@@ -8,6 +8,7 @@ import { inr, linePieces } from "@/lib/catalog";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import OrderCard from "./OrderCard";
 import DeliveryAddress from "./DeliveryAddress";
+import DesignerChat from "./DesignerChat";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
 import { confirmExtraPayment, customerLogout, downloadInvoice, startExtraPayment } from "@/app/account-actions";
@@ -74,7 +75,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
               // our print design waits for their yes
               const toApprove = o.status !== "cancelled" && o.artwork.designs.some(d => d.step === "approve");
               return (
-                <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt || toApprove}
+                <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt || toApprove || !!o.chat?.unread}
                   order={{ id: o.code, total: o.total, placedAt: o.placedAt, mobile, items: o.items.map((it, k) => ({ ...it, key: `${o.code}-${k}`, artworkName: it.artworkName ?? undefined })) as never }}
                   tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt ?? null, guaranteed: o.guaranteed ?? null, quality: o.quality }}
                   placedLine={fill(t.placedLine, { date: fmtDay(o.placedAt), total: inr(o.total), payment: PAYMENT[o.paymentStatus] ?? o.paymentStatus })}
@@ -82,6 +83,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
                   badge={<>
                     {owes && <span className="chip !bg-pink text-white">{t.dueBadge}</span>}
                     {toApprove && <span className="chip !bg-pink text-white">{t.approveBadge}</span>}
+                    {!!o.chat?.unread && <span className="chip !bg-blue-tint">{o.chat.unread === 1 ? t.chatBadgeOne : fill(t.chatBadge, { n: o.chat.unread })}</span>}
                     {needsArt && <span className="chip !bg-orange-tint">{t.artworkBadge}</span>}
                   </>}>
                   {o.status !== "cancelled" && (
@@ -89,6 +91,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
                       <ArtworkUpload key={JSON.stringify(o.artwork)} code={o.code} initial={o.artwork} look={o.items[0] ? { product: o.items[0].product as never, finish: o.items[0].finish as never, size: o.items[0].size as never } : undefined} />
                     </div>
                   )}
+                  {o.chat && <div className="mb-8"><DesignerChat code={o.code} designer={o.chat.designer} /></div>}
                   {details(o)}
                 </OrderCard>
               );
