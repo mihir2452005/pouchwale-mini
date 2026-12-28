@@ -9,7 +9,7 @@ approves it, and everything after that starts by itself. What is not known yet i
 - The customer uploads. The artwork manager sends it to the designer, or asks the customer for a new file.
 - The designer uploads the company-format version (PDF or AI, 100 MB). Its pages are drawn in the browser, so the
   customer sees them in Your orders without downloading anything.
-- The customer ticks "I have checked this design and approve it for printing" for each variant, or writes what to
+- The customer types APPROVE in a box for each variant (the designer is emailed), or writes what to
   change. A change goes back to the designer, whose new version replaces the old one.
 - Approving a variant gives it, in one step: an item code (DG 1001 onwards), a PO (26-27/1, back to 1 every 1 April,
   India time) with its 3 layers, and a place in Printing. The PO is emailed with a one-page job bag sheet.
@@ -35,5 +35,5 @@ steps by date.
 ## Plan
 1. Migration 0024 (`production_jobs`, `job_steps`, design files), roles, `src/lib/production.ts`.
 2. `src/server/production.ts`: designer, approval, codes and POs in one transaction, stages. `job-bag-pdf.ts`.
-3. Your orders: design pages, tick box, change box. Admin: Artwork tabs, stage screens, Production orders and setup.
+3. Your orders: design pages, APPROVE box, change box. Admin: Artwork tabs, stage screens, Production orders and setup.
 4. Test on a copy: two variants, a change, undo, dispatch, each role, an old order, the PO email.

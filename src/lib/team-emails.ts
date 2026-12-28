@@ -70,7 +70,7 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
     },
   },
   design: {
-    label: "Artwork to design email", when: "Sent when artwork goes to the designer (the customer’s files are attached, up to 17 MB in all), and when the customer asks for changes. It shows no prices, phone number or address.",
+    label: "Artwork to design email", when: "Sent when artwork goes to the designer (the customer’s files are attached, up to 17 MB in all), and when the customer asks for changes. The same people get a short fixed email when the customer approves a variant. It shows no prices, phone number or address.",
     details: {
       what: { label: "New design / Changes asked", sample: "New artwork to design" },
       order: ORDER.order, name: ORDER.name,

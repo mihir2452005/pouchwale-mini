@@ -18,7 +18,7 @@ import { jobBagPdf } from "./job-bag-pdf";
 import { ShopError } from "./messages";
 import { getContent, getPricing } from "./site";
 import type { Tx } from "./store";
-import { tellTeam, wordedMail } from "./team-mail";
+import { adminLink, tellTeam, wordedMail } from "./team-mail";
 
 /**
  * From artwork to dispatch, variant by variant (production_jobs):
@@ -385,6 +385,18 @@ export async function tellNewPo(jobId: string, link: string | null) {
     });
     return { mail: { ...mail, attachments: [{ filename: jobBagName(v), content: await jobBag(v) }] }, plain: mail };
   }, order.id);
+}
+
+/** Tells whoever gets the "Artwork to design" emails that the customer approved a variant. */
+export async function tellDesignerApproved(jobId: string) {
+  const v = await jobView(jobId);
+  if (!v?.po) return;
+  const link = await adminLink(`/admin/artwork/${v.order.code}`);
+  await tellTeam("design", {
+    subject: `Artwork approved: order ${v.order.code}, ${v.code}`,
+    text: [`The customer approved your design for order ${v.order.code} (${v.label}).`, "", `Item code: ${v.code}`, `PO: ${v.po}`, "",
+      "It is now in Printing. Nothing more to do.", ...(link ? ["", `Open the artwork: ${link}`] : [])].join("\n"),
+  }, v.order.id);
 }
 export const jobBagName = (v: Pick<JobView, "po" | "code">) => `PO-${v.po}-${v.code}.pdf`.replace(/[^\w.-]+/g, "-");
 

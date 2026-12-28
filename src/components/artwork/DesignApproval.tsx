@@ -6,6 +6,7 @@ import { CircleAlert, CircleCheck, Maximize2, Minimize2, Send } from "lucide-rea
 import { useContent, useFill } from "@/content/SiteProvider";
 import { useHold } from "@/store/keep";
 import { approveDesign, askDesignChange, getProofPage } from "@/app/artwork-actions";
+import { APPROVE_WORD, isApproveWord } from "@/lib/approve-word";
 import type { ArtworkState } from "@/server/artwork";
 
 type Proof = { version: number; pages: number };
@@ -37,8 +38,8 @@ export function DesignPages({ code, pass, slot, proof }: { code: string; pass?: 
   }, [code, pass, slot, proof.pages, proof.version, m.proofFailed, m.proofChanged]);
 
   return (
-    <div className="mt-4 grid gap-3">
-      <div className={`grid gap-4 ${proof.pages > 1 && !large ? "md:grid-cols-2" : ""}`}>
+    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3">
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${proof.pages > 1 && !large ? "md:grid-cols-2" : ""}`}>
         {pages.map((src, i) => (
           <div key={i} className={`rounded-xl border-2 border-ink bg-white p-2 ${large ? "max-h-[80vh] overflow-auto" : ""}`} tabIndex={large ? 0 : undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a private picture sent with the page, nothing for next/image to optimise */}
@@ -60,12 +61,13 @@ const Problem = ({ text }: { text: string }) => (
   <p role="alert" className="flex items-start gap-2 text-[15px] font-bold"><CircleAlert aria-hidden size={18} strokeWidth={2.6} className="mt-0.5 shrink-0 text-pink-shade" />{text}</p>
 );
 
-/** Our print design of one variant: the customer ticks the box and approves it, or writes what to change. */
+/** Our print design of one variant: the customer types APPROVE to approve it, or writes what to change. */
 export default function DesignApproval({ code, pass, slot, proof, onDone }: { code: string; pass?: string; slot: number; proof: Proof; onDone: (s: ArtworkState) => void }) {
   const { artwork: t, forms: fm } = useContent();
+  const fill = useFill();
   const router = useRouter();
   const draft = `${code}/${slot}/${proof.version}`;
-  const [agreed, setAgreed] = useState(false);
+  const [word, setWord] = useState("");
   const [note, setNoteState] = useState(() => drafts.get(draft) ?? "");
   const [busy, setBusy] = useState<"approve" | "change" | null>(null);
   const [error, setError] = useState("");
@@ -75,7 +77,7 @@ export default function DesignApproval({ code, pass, slot, proof, onDone }: { co
   const answer = async (kind: "approve" | "change") => {
     setBusy(kind); setError("");
     const v = { code, pass, slot, version: proof.version };
-    const r = await (kind === "approve" ? approveDesign({ ...v, agreed }) : askDesignChange({ ...v, note })).catch(() => null);
+    const r = await (kind === "approve" ? approveDesign({ ...v, word }) : askDesignChange({ ...v, note })).catch(() => null);
     setBusy(null);
     if (!r?.ok) return setError(r?.error ?? fm.offline);
     drafts.delete(draft);
@@ -86,16 +88,15 @@ export default function DesignApproval({ code, pass, slot, proof, onDone }: { co
   return (
     <div>
       <DesignPages code={code} pass={pass} slot={slot} proof={proof} />
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <div className="rounded-xl border-2 border-ink bg-yellow-tint p-4">
-          <label className="flex cursor-pointer items-start gap-3 text-[16px] font-bold leading-[1.45]">
-            <input type="checkbox" checked={agreed} disabled={busy !== null} onChange={e => setAgreed(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--pw-pink)]" />
-            {t.approveCheck}
-          </label>
-          <button type="button" className="btn btn-pink btn-pop mt-4" disabled={!agreed || busy !== null} onClick={() => answer("approve")}>
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
+        <form className="rounded-xl border-2 border-ink bg-yellow-tint p-4" onSubmit={e => { e.preventDefault(); if (isApproveWord(word) && busy === null) answer("approve"); }}>
+          <label htmlFor={`approve-${code}-${slot}`} className="block text-[16px] font-bold leading-[1.45]">{fill(t.approveType, { word: APPROVE_WORD })}</label>
+          <input id={`approve-${code}-${slot}`} value={word} onChange={e => setWord(e.target.value)} disabled={busy !== null} maxLength={20} placeholder={APPROVE_WORD}
+            autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className="field mt-2 w-full uppercase placeholder:opacity-40" />
+          <button type="submit" className="btn btn-pink btn-pop mt-4 max-w-full !whitespace-normal" disabled={!isApproveWord(word) || busy !== null}>
             <CircleCheck size={17} strokeWidth={2.4} aria-hidden /> {busy === "approve" ? t.approving : t.approveButton}
           </button>
-        </div>
+        </form>
         <div className="rounded-xl border-2 border-ink bg-white p-4">
           <label htmlFor={`change-${code}-${slot}`} className="text-[16px] font-bold">{t.changeAsk}</label>
           <textarea id={`change-${code}-${slot}`} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={1000} disabled={busy !== null}

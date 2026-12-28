@@ -56,7 +56,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     label: "Design ready to approve", when: "When your designer has sent the print design of every variant.", on: true, color: PINK, step: 1, details: COMMON,
     wording: {
       subject: "Please approve your print design: order {order}", headline: "Your print design is ready", button: "See and approve",
-      text: "Hello {name},\n\nThe print design for your order {order} is ready.\n\nPress the button below and sign in with your mobile number. Check every word, number, colour and barcode. Then approve it, or write what to change.\n\nWe start printing only after you approve.",
+      text: "Hello {name},\n\nThe print design for your order {order} is ready.\n\nPress the button below and sign in with your mobile number. Check every word, number, colour and barcode. Then type APPROVE in the box to approve it, or write what to change.\n\nWe start printing only after you approve.",
     },
   },
   artworkApproved: {

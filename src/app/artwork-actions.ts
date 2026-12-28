@@ -9,11 +9,12 @@ import { visitorLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from "@/server/artwork";
+import { isApproveWord } from "@/lib/approve-word";
 import { ATTACH_MAX_BYTES } from "@/server/integrations";
 import { adminLink, tellTeam, wordedMail } from "@/server/team-mail";
 import { tellCustomer } from "@/server/customer-mail";
 import { afterInTurn } from "@/server/in-turn";
-import { approveProof, askProofChange, proofPage, tellDesigner, tellNewPo } from "@/server/production";
+import { approveProof, askProofChange, proofPage, tellDesigner, tellDesignerApproved, tellNewPo } from "@/server/production";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -111,10 +112,11 @@ async function getProofPageHere(input: unknown) {
 
 async function approveDesignHere(input: unknown) {
   try {
-    const v = Proof.extend({ agreed: z.literal(true) }).parse(input);
+    const v = Proof.extend({ word: z.string().max(100).refine(isApproveWord) }).parse(input);
     const done = await approveProof(v.code, v.pass, v.slot, v.version);
     const link = await adminLink(`/admin/purchase-orders/${done.order.code}`);
     afterInTurn(() => tellNewPo(done.jobId, link));
+    afterInTurn(() => tellDesignerApproved(done.jobId));
     if (done.all) afterInTurn(() => tellCustomer("artworkApproved", done.order.id, { note: "" }));
     revalidatePath("/account");
     return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };

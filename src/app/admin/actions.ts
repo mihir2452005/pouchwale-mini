@@ -24,7 +24,7 @@ import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
 import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
 import {
-  ProofStart, SetupInput, askNewFile, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellNewPo, undoStage,
+  ProofStart, SetupInput, askNewFile, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink } from "@/server/team-mail";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -739,6 +739,7 @@ export async function recordCustomerApproval(orderId: string, data: unknown): Pr
     const done = await recordApproval(orderId, v.slot, v.version, v.how, admin);
     const link = await adminLink(`/admin/purchase-orders/${done.order.code}`);
     after(() => tellNewPo(done.jobId, link));
+    after(() => tellDesignerApproved(done.jobId));
     if (done.all) after(() => tellCustomer("artworkApproved", done.order.id, { note: "" }, { actorId: admin.id }));
     return { message: `Approval recorded. Item code ${done.itemCode}, PO ${done.po}.` };
   });

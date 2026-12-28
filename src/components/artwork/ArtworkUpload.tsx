@@ -125,7 +125,7 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
    */
   function designList() {
     return (
-      <ol className="mt-5 grid gap-4">
+      <ol className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4">
         {designs.map(d => {
           const picking = open === d.slot;
           const label = { upload: null, checking: null, designing: t.variantDesigning, approve: t.variantApprove, approved: t.variantApproved }[d.step];

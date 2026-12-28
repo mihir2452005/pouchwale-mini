@@ -619,7 +619,7 @@ export const CONTENT = {
       proofSmaller: text("Our design: make smaller", "Fit to screen"),
       proofLoading: text("Our design: while loading", "Loading the design…"),
       proofShow: text("Our design: show after approval", "See the approved design"),
-      approveCheck: text("Our design: tick box", "I have checked this design and approve it for printing"),
+      approveType: text("Our design: above the approval box", "I have checked this design. To approve it for printing, type {word} in this box:", "{word} is APPROVE, the word the customer has to type."),
       approveButton: text("Our design: approve button", "Approve for printing"),
       approving: text("Our design: while approving", "Approving…"),
       changeAsk: text("Our design: change question", "Something to change? Write it here"),
