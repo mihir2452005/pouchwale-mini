@@ -105,7 +105,7 @@ export function PaymentRequests({ orderId, orderCode, mobile, name, perPieceWith
                   onChange={e => { setTouched(true); setRupees(e.target.value.replace(/[^\d.]/g, "").slice(0, 10)); }} placeholder="0" /></label>
             </div>
             <label><span className="field-label">What it’s for (the customer sees this)</span>
-              <input className="field" value={reason} onChange={e => setReason(e.target.value)} maxLength={300} required placeholder="200 extra pouches made within ±200" /></label>
+              <input className="field" value={reason} onChange={e => setReason(e.target.value)} maxLength={300} required placeholder="200 extra pouches" /></label>
             {pieces && !touched && <p className="meta">Suggested from the order’s price: {inr(Math.round(Number(pieces) * perPieceWithGst))} ({inr(perPieceWithGst)} a pouch with GST). Change it if needed.</p>}
           </fieldset>
           <Notice />

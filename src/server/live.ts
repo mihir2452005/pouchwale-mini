@@ -130,7 +130,11 @@ export async function liveCodeVersion(): Promise<{ reached: boolean; code: strin
 
 // ── live site side ──────────────────────────────────────────────────────────────────────────
 
-const g = globalThis as unknown as { __pwmLastSnapshot?: LiveSnapshot };
+const g = globalThis as unknown as {
+  __pwmLastSnapshot?: LiveSnapshot;
+  /** the replica could not be read: this site may be showing older words and prices (see keepUpWithReplica) */
+  __pwmBehind?: boolean;
+};
 
 /**
  * A copy of the snapshot saved with the build, so a live site that restarts while the replica is asleep still shows
@@ -171,22 +175,28 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
     return body;
   } catch (err) {
     g.__pwmLastSnapshot ??= (await savedCopy()) ?? undefined;
+    g.__pwmBehind = true;
     log("warn", "live snapshot: replica unreachable, keeping the last copy", { err: String(err), hasCopy: Boolean(g.__pwmLastSnapshot) });
     return g.__pwmLastSnapshot ?? null;
   }
 }
 
 /**
- * Runs once when the live site starts. A server that slept or restarted (Render's free plan) begins with the pages
+ * Runs from the moment the live site starts, for as long as it is up. A server that slept or restarted (Render's free plan) begins with the pages
  * saved at its last deploy, so words and prices published since then would be missing. This fetches the replica's
  * snapshot (waiting for the replica to wake too), then sends this server the same sealed "refresh" the replica sends
  * after a publish. Visitors get the saved pages meanwhile; nobody waits.
+ * It keeps trying until the replica answers, however long that takes, and starts again whenever a later refresh fails:
+ * orders are charged at the replica's prices, so this site must not stay on old ones.
  */
-export async function catchUpWithReplica() {
+export async function keepUpWithReplica() {
   const src = liveSource();
   const self = `http://127.0.0.1:${process.env.PORT || 3000}`;
   if (!src) return;
-  for (let attempt = 1; attempt <= 6; attempt++) {
+  g.__pwmBehind = true;
+  for (let attempt = 1; ; await new Promise(done => setTimeout(done, attempt === 2 ? 2_000 : attempt > 7 ? 60_000 : 20_000).unref())) {
+    if (!g.__pwmBehind) continue;
+    g.__pwmBehind = false;
     try {
       const { status, body } = await sendSealed(src, "POST", "/api/v1/live-snapshot", {}, undefined, 90_000);
       if (status !== 200 || !looksLikeSnapshot(body)) throw new Error(`unexpected answer (status ${status})`);
@@ -195,10 +205,11 @@ export async function catchUpWithReplica() {
       const r = await sendSealed(self, "POST", "/api/v1/live-refresh", {}, undefined, 20_000);
       if (r.status !== 200) throw new Error(`refresh answered ${r.status}`);
       log("info", "live site: showing the latest published version", { publishedAt: body.publishedAt });
-      return;
+      attempt = 1;
     } catch (err) {
+      g.__pwmBehind = true;
       log("warn", "live site: could not fetch the latest published version yet", { attempt, err: String(err) });
-      await new Promise(done => setTimeout(done, attempt === 1 ? 2_000 : 20_000));
+      attempt++;
     }
   }
 }

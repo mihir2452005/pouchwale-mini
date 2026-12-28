@@ -11,6 +11,7 @@ import DeliveryAddress from "./DeliveryAddress";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
 import { confirmExtraPayment, customerLogout, downloadInvoice, startExtraPayment } from "@/app/account-actions";
+import { useHold } from "@/store/keep";
 import type { CustomerOrder, CustomerRequest } from "@/server/customer";
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -186,6 +187,7 @@ function DueRow({ r, orderCode, payOn }: { r: CustomerRequest; orderCode: string
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const [paid, setPaid] = useState(false);
+  useHold(pending); // no automatic update of the page while the payment window is open
 
   const pay = () => start(async () => {
     setError("");

@@ -147,7 +147,7 @@ export function sealRequest(method: string, path: string, meta: unknown, tail?: 
 
 /**
  * Sends one sealed message to the other site and opens its sealed answer. Throws when the site can't be reached or the
- * answer doesn't open. `timeoutMs` is the whole call's budget: a second try only gets what is left of it.
+ * answer doesn't open. `timeoutMs` is the whole call's budget: every further try only gets what is left of it.
  */
 export async function sendSealed<T>(base: string, method: "POST" | "PUT", path: string, meta: Record<string, unknown>, tail: Buffer | undefined, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs;
@@ -161,18 +161,20 @@ export async function sendSealed<T>(base: string, method: "POST" | "PUT", path: 
     return { res, msg };
   };
   let { res, msg } = await send();
-  // Two answers mean the action never ran, so one more try (freshly sealed) can't run it twice:
+  // Two answers mean the action never ran, so another try (freshly sealed) can't run it twice:
   //  - 404: the other site refused the message before opening the call (see openSealed and the bridge routes). Most often
   //    it was asleep and Render held the request while it woke, so the timestamp was over 60 s old when it was read.
-  //  - 502/503: Render's front door could not reach the site (still waking, or restarting).
-  // The retry only happens if enough of the budget is left for it to be worth it.
-  if (res.status === 404 || res.status === 502 || res.status === 503) {
+  //    Tried once more only: a second refusal is a real one.
+  //  - 502/503: Render's front door could not reach the site (still waking, or restarting). It can answer like
+  //    this for a minute or more, so it is tried every 4 seconds for as long as the budget lasts.
+  // A try only happens if enough of the budget is left for it to be worth it.
+  for (let refused = false; res.status === 404 ? !refused : res.status === 502 || res.status === 503;) {
     const wait = res.status === 404 ? 0 : 4_000;
-    if (deadline - Date.now() > wait + 5_000) {
-      await res.body?.cancel().catch(() => {});
-      if (wait) await new Promise(r => setTimeout(r, wait));
-      ({ res, msg } = await send());
-    }
+    if (deadline - Date.now() <= wait + 5_000) break;
+    refused ||= res.status === 404;
+    await res.body?.cancel().catch(() => {});
+    if (wait) await new Promise(r => setTimeout(r, wait));
+    ({ res, msg } = await send());
   }
   if (res.status !== 200) throw new Error(`${new URL(base).host} answered ${res.status}`);
   // throws if the answer was changed or did not come from a server holding the secret

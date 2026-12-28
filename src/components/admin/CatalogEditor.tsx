@@ -81,9 +81,9 @@ export function PricingForm({ initial }: { initial: Initial }) {
           {cols.length < MAX_QTYS && <button type="button" className="btn btn-outline !py-2" onClick={addCol}>Add a quantity</button>}
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label><span className="field-label">Quantity allowance (± pouches)</span>
+          <label><span className="field-label">Allowance for each variant (+ or - pouches)</span>
             <input className="field tabular-nums" type="number" step="1" min={0} max={100000} required value={tolerance} onChange={e => setTolerance(e.target.value)} />
-            <span className="meta mt-1 block">Shown as {"{tolerance}"} in the website text, e.g. &ldquo;±200 pouches&rdquo;.</span></label>
+            <span className="meta mt-1 block">Shown as {"{tolerance}"} in the website text, e.g. &ldquo;Each variant will be + or - 200 pouches&rdquo;.</span></label>
           <label><span className="field-label">Dispatch time (working days)</span>
             <input className="field tabular-nums" type="number" step="1" min={1} max={90} required value={days} onChange={e => setDays(e.target.value)} />
             <span className="meta mt-1 block">Shown as {"{days}"} in the website text, on the hero seal and in order tracking. Counted from the artwork approval.</span></label>

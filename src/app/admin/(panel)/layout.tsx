@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import Logo from "@/components/ui/Logo";
+import AutoRefresh from "@/components/admin/AutoRefresh";
 import Nav from "@/components/admin/Nav";
 import { can, requireAdminPage } from "@/server/auth";
 import { artworkWaitingCount, designWaitingCount } from "@/server/artwork";
@@ -45,6 +46,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </aside>
+      <AutoRefresh />
       <main className="min-w-0 px-4 py-8 md:px-8 lg:px-10">{children}</main>
     </div>
   );
