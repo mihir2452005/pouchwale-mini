@@ -63,6 +63,16 @@ const nextConfig: NextConfig = {
       // an uploaded image sends its own, stricter policy (no scripts at all), which this one would replace
       source: "/((?!api/v1/media/).*)",
       headers: [{ key: "Content-Security-Policy", value: csp(prod) }],
+    }, {
+      // Next.js lets a browser reuse its old copy of a ready-made page for a year. After an update that copy brings the
+      // old version's code into a new page, which then crashes. So: always ask first ...
+      source: "/",
+      headers: [{ key: "Cache-Control", value: "private, no-cache" }],
+    }, {
+      // ... and page data fetched ahead (links) is never kept after the tab is closed
+      source: "/:path*",
+      has: [{ type: "query", key: "_rsc" }],
+      headers: [{ key: "Cache-Control", value: "private, no-store" }],
     }];
   },
   // The site is one page of three slides now; old addresses still land on the right slide.
