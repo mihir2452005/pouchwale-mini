@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { json, route } from "@/server/http";
+import { json, readUpTo, route } from "@/server/http";
 import { log } from "@/server/errors";
 import { applyStatusReports, verifyWebhook, webhookSignatureOk } from "@/server/whatsapp";
 
@@ -19,7 +19,7 @@ export const GET = route(async req => {
 
 export const POST = route(async req => {
   await connection();
-  const raw = await req.text(); // the signature is over these exact bytes
+  const raw = (await readUpTo(req, 4 * 1024 * 1024, "Message too big.")).toString("utf8"); // the signature is over these exact bytes
   if (!(await webhookSignatureOk(raw, req.headers.get("x-hub-signature-256")))) {
     log("warn", "whatsapp webhook: bad or missing signature (is the app secret saved in Admin → Customer updates?)");
     return json({ error: { code: "bad_signature", message: "Signature check failed." } }, { status: 401 });

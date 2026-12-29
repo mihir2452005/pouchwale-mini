@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { randomToken, sha256 } from "./crypto";
+import { rememberBrowser } from "./admin-device";
 import { forbidden, unauthorized } from "./errors";
 import { ALL_PERMISSIONS, isPermission, managedLogin, type Permission } from "./permissions";
 
@@ -71,6 +72,7 @@ export async function createSession(adminId: string) {
   (await cookies()).set(ADMIN_COOKIE, token, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: expiresAt,
   });
+  await rememberBrowser(adminId);
 }
 
 export async function destroySession() {

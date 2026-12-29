@@ -5,7 +5,7 @@ import { markRequestPaid } from "@/server/customer";
 import { announceKit, kitByRazorpayOrder, markKitPaid } from "@/server/kit-payment";
 import { announceExtraPaid, refundSent } from "@/server/payment-mail";
 import { alertPayment } from "@/server/payment-alerts";
-import { json, route } from "@/server/http";
+import { json, readUpTo, route } from "@/server/http";
 import { log } from "@/server/errors";
 import { adminLink, tellTeamOrder } from "@/server/team-mail";
 import { notifyCustomer } from "@/server/whatsapp";
@@ -30,7 +30,7 @@ type Event = {
  */
 export const POST = route(async req => {
   await connection();
-  const raw = await req.text(); // the signature is over these exact bytes: read before any parsing
+  const raw = (await readUpTo(req, 1024 * 1024, "Message too big.")).toString("utf8"); // the signature is over these exact bytes: read before any parsing
   const cfg = await getPaymentConfig({ requireEnabled: false });
   const signature = req.headers.get("x-razorpay-signature"); // calls without one are not from Razorpay: nobody is emailed
   if (cfg?.enabled && !cfg.webhookSecret && signature) alertPayment("webhook", { reason: "No Webhook Secret is saved in the admin" });

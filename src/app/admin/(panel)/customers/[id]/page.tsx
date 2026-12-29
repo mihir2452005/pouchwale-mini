@@ -29,7 +29,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   }));
   const box = "rounded-[16px] border-2 border-ink bg-white p-4 shadow-pw-md";
   const stat = (label: string, value: string, jump?: string) => {
-    const inside = <><span className="block text-[12px] font-extrabold uppercase tracking-[0.05em]">{label}</span><span className="h-display mt-2 block text-[30px] leading-none tabular-nums">{value}</span></>;
+    const inside = <><span className="block text-[12px] font-extrabold uppercase tracking-[0.05em]">{label}</span><span className="h-display mt-2 block text-[30px] leading-none max-[374px]:text-[22px] tabular-nums">{value}</span></>;
     return jump
       ? <a href={jump} className={`${box} hover:bg-yellow-tint`}>{inside}<span className="mt-2 block text-[14px] font-bold underline underline-offset-4">See history</span></a>
       : <div className={box}>{inside}</div>;

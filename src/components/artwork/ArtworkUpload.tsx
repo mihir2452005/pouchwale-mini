@@ -175,12 +175,12 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
     return (
       <div className={many ? "mt-3" : "mt-5"}>
         {d.receivedAt && <p className="eyebrow">{fill(t.received, { date: fmtDay(d.receivedAt) })}</p>}
-        <ul className="mt-2 grid gap-2">
+        <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
           {d.files.map((f, i) => (
-            <li key={f.id} className="flex items-center gap-3 rounded-xl border-2 border-ink bg-white px-4 py-3">
+            <li key={f.id} className="flex items-center gap-3 max-sm:flex-wrap rounded-xl border-2 border-ink bg-white px-4 py-3">
               <FileUp size={18} strokeWidth={2.4} aria-hidden className="shrink-0" />
               {d.files.length === 2 && <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{i === 0 ? t.front : t.back}</span>}
-              <span className="min-w-0 flex-1 truncate font-bold">{f.name}</span>
+              <span className="min-w-0 flex-1 font-bold max-sm:order-first max-sm:basis-full max-sm:break-all sm:truncate">{f.name}</span>
               <span className="meta shrink-0 tabular-nums">{fmtSize(f.size)}</span>
             </li>
           ))}

@@ -7,7 +7,8 @@ import { getDb, schema } from "./db";
 import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, twoFactorMissing, type Admin } from "./auth";
 import { rateLimit } from "./rate-limit";
 import { sha256 } from "./crypto";
-import { AppError, badRequest, forbidden, log, unauthorized } from "./errors";
+import { AppError, badRequest, forbidden, log, tooMany, unauthorized } from "./errors";
+import { tooManyCalls } from "./flood";
 import { ALL_PERMISSIONS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "./permissions";
 import { clientIpFrom } from "./client-ip";
 
@@ -70,6 +71,12 @@ export async function readBodyLimited(req: Request, max: number, tooBig = "Each 
   const len = req.headers.get("content-length");
   if (len === null || !/^\d{1,12}$/.test(len)) throw badRequest("Send the piece with a Content-Length.");
   if (Number(len) > max) throw badRequest(tooBig);
+  return readUpTo(req, max, tooBig);
+}
+
+/** The body, cut off as soon as it passes `max` bytes. For senders that may leave out Content-Length (payment and WhatsApp messages). */
+export async function readUpTo(req: Request, max: number, tooBig: string): Promise<Buffer> {
+  if (Number(req.headers.get("content-length")) > max) throw badRequest(tooBig);
   const reader = req.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];
@@ -91,6 +98,9 @@ export function requireRead(caller: Caller, scope: ApiScope, perm: Permission) {
   if (!ok) throw forbidden(caller.kind === "apikey" ? `This API key does not have the ${scope} scope.` : undefined);
 }
 
+/** Not counted per connection: the other site, Razorpay and WhatsApp send everything from a few addresses, and uploads have limits of their own. */
+const OWN_LIMITS = /^\/api\/v1\/(bridge|live-refresh|live-snapshot|visits|media|artwork|admin|pipeline|payments|whatsapp)(\/|$)/;
+
 type Handler<C> = (req: Request, ctx: C & { requestId: string }) => Promise<Response>;
 
 /** Wraps a route handler: request id, one error shape, no stack traces to the client, one log line per failure. */
@@ -98,6 +108,7 @@ export function route<C = object>(handler: Handler<C>) {
   return async (req: Request, ctx: C): Promise<Response> => {
     const requestId = req.headers.get("x-request-id") ?? randomUUID();
     try {
+      if (!OWN_LIMITS.test(new URL(req.url).pathname) && tooManyCalls(req.headers, 4)) throw tooMany();
       const res = await handler(req, { ...ctx, requestId });
       res.headers.set("x-request-id", requestId);
       return res;

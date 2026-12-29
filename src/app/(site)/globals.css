@@ -141,7 +141,7 @@ body {
   /* flat bordered surface inside a page or panel */
   .panel { background: #fff; border: 2px solid var(--pw-ink); border-radius: 16px; color: var(--pw-ink); }
 
-  .field-label { font: 800 11px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-bottom: 8px; color: var(--pw-ink); }
+  .field-label { font: 800 12px/1.2 var(--font-body); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 7px; color: var(--pw-ink); }
   .field {
     width: 100%; border: 2px solid var(--pw-ink); border-radius: 12px; padding: 12px 16px;
     font: 600 16px/1.5 var(--font-body); background: #fff; color: var(--pw-ink);

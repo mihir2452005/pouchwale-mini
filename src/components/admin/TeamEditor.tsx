@@ -70,7 +70,7 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
   return (
     <li className="stamp grid gap-3 p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
+        <div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
           <p className="meta">{user.email} · last login {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "never"}</p></div>
         <p className="flex flex-wrap gap-2">{user.owner && <span className="chip">Main login</span>}{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}
           <span className={`chip ${user.twoFactor ? "!bg-blue-tint" : "!bg-white"}`}>{user.twoFactor ? "Two-step login on" : needs2fa ? "Two-step login not set up yet" : "No two-step login"}</span></p>
@@ -96,14 +96,14 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
             onClick={() => { if (confirm(`Reset two-step login for ${user.email}? Do this if they lost their phone. They are logged out everywhere and must set it up again when they next log in.`)) run(() => resetAdminTwoFactor(user.id), "Two-step login reset. They set it up again when they next log in."); }}>
             Reset two-step login</button>
         )}
-        {user.id !== me && meSuper && (user.twoFactor || needs2fa) && (
+        {user.id !== me && meSuper && !user.twoFactorExempt && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Remove two-step login for ${user.email}? They will log in with only their email and password, so anyone who learns the password can get in.`)) run(() => setTwoFactorNeeded(user.id, false), "Two-step login removed for this person."); }}>
+            onClick={() => { if (confirm(`Remove two-step login for ${user.email}? They will log in with only their email and password, with no emailed code in a new browser either, so anyone who learns the password can get in.`)) run(() => setTwoFactorNeeded(user.id, false), "Two-step login removed for this person."); }}>
             Remove two-step login</button>
         )}
-        {meSuper && siteRequires2fa && user.twoFactorExempt && !managed && (
+        {meSuper && user.twoFactorExempt && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Ask ${user.email} for two-step login again?${user.twoFactor ? "" : " They must set it up before they can use the admin panel."}`)) run(() => setTwoFactorNeeded(user.id, true), "Two-step login is required for this person again."); }}>
+            onClick={() => { if (confirm(`Ask ${user.email} for two-step login again?${user.twoFactor ? "" : siteRequires2fa && !managed ? " They must set it up before they can use the admin panel." : " They get a code by email when they log in with a new browser."}`)) run(() => setTwoFactorNeeded(user.id, true), "Two-step login is required for this person again."); }}>
             Require two-step login</button>
         )}
         {user.id !== me && meSuper && !user.owner && (
