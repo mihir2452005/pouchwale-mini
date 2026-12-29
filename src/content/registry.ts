@@ -764,6 +764,25 @@ export const CONTENT = {
       elements: layout("Changed parts", "Change these in Visual editor: drag parts of the real shop and see it straight away."),
     },
   },
+  faq: {
+    label: "Footer: FAQ",
+    description: "The questions and answers in the footer, on every page of the shop. Delete all questions to hide the FAQ.",
+    fields: {
+      title: text("Headline", "Questions, answered."),
+      questions: items("Questions", "Question", { question: text("Question", ""), answer: textarea("Answer", "") }, [
+        { question: "What is the minimum order?", answer: "{minQty} pouches. Choose from these quantities: {quantities}. All of them come in any type, finish and size." },
+        { question: "How fast do you dispatch?", answer: "Within {days} working days. The clock starts when you approve our print design and stops when your order is handed to the courier with an AWB number." },
+        { question: "What if you miss the {days} days?", answer: "You get a full refund of everything you paid - and you still receive your pouches. This does not apply if a delay is caused on your side (the clock restarts) or by events outside our control." },
+        { question: "Why might I get more or fewer pouches?", answer: "Every print run varies a little, so each variant will be + or - {tolerance} pouches. If we make fewer, the missing pouches are refunded automatically. If we make more, you pay for the extra pouches before we dispatch." },
+        { question: "Do I need artwork before paying?", answer: "No. You upload it after payment: right after paying, or later in Your orders. Our artwork team checks every file and prepares a print design, and we print only after you approve it." },
+        { question: "Is the 3D preview exact?", answer: "It is illustrative. Screens cannot promise an exact colour match, and printed shades can differ." },
+        { question: "What is the difference between matte and gloss?", answer: "Matte is soft and glare-free. Gloss is bright and shiny." },
+        { question: "How do I pay?", answer: "Online with Razorpay. Your price, GST and shipping are shown before you pay." },
+        { question: "How do I log in?", answer: "With your mobile number and a one-time password (OTP). No passwords to remember." },
+        { question: "Can I cancel?", answer: "No. Once your order is confirmed it cannot be cancelled, and there is no refund on cancellation." },
+      ]),
+    },
+  },
   legal: {
     label: "Policies",
     description: "The privacy, cookie and terms panels. Blank line = new paragraph, “- ” starts a bullet, [words](link) makes a link (use ?legal=cookies to open another policy).",

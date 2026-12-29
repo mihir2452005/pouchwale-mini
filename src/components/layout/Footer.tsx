@@ -1,19 +1,44 @@
 "use client";
 
-import { useContent } from "@/content/SiteProvider";
+import { Plus } from "lucide-react";
+import { useContent, useFill } from "@/content/SiteProvider";
 import { LEGAL } from "@/lib/nav";
 import Logo from "@/components/ui/Logo";
 import LegalLink from "@/components/legal/LegalLink";
 
-/** A slim closing strip under the three slides: who runs the shop and the policies (details from Admin → Website content). */
+/** The closing strip under the three slides: common questions, who runs the shop and the policies (details from Admin → Website content). */
 export default function Footer() {
-  const { brand, legal } = useContent();
+  const { brand, faq, legal } = useContent();
+  const fill = useFill();
+  // two columns on larger screens, read down the first and then the second; one list on a phone
+  const half = Math.ceil(faq.questions.length / 2);
+  const columns = [faq.questions.slice(0, half), faq.questions.slice(half)].filter(c => c.length);
   const legalLabel = (doc: string) => ({ privacy: legal.privacyLabel, cookies: legal.cookiesLabel, terms: legal.termsLabel } as Record<string, string>)[doc] ?? doc;
   return (
     <footer data-move="footer.all" className="border-t-2 border-ink bg-ink text-white">
       <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-8">
         <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-12" /></span>
       </div>
+      {faq.questions.length > 0 && (
+        <section id="faq" data-move="footer.faq" aria-labelledby="faq-title" className="container-pw pb-10">
+          <h2 id="faq-title" className="pw-h2 !text-yellow">{fill(faq.title)}</h2>
+          <div className="mt-4 grid items-start gap-x-14 lg:grid-cols-2">
+            {columns.map((list, c) => (
+              <div key={c}>
+                {list.map((q, i) => (
+                  <details key={i} className="group border-b-2 border-white/25">
+                    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[16px] font-extrabold leading-snug transition-colors hover:text-yellow group-open:text-yellow sm:text-[17px] [&::-webkit-details-marker]:hidden">
+                      {fill(q.question)}
+                      <Plus size={22} strokeWidth={3} aria-hidden className="shrink-0 text-yellow transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none" />
+                    </summary>
+                    <p className="max-w-[62ch] whitespace-pre-line pb-5 text-[16px] font-medium leading-[1.6] text-white/80">{fill(q.answer)}</p>
+                  </details>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="border-t-2 border-white/20">
         <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5 text-[14px] font-medium text-white/70">
           <p data-move="footer.company">{brand.legal} · {brand.address}</p>

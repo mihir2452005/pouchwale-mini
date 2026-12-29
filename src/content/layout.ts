@@ -95,6 +95,7 @@ export const MOVABLE: Record<string, string> = {
   "order.title": "Slide 3: headline",
   "order.lead": "Slide 3: line under the headline",
   "footer.logo": "Footer: logo",
+  "footer.faq": "Footer: FAQ",
   "footer.company": "Footer: company line",
   "header.bar": "Menu bar",
   "footer.all": "Footer",

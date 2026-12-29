@@ -31,7 +31,7 @@ const MEANINGFUL = new Set(["a", "button", "input", "textarea", "select", "label
 const HINTS: [string, string[]][] = [
   ["#intro", ["hero"]], ["hero.", ["hero"]], ["#sample-kit", ["sampleKit", "forms"]], ["sampleKit.", ["sampleKit", "forms"]],
   ["#order", ["order", "designer", "products"]], ["order.", ["order", "designer", "products"]], ["#checkout", ["checkout", "forms", "products"]],
-  ["header.", ["nav", "brand"]], ["#site-menu", ["nav"]], ["footer.", ["brand", "footer"]], ["cart.", ["cart", "products"]],
+  ["header.", ["nav", "brand"]], ["#site-menu", ["nav"]], ["footer.", ["brand", "faq", "footer"]], ["cart.", ["cart", "products"]],
   ["legal.", ["legal"]], ["account.", ["account", "tracking", "artwork", "forms", "products"]],
 ];
 
