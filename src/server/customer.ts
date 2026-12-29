@@ -15,6 +15,8 @@ import { ADDRESS_CHANGED, addressOpen } from "@/lib/address";
 import { artworkStates, type ArtworkState } from "./artwork";
 import type { InvoiceKind } from "@/lib/invoice";
 import { customerChats } from "./chat";
+import { inr } from "@/lib/catalog";
+import type { Tx } from "./store";
 
 /**
  * Customer login for "Your orders" (the person button on the shop). The customer proves their mobile with an OTP;
@@ -222,6 +224,7 @@ export async function findRequestForCustomer(code: string, mobile: string) {
 /** Marks a request paid (once), with a note in the order's history. Returns it if this call changed it. */
 export async function markRequestPaid(razorpayOrderId: string, paymentId: string, via: "checkout" | "webhook") {
   let withdrawn = false;
+  let orderPaid: typeof schema.orders.$inferSelect | null = null;
   const paid = await getDb().transaction(async tx => {
     const r = schema.paymentRequests;
     const [req] = await tx.update(r).set({ status: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() })
@@ -239,15 +242,33 @@ export async function markRequestPaid(razorpayOrderId: string, paymentId: string
       });
       return late;
     }
-    const [order] = await tx.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, req.orderId));
+    const [order] = await tx.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, req.orderId)).for("update");
     await tx.insert(schema.orderEvents).values({
       orderId: req.orderId, status: order?.status ?? "placed",
       note: `Extra payment ${req.code} received: Razorpay ${paymentId} (confirmed by ${via})`,
     });
+    orderPaid = await paysForOrder(tx, req.orderId, paymentId);
     return req;
   });
   if (withdrawn) alertPayment("late", { razorpayOrderId, paymentId, reason: "The extra payment had been withdrawn" });
-  return paid && { ...paid, withdrawn };
+  return paid && { ...paid, withdrawn, orderPaid };
+}
+
+/** An order whose checkout was never paid is paid once its payment requests make up its total. Returns it when that just happened. */
+async function paysForOrder(tx: Tx, orderId: string, paymentId: string) {
+  const o = schema.orders, r = schema.paymentRequests;
+  const [order] = await tx.select().from(o).where(eq(o.id, orderId));
+  if (!order || order.status === "cancelled" || !["pending", "failed"].includes(order.paymentStatus)) return null;
+  const mine = and(eq(r.orderId, orderId), eq(r.status, "paid"));
+  const [{ sum }] = await tx.select({ sum: sql<number>`coalesce(sum(${r.amount}), 0)::float8` }).from(r).where(mine);
+  if (sum !== order.total) {
+    await tx.insert(schema.orderEvents).values({ orderId, status: order.status, note: `The order itself is still not paid: ${inr(sum)} of ${inr(order.total)} has come in through payment requests` });
+    return null;
+  }
+  await tx.update(r).set({ forOrder: true }).where(mine);
+  const [paid] = await tx.update(o).set({ paymentStatus: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, updatedAt: new Date() }).where(eq(o.id, orderId)).returning();
+  await tx.insert(schema.orderEvents).values({ orderId, status: order.status, note: "The order is now paid in full, through its payment request" });
+  return paid;
 }
 
 /** Everything the Your orders page needs: the sign-in box, or the signed-in customer's orders. */

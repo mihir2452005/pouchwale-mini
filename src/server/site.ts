@@ -101,6 +101,13 @@ export const DEFAULT_PRICING: PricingData = (() => {
   return { perPiece, gstRate: 0.18, shippingPaise: 0, dims: DEFAULT_DIMS, ...DEFAULT_RULES, isSample: true };
 })();
 
+/** The sample list, where no prices were ever saved. A saved list that can't be used is an error: it may be shown, never charged. */
+function standIn(saved: unknown): PricingData {
+  if (saved === undefined || saved === null) return DEFAULT_PRICING;
+  log("error", "pricing: the saved price list is damaged, so orders are refused. Save the prices again in Admin > Prices & sizes");
+  return { ...DEFAULT_PRICING, unavailable: true };
+}
+
 export const TAGS = { pricing: "site-pricing", content: "site-content" } as const;
 
 /**
@@ -125,7 +132,7 @@ export async function getPricing(): Promise<PricingData> {
       const snap = await fetchLiveSnapshot();
       const parsed = PricingSchema.safeParse(snap?.pricing);
       if (snap) cacheLife(LIVE_LIFE); else cacheLife("minutes");
-      return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
+      return parsed.success ? toPricing(parsed.data) : standIn(snap?.pricing);
     }
     cacheLife("minutes");
     return DEFAULT_PRICING;
@@ -137,7 +144,7 @@ export async function getPricing(): Promise<PricingData> {
     const pick = (k: string) => rows.find(r => r.key === k)?.value;
     const parsed = PricingSchema.safeParse(pick("pricing_draft") ?? pick("pricing"));
     cacheLife("hours");
-    return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
+    return parsed.success ? toPricing(parsed.data) : standIn(pick("pricing_draft") ?? pick("pricing"));
   } catch (err) {
     log("warn", "pricing: database unavailable, using the sample list", { err: String(err) });
     // asked again after 30 seconds. "expire" stays at 5 minutes: anything shorter (such as "seconds") can't be part of a
@@ -159,8 +166,11 @@ export async function getPricing(): Promise<PricingData> {
  */
 export async function pricingForOrder(): Promise<PricingData> {
   if (hasDatabase() && bridgeContext()) {
-    const parsed = PricingSchema.safeParse((await readLiveSnapshot()).pricing);
-    return parsed.success ? toPricing(parsed.data) : DEFAULT_PRICING;
+    const { pricing } = await readLiveSnapshot();
+    const parsed = PricingSchema.safeParse(pricing);
+    const p = parsed.success ? toPricing(parsed.data) : standIn(pricing);
+    if (p.unavailable) throw new Error("pricing: the published price list is damaged");
+    return p;
   }
   const p = await getPricing();
   // never charge from the stand-in list a database hiccup produced

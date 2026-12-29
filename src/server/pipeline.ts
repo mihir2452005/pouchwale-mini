@@ -3,11 +3,14 @@ import { randomBytes } from "node:crypto";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { addWorkingDays, fmtDate } from "@/lib/catalog";
 import { indiaDay, isWorkingDay, stepsDue } from "@/lib/pipeline";
+import { DB_CEILING_MB } from "./artwork";
 import { getDb, hasDatabase, schema } from "./db";
 import { tellCustomer } from "./customer-mail";
 import { log } from "./errors";
 import { inTurn } from "./in-turn";
 import { sendChatAlerts } from "./chat";
+import { mailsNeverSent, retryMails } from "./mail-retry";
+import { closeUnpaid, findMissedPayments } from "./missed-payments";
 import { sendReminders } from "./reminders";
 import { adminLink, tellTeam } from "./team-mail";
 import { STATUS_EVENT } from "./whatsapp";
@@ -92,6 +95,9 @@ async function morningEmail(now: Date) {
     ...part("On hold: these do not move until you press Continue", lists.held),
     ...part("Dispatched, but the customer has no AWB number yet", lists.noAwb),
   ];
+  // customers' files are kept in the database, and new ones are refused once it is full
+  const { rows: [{ mb }] } = await db.execute<{ mb: number }>(sql`select (pg_database_size(current_database()) / 1048576)::int as mb`);
+  if (mb > DB_CEILING_MB * 0.8) parts.push(`STORAGE IS NEARLY FULL: ${mb} of ${DB_CEILING_MB} MB used. When it is full, customers can’t upload artwork. Move the database to a bigger plan on Render.`);
   if (!parts.length) return;
   const link = await adminLink("/admin/orders");
   const count = [lists.late.length && `${lists.late.length} late`, lists.today.length && `${lists.today.length} going out today`, lists.held.length && `${lists.held.length} on hold`].filter(Boolean).join(", ");
@@ -100,6 +106,11 @@ async function morningEmail(now: Date) {
 
 export async function runPipeline(now = new Date()) {
   const moved = await moveOrders(now);
+  // before the reminders: nobody is told to pay again for a payment that did arrive
+  await findMissedPayments().catch(err => log("warn", "asking Razorpay about open payments failed", { err: String(err) }));
+  await closeUnpaid().catch(err => log("warn", "closing unpaid orders failed", { err: String(err) }));
+  await retryMails().catch(err => log("warn", "sending failed emails again did not work", { err: String(err) }));
+  await mailsNeverSent().catch(err => log("warn", "looking for orders without their emails failed", { err: String(err) }));
   await morningEmail(now).catch(err => log("warn", "the morning order email failed", { err: String(err) }));
   await sendReminders(now).catch(err => log("warn", "the reminders to customers failed", { err: String(err) }));
   await sendChatAlerts().catch(err => log("warn", "the emails about unread chat messages failed", { err: String(err) }));

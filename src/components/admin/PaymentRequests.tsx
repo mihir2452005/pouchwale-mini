@@ -8,7 +8,7 @@ import { fmtDateTime, Status } from "./ui";
 import { useSave } from "./useSave";
 
 const noop = () => () => {};
-type Req = { id: string; code: string; amount: number; reason: string; extraPieces: number | null; status: string; paidAt: Date | string | null; razorpayPaymentId: string | null; createdAt: Date | string };
+type Req = { id: string; code: string; amount: number; reason: string; extraPieces: number | null; status: string; paidAt: Date | string | null; razorpayPaymentId: string | null; refunded: number; createdAt: Date | string };
 
 /**
  * "Ask the customer to pay": an amount and what it's for (e.g. 200 extra pouches made within the ±allowance).
@@ -59,6 +59,7 @@ export function PaymentRequests({ orderId, orderCode, mobile, name, perPieceWith
                 <div className="min-w-0">
                   <p className="font-extrabold">{r.reason}</p>
                   <p className="meta">{r.code} · asked {fmtDateTime(r.createdAt)}{r.extraPieces ? ` · ${r.extraPieces.toLocaleString("en-IN")} pouches` : ""}</p>
+                  {r.refunded > 0 && <p className="meta">Refunded {inr(r.refunded)}</p>}
                   {r.paidAt && <p className="meta">Paid {fmtDateTime(r.paidAt)}{r.razorpayPaymentId ? <> · <code>{r.razorpayPaymentId}</code></> : null}</p>}
                 </div>
                 <div className="text-right">

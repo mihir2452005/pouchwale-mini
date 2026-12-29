@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { log } from "./errors";
 import { getEmailConfig, TEAM_CHANNEL } from "./integrations";
@@ -29,8 +29,11 @@ export async function findSameKit(d: Asked, amount: number) {
     ?? same.find(r => r.paymentStatus === "pending") ?? null;
 }
 
+/** Links a kit to its Razorpay order. Answers with the one to use: opened on two devices at the same moment, both use the first. */
 export async function setKitRazorpayOrder(id: string, razorpayOrderId: string) {
-  await getDb().update(l).set({ razorpayOrderId, updatedAt: new Date() }).where(eq(l.id, id));
+  const [mine] = await getDb().update(l).set({ razorpayOrderId, updatedAt: new Date() }).where(and(eq(l.id, id), isNull(l.razorpayOrderId))).returning({ id: l.id });
+  if (mine) return razorpayOrderId;
+  return (await getDb().select({ id: l.razorpayOrderId }).from(l).where(eq(l.id, id)))[0]?.id ?? razorpayOrderId;
 }
 
 export async function findKitForPayment(ref: string, phone: string) {

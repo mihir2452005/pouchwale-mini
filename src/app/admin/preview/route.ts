@@ -15,5 +15,6 @@ export async function GET(req: Request) {
   // only a path on this site: resolved the way a browser would (control characters refused), then same origin only
   if (/[\u0000-\u001f\u007f\\]/.test(to) || !to.startsWith("/")) redirect("/");
   const dest = new URL(to, here);
-  redirect(dest.origin === here.origin ? dest.pathname + dest.search + dest.hash : "/");
+  // "/.//site" resolves to a path starting with "//", which a browser reads as another site
+  redirect(dest.origin === here.origin && !dest.pathname.startsWith("//") ? dest.pathname + dest.search + dest.hash : "/");
 }

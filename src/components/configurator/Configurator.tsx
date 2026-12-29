@@ -10,6 +10,7 @@ import type { Quote } from "@/lib/pricing";
 import {
   DEFAULT_CONFIG, FINISHES, PRODUCTS, SIZES, defaultQty, inr, MAX_VARIANTS, piecesOf, productOf, variantsOf,
   type Config, type ProductId,
+  MAX_CART,
 } from "@/lib/catalog";
 import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
@@ -25,14 +26,15 @@ const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Review"] as const
 const STEPPER = "grid h-9 w-9 shrink-0 lg:h-11 lg:w-11 lg:[@media(max-height:700px)]:h-8 lg:[@media(max-height:700px)]:w-8 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
 
 export default function Configurator() {
-  const { order: t, designer: d } = useContent();
+  const { order: t, designer: d, messages } = useContent();
   const fill = useFill();
   const names = useNames();
   // a list saved in Admin before the artwork step was removed still has six names: drop its fifth ("Artwork")
   const stepNames = t.steps.length === 6 ? t.steps.filter((_, i) => i !== 4) : t.steps;
   const STEPS = STEP_DEFAULTS.map((s, i) => stepNames[i] || s);
   const params = useSearchParams();
-  const { add } = useCart();
+  const { add, items } = useCart();
+  const full = items.length >= MAX_CART;
   const rules = useRules();
   const { quantities } = rules;
   const version = useSiteVersion(); // new prices were published: ask again
@@ -95,7 +97,7 @@ export default function Configurator() {
   };
 
   const addToCart = () => {
-    add(line);
+    if (!add(line)) return;
     setAdded(true);
     // back to the first step with one variant, ready for "Add another item" in the cart
     setTimeout(() => { openCart(); setAdded(false); go(0); set("variants", 1); }, 700);
@@ -290,11 +292,12 @@ export default function Configurator() {
               </button>
             ) : (
               /* on the review step, Add to cart takes Next's place so the summary fits the screen */
-              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || !quote} className="btn btn-pink btn-pop max-sm:!px-4">
+              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || !quote} className="btn btn-pink btn-pop max-sm:!px-4">
                 {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
               </motion.button>
             )}
           </div>
+          {full && step === STEPS.length - 1 && !added && <p role="alert" className="mt-2 text-[14px] font-bold text-pink-shade">{fill(messages.cartFull, { max: MAX_CART })}</p>}
         </div>
       </div>
     </div>

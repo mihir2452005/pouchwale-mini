@@ -55,22 +55,23 @@ const customerNoSql = (id: SQL) => sql`('CUS-' || upper(left(${id}::text, 8)))`;
 export const PAID_FOR = { order: "Order", extra: "Extra payment", kit: "Sample kit shipping" } as const;
 export type PaymentRow = {
   kind: keyof typeof PAID_FOR; ref: string; orderCode: string | null; name: string; mobile: string; customerId: string | null; gstin: string | null;
-  razorpayOrderId: string | null; razorpayPaymentId: string | null; amount: number; paid: boolean; at: Date;
+  razorpayOrderId: string | null; razorpayPaymentId: string | null; amount: number; /** sent back to the customer */ refunded: number; paid: boolean; at: Date;
 };
 
 /** One row per Razorpay payment. status "paid" = money received, "unpaid" = started and not finished; the date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
   const all = sql`(
     select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
-      o.razorpay_order_id, o.razorpay_payment_id, o.total as amount, o.payment_status = 'paid' as paid, coalesce(o.paid_at, o.placed_at) as at
+      o.razorpay_order_id, o.razorpay_payment_id, o.total as amount, o.refunded, o.payment_status = 'paid' as paid, coalesce(o.paid_at, o.placed_at) as at
     from orders o left join customers c on c.id = o.customer_id where o.razorpay_order_id is not null
+      and not exists (select 1 from payment_requests f where f.order_id = o.id and f.for_order)
     union all
     select 'extra', r.code, o.code, coalesce(nullif(c.name, ''), o.contact_name), o.mobile, o.customer_id, nullif(o.gstin, ''),
-      r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.status = 'paid', coalesce(r.paid_at, r.created_at)
+      r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.refunded, r.status = 'paid', coalesce(r.paid_at, r.created_at)
     from payment_requests r join orders o on o.id = r.order_id left join customers c on c.id = o.customer_id where r.razorpay_order_id is not null
     union all
     select 'kit', l.ref, null, coalesce(nullif(c.name, ''), l.name), l.phone, l.customer_id, null,
-      l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0), coalesce(l.payment_status = 'paid', false), coalesce(l.paid_at, l.created_at)
+      l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0), l.refunded, coalesce(l.payment_status = 'paid', false), coalesce(l.paid_at, l.created_at)
     from leads l left join customers c on c.id = l.customer_id where l.razorpay_order_id is not null
   ) pay`;
   const where: SQL[] = [sql`true`];
@@ -86,8 +87,8 @@ export async function listPayments(p: ListParams = {}) {
   const db = getDb();
   const [list, sums] = await Promise.all([
     db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", gstin, razorpay_order_id as "razorpayOrderId",
-      razorpay_payment_id as "razorpayPaymentId", amount, paid, at from ${all} where ${cond} order by at desc, ref desc limit ${page(p).limit} offset ${page(p).offset}`),
-    db.execute(sql`select count(*)::int as total, count(*) filter (where paid)::int as "paidCount", coalesce(sum(amount) filter (where paid), 0)::float8 as "paidSum" from ${all} where ${cond}`),
+      razorpay_payment_id as "razorpayPaymentId", amount, refunded, paid, at from ${all} where ${cond} order by at desc, ref desc limit ${page(p).limit} offset ${page(p).offset}`),
+    db.execute(sql`select count(*)::int as total, count(*) filter (where paid)::int as "paidCount", coalesce(sum(amount - refunded) filter (where paid), 0)::float8 as "paidSum" from ${all} where ${cond}`),
   ]);
   const rows = (list.rows as (Omit<PaymentRow, "at"> & { at: Date | string })[]).map(r => ({ ...r, at: new Date(r.at) }) as PaymentRow);
   return { rows, ...(sums.rows[0] as { total: number; paidCount: number; paidSum: number }) };
@@ -97,7 +98,7 @@ export async function listPayments(p: ListParams = {}) {
 
 const customerStats = {
   orders: sql<number>`(select count(*)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
-  spent: sql<number>`(select coalesce(sum(total), 0)::int from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
+  spent: sql<number>`(select coalesce(sum(total - refunded), 0)::float8 from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
   lastOrderAt: sql<Date | null>`(select max(placed_at) from orders where orders.customer_id = customers.id)`,
   enquiries: sql<number>`(select count(*)::int from leads where leads.customer_id = customers.id)`,
   signIns: sql<number>`(select count(*)::int from customer_sessions where customer_sessions.mobile = customers.mobile)`,

@@ -12,13 +12,14 @@ import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
 import { sha256 } from "@/server/crypto";
 import { hasDatabase, getDb, schema } from "@/server/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getPaymentConfig } from "@/server/integrations";
 import { alertPayment } from "@/server/payment-alerts";
 import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, setDeliveryAddress, startCustomerSession, type SavedDetails } from "@/server/customer";
 import { announceExtraPaid } from "@/server/payment-mail";
+import { announceOrderPaid } from "@/server/settle";
 import { customerPdf } from "@/server/invoices";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { mailAddressChanged } from "@/server/customer-mail";
@@ -121,7 +122,10 @@ async function startExtraPaymentHere(code: unknown) {
     if (!rzp) {
       rzp = await createRazorpayOrder(pay, { amountPaise: r.amount, receipt: r.code, notes: { order: order.code, request: r.code } });
       if (!rzp) return { ok: false as const, error: await message("payStartFailed") };
-      await getDb().update(schema.paymentRequests).set({ razorpayOrderId: rzp, updatedAt: new Date() }).where(eq(schema.paymentRequests.id, r.id));
+      // opened on two devices at the same moment: both use the first one's, or its payment would belong to nothing
+      const q = schema.paymentRequests;
+      const [mine] = await getDb().update(q).set({ razorpayOrderId: rzp, updatedAt: new Date() }).where(and(eq(q.id, r.id), isNull(q.razorpayOrderId))).returning({ id: q.id });
+      if (!mine) rzp = (await getDb().select({ id: q.razorpayOrderId }).from(q).where(eq(q.id, r.id)))[0]?.id ?? rzp;
     }
     return {
       ok: true as const,
@@ -164,7 +168,7 @@ async function confirmExtraPaymentHere(input: unknown) {
     }
     const paid = await markRequestPaid(v.razorpay_order_id, v.razorpay_payment_id, "checkout");
     // null: the webhook was first, and sends the emails
-    if (paid) await announceExtraPaid(paid);
+    if (paid) await (paid.orderPaid ? announceOrderPaid(paid.orderPaid) : announceExtraPaid(paid));
     revalidatePath("/account");
     return { ok: true as const };
   } catch (err) {

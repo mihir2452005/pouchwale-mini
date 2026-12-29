@@ -24,11 +24,11 @@ export async function getSummary(range: Range) {
 
   const [kpi, prev, daily, byStatus, byConfig, funnel, topPincodes, newCustomers, leads, devices, pages, counting] = await Promise.all([
     db.execute(sql`
-      select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue, coalesce(sum(pieces),0)::bigint as pieces,
+      select count(*)::int as orders, coalesce(sum(total - refunded),0)::bigint as revenue, coalesce(sum(pieces),0)::bigint as pieces,
              count(distinct customer_id)::int as buyers
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}`),
     db.execute(sql`
-      select count(*)::int as orders, coalesce(sum(total),0)::bigint as revenue,
+      select count(*)::int as orders, coalesce(sum(total - refunded),0)::bigint as revenue,
              (select count(distinct visitor_id) from events where from_shop and type = 'page_view' and created_at between ${prevFrom} and ${from})::int as visitors,
              (select count(*) from customers where created_at between ${prevFrom} and ${from})::int as customers,
              (select count(*) from leads where created_at between ${prevFrom} and ${from})::int as leads
@@ -40,7 +40,7 @@ export async function getSummary(range: Range) {
       select to_char(d.day, 'YYYY-MM-DD') as day,
              coalesce(o.orders,0)::int as orders, coalesce(o.revenue,0)::bigint as revenue, coalesce(v.visitors,0)::int as visitors
       from days d
-      left join (select date_trunc('day', placed_at at time zone 'Asia/Kolkata') as day, count(*) as orders, sum(total) as revenue
+      left join (select date_trunc('day', placed_at at time zone 'Asia/Kolkata') as day, count(*) as orders, sum(total - refunded) as revenue
                  from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to} group by 1) o on o.day = d.day
       left join (select date_trunc('day', created_at at time zone 'Asia/Kolkata') as day, count(distinct visitor_id) as visitors
                  from events where from_shop and type = 'page_view' and created_at between ${from} and ${to} group by 1) v on v.day = d.day
@@ -57,7 +57,7 @@ export async function getSummary(range: Range) {
       select type, count(distinct visitor_id)::int as visitors
       from events where from_shop and created_at between ${from} and ${to} group by type`),
     db.execute(sql`
-      select pincode, count(*)::int as orders, sum(total)::bigint as revenue
+      select pincode, count(*)::int as orders, sum(total - refunded)::bigint as revenue
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}
       group by pincode order by orders desc, revenue desc limit 8`),
     db.execute(sql`select count(*)::int as n from customers where created_at between ${from} and ${to}`),

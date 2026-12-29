@@ -9,7 +9,7 @@ import { savedDetails } from "@/app/account-actions";
 import type { SavedDetails } from "@/server/customer";
 import { inr } from "@/lib/catalog";
 import { payWithRazorpay } from "./razorpay";
-import { useCart } from "@/store/cart";
+import { orderAttempt, useCart } from "@/store/cart";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { closeCheckout, useCheckoutOpen } from "@/store/ui";
 import OrderCard from "@/components/account/OrderCard";
@@ -70,7 +70,8 @@ export default function Checkout() {
   /** Another number may be another person: the details that came with this one go too (typed ones stay). */
   const changeNumber = () => { if (picked >= 0) setForm(EMPTY); setSaved([]); otp.setMobile(""); };
   const [acks, setAcks] = useState(NONE);
-  const [whatsapp, setWhatsapp] = useState(true);
+  // the customer ticks this: a box ticked for them is not consent
+  const [whatsapp, setWhatsapp] = useState(false);
   const agreed = POINTS.every(p => acks[p.id]);
   const left = POINTS.filter(p => !acks[p.id]).length;
   const [error, setError] = useState("");
@@ -84,6 +85,7 @@ export default function Checkout() {
   // the amount to pay, priced on the server, shown before Razorpay opens (null while it loads or if it failed)
   const sig = JSON.stringify([version, ...items.map(({ product, finish, size, qty, variants }) => [product, finish, size, qty, variants ?? 1])]);
   const [quoted, setQuoted] = useState<{ for: string; total: number | null } | null>(null);
+  const [asked, setAsked] = useState(0);
   const total = quoted?.for === sig ? quoted.total : null;
 
   const gstOk = form.gst === "" || isValidGstin(form.gst);
@@ -93,7 +95,9 @@ export default function Checkout() {
   const emailOk = form.email.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim());
   const addressOk = gstOk && emailOk && form.name.length > 1 && form.address.length > 9 && form.city.trim().length > 1 && /^\d{6}$/.test(form.pincode);
   const canPay = verified && addressOk && agreed && items.length > 0;
-  const missing = !verified ? t.needMobile : !addressOk ? t.needAddress : !agreed ? t.needTicks : "";
+  // which box of the address still needs something, by its own label
+  const lacks = form.name.length <= 1 ? t.nameLabel : !emailOk ? t.emailLabel : form.address.length <= 9 ? t.addressLabel : !/^\d{6}$/.test(form.pincode) ? t.pincodeLabel : form.city.trim().length <= 1 ? t.cityLabel : t.gstLabel;
+  const missing = !verified ? t.needMobile : !addressOk ? `${t.needAddress} (${lacks})` : !agreed ? t.needTicks : "";
 
   // an order waiting for its Razorpay payment: paying again reuses it, unless the cart or details changed
   const [started, setStarted] = useState<{ key: string; order: Started } | null>(null);
@@ -123,7 +127,8 @@ export default function Checkout() {
 
   const pay = () => start(async () => {
     setError("");
-    const input = { items: items.map(({ product, finish, size, qty, variants, artworkName }) => ({ product, finish, size, qty, variants: variants ?? 1, ...(artworkName ? { artworkName } : {}) })), mobile, ...form, email: form.email.trim(), acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined };
+    const input = { items: items.map(({ product, finish, size, qty, variants, artworkName }) => ({ product, finish, size, qty, variants: variants ?? 1, ...(artworkName ? { artworkName } : {}) })), mobile, ...form, email: form.email.trim(), acks, whatsapp: t.whatsappOptIn ? whatsapp : true, otpProof: otp.proof ?? undefined,
+      attempt: orderAttempt(), ...(total !== null && { shownTotal: total }) };
     const key = JSON.stringify([input.items, mobile, form]);
     let order = started?.key === key ? started.order : null;
     if (!order) {
@@ -135,6 +140,8 @@ export default function Checkout() {
           otp.reverify(res.error);
           return panel.current?.scrollTo({ top: 0, behavior: "smooth" });
         }
+        // the prices were just changed: show the new total before anything is paid
+        if ("repriced" in res && res.repriced) { setQuoted(null); setAsked(n => n + 1); }
         return setError(res.error);
       }
       // payments switched off in the admin (demo order, no money taken), or this exact order was already paid
@@ -176,7 +183,15 @@ export default function Checkout() {
     return () => { stale = true; };
     // sig stands for items
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, sig]);
+  }, [open, sig, asked]);
+  // the phone's Back button closes this panel, instead of leaving the site with everything typed here
+  useEffect(() => {
+    if (!open) return;
+    if (!history.state?.pwCheckout) history.pushState({ pwCheckout: true }, "", location.href);
+    const onBack = () => { if (!history.state?.pwCheckout) closeCheckout(); };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;

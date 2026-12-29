@@ -10,7 +10,7 @@ import { badRequest, notFound } from "./errors";
 import { designerOf, mustWorkOn } from "./designers";
 import { limit } from "./limits";
 import { ShopError } from "./messages";
-import { rateLimit, visitorLimit } from "./rate-limit";
+import { rateLimit } from "./rate-limit";
 import { adminLink, tellTeam } from "./team-mail";
 
 /**
@@ -80,7 +80,7 @@ export async function customerSays({ code, text, key }: z.infer<typeof CustomerS
   const order = await customersOrder(code);
   if (!order) throw new ShopError("chatNoAccess", {}, 403);
   if (!chatOpen(order.status)) throw new ShopError("chatClosed", {}, 409);
-  await visitorLimit(`chat:${order.mobile}`, limit("CHAT_PER_MOBILE"), 600);
+  await rateLimit(`chat:${order.mobile}`, limit("CHAT_PER_MOBILE"), 600);
   await keep(order.id, key, { fromCustomer: true, adminId: null, author: order.name }, text);
   return view(order.id, order.status, { customer: true }, { read: 0, have: 0 });
 }

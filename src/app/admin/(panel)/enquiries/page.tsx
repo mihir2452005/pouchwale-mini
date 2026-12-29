@@ -43,6 +43,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
                 {l.message && <span className="mt-1 block whitespace-pre-line text-[14px] text-fg2">{l.message}</span>}</td>
               <td><Status value={l.status} />
                 {l.amount && <span className="mt-2 block text-[14px]"><span className="font-bold">Shipping {inr(l.amount)}: {l.paymentStatus === "paid" ? "Paid" : l.paymentStatus === "pending" ? "Not paid yet" : "Not paid online"}</span>
+                  {l.refunded > 0 && <span className="block">Refunded {inr(l.refunded)}</span>}
                   {l.razorpayPaymentId && <span className="meta block">{l.razorpayPaymentId}</span>}</span>}
                 {emails.has(l.ref) && l.paymentStatus !== "pending" && <span className="mt-2 block text-[14px]">
                   <span className="block">Team email: {emails.get(l.ref)?.team ?? "not sent"}</span>

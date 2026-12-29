@@ -11,6 +11,7 @@ type Details = { contactName: string; mobile: string; address: string; city: str
 export function OrderDetails({ id, initial, canEdit, children }: { id: string; initial: Details; canEdit: boolean; children?: React.ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [v, setV] = useState(initial);
+  const [was, setWas] = useState(initial);
   const { run, pending, Notice, clear } = useSave();
   const set = (k: keyof Details) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }));
 
@@ -23,7 +24,7 @@ export function OrderDetails({ id, initial, canEdit, children }: { id: string; i
       {initial.gstin && <p className="mt-2 text-[14px]"><span className="font-extrabold">GST number</span> {initial.gstin}</p>}
       <Notice />
       <div className="mt-3 flex flex-wrap items-center gap-4">
-        {canEdit && <button type="button" className="btn btn-outline" onClick={() => { clear(); setV(initial); setEditing(true); }}>
+        {canEdit && <button type="button" className="btn btn-outline" onClick={() => { clear(); setV(initial); setWas(initial); setEditing(true); }}>
           <Pencil size={15} strokeWidth={2.4} aria-hidden /> Edit details</button>}
         {children}
       </div>
@@ -31,7 +32,7 @@ export function OrderDetails({ id, initial, canEdit, children }: { id: string; i
   );
 
   return (
-    <form className="mt-4 grid gap-4" onSubmit={e => { e.preventDefault(); run(() => updateOrderDetails(id, v), "Details saved.", () => setEditing(false)); }}>
+    <form className="mt-4 grid gap-4" onSubmit={e => { e.preventDefault(); run(() => updateOrderDetails(id, { ...v, was }), "Details saved.", () => setEditing(false)); }}>
       <fieldset disabled={pending} className="grid gap-4">
         <label><span className="field-label">Name / brand name</span><input className="field" value={v.contactName} onChange={set("contactName")} maxLength={160} required /></label>
         <label><span className="field-label">Mobile</span><input className="field" value={v.mobile} onChange={set("mobile")} inputMode="numeric" maxLength={10} required />

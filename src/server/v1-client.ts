@@ -86,9 +86,10 @@ export async function forwardArtworkPart(path: string, req: Request, maxBytes: n
  */
 export async function fromV1<F extends (...args: any[]) => Promise<unknown>>(
   action: BridgeAction, args: Parameters<F>, _local: F, fallback: () => Promise<Awaited<ReturnType<F>>> | Awaited<ReturnType<F>>,
+  opts: { timeoutMs?: number } = {},
 ): Promise<Awaited<ReturnType<F>>> {
   try {
-    return await viaV1<Awaited<ReturnType<F>>>(action, args);
+    return await viaV1<Awaited<ReturnType<F>>>(action, args, opts);
   } catch (err) {
     log("error", "bridge unavailable", { action, err: String(err) });
     return fallback();

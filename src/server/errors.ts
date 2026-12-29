@@ -23,7 +23,10 @@ function waitWords(seconds: number) {
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
+/** A failed database query names the values it was called with (mobiles, addresses, password hashes): those stay out of the logs. */
+const withoutParams = (s: string) => (s.includes("Failed query:") ? s.replace(/\nparams:[\s\S]*?(?=(\n\s+at .*)*$)/, "\nparams: (hidden)") : s);
+
 export function log(level: "info" | "warn" | "error", msg: string, extra: Record<string, unknown> = {}) {
-  const line = JSON.stringify({ level, msg, time: new Date().toISOString(), ...extra });
+  const line = JSON.stringify({ level, msg, time: new Date().toISOString(), ...extra }, (_, v) => (typeof v === "string" ? withoutParams(v) : v));
   (level === "error" ? console.error : console.log)(line);
 }

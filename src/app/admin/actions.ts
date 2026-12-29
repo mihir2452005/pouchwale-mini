@@ -1,6 +1,5 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -437,28 +436,6 @@ export async function saveVisualEdits(data: unknown): Promise<Result<{ sections:
   });
 }
 
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "image/avif"];
-const MAX_IMAGE = 5 * 1024 * 1024;
-
-export async function uploadMedia(form: FormData): Promise<Result<{ id: string }>> {
-  return act("media.manage", async admin => {
-    const file = form.get("file");
-    if (!(file instanceof File) || file.size === 0) throw badRequest("Choose an image to upload.");
-    if (file.size > MAX_IMAGE) throw badRequest("Images can be up to 5 MB.");
-    if (!IMAGE_TYPES.includes(file.type)) throw badRequest("Upload a PNG, JPG, WebP, SVG, GIF or AVIF image.");
-    const data = Buffer.from(await file.arrayBuffer());
-    if (file.type === "image/svg+xml" && /<script|on\w+\s*=|javascript:/i.test(data.toString("utf8"))) {
-      throw badRequest("This SVG contains scripts. Export it again without scripts or upload a PNG.");
-    }
-    const sha = createHash("sha256").update(data).digest("hex");
-    const [row] = await getDb().insert(schema.media).values({
-      name: file.name.slice(0, 200), mime: file.type, size: file.size, sha256: sha, data, uploadedBy: admin.id,
-    }).returning({ id: schema.media.id });
-    await audit(admin, "media.upload", row.id, undefined, { name: file.name, size: file.size, mime: file.type });
-    return { id: row.id };
-  });
-}
-
 export async function deleteMedia(id: string): Promise<Result> {
   return act("media.manage", async admin => {
     const [row] = await getDb().delete(schema.media).where(eq(schema.media.id, z.uuid().parse(id))).returning({ name: schema.media.name });
@@ -756,7 +733,7 @@ export async function recordCustomerApproval(orderId: string, data: unknown): Pr
 export async function finishJobStage(jobId: string, stage: unknown, data: unknown): Promise<Result<{ message: string }>> {
   if (!isStage(stage)) return { ok: false, error: "No such stage." };
   return act(stagePerm(stage), async admin => {
-    const v = z.object({ note: z.string().trim().max(300), courier: z.string().trim().max(80).optional(), awb: z.string().trim().max(80).optional() }).parse(data);
+    const v = z.object({ note: z.string().trim().max(300), courier: z.string().trim().max(300).optional(), awb: z.string().trim().max(300).optional() }).parse(data);
     const r = await finishStage(jobId, stage, v, admin);
     const soon = "will be shared soon";
     // no AWB number yet: say so, instead of leaving a gap. Entering it later sends the message again (updateOrder)
@@ -800,15 +777,25 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       status: z.enum(ORDER_STATUSES),
       // the status the form was opened with: a change made meanwhile (approve, ask for changes, cancel) is never undone
       expectedStatus: z.enum(ORDER_STATUSES),
-      courier: z.string().trim().max(80),
-      awb: z.string().trim().max(80),
+      courier: z.string().trim().max(300),
+      awb: z.string().trim().max(300),
       internalNotes: z.string().max(5000),
       note: z.string().trim().max(500).optional(),
+      // what the form was opened with: only what was changed in it is saved
+      was: z.object({ courier: z.string(), awb: z.string(), internalNotes: z.string() }),
     }).parse(data);
     const db = getDb();
     await db.transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
+      // Dispatch or a colleague may have written something since: what was not touched in the form stays as it is now
+      const kept = (k: "courier" | "awb" | "internalNotes") => {
+        const now = before[k] ?? "", was = v.was[k].trim(), typed = v[k].trim();
+        if (typed === was || typed === now.trim()) return now;
+        if (now.trim() !== was) throw badRequest("This order changed. Reload the page.");
+        return v[k];
+      };
+      const courier = kept("courier"), awb = kept("awb"), internalNotes = kept("internalNotes");
       // the status changes only when it was picked in the form; a courier or AWB number typed while the order moved on by
       // itself is still saved
       if (v.status !== v.expectedStatus && before.status !== v.expectedStatus) throw badRequest("This order changed. Reload the page.");
@@ -819,7 +806,8 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
         const real = orderStatusOf(jobs, designsOf(before.items).length);
         if (before.status === "cancelled") status = real;
         else if (!(real === "dispatched" && (status === "delivered" || status === "dispatched"))) throw badRequest("This order moves on by itself, as its variants are approved and marked done in Production. Once it is dispatched you can set it to Delivered.");
-      } else if (status !== before.status && rankOf(status) >= 2 && ["placed", "artwork_pending"].includes(before.status)) {
+      } else if (status !== before.status && rankOf(status) >= 2 && (["placed", "artwork_pending"].includes(before.status) || (before.status === "cancelled" && !before.dispatchDueAt))) {
+        // (a cancelled order that was never approved either)
         throw badRequest("The customer approves our design first. Send the artwork to the designer in the Artwork section.");
       }
       if (status !== before.status && status === "cancelled") throw badRequest("Use Cancel order below to cancel: it also withdraws unpaid payment requests.");
@@ -827,7 +815,7 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       // moved back or reopened by hand: the automatic steps wait, or they would undo it a few minutes later
       const back = status !== before.status && rankOf(status) >= 1 && rankOf(status) <= 3 && (rankOf(before.status) === 0 || rankOf(status) < rankOf(before.status));
       const hold = back && !before.autoHeldAt && !!before.autoDispatchAt;
-      await tx.update(schema.orders).set({ status, courier: v.courier || null, awb: v.awb || null, internalNotes: v.internalNotes, updatedAt: new Date(), ...(hold && { autoHeldAt: new Date() }) })
+      await tx.update(schema.orders).set({ status, courier: courier || null, awb: awb || null, internalNotes, updatedAt: new Date(), ...(hold && { autoHeldAt: new Date() }) })
         .where(eq(schema.orders.id, id));
       if (before.status !== status || v.note) {
         await tx.insert(schema.orderEvents).values({ orderId: id, status, note: v.note ?? "", actorId: admin.id });
@@ -835,10 +823,10 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       if (hold) await tx.insert(schema.orderEvents).values({ orderId: id, status, note: "Automatic steps on hold: the order was moved by hand", actorId: admin.id });
       await audit(admin, "order.update", before.code,
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
-        { status, courier: v.courier, awb: v.awb, internalNotes: v.internalNotes });
+        { status, courier, awb, internalNotes });
       // a new status that has a customer update (Admin → Customer updates) sends it once the change is saved
       // and the AWB number of an order that left without one goes out as soon as it is entered
-      const event = before.status !== status || (status === "dispatched" && !before.awb && v.awb) ? STATUS_EVENT[status] : undefined;
+      const event = before.status !== status || (status === "dispatched" && !before.awb && awb) ? STATUS_EVENT[status] : undefined;
       if (isCustomerEmail(event)) after(() => tellCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
     });
     return {};
@@ -970,10 +958,17 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
       pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit pincode."),
       gstin: z.string().trim().toUpperCase().refine(s => s === "" || isValidGstin(s), "That GST number isn't valid."),
     }).parse(data);
+    // what the form was opened with: the customer may have changed the address in Your orders since
+    const was = z.object({ was: z.record(z.string(), z.string()) }).parse(data).was;
     const before = await getDb().transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
       const old = { contactName: before.contactName, mobile: before.mobile, address: before.address, city: before.city, pincode: before.pincode, gstin: before.gstin ?? "" };
+      for (const k of Object.keys(old) as (keyof typeof old)[]) {
+        if (old[k] === was[k] || old[k] === v[k]) continue;
+        if (v[k] !== was[k]?.trim()) throw badRequest("This order changed. Reload the page.");
+        v[k] = old[k];
+      }
       const changed = (Object.keys(old) as (keyof typeof old)[]).filter(k => old[k] !== v[k]);
       if (!changed.length) throw badRequest("Nothing was changed.");
       const customerId = v.mobile !== before.mobile ? await upsertCustomer(tx, v.mobile, v.contactName, "order") : before.customerId;
@@ -1083,6 +1078,9 @@ async function assertCanGiveRole(admin: Admin, roleId: string | null) {
   }
 }
 
+/** The unique rule of the database a save ran into (drizzle keeps the database's own error as the cause). */
+const brokenRule = (e: unknown) => (e as { cause?: { constraint?: string } }).cause?.constraint;
+
 async function superadminCount(excludeId?: string) {
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.adminUsers)
     .where(and(eq(schema.adminUsers.isSuperadmin, true), eq(schema.adminUsers.enabled, true), excludeId ? ne(schema.adminUsers.id, excludeId) : undefined));
@@ -1099,7 +1097,7 @@ export async function createAdminUser(data: unknown): Promise<Result<{ password:
     try {
       await getDb().insert(schema.adminUsers).values({ ...v, passwordHash: await hashPassword(password), mustChangePassword: true });
     } catch (e) {
-      if (String(e).includes("admin_users_email_uq")) throw conflict("An admin with that email already exists.");
+      if (brokenRule(e) === "admin_users_email_uq") throw conflict("An admin with that email already exists.");
       throw e;
     }
     await audit(admin, "admin.create", v.email, undefined, { name: v.name, roleId: v.roleId, isSuperadmin: v.isSuperadmin });
@@ -1191,7 +1189,7 @@ export async function saveRole(id: string | null, data: unknown): Promise<Result
         await audit(admin, "role.create", v.name, undefined, v);
       }
     } catch (e) {
-      if (String(e).includes("roles_name_unique")) throw conflict("A role with that name already exists.");
+      if (brokenRule(e) === "roles_name_unique") throw conflict("A role with that name already exists.");
       throw e;
     }
     return {};

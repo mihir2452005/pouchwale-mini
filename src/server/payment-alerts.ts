@@ -32,6 +32,7 @@ const PROBLEMS = {
   mismatch: { title: "Payment does not match the order", todo: "Do not send anything yet. Compare the payment in the Razorpay dashboard with the order's amount.", ours: true },
   rejected: { title: "Payment check failed", todo: "The payment's signature was not right, so it was not accepted. Look for it in the Razorpay dashboard, and check the Key Secret in Admin → Payments, OTP & email.", ours: true, capped: true },
   late: { title: "Money received for something cancelled", todo: "The order was cancelled or the extra payment withdrawn, but the customer paid. Refund it in Razorpay, or reopen the order.", ours: true },
+  twice: { title: "Customer paid twice", todo: "This order was already paid, and a second payment came in for it. Find both in the Razorpay dashboard and refund the one that is not on the order.", ours: true },
   refund: { title: "Refund failed", todo: "The customer did not get the money back. Open the refund in the Razorpay dashboard and try again, or contact Razorpay support.", ours: true },
   dispute: { title: "Customer disputed a payment", todo: "Answer it in the Razorpay dashboard → Disputes before the last date, or the money goes back to the customer.", ours: true },
   create: { title: "Payment could not start", todo: "Razorpay refused to start this payment. Read the reason above, and check your account in the Razorpay dashboard.", capped: true },

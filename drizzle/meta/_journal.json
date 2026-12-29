@@ -190,6 +190,13 @@
       "when": 1799060000000,
       "tag": "0026_designer_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1799070000000,
+      "tag": "0027_production_fixes",
+      "breakpoints": true
     }
   ]
 }

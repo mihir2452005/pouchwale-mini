@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -5,6 +6,13 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { getPool, schema } from "./index";
 import { ACCOUNTANT_ROLE, ARTWORK_ROLE, DEFAULT_ROLES, PO_ROLE, PRODUCTION_ROLES, STAGE_PERMS } from "../permissions";
 import { log } from "../errors";
+
+/** The migrator skips, without a word, a migration dated before the last one it ran: refuse to start instead. */
+function checkJournal() {
+  const { entries } = JSON.parse(readFileSync(path.join(process.cwd(), "drizzle", "meta", "_journal.json"), "utf8")) as { entries: { tag: string; when: number }[] };
+  const bad = entries.find((e, i) => i > 0 && e.when <= entries[i - 1].when);
+  if (bad) throw new Error(`Migration ${bad.tag} has an earlier "when" than the one before it, so it would be skipped. Raise it in drizzle/meta/_journal.json.`);
+}
 
 /**
  * Runs on every server start (src/instrumentation.ts): applies new migrations from /drizzle, then creates the
@@ -18,6 +26,7 @@ export async function migrateAndSeed() {
     const db = drizzle(client, { schema });
     await db.execute(sql`select pg_advisory_lock(727001)`);
     try {
+      checkJournal();
       await migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
       const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.roles);
       if (count === 0) {

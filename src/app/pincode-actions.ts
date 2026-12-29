@@ -60,7 +60,8 @@ async function lookupHere(pin: string): Promise<PincodeReply> {
 export async function lookupPincode(pin: unknown): Promise<PincodeReply> {
   if (typeof pin !== "string" || !PIN_RE.test(pin)) return { ok: false, reason: "notFound" };
   // the live website asks v1 every time: v1 keeps the answers, and forgets them when a new list is loaded there
-  if (bridged()) return fromV1("lookupPincode", [pin], lookupHere, () => fromIndiaPost(pin));
+  // (a short wait only: the browser runs these one after another, so the OTP would wait too while v1 wakes up)
+  if (bridged()) return fromV1("lookupPincode", [pin], lookupHere, () => fromIndiaPost(pin), { timeoutMs: 8_000 });
   const hit = answers.get(pin);
   if (hit && Date.now() - hit.at < DAY) return hit.reply as PincodeReply;
   const reply = await lookupHere(pin);

@@ -8,7 +8,7 @@ import type { Content } from "@/content/registry";
 import { CUSTOMER_EMAILS, customerSamples, isCustomerEmail, renderCustomerEmail, type CustomerEmailKey, type CustomerWording, type EmailFrame } from "@/lib/customer-emails";
 import { artworkForAdmin, currentBySlot, designsOf } from "./artwork";
 import { getDb, hasDatabase, schema } from "./db";
-import { getCustomerEmails, getEmailConfig, sendEmail } from "./integrations";
+import { getCustomerEmails, getEmailConfig, keepMail, sendEmail } from "./integrations";
 import { notifyCustomer, type UpdateEvent } from "./whatsapp";
 import { addressOpen } from "@/lib/address";
 import { getContent, getPricing, rulesOf } from "./site";
@@ -231,17 +231,20 @@ export async function mailOrderConfirmed(orderId: string, { force = false, actor
     const subject = fill(t.subject).replace(/\s+/g, " ").trim();
     const text = fill(t.body).replace(/\n{3,}/g, "\n\n");
     // replies go to the team, not to the sending mailbox only
-    const r = await sendEmail(cfg, {
-      subject, text, to: [o.email], replyTo: cfg.to[0], ...(header && { html: withHeader(text, subject) }),
+    const mail = {
+      subject, text, replyTo: cfg.to[0], ...(header && { html: withHeader(text, subject) }),
       attachments: [
         ...(header ? [{ filename: "order-confirmed.gif", content: header, cid: "order-confirmed" }] : []),
         ...(pdf ? [{ filename: `Pouchwale-Mini-${o.code}.pdf`, content: pdf }] : []),
       ],
-    });
-    await db.insert(m).values({
+    };
+    const r = await sendEmail(cfg, { ...mail, to: [o.email] });
+    const [line] = await db.insert(m).values({
       orderId: o.id, channel: "email", event: "orderConfirmed", to: o.email, template: "Order confirmation email", params: [subject], actorId,
       status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
-    });
+    }).returning({ id: m.id });
+    // an admin who pressed Send sees that it failed; nobody sees the others, so those are tried again
+    if (!r.ok && !force) await keepMail(line.id, [o.email], mail);
     if (!r.ok) log("warn", "order confirmation email not sent", { order: o.code, httpStatus: r.httpStatus, message: r.message });
     return r.ok ? r : no(r.message);
   } catch (err) {
@@ -270,13 +273,13 @@ async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig
   const logo = await emailLogo(content);
   // the first step is "Payment received": an unpaid order shows no steps
   const frame = emailFrame(content, rulesOf(pricing));
-  const mail = renderCustomerEmail(k, w, values, { ...frame, link: values.link, logo: "cid:logo", steps: paid ? frame.steps : [] });
-  const subject = `${prefix}${mail.subject}`;
-  const r = await sendEmail(cfg, {
-    subject, text: mail.text, html: mail.html, to: [to], replyTo: cfg.to[0],
+  const made = renderCustomerEmail(k, w, values, { ...frame, link: values.link, logo: "cid:logo", steps: paid ? frame.steps : [] });
+  const subject = `${prefix}${made.subject}`;
+  const mail = {
+    subject, text: made.text, html: made.html, replyTo: cfg.to[0],
     attachments: [{ filename: "logo.png", content: logo, cid: "logo" }, ...(pdf ? [pdf] : [])],
-  });
-  return { r, subject };
+  };
+  return { r: await sendEmail(cfg, { ...mail, to: [to] }), subject, mail };
 }
 
 /** An order update by email (Admin → Customer emails says which are on and what they say). Never throws: the result is logged on the order. */
@@ -318,11 +321,12 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
     };
     const approval = k === "artworkApproved" && emails[k].pdf ? await approvalOf(o) : null;
     const pdf = file ?? (approval && approvalFile(o.code, approval));
-    const { r, subject } = await deliver(cfg, k, emails[k], values, o.email, { paid: o.paymentStatus === "paid", pdf });
-    await db.insert(schema.customerMessages).values({
+    const { r, subject, mail } = await deliver(cfg, k, emails[k], values, o.email, { paid: o.paymentStatus === "paid", pdf });
+    const [line] = await db.insert(schema.customerMessages).values({
       orderId: o.id, channel: "email", event: k, to: o.email, template: `${CUSTOMER_EMAILS[k].label} email`, params: [subject], actorId,
       status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
-    });
+    }).returning({ id: schema.customerMessages.id });
+    if (!r.ok && !force) await keepMail(line.id, [o.email], mail);
     if (!r.ok) log("warn", "customer update email not sent", { event: k, order: o.code, httpStatus: r.httpStatus, message: r.message });
     return r.ok ? r : no(r.message);
   } catch (err) {
@@ -390,15 +394,17 @@ export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
     });
     const fill = (s: string) => fillTokens(s, content, { ...vars, pdf: pdf ? t.pdf : "" }, rules);
     const subject = fill(t.subject).replace(/\s+/g, " ").trim();
-    const r = await sendEmail(cfg, {
-      subject, text: fill(t.body).replace(/\n{3,}/g, "\n\n"), to: [lead.email], replyTo: (team ?? cfg).to[0],
+    const mail = {
+      subject, text: fill(t.body).replace(/\n{3,}/g, "\n\n"), replyTo: (team ?? cfg).to[0],
       attachments: pdf ? [{ filename: `Pouchwale-Mini-Sample-Kit-${lead.ref}.pdf`, content: pdf }] : [],
-    });
+    };
+    const r = await sendEmail(cfg, { ...mail, to: [lead.email] });
     if (!r.ok) log("warn", "sample kit email not sent", { ref: lead.ref, httpStatus: r.httpStatus, message: r.message });
-    await getDb().insert(schema.customerMessages).values({
+    const [line] = await getDb().insert(schema.customerMessages).values({
       channel: "email", event: "sampleKit", to: lead.email, template: "Sample kit email", params: [lead.ref, subject],
       status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
-    });
+    }).returning({ id: schema.customerMessages.id });
+    if (!r.ok) await keepMail(line.id, [lead.email], mail);
   } catch (err) {
     log("warn", "sample kit email failed", { ref: lead.ref, err: String(err) });
   }

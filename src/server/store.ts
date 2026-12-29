@@ -10,6 +10,7 @@ import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import { namesFrom } from "@/content/text";
 import { getContent, pricingForOrder } from "./site";
+import { ShopError } from "./messages";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
@@ -42,28 +43,46 @@ export type OrderInput = {
   items: { product: string; finish: string; size: string; qty: number; variants?: number; artworkName?: string }[];
   mobile: string; name: string; address: string; city: string; pincode: string; gst?: string; email?: string;
   acks: Record<string, boolean>;
+  /** one try to order (src/store/cart.ts); a live website still on an older version sends none */
+  attempt?: string;
+  /** the total the customer saw, in paise */
+  shownTotal?: number;
   /** false: the customer unticked "Send me order updates on WhatsApp" */
   whatsapp?: boolean;
 };
 
+type Item = { product: string; finish: string; size: string; qty: number; variants?: number };
+const itemsKey = (items: Item[]) => JSON.stringify(items.map(i => [i.product, i.finish, i.size, i.qty, variantsOf(i as Config)]));
+
+/**
+ * The orders this try already made for the same designs, newest first: one that is paid is the customer's order (the page
+ * was reloaded before it heard back), whatever else they changed on the form, and nobody is charged for it again.
+ */
+export async function ordersOfAttempt(input: OrderInput) {
+  if (!input.attempt) return [];
+  const o = schema.orders;
+  const rows = await getDb().select().from(o)
+    .where(and(eq(o.mobile, input.mobile), eq(o.attempt, input.attempt), ne(o.status, "cancelled"), gt(o.placedAt, sql`now() - interval '7 days'`))).orderBy(desc(o.placedAt)).limit(5);
+  return rows.filter(r => itemsKey(r.items) === itemsKey(input.items));
+}
+
 /**
  * The same unpaid order from the same mobile in the last 10 minutes, if there is one. A retry (the customer pressing
  * Pay again after a slow answer, while the first try was still being saved) gets that order back instead of a second one.
+ * An order made by another try is not a retry: the customer really wants a second one.
  */
 export async function findRecentSameOrder(input: OrderInput, paymentStatus: PaymentStatus) {
   const o = schema.orders;
   const rows = await getDb().select().from(o)
     .where(and(eq(o.mobile, input.mobile),
       // a payment that failed can be tried again on the same order: that order, not a second one
-      paymentStatus === "pending" ? inArray(o.paymentStatus, ["pending", "failed"]) : eq(o.paymentStatus, paymentStatus), ne(o.status, "cancelled"), gt(o.placedAt, sql`now() - interval '10 minutes'`)))
+      paymentStatus === "pending" ? inArray(o.paymentStatus, ["pending", "failed"]) : eq(o.paymentStatus, paymentStatus), ne(o.status, "cancelled"), gt(paymentStatus === "paid" ? o.paidAt : o.placedAt, sql`now() - interval '10 minutes'`)))
     .orderBy(desc(o.placedAt)).limit(5);
-  const key = (items: { product: string; finish: string; size: string; qty: number; variants?: number }[]) =>
-    JSON.stringify(items.map(i => [i.product, i.finish, i.size, i.qty, variantsOf(i as Config)]));
-  const want = key(input.items);
+  const want = itemsKey(input.items);
   // every detail the customer can change: a corrected city or email is a new order, not the old one with the typo
-  return rows.find(r => r.contactName === input.name && r.address === input.address && r.pincode === input.pincode && r.city === input.city
+  return rows.find(r => (!input.attempt || !r.attempt || r.attempt === input.attempt) && r.contactName === input.name && r.address === input.address && r.pincode === input.pincode && r.city === input.city
     && (r.gstin ?? "") === (input.gst ?? "") && (r.email ?? "") === (input.email ?? "") && r.whatsappUpdates === (input.whatsapp !== false)
-    && key(r.items) === want) ?? null;
+    && itemsKey(r.items) === want) ?? null;
 }
 
 /** Re-prices every line on the server, then stores the customer, the order and its first status event in one transaction. */
@@ -81,6 +100,8 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
   }
   const sum = (k: "subtotal" | "gst" | "total") => lines.reduce((a, l) => a + l[k], 0);
   const shipping = lines.length ? shippingPaise : 0;
+  // never open a payment for another amount than the one on the customer's screen
+  if (input.shownTotal !== undefined && input.shownTotal !== sum("total") + shipping) throw new ShopError("priceChanged", {}, 409);
 
   return getDb().transaction(async tx => {
     const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", input.email, phoneChecked);
@@ -91,7 +112,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
         code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
         subtotal: sum("subtotal"), gst: sum("gst"), shipping, total: sum("total") + shipping,
         contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
-        gstin: input.gst || null, email: input.email || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked,
+        gstin: input.gst || null, email: input.email || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked, attempt: input.attempt ?? null,
       }).onConflictDoNothing({ target: schema.orders.code }).returning();
       if (inserted[0]) {
         await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",

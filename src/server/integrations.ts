@@ -465,6 +465,20 @@ export async function sendEmail(cfg: NonNullable<Awaited<ReturnType<typeof getEm
   return { ok: false, httpStatus: failed.at(-1)?.httpStatus, message: failed.map(f => f.message).join(" · ") };
 }
 
+/** Larger files are left out of an email that is kept: they stay in the admin, and the database is small. */
+const KEEP_MAX_BYTES = 3 * 1024 * 1024;
+
+/** Keeps an email that did not go out, for the 5-minute timer to send again (src/server/mail-retry.ts). `messageId`: its line in customer_messages. */
+export async function keepMail(messageId: string | null, to: string[], mail: Omit<Mail, "to">) {
+  const { subject, text, html, replyTo } = mail;
+  const files = mail.attachments ?? [];
+  const small = files.reduce((n, a) => n + a.content.length, 0) <= KEEP_MAX_BYTES ? files : files.filter(a => a.cid);
+  await getDb().insert(schema.mailOutbox).values({
+    messageId, nextAt: sql`now() + interval '5 minutes'`,
+    mail: { to, subject, text: small.length < files.length ? `${text}\n\n(The files were too large to send. They are on the order.)` : text, html, replyTo, attachments: small.map(a => ({ ...a, content: a.content.toString("base64") })) },
+  }).catch(err => log("error", "a failed email could not be kept", { subject, err: String(err) }));
+}
+
 /** One try with one sender. Never throws. */
 export async function sendWith(sender: Sender, to: string[], mail: Omit<Mail, "to">): Promise<MailResult> {
   if (sender.kind === "smtp") return sendWithSmtp(sender, to, mail);

@@ -6,9 +6,10 @@ import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
 import { priceFor, ConfigSchema, orderShipping, withoutShipping, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
-import { createOrder, findOrderForPayment, findRecentSameOrder, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
+import { createOrder, findOrderForPayment, findRecentSameOrder, ordersOfAttempt, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
-import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid } from "@/server/payments";
+import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid, paymentFor } from "@/server/payments";
+import { announceOrderPaid, settlePayment } from "@/server/settle";
 import { alertPayment } from "@/server/payment-alerts";
 import { clientInfo } from "@/server/auth";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
@@ -66,6 +67,10 @@ const CheckoutSchema = z.object({
   whatsapp: z.boolean().optional(),
   // signed proof that this mobile passed the OTP (required once OTP is switched on in the admin)
   otpProof: z.string().max(2000).optional(),
+  // one try to order from this cart: a reload after paying finds the order it already made
+  attempt: z.string().regex(/^[\w-]{8,64}$/).optional(),
+  // the total on the customer's screen: if the price changed since, they see the new one before paying
+  shownTotal: z.number().int().min(0).optional(),
 });
 
 /** Which message each checkout field shows when it is not right. */
@@ -104,10 +109,20 @@ async function placeOrderHere(input: unknown) {
     // a demo phone check proves nothing: such orders are few, get no WhatsApp and can't rename a customer
     const phoneChecked = await isPhoneProven(data.mobile, otpProof);
     const pay = await getPaymentConfig();
+    const tries = pay ? await ordersOfAttempt(data) : [];
     // the same order again within 10 minutes (a retry after a slow answer): the first one, not a second
     const again = await findRecentSameOrder(data, pay ? "pending" : "demo_unpaid");
     // already paid (the page was reloaded after paying, before this device heard back): show that order, never charge twice
-    const paidAlready = pay && !again ? await findRecentSameOrder(data, "paid") : null;
+    let paidAlready = pay ? tries.find(o => o.paymentStatus === "paid") ?? null : null;
+    // this try has a payment nobody told us the end of: ask Razorpay before opening a second one
+    for (const o of pay && !paidAlready ? tries : []) {
+      if (paidAlready || !o.razorpayOrderId) continue;
+      const found = await paymentFor(pay!, o.razorpayOrderId, o.total);
+      if (!found || found === "unknown") continue;
+      await settlePayment(o.razorpayOrderId, found.paid, "asked Razorpay");
+      paidAlready = o;
+    }
+    if (pay && !again && !paidAlready) paidAlready = await findRecentSameOrder(data, "paid");
     if (paidAlready) {
       return { ok: true as const, mode: "paid" as const, id: paidAlready.code, total: paidAlready.total, placedAt: paidAlready.placedAt.toISOString(),
         ...(phoneChecked ? { artworkPass: artworkPass(paidAlready.code, paidAlready.mobile) } : {}) };
@@ -140,7 +155,8 @@ async function placeOrderHere(input: unknown) {
     }
     if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
     const order = await createOrder(data, "pending", phoneChecked);
-    const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } });
+    const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } })
+      .catch(async err => { await setRazorpayOrder(order.id, null); throw err; });
     if (!rzpOrderId) {
       await setRazorpayOrder(order.id, null);
       return { ok: false as const, error: await message("payStartFailed") };
@@ -152,7 +168,8 @@ async function placeOrderHere(input: unknown) {
     };
   } catch (err) {
     if (!(err instanceof AppError)) log("error", "placeOrder failed", { err: String(err) });
-    return { ok: false as const, error: await visitorMessage(err, "orderFailed") };
+    // repriced: the browser asks for the new total and shows it before the customer pays
+    return { ok: false as const, error: await visitorMessage(err, "orderFailed"), ...(err instanceof ShopError && err.key === "priceChanged" && { repriced: true as const }) };
   }
 }
 
@@ -188,15 +205,9 @@ async function confirmPaymentHere(input: unknown) {
     if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }), paidPending: true as const };
     const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");
     if (changed) {
-      // the team hears about an online order once it is paid (the webhook sends it instead if it gets there first)
-      const link = await adminLink(`/admin/orders/${changed.code}`);
+      // the webhook sends the emails instead if it gets there first
       after(() => trackStep("order_placed"));
-      afterInTurn(() => tellTeamOrder(changed, link));
-      // a cancelled order paid anyway: the team sorts it out (refund or reopen); no "order confirmed" to the customer
-      if (changed.status !== "cancelled") {
-        afterInTurn(() => notifyCustomer("orderConfirmed", changed.id));
-        afterInTurn(() => mailOrderConfirmed(changed.id));
-      }
+      await announceOrderPaid(changed);
     }
     // a pass for this browser to send the artwork from the thank-you screen without signing in
     return { ok: true as const, id: order.code, total: order.total, placedAt: order.placedAt.toISOString(), artworkPass: artworkPass(order.code, order.mobile) };

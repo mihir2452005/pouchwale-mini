@@ -14,15 +14,20 @@ export function OrderEditor({ id, statuses, initial, revision, canEdit }: {
   revision: string;
 }) {
   const [v, setV] = useState({ ...initial, note: "" });
+  const [base, setBase] = useState(initial);
   const [seen, setSeen] = useState(revision);
-  // another button on the page (approve, ask for changes, cancel) changed the order: start again from the saved values,
-  // keeping the "Order updated." notice when it was this form that saved
-  if (seen !== revision) { setSeen(revision); setV({ ...initial, note: "" }); }
+  // another button on the page (approve, ask for changes, cancel) changed the order: show the saved values, keeping the "Order updated." notice when it was this form that saved
+  if (seen !== revision) {
+    setSeen(revision); setBase(initial);
+    // something typed and not saved yet stays; the status is always the saved one
+    const keep = (k: "courier" | "awb" | "internalNotes") => (v[k] === base[k] ? initial[k] : v[k]);
+    setV({ status: initial.status, courier: keep("courier"), awb: keep("awb"), internalNotes: keep("internalNotes"), note: v.note });
+  }
   const { run, pending, Notice } = useSave();
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }));
 
   return (
-    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); run(() => updateOrder(id, { ...v, expectedStatus: initial.status }), "Order updated.", () => setV(s => ({ ...s, note: "" }))); }}>
+    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); run(() => updateOrder(id, { ...v, expectedStatus: base.status, was: { courier: base.courier, awb: base.awb, internalNotes: base.internalNotes } }), "Order updated.", () => setV(s => ({ ...s, note: "" }))); }}>
       <fieldset disabled={!canEdit || pending} className="grid gap-4">
         <label><span className="field-label">Status</span>
           <select className="field capitalize" value={v.status} onChange={set("status")}>
@@ -30,8 +35,8 @@ export function OrderEditor({ id, statuses, initial, revision, canEdit }: {
           </select>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label><span className="field-label">Courier</span><input className="field" value={v.courier} onChange={set("courier")} maxLength={80} /></label>
-          <label><span className="field-label">AWB number</span><input className="field" value={v.awb} onChange={set("awb")} maxLength={80} /></label>
+          <label><span className="field-label">Courier</span><input className="field" value={v.courier} onChange={set("courier")} maxLength={300} /></label>
+          <label><span className="field-label">AWB number</span><input className="field" value={v.awb} onChange={set("awb")} maxLength={300} /></label>
         </div>
         <label><span className="field-label">Note for the history (optional)</span>
           <input className="field" value={v.note} onChange={set("note")} maxLength={500} placeholder="For example: customer asked to deliver after Diwali" /></label>

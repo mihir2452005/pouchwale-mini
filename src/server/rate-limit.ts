@@ -21,7 +21,8 @@ export async function rateLimit(key: string, max: number, windowSeconds: number)
 }
 
 /**
- * OTP_NO_SEND_LIMITS=true, for testing: one person can ask for any number of OTPs, sample kits, orders and so on. The
+ * OTP_NO_SEND_LIMITS=true, for testing: one person can ask for any number of OTPs, sample kits, orders and so on (not
+ * artwork uploads or chat messages, which fill the database and the team's inbox). The
  * shop-wide ceilings stay (they protect the SMS balance and the inbox), and so do the limits on wrong codes and passwords.
  */
 export const testingUnlimited = () => process.env.OTP_NO_SEND_LIMITS?.trim().toLowerCase() === "true";

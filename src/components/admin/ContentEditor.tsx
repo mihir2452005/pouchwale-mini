@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Globe, ImageUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { Field, ItemSubField, Section } from "@/content/fields";
-import { resetContentSection, saveAndPublishContent, saveContentSection, uploadMedia } from "@/app/admin/actions";
+import { resetContentSection, saveAndPublishContent, saveContentSection, type Result } from "@/app/admin/actions";
 import { shortDashes } from "@/content/validate";
 import { useSave } from "./useSave";
 
@@ -37,6 +37,13 @@ function Sub({ f, value, onChange, id }: { f: ItemSubField | Field; value: unkno
   return null;
 }
 
+async function uploadImage(file: File): Promise<Result<{ id: string }>> {
+  if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Images can be up to 5 MB." };
+  const r = await fetch("/api/v1/admin/media", { method: "POST", body: file, headers: { "content-type": file.type || "application/octet-stream", "x-name": encodeURIComponent(file.name.slice(-200)) } });
+  const body = await r.json();
+  return r.ok ? body : { ok: false, error: body.error?.message ?? "The image could not be uploaded. Try again." };
+}
+
 function ImageInput({ f, value, onChange, canUpload, id }: { f: Extract<Field, { type: "image" }>; value: string | null; onChange: (v: string | null) => void; canUpload: boolean; id: string }) {
   const input = useRef<HTMLInputElement>(null);
   const { run, pending, Notice } = useSave();
@@ -53,8 +60,7 @@ function ImageInput({ f, value, onChange, canUpload, id }: { f: Extract<Field, {
             onChange={e => {
               const file = e.target.files?.[0];
               if (!file) return;
-              const fd = new FormData(); fd.set("file", file);
-              run(() => uploadMedia(fd), "Uploaded. Press Save to put it on the site.", r => onChange(r.id));
+              run(() => uploadImage(file), "Uploaded. Press Save to put it on the site.", r => onChange(r.id));
               e.target.value = "";
             }} />
           <button type="button" className="btn btn-yellow" disabled={pending} onClick={() => input.current?.click()}>

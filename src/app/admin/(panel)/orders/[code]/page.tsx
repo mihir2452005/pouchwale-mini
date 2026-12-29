@@ -97,6 +97,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {row("Payment", PAYMENT_LABEL[o.paymentStatus] ?? o.paymentStatus)}
               {o.phoneVerified === false && row("Mobile", "Not checked by OTP (demo order): it may not be the customer's. No WhatsApp updates go to it unless you press Send.")}
               {o.paidAt && row("Paid at", fmtDateTime(o.paidAt))}
+              {o.refunded > 0 && row("Refunded", o.refunded >= o.total ? `${inr(o.refunded)} (in full)` : inr(o.refunded))}
               {o.razorpayPaymentId && row("Razorpay payment", <code>{o.razorpayPaymentId}</code>)}
               {o.razorpayOrderId && row("Razorpay order", <code>{o.razorpayOrderId}</code>)}
             </dl>

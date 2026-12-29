@@ -47,8 +47,8 @@ export function StageDone({ jobId, stage, code, courier, awb }: { jobId: string;
     }}>
       <div className="grid gap-4 md:grid-cols-3">
         {last && <>
-          <label><span className="field-label">Courier</span><input className="field" value={v.courier} maxLength={80} onChange={e => setV({ ...v, courier: e.target.value })} /></label>
-          <label><span className="field-label">AWB number</span><input className="field" value={v.awb} maxLength={80} onChange={e => setV({ ...v, awb: e.target.value })} /></label>
+          <label><span className="field-label">Courier</span><input className="field" value={v.courier} maxLength={300} onChange={e => setV({ ...v, courier: e.target.value })} /></label>
+          <label><span className="field-label">AWB number</span><input className="field" value={v.awb} maxLength={300} onChange={e => setV({ ...v, awb: e.target.value })} /></label>
         </>}
         <label className={last ? "" : "md:col-span-3"}><span className="field-label">Note for the team (optional)</span><input className="field" value={v.note} maxLength={300} onChange={e => setV({ ...v, note: e.target.value })} /></label>
       </div>

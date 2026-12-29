@@ -39,7 +39,7 @@ export const PART_BYTES = 4 * 1024 * 1024;
 const PASS = "artwork-pass";
 const PASS_DAYS = 60;
 /** Refuse new files once the database would pass this size (Render's free database holds 1 GB). */
-const DB_CEILING_MB = Number(process.env.ARTWORK_DB_LIMIT_MB) || 950;
+export const DB_CEILING_MB = Number(process.env.ARTWORK_DB_LIMIT_MB) || 950;
 /** files per design: one with front and back, or front and back apart */
 const MAX_FILES = 2;
 /** space one order may use, per design, across every version sent (so one order can't fill the database) */
@@ -325,8 +325,12 @@ export async function finishUpload(code: string, pass: string | null | undefined
     await tx.update(af).set({ complete: true, submission }).where(inArray(af.id, fileIds));
     // every design has files now? then the team can check them all
     const designs = designsOf(order.items);
-    const sent = await tx.selectDistinct({ slot: af.slot }).from(af).where(and(eq(af.orderId, order.id), eq(af.kind, "customer"), eq(af.complete, true)));
-    const complete = designs.every(d => sent.some(x => x.slot === d.slot));
+    const sent = await tx.select({ slot: af.slot, at: af.createdAt }).from(af).where(and(eq(af.orderId, order.id), eq(af.kind, "customer"), eq(af.complete, true)));
+    // a variant the team asked a new file for counts once a file came in after that
+    const jobs = await jobsBySlot(order.id, tx);
+    const since = (s: number) => (jobs.get(s)?.art === "new_file" ? jobs.get(s)!.updatedAt : null);
+    const got = (s: number) => sent.some(x => x.slot === s && (s === slot || !since(s) || x.at > since(s)!));
+    const complete = designs.every(d => got(d.slot));
     const status = complete ? "artwork_pending" : order.status;
     // one design: its new version answers the team's note, so the note goes. Several designs: the note may be about
     // others still to change, and nothing records which, so it stays until the team approves or writes a new one.
@@ -334,7 +338,7 @@ export async function finishUpload(code: string, pass: string | null | undefined
     await tx.update(schema.orders).set({ status, ...(answered ? { artworkFeedback: null } : {}), updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
     const list = files.map(f => `${f.name} (${mb(f.size)})`).join(", ");
     const which = designs.length > 1 ? ` for variant ${slot} of ${designs.length}` : "";
-    const left = designs.length - designs.filter(d => sent.some(x => x.slot === d.slot)).length;
+    const left = designs.length - designs.filter(d => got(d.slot)).length;
     await tx.insert(schema.orderEvents).values({
       orderId: order.id, status,
       note: `${before > 0 ? "New version of the artwork" : "Artwork"}${which} uploaded by the customer: ${list}${complete ? "" : ` (${left} variant${left === 1 ? "" : "s"} still to come)`}`,
@@ -358,7 +362,7 @@ export async function artworkForAdmin(orderId: string, kind: ArtworkKind = "cust
 }
 
 /** The largest PDF the safety check reads: the whole file is held in memory while it is checked. */
-const CHECK_MAX_BYTES = 100 * 1024 * 1024;
+const CHECK_MAX_BYTES = 50 * 1024 * 1024;
 /** one file at a time, so several big ones can't fill the server's memory together */
 let checking: Promise<unknown> = Promise.resolve();
 

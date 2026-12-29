@@ -34,10 +34,11 @@ export async function register() {
     const problem = bridgeSecretProblem();
     if (problem) console.error(JSON.stringify({ level: "error", msg: `the live website can't reach this backend: ${problem}` }));
   }
-  // hourly: close long-unpaid orders, drop old visit counts, rate-limit windows and sessions
+  // hourly: drop old visit counts, rate-limit windows and sessions
   const { startHousekeeping } = await import("./server/housekeeping");
   startHousekeeping();
-  // every 5 minutes: orders whose time has come move to the next step by themselves
+  // every 5 minutes: orders whose time has come move to the next step by themselves, missed payments are looked up, unpaid
+  // orders closed after 48 hours, and emails that failed sent again
   const { startPipeline } = await import("./server/pipeline");
   startPipeline();
   // every 5 minutes: does Razorpay answer and accept our keys? The team is emailed when it stops, and when it is back
@@ -55,6 +56,9 @@ function checkLinkSettings() {
     if (v && !/^https:\/\//i.test(v) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(v)) {
       throw new Error(`${name} must start with https:// (it carries shared secrets). Fix it in the hosting settings, then restart.`);
     }
+  }
+  for (const [name, on] of [["ALLOW_DEMO_LOGIN", process.env.ALLOW_DEMO_LOGIN === "1"], ["ALLOW_DEMO_ORDERS", process.env.ALLOW_DEMO_ORDERS === "true"]] as const) {
+    if (on) console.error(JSON.stringify({ level: "error", msg: `${name} is on: while SMS OTP is off, anyone can use any mobile number. Remove it before real customers come.` }));
   }
   const secrets = ["BRIDGE_SECRET", "SETTINGS_SECRET", "ADMIN_SETUP_TOKEN", "ADMIN_RECOVERY_TOKEN"]
     .map(n => [n, process.env[n]?.trim()] as const).filter((x): x is readonly [string, string] => Boolean(x[1]));

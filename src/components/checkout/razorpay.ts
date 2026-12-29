@@ -17,8 +17,9 @@ function loadCheckout(): Promise<Ctor> {
   loading ??= new Promise<Ctor>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = SRC; s.async = true;
-    s.onload = () => (w.Razorpay ? resolve(w.Razorpay) : reject(new Error("Razorpay did not load")));
-    s.onerror = () => { loading = null; s.remove(); reject(new Error("Razorpay did not load")); };
+    const failed = () => { loading = null; s.remove(); reject(new Error("Razorpay did not load")); };
+    s.onload = () => (w.Razorpay ? resolve(w.Razorpay) : failed());
+    s.onerror = failed;
     document.head.appendChild(s);
   });
   return loading;

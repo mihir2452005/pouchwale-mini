@@ -29,7 +29,7 @@ export default function CartDrawer() {
   const open = useCartOpen();
   const path = usePathname();
   const still = useReducedMotion();
-  const { items, remove, ready, keepQuantities } = useCart();
+  const { items, remove, ready, dropped, keepQuantities } = useCart();
   const { quantities } = useRules();
   const [fetched, setFetched] = useState<{ for: string; quote: CartQuote } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -111,6 +111,7 @@ export default function CartDrawer() {
               </button>
             </header>
 
+            {dropped && t.dropped && <p role="status" className="shrink-0 border-b-2 border-ink bg-yellow-tint px-6 py-3 text-[14px] font-bold">{t.dropped}</p>}
             {count === 0 ? (
               <div className="flex flex-1 flex-col items-start justify-center gap-4 px-6">
                 <p className="pw-h2">{t.emptyTitle}</p>

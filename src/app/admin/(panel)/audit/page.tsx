@@ -14,7 +14,8 @@ const short = (v: unknown) => {
 };
 
 /** Customer and order details in a log row are shown only to admins who may see them anyway. */
-const NEEDS: [string, Permission][] = [["customer.", "customers.view"], ["order.", "orders.view"], ["lead.", "leads.view"], ["payment", "orders.view"]];
+const NEEDS: [string, Permission][] = [["customer.", "customers.view"], ["order.", "orders.view"], ["lead.", "leads.view"], ["payment", "orders.view"],
+  ["artwork.", "orders.view"], ["production.done", "orders.view"], ["production.undo", "orders.view"], ["po.", "orders.view"], ["invoice.", "invoices.view"], ["export.", "customers.view"], ["otp.", "customers.view"]];
 const allowed = (admin: Admin, action: string) => NEEDS.every(([prefix, perm]) => !action.startsWith(prefix) || can(admin, perm));
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { variantsOf, type Config } from "@/lib/catalog";
+import { MAX_CART, variantsOf, type Config } from "@/lib/catalog";
 
 export type CartItem = Config & { key: string; artworkName?: string };
 export type DemoOrder = {
@@ -14,10 +14,11 @@ export type DemoOrder = {
  * Cart + demo orders kept in localStorage (staging prototype).
  * In Phase 5/8 orders live in PostgreSQL and the account page reads them from the server.
  */
-type State = { items: CartItem[]; orders: DemoOrder[]; ready: boolean };
+type State = { items: CartItem[]; orders: DemoOrder[]; ready: boolean; /** lines were taken out because their quantity is no longer sold */ dropped?: boolean };
 
 const CART_KEY = "pwm-cart";
 const ORDERS_KEY = "pwm-orders";
+const ATTEMPT_KEY = "pwm-attempt";
 const SERVER_STATE: State = { items: [], orders: [], ready: false };
 let state: State | null = null;
 const listeners = new Set<() => void>();
@@ -55,16 +56,36 @@ const newKey = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+/**
+ * The number of this try to order. It stays the same, across reloads too, until an order from this cart went through, so our
+ * server can tell "the same order again" (already paid: nobody is charged twice) from a customer who wants a second one.
+ */
+let attempt: string | null = null;
+export function orderAttempt() {
+  try { attempt = localStorage.getItem(ATTEMPT_KEY) ?? attempt; } catch {}
+  attempt ??= newKey();
+  try { localStorage.setItem(ATTEMPT_KEY, attempt); } catch {}
+  return attempt;
+}
+function endAttempt() {
+  attempt = null;
+  try { localStorage.removeItem(ATTEMPT_KEY); } catch {}
+}
+
 const actions = {
-  add: (c: Config, artworkName?: string) =>
-    update(s => ({ items: [...s.items, { product: c.product, finish: c.finish, size: c.size, qty: c.qty, variants: variantsOf(c), artworkName, key: newKey() }] })),
+  /** false: the cart is full (one order holds MAX_CART lines) */
+  add: (c: Config, artworkName?: string) => {
+    if (getSnapshot().items.length >= MAX_CART) return false;
+    update(s => ({ dropped: false, items: [...s.items, { product: c.product, finish: c.finish, size: c.size, qty: c.qty, variants: variantsOf(c), artworkName, key: newKey() }] }));
+    return true;
+  },
   remove: (key: string) => update(s => ({ items: s.items.filter(i => i.key !== key) })),
   /** drop lines whose quantity is no longer offered (Admin → Prices & sizes), so the cart can still be priced */
   keepQuantities: (quantities: number[]) => {
     if (getSnapshot().items.every(i => quantities.includes(i.qty))) return;
-    update(s => ({ items: s.items.filter(i => quantities.includes(i.qty)) }));
+    update(s => ({ dropped: true, items: s.items.filter(i => quantities.includes(i.qty)) }));
   },
-  clear: () => update(() => ({ items: [] })),
+  clear: () => { endAttempt(); update(() => ({ items: [], dropped: false })); },
   // the same order number again (a retried order the server matched to the first one) replaces its entry
   saveOrder: (o: DemoOrder) => update(s => ({ orders: [o, ...s.orders.filter(x => x.id !== o.id)] })),
 };

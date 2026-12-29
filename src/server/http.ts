@@ -70,6 +70,13 @@ export async function readBodyLimited(req: Request, max: number, tooBig = "Each 
   const len = req.headers.get("content-length");
   if (len === null || !/^\d{1,12}$/.test(len)) throw badRequest("Send the piece with a Content-Length.");
   if (Number(len) > max) throw badRequest(tooBig);
+  return readStream(req, max, tooBig);
+}
+
+/** The text of a message from another service, at most `max` bytes. It may come without a Content-Length, so only the bytes count. */
+export const readTextLimited = async (req: Request, max: number) => (await readStream(req, max, "Too large.")).toString("utf8");
+
+async function readStream(req: Request, max: number, tooBig: string): Promise<Buffer> {
   const reader = req.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];

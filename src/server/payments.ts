@@ -4,6 +4,7 @@ import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { log } from "./errors";
 import { AUTO_CANCEL_NOTE } from "./housekeeping";
+import { ShopError } from "./messages";
 import { alertPayment, problemOf } from "./payment-alerts";
 
 /**
@@ -22,7 +23,7 @@ function safeEqualHex(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Null when Razorpay did not make it (the team is emailed why). */
+/** Null when Razorpay did not make it (the team is emailed why). Throws a message for the customer when the amount is over Razorpay's limit. */
 export async function createRazorpayOrder(cfg: { keyId: string; keySecret: string }, o: { amountPaise: number; receipt: string; notes: Record<string, string> }) {
   const res = await fetch(`${API}/orders`, {
     method: "POST",
@@ -39,6 +40,7 @@ export async function createRazorpayOrder(cfg: { keyId: string; keySecret: strin
   if (!res.ok || !body?.id?.startsWith("order_")) {
     log("error", "razorpay order create failed", { httpStatus: res.status, message: body?.error?.description });
     alertPayment(problemOf(res.status), { code: o.receipt, reason: body?.error?.description ?? `Razorpay answered ${res.status}` });
+    if (/exceeds?\b.*\bmaximum/i.test(body?.error?.description ?? "")) throw new ShopError("payTooBig");
     return null;
   }
   return body.id;
@@ -81,6 +83,29 @@ export async function capturedPayment(cfg: { keyId: string; keySecret: string },
   } catch (err) {
     log("warn", "razorpay payment check failed", { paymentId, err: String(err) });
     return unknown(`No answer from Razorpay (${String((err as Error).message ?? err)})`);
+  }
+}
+
+/**
+ * Asks Razorpay whether a Razorpay order was paid, for when neither the browser nor the webhook told us.
+ * The payment id when the money is ours; null when nobody paid; "unknown" when Razorpay doesn't say.
+ */
+export async function paymentFor(cfg: { keyId: string; keySecret: string }, razorpayOrderId: string, amountPaise: number): Promise<{ paid: string } | null | "unknown"> {
+  try {
+    const res = await fetch(`${API}/orders/${encodeURIComponent(razorpayOrderId)}/payments`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}` }, signal: AbortSignal.timeout(15_000),
+    });
+    // made with other keys (test keys before going live): it can't be paid any more
+    if (res.status === 400 || res.status === 404) return null;
+    if (!res.ok) return "unknown";
+    const items = ((await res.json()) as { items?: { id?: string; status?: string }[] }).items ?? [];
+    const p = items.find(x => x.status === "captured") ?? items.find(x => x.status === "authorized");
+    if (!p?.id) return null;
+    const money = await capturedPayment(cfg, p.id, razorpayOrderId, amountPaise);
+    return money === "captured" ? { paid: p.id } : "unknown";
+  } catch (err) {
+    log("warn", "razorpay order check failed", { razorpayOrderId, err: String(err) });
+    return "unknown";
   }
 }
 
@@ -135,11 +160,15 @@ export async function markOrderPaid(razorpayOrderId: string, paymentId: string, 
   return paid;
 }
 
-/** The order a Razorpay order id belongs to, if it is ours and not paid yet: what a payment.authorized webhook captures. */
-export async function unpaidOrderFor(razorpayOrderId: string) {
-  const [o] = await getDb().select({ total: schema.orders.total }).from(schema.orders)
-    .where(and(eq(schema.orders.razorpayOrderId, razorpayOrderId), ne(schema.orders.paymentStatus, "paid"))).limit(1);
-  return o ?? null;
+/** What is still to be paid on a Razorpay order of ours (an order, an extra payment or a sample kit), or null: what a payment.authorized webhook captures. */
+export async function dueFor(razorpayOrderId: string) {
+  const db = getDb(), o = schema.orders, r = schema.paymentRequests, l = schema.leads;
+  const [order] = await db.select({ due: o.total }).from(o).where(and(eq(o.razorpayOrderId, razorpayOrderId), ne(o.paymentStatus, "paid"))).limit(1);
+  if (order) return order.due;
+  const [extra] = await db.select({ due: r.amount }).from(r).where(and(eq(r.razorpayOrderId, razorpayOrderId), ne(r.status, "paid"))).limit(1);
+  if (extra) return extra.due;
+  const [kit] = await db.select({ due: l.amount }).from(l).where(and(eq(l.razorpayOrderId, razorpayOrderId), ne(l.paymentStatus, "paid"))).limit(1);
+  return kit?.due ?? null;
 }
 
 /** The order or extra payment a Razorpay order id belongs to, paid or not; null when this shop never made it. */
@@ -149,6 +178,13 @@ export async function codeForRazorpayOrder(razorpayOrderId: string) {
   const r = schema.paymentRequests;
   const [q] = await getDb().select({ code: r.code }).from(r).where(eq(r.razorpayOrderId, razorpayOrderId)).limit(1);
   return q?.code ?? null;
+}
+
+/** The order is paid, but not with this payment: the customer paid twice. */
+export async function paidByAnother(razorpayOrderId: string, paymentId: string) {
+  const o = schema.orders;
+  const [row] = await getDb().select({ by: o.razorpayPaymentId }).from(o).where(and(eq(o.razorpayOrderId, razorpayOrderId), eq(o.paymentStatus, "paid"))).limit(1);
+  return !!row?.by && row.by !== paymentId;
 }
 
 /** A payment attempt failed. The customer can still retry on the same Razorpay order, so a later success wins. */

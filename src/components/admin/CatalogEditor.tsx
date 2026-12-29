@@ -57,6 +57,9 @@ export function PricingForm({ initial }: { initial: Initial }) {
       quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days), artworkMaxMb: num(maxMb),
       variantPcs: num(variantPcs), approvalDays: num(approvalDays), productionDay: num(prodDay), qualityDay: num(qualityDay), kitShippingPaise: Math.round(num(kitShip) * 100),
     };
+    // a slip of the decimal point sells pouches for nothing
+    const cheap = Object.values(perPiece).filter(p => p < 100);
+    if (cheap.length && !confirm(`${cheap.length === 1 ? "1 price is" : `${cheap.length} prices are`} below ₹1 a pouch (the lowest is ₹${Math.min(...cheap) / 100}). Is that right?`)) return;
     if (!live) run(() => savePricing(list), "Draft saved. Preview the prices in the designer, then publish.");
     else if (form.current?.reportValidity() && confirm("Put these prices and sizes on the live website? New orders use them straight away.")) run(() => saveAndPublishPricing(list), "");
   };

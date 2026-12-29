@@ -204,6 +204,10 @@ export const orders = pgTable("orders", {
   razorpayOrderId: text("razorpay_order_id"),
   razorpayPaymentId: text("razorpay_payment_id"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  /** paise sent back through Razorpay (the order's own payment; an extra payment has its own) */
+  refunded: integer("refunded").notNull().default(0),
+  /** one try to order from the shop's cart (src/store/cart.ts): the same try again finds the order it already made */
+  attempt: text("attempt"),
   courier: text("courier"),
   awb: text("awb"),
   internalNotes: text("internal_notes").notNull().default(""),
@@ -239,6 +243,7 @@ export const orders = pgTable("orders", {
   index("orders_status_idx").on(t.status),
   index("orders_placed_idx").on(t.placedAt),
   index("orders_pincode_idx").on(t.pincode),
+  index("orders_mobile_idx").on(t.mobile),
   uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
   uniqueIndex("orders_po_number_uq").on(sql`lower(${t.poNumber})`),
 ]);
@@ -294,6 +299,17 @@ export const customerMessages = pgTable("customer_messages", {
   uniqueIndex("customer_messages_provider_uq").on(t.providerId),
 ]);
 
+/** Emails the mail server did not take: the 5-minute timer sends them again (src/server/mail-retry.ts). */
+export const mailOutbox = pgTable("mail_outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** its line in customer_messages, which then says that it went out after all */
+  messageId: uuid("message_id"),
+  mail: jsonb("mail").$type<{ to: string[]; subject: string; text: string; html?: string; replyTo?: string; attachments: { filename: string; content: string; cid?: string }[] }>().notNull(),
+  tries: integer("tries").notNull().default(1),
+  nextAt: timestamp("next_at", { withTimezone: true }).notNull(),
+  createdAt: created(),
+}, t => [index("mail_outbox_next_idx").on(t.nextAt)]);
+
 /**
  * Extra amounts an admin asks a customer to pay after the order, for example the extra pieces made (±tolerance).
  * The customer sees and pays them in "Your orders" on the shop; paid only after our server checks Razorpay's signature.
@@ -313,6 +329,9 @@ export const paymentRequests = pgTable("payment_requests", {
   razorpayOrderId: text("razorpay_order_id"),
   razorpayPaymentId: text("razorpay_payment_id"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  refunded: integer("refunded").notNull().default(0),
+  /** it paid for the order itself (asked for on an order whose checkout was never paid), not for something extra */
+  forOrder: boolean("for_order").notNull().default(false),
   createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: created(),
   updatedAt: updated(),
@@ -502,6 +521,7 @@ export const leads = pgTable("leads", {
   razorpayOrderId: text("razorpay_order_id"),
   razorpayPaymentId: text("razorpay_payment_id"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  refunded: integer("refunded").notNull().default(0),
   status: text("status").$type<LeadStatus>().notNull().default("new"),
   internalNotes: text("internal_notes").notNull().default(""),
   createdAt: created(),

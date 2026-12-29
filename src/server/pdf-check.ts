@@ -1,5 +1,6 @@
 import "server-only";
-import { inflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { inflate } from "node:zlib";
 import type { ArtworkRisk } from "@/lib/artwork-risks";
 
 /**
@@ -23,7 +24,11 @@ const WINDOW = 1 << 20;
 /** longer than the longest name above with every letter written as #xx */
 const OVERLAP = 128;
 const DICT = 4096;
-const UNPACK_ONE = 32 << 20, UNPACK_ALL = 128 << 20;
+const UNPACK_ONE = 16 << 20, UNPACK_ALL = 64 << 20;
+/** more than any real artwork has; a file made of nothing else would keep the server busy */
+const STREAMS_MAX = 50_000, PACKED_MAX = 5_000;
+/** off the main thread, so visitors are served meanwhile */
+const unpack = promisify<Buffer, { maxOutputLength: number }, Buffer>(inflate);
 
 const plainNames = (s: string) => (s.includes("#") ? s.replace(/#([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))) : s);
 const breathe = () => new Promise<void>(r => setImmediate(r));
@@ -42,15 +47,17 @@ export async function checkPdf(pdf: Buffer): Promise<ArtworkRisk[]> {
   };
   await read(pdf, true);
 
-  let opened = 0, unpacked = 0;
+  let opened = 0, unpacked = 0, streams = 0;
   for (let at = pdf.indexOf("stream"); at >= 0; at = pdf.indexOf("stream", at + 6)) {
     if (at >= 3 && pdf.toString("latin1", at - 3, at) === "end") continue;
+    if (++streams > STREAMS_MAX) { found.add("unread"); break; }
+    if (streams % 200 === 0) await breathe();
     // the stream's own description stands right in front of it, after "obj"
     const before = plainNames(pdf.toString("latin1", Math.max(0, at - DICT), at));
     const dict = before.slice(before.lastIndexOf("obj") + 1);
     const named = /\/ObjStm(?![A-Za-z0-9])/.test(dict);
     if (!named && !(/\/First\s*\d/.test(dict) && /\/N\s*\d/.test(dict))) continue;
-    if (named) opened++;
+    if (named && ++opened > PACKED_MAX) { found.add("unread"); break; }
     const filter = /\/Filter\s*(\[[^\]]*\]|\/\w+|\d+)/.exec(dict)?.[1];
     if (!filter) { if (/\/Filter/.test(dict)) found.add("unread"); continue; } // not packed: read above already
     const only = filter.replace(/[[\]\s]/g, "");
@@ -60,10 +67,14 @@ export async function checkPdf(pdf: Buffer): Promise<ArtworkRisk[]> {
     if (pdf[start] === 10) start++;
     try {
       // unpacking stops by itself at the end of the packed data, whatever length the file claims
-      const inner = inflateSync(pdf.subarray(start), { maxOutputLength: UNPACK_ONE });
+      const inner = await unpack(pdf.subarray(start), { maxOutputLength: UNPACK_ONE });
       unpacked += inner.length;
       await read(inner, false);
-    } catch { found.add("unread"); }
+    } catch (err) {
+      found.add("unread");
+      // made to unpack into far more than any artwork needs: the rest is not tried
+      if ((err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE") break;
+    }
   }
   if (packed > opened) found.add("unread");
   // a protected file's packed parts can't be opened: one reason is enough

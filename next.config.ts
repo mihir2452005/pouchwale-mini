@@ -54,12 +54,15 @@ const nextConfig: NextConfig = {
         { key: "X-Content-Type-Options", value: "nosniff" },
         // no other site may show these pages in a frame (the admin's own preview still can)
         { key: "X-Frame-Options", value: "SAMEORIGIN" },
-        { key: "Content-Security-Policy", value: csp(prod) },
         // other sites only learn "pouchwale-mini.onrender.com", never the page or its query
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
         { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
       ],
+    }, {
+      // an uploaded image sends its own, stricter policy (no scripts at all), which this one would replace
+      source: "/((?!api/v1/media/).*)",
+      headers: [{ key: "Content-Security-Policy", value: csp(prod) }],
     }];
   },
   // The site is one page of three slides now; old addresses still land on the right slide.

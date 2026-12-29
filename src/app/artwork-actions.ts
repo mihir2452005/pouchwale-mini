@@ -5,7 +5,7 @@ import { shopAction } from "@/server/v1-client";
 import { revalidatePath } from "next/cache";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
-import { visitorLimit } from "@/server/rate-limit";
+import { rateLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from "@/server/artwork";
@@ -44,7 +44,7 @@ async function startArtworkUploadHere(input: unknown) {
   try {
     const v = StartSchema.parse(input);
     const { ip } = await clientInfo();
-    await visitorLimit(`artwork-start:${ip}`, limit("ARTWORK_PER_VISITOR"), 3600);
+    await rateLimit(`artwork-start:${ip}`, limit("ARTWORK_PER_VISITOR"), 3600);
     return { ok: true as const, ...(await startUpload(v.code, v.pass, v.files, v.slot)) };
   } catch (err) {
     if (!(err instanceof AppError) && !(err instanceof z.ZodError)) log("error", "startArtworkUpload failed", { err: String(err) });

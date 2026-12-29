@@ -140,9 +140,9 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
 
 /** The Razorpay order for a kit's shipping (made once per request), for the browser to open. */
 async function startKitPayment(pay: { keyId: string; keySecret: string }, id: string, ref: string, amount: number, made: string | null): Promise<LeadState> {
-  const orderId = made ?? await createRazorpayOrder(pay, { amountPaise: amount, receipt: ref, notes: { kit: ref } });
+  let orderId = made ?? await createRazorpayOrder(pay, { amountPaise: amount, receipt: ref, notes: { kit: ref } });
   if (!orderId) return { status: "error", errors: { form: [await message("payStartFailed")] } };
-  if (!made) await setKitRazorpayOrder(id, orderId);
+  if (!made) orderId = await setKitRazorpayOrder(id, orderId);
   return { status: "pay", ref, razorpay: { keyId: pay.keyId, orderId, amount, currency: "INR" } };
 }
 

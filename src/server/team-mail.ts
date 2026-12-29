@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { inr } from "@/lib/catalog";
-import { TEAM_CHANNEL, getEmailConfig, sendEmail, teamWording, type MailEvent } from "./integrations";
+import { TEAM_CHANNEL, getEmailConfig, keepMail, sendEmail, teamWording, type MailEvent } from "./integrations";
 import { fillWording, type Worded } from "@/lib/team-emails";
 import { log } from "./errors";
 import { codedItemsOf } from "./item-codes";
@@ -50,11 +50,12 @@ export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ m
       r = await sendEmail(cfg, made.plain);
     }
     // listed on the order and in Admin → Team emails, so an email that doesn't go out is seen
-    await getDb().insert(schema.customerMessages).values({
+    const [line] = await getDb().insert(schema.customerMessages).values({
       orderId, channel: TEAM_CHANNEL, event, to: cfg.to.join(", "), template: mail.subject.slice(0, 300), status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
-    });
+    }).returning({ id: schema.customerMessages.id });
+    if (!r.ok) await keepMail(line.id, cfg.to, made.plain ?? mail);
     if (!r.ok) log("warn", "team email not sent", { event, subject: mail.subject, httpStatus: r.httpStatus, message: r.message });
-    return r.ok ? { ok: true, message: `Sent to ${cfg.to.join(", ")}.` } : { ok: false, message: `Not sent. ${r.message}` };
+    return r.ok ? { ok: true, message: `Sent to ${cfg.to.join(", ")}.` } : { ok: false, message: `Not sent yet, it is tried again in a few minutes. ${r.message}` };
   } catch (err) {
     log("warn", "team email failed", { event, err: String(err) });
     return { ok: false, message: "Not sent. Something went wrong while sending." };

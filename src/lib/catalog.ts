@@ -65,6 +65,8 @@ export const VARIANT_PCS = 500;
 export const APPROVAL_DAYS = 5;
 /** The most designs one order line can have, whatever the quantity. */
 /** Variants (designs) on one line: as many as the customer wants, up to this safety cap. */
+/** the most lines in one cart, and so in one order */
+export const MAX_CART = 20;
 export const MAX_VARIANTS = 100;
 
 /**

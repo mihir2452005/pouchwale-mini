@@ -503,28 +503,35 @@ export async function finishStage(jobId: string, stage: Stage, v: { note: string
   return getDb().transaction(async tx => {
     const { order, jobs, job } = await lockJob(tx, jobId);
     if (job.stage !== stage) throw badRequest("Someone already moved this job. Reload the page.");
+    if (order.total > 0 && order.refunded >= order.total) throw badRequest("This order was refunded in full. Ask the office before you go on: they cancel it.");
     const now = new Date(), to = nextStage(stage), what = cap(which(order, job.slot));
     await tx.update(j).set({ stage: to, stageAt: now, updatedAt: now }).where(eq(j.id, job.id));
     const parcel = stage === "dispatch" ? [v.courier, v.awb].filter(Boolean).join(" ") : "";
     await tx.insert(schema.jobSteps).values({ jobId: job.id, stage, note: [parcel, v.note].filter(Boolean).join(". "), actorId: admin.id });
     const status = orderStatusOf(jobs.map(x => (x.id === job.id ? { ...x, stage: to } : x)), designsOf(order.items).length);
+    // variants can leave in several parcels: the order keeps every number
+    const others = jobs.some(x => x.id !== job.id && x.stage === "done");
+    const add = (had: string | null, now?: string) => (!now ? had : !had || !others ? now : [...new Set([...had.split(", "), ...now.split(", ")])].join(", "));
+    const courier = add(order.courier, v.courier), awb = add(order.awb, v.awb);
     // an order still waiting for another variant's approval keeps its status; one moved on by hand is never moved back
     const move = (status === "in_production" && order.status === "artwork_approved") || (status === "dispatched" && order.status !== "dispatched" && order.status !== "delivered");
-    await tx.update(o).set({ ...(move && { status }), ...(v.courier && { courier: v.courier }), ...(v.awb && { awb: v.awb }), updatedAt: now }).where(eq(o.id, order.id));
+    await tx.update(o).set({ ...(move && { status }), ...(courier && { courier }), ...(awb && { awb }), updatedAt: now }).where(eq(o.id, order.id));
     await addEvent(tx, order.id, move ? status : order.status, `${what}: ${STAGE_LABEL[stage]} done${v.note ? ` (${v.note})` : ""}${parcel ? `, ${parcel}` : ""}`, admin.id);
     await audit(admin, "production.done", order.code, { stage }, { variant: job.slot, po: poNumber(job), stage: to, note: v.note, courier: v.courier, awb: v.awb });
-    return { orderId: order.id, event: move ? (status === "dispatched" ? "dispatched" as const : "inProduction" as const) : null, awb: v.awb || order.awb, courier: v.courier || order.courier, to };
+    return { orderId: order.id, event: move ? (status === "dispatched" ? "dispatched" as const : "inProduction" as const) : null, awb, courier, to };
   });
 }
 
 /** Takes back a Done pressed by mistake, as long as the next stage hasn't finished and the order hasn't left. */
 export async function undoStage(jobId: string, stage: Stage, admin: Admin) {
   return getDb().transaction(async tx => {
-    const { order, job } = await lockJob(tx, jobId);
+    const { order, jobs, job } = await lockJob(tx, jobId);
     if (["dispatched", "delivered"].includes(order.status)) throw badRequest("This order is already dispatched and the customer was told, so this can’t be undone.");
     if (job.stage !== nextStage(stage)) throw badRequest("The next stage already finished this job, so it can’t be undone here.");
     const now = new Date();
     await tx.update(j).set({ stage, stageAt: now, updatedAt: now }).where(eq(j.id, job.id));
+    // no variant has left any more: the number typed with this Done goes too
+    if (stage === "dispatch" && !jobs.some(x => x.id !== job.id && x.stage === "done")) await tx.update(o).set({ courier: null, awb: null, updatedAt: now }).where(eq(o.id, order.id));
     await tx.insert(schema.jobSteps).values({ jobId: job.id, stage, undone: true, actorId: admin.id });
     await addEvent(tx, order.id, order.status, `${cap(which(order, job.slot))}: ${STAGE_LABEL[stage]} is not done after all`, admin.id);
     await audit(admin, "production.undo", order.code, { stage: job.stage }, { variant: job.slot, po: poNumber(job), stage });

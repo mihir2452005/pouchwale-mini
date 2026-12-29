@@ -4,9 +4,11 @@
  *
  * How the layout is read (automatically; the customer can always correct it with cutArtwork options):
  *  - a 2-page PDF: page 1 is the front, page 2 the back
+ *  - two files: the file names, or else the order of the names (sortSides)
  *  - one image or page showing two pouches/panels — with a gap between them, touching, or one above the other,
- *    on white, coloured or gradient backgrounds: the two are found and split; left (or top) is the front, unless the
- *    page labels them "Front"/"Back"
+ *    on white, coloured or gradient backgrounds: the two are found and split; left (or top) is the front
+ *  - in all of these, what the design itself says wins: the words "Front"/"Back" printed next to it, or else the things
+ *    only a back carries (ingredients, FSSAI number, MRP, a barcode...)
  *  - one pouch on a plain background, or a panel with titles around it: trimmed to the pouch
  *  - a full-bleed design or a logo: used as it is
  *
@@ -20,8 +22,9 @@ const W = 640, H = 960; // the "file received" panel uses the pouch's front-pane
 const MAX = 2048; // longest side we rasterise at
 
 type Rect = { x: number; y: number; w: number; h: number };
-/** A rendered page plus any "front"/"back" words found on it (positions in canvas pixels). */
-type Sheet = { canvas: HTMLCanvasElement; labels: { side: "front" | "back"; x: number; y: number }[] };
+type Side = "front" | "back";
+/** A rendered page plus any "front"/"back" words, and words that stand on the back of a pouch, found on it (positions in canvas pixels). */
+type Sheet = { canvas: HTMLCanvasElement; labels: { side: Side; x: number; y: number }[]; backWords: { word: string; x: number; y: number }[] };
 
 /** How to cut a file into pouch sides. `cut` is where the split line sits, as a fraction along `axis`. */
 export type CutOptions = { split: boolean; cut: number; axis: "x" | "y"; swap: boolean };
@@ -40,6 +43,10 @@ export type Artwork = {
   /** what we worked out on our own */
   auto: CutOptions;
   found: Found | null;
+  /** the side the page itself names, when it names only one */
+  says: Side | null;
+  /** how much it looks like the back of a pouch (see backness) */
+  back: number;
 };
 
 const ext = (name: string) => name.toLowerCase().split(".").pop() ?? "";
@@ -304,6 +311,69 @@ function trimPart(c: HTMLCanvasElement, part: Rect): HTMLCanvasElement {
   return crop(c, box && box.w * box.h > r.w * r.h * 0.1 ? toFull(L, box) : part);
 }
 
+/* ---------- which one is the back ---------- */
+
+/** What the law and the shops want on a pack, which stands on its back. */
+const BACK_WORDS = /ingredients?|nutrition|allergen|fssai|\blic(ence|ense)?\.? ?no|m\.?r\.?p\b|batch|best before|use by|expiry|\bmf[gd]\b|manufactured|marketed by|packed by|customer care|store in|directions|how to use|per 100|energy|protein/gi;
+
+/** Bars side by side: strong changes across and none along them, over a patch wider and taller than a letter. Also lying on its side. */
+function hasBarcode(c: HTMLCanvasElement, r: Rect) {
+  const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y));
+  const w = Math.min(c.width - x0, Math.round(r.w)), h = Math.min(c.height - y0, Math.round(r.h));
+  if (w < 100 || h < 100) return false;
+  const px = c.getContext("2d")!.getImageData(x0, y0, w, h).data;
+  const at = (x: number, y: number) => px[(y * w + x) * 4 + 1];
+  const LONG = 32, SHORT = 12;
+  for (const upright of [true, false]) {
+    const bw = upright ? LONG : SHORT, bh = upright ? SHORT : LONG;
+    const cols = Math.floor((w - 1) / bw), rows = Math.floor((h - 1) / bh);
+    const hit = new Uint8Array(cols * rows);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      let across = 0, along = 0;
+      for (let y = j * bh; y < (j + 1) * bh; y += 1) for (let x = i * bw; x < (i + 1) * bw; x++) {
+        const v = at(x, y), dx = Math.abs(at(x + 1, y) - v), dy = Math.abs(at(x, y + 1) - v);
+        across += upright ? dx : dy; along += upright ? dy : dx;
+      }
+      hit[j * cols + i] = +(across > LONG * SHORT * 25 && along < across * 0.12);
+    }
+    const [m, n] = upright ? [3, 2] : [2, 3]; // that many patches together
+    for (let j = 0; j + n <= rows; j++) for (let i = 0; i + m <= cols; i++) {
+      let all = 1;
+      for (let b = 0; b < n; b++) for (let a = 0; a < m; a++) all &= hit[(j + b) * cols + i + a];
+      if (all) return true;
+    }
+  }
+  return false;
+}
+
+/** 0 to 9: how much a page, or a part of it, looks like the back of a pouch. */
+function backness({ canvas: c, backWords }: Sheet, r: Rect = { x: 0, y: 0, w: c.width, h: c.height }) {
+  const words = new Set(backWords.filter(b => b.x >= r.x && b.x < r.x + r.w && b.y >= r.y && b.y < r.y + r.h).map(b => b.word));
+  return Math.min(words.size, 6) + (hasBarcode(c, r) ? 3 : 0);
+}
+/** One word more or less says nothing: the difference has to be clear. */
+const CLEAR = 2;
+
+const saysOf = (s: Sheet): Side | null => (new Set(s.labels.map(l => l.side)).size === 1 ? s.labels[0].side : null);
+/** true / false: the second one is / is not the front; null: neither says. */
+const byWords = (one: Side | null, two: Side | null) => (one === two || (!one && !two) ? null : one ? one === "back" : two === "front");
+
+/** "Pouch_BACK.pdf", "chilli-front-final.ai", "backSide 2.cdr" */
+function namedSide(file: string): Side | null {
+  const words = file.replace(/\.[^.]*$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+  const has = (re: RegExp) => words.some(x => re.test(x));
+  const front = has(/^(front|frnt)(side|panel|view|art|artwork|design|final)?$/), back = has(/^(back|rear)(side|panel|view|art|artwork|design|final)?$/);
+  return front === back ? null : front ? "front" : "back";
+}
+
+/** Two files, front first: by their names, by the word "Front" or "Back" in them, by what they show, else in the order of their names. */
+export function sortSides<T extends { file: File; art: Artwork | null }>(a: T, b: T): [T, T] {
+  const gap = (a.art?.back ?? 0) - (b.art?.back ?? 0);
+  const swap = byWords(namedSide(a.file.name), namedSide(b.file.name)) ?? byWords(a.art?.says ?? null, b.art?.says ?? null)
+    ?? (Math.abs(gap) >= CLEAR ? gap > 0 : a.file.name.localeCompare(b.file.name, "en", { numeric: true, sensitivity: "base" }) > 0);
+  return swap ? [b, a] : [a, b];
+}
+
 /* ---------- reading each kind of file into sheets ---------- */
 
 /** First two pages, each with the positions of any "front" / "back" words printed on it. */
@@ -324,18 +394,20 @@ async function fromPdf(file: File): Promise<Sheet[]> {
       await page.render({ canvas: c, canvasContext: x, viewport }).promise;
 
       // short words like "FRONT", "Back view", "Front panel" mark which panel is which
-      const labels: Sheet["labels"] = [];
+      const labels: Sheet["labels"] = [], backWords: Sheet["backWords"] = [];
       const text = await page.getTextContent();
       // Illustrator's stand-in page when a file was saved without "Create PDF Compatible File": not the design
       if (text.items.map(i => ("str" in i ? i.str : "")).join(" ").replace(/\s+/g, " ").includes("saved without PDF Content")) throw new Error("No PDF inside this Illustrator file");
       for (const item of text.items) {
         if (!("str" in item) || !("transform" in item)) continue;
         const m = /^(front|back)(\s+(side|view|panel))?$/.exec(item.str.trim().toLowerCase());
-        if (!m) continue;
+        const back = item.str.match(BACK_WORDS);
+        if (!m && !back) continue;
         const [vx, vy] = viewport.convertToViewportPoint(item.transform[4] + (item.width ?? 0) / 2, item.transform[5]);
-        labels.push({ side: m[1] as "front" | "back", x: vx, y: vy });
+        if (m) labels.push({ side: m[1] as Side, x: vx, y: vy });
+        back?.forEach(word => backWords.push({ word: word.toLowerCase(), x: vx, y: vy }));
       }
-      out.push({ canvas: c, labels });
+      out.push({ canvas: c, labels, backWords });
     }
     return out;
   } finally {
@@ -387,18 +459,23 @@ export async function readArtwork(file: File, w: ArtworkWords = WORDS): Promise<
     if (e === "cdr") throw new Error("No browser can draw a CorelDRAW file");
     sheets = await fromPdf(file);
   } catch {
-    return { canvas: await receivedPanel(file, w), page2: null, exact: false, kind, auto: ONE_SIDE, found: null };
+    return { canvas: await receivedPanel(file, w), page2: null, exact: false, kind, auto: ONE_SIDE, found: null, says: null, back: 0 };
   }
   const [first, second] = sheets;
-  if (second) return { canvas: first.canvas, page2: second.canvas, exact: true, kind, auto: { ...ONE_SIDE, split: true }, found: null };
+  const says = saysOf(first), back = backness(first);
+  if (second) {
+    const swap = byWords(says, saysOf(second)) ?? back - backness(second) >= CLEAR;
+    return { canvas: first.canvas, page2: second.canvas, exact: true, kind, auto: { ...ONE_SIDE, split: true, swap }, found: null, says, back };
+  }
 
   const found = findSplit(first.canvas);
-  if (!found) return { canvas: first.canvas, page2: null, exact: true, kind, auto: ONE_SIDE, found: null };
+  if (!found) return { canvas: first.canvas, page2: null, exact: true, kind, auto: ONE_SIDE, found: null, says, back };
   // the page's own "Front" / "Back" labels win over left-to-right (or top-to-bottom) order
   const at = (l: Sheet["labels"][number]) => (found.axis === "x" ? l.x / first.canvas.width : l.y / first.canvas.height);
-  const back = first.labels.find(l => l.side === "back"), front = first.labels.find(l => l.side === "front");
-  const swap = !!((back && at(back) < found.cut) || (front && at(front) > found.cut));
-  return { canvas: first.canvas, page2: null, exact: true, kind, auto: { split: true, cut: found.cut, axis: found.axis, swap }, found };
+  const backAt = first.labels.find(l => l.side === "back"), frontAt = first.labels.find(l => l.side === "front");
+  const swap = backAt || frontAt ? !!((backAt && at(backAt) < found.cut) || (frontAt && at(frontAt) > found.cut))
+    : backness(first, found.boxes[0]) - backness(first, found.boxes[1]) >= CLEAR;
+  return { canvas: first.canvas, page2: null, exact: true, kind, auto: { split: true, cut: found.cut, axis: found.axis, swap }, found, says, back };
 }
 
 /** Pictures for the two sides (object URLs). `back` is null when the file is used as one side. */

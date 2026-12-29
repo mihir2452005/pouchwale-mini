@@ -116,7 +116,7 @@ export async function saveInvoiceSetup({ nextInvoice, nextCredit, ...setup }: z.
 
 type Extra = Pick<typeof r.$inferSelect, "code" | "amount" | "reason" | "extraPieces">;
 const paidExtras = (db: Db, orderId: string): Promise<Extra[]> =>
-  db.select({ code: r.code, amount: r.amount, reason: r.reason, extraPieces: r.extraPieces }).from(r).where(and(eq(r.orderId, orderId), eq(r.status, "paid"))).orderBy(asc(r.createdAt));
+  db.select({ code: r.code, amount: r.amount, reason: r.reason, extraPieces: r.extraPieces }).from(r).where(and(eq(r.orderId, orderId), eq(r.status, "paid"), eq(r.forOrder, false))).orderBy(asc(r.createdAt));
 
 /** What the customer owes for the order as it stands: the order, and the extra payments that came in. */
 const chargedFor = (order: Order, extras: Extra[]) => order.total + extras.reduce((n, e) => n + e.amount, 0);
@@ -234,6 +234,22 @@ export async function tellSentBack(id: string, by: string) {
     subject: `Invoice sent back: order ${x.order.code}, ${x.order.contactName}`,
     text: [`${by} sent back the invoice of order ${x.order.code}.`, "", `What to correct: ${x.row.backNote}`, "", "Correct the order, then press “Send to the accountant again” on it.", link ? `Open the order: ${link}` : "Open it in the admin panel under Orders."].join("\n"),
   }, x.order.id);
+}
+
+/** Money came in after the order's invoice was approved: it is not on that invoice, and an approved one can't change. */
+export async function tellExtraNotInvoiced(orderId: string, p: { code: string; amount: number; reason: string }) {
+  try {
+    const [row] = await getDb().select({ id: v.id, number: v.number, code: o.code }).from(v).innerJoin(o, eq(o.id, v.orderId))
+      .where(and(eq(v.orderId, orderId), eq(v.kind, "invoice"), eq(v.status, "approved"), eq(v.closed, false))).limit(1);
+    if (!row) return;
+    const link = await adminLink(`/admin/invoices/${row.id}`);
+    await tellTeam("invoices", {
+      subject: `Extra payment not on the invoice: order ${row.code}, ${rupees(p.amount)}`,
+      text: [`The customer of order ${row.code} paid ${rupees(p.amount)} more (${p.code}): ${p.reason}`, "", `Invoice ${row.number} was already approved, so this payment is not on it. Credit that invoice in full and make a new one, or invoice the extra amount in your accounts.`, openIt(link)].join("\n"),
+    }, orderId);
+  } catch (err) {
+    log("warn", "extra payment reminder not sent", { orderId, err: String(err) });
+  }
 }
 
 /** The order was cancelled or money went back after its invoice was approved: a credit note is needed. */
