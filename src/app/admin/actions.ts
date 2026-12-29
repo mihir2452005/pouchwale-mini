@@ -12,6 +12,8 @@ import { teamSays } from "@/server/chat";
 import type { ChatView } from "@/lib/chat";
 import { getDb, schema } from "@/server/db";
 import { createSession, destroySession, clientInfo, twoFactorRequired, can, isOwner, type Admin } from "@/server/auth";
+import { knownBrowser } from "@/server/admin-device";
+import { checkLoginCode, sendLoginCode, tellNewBrowser } from "@/server/admin-login-code";
 import { decryptSecret, encryptSecret } from "@/server/secrets";
 import { matchTotp, newTotpSecret, totpUri } from "@/server/totp";
 import { DUMMY_HASH, hashPassword, randomToken, sha256, verifyPassword } from "@/server/crypto";
@@ -99,8 +101,8 @@ export async function setupFirstAdmin(_: unknown, form: FormData): Promise<Resul
   redirect("/admin");
 }
 
-/** The login form's answer: `needCode` asks for the authenticator code (the email and password were right). */
-export type LoginResult = Result | { ok: false; error: string; needCode: true };
+/** The login form's answer: `needCode` asks for a code (the email and password were right): from the authenticator app, or the one just emailed. */
+export type LoginResult = Result | { ok: false; error: string; needCode: "app" | "email" };
 
 /** Checks a two-step code and uses it up, so the same code can't log in twice. */
 async function spendTotpCode(adminId: string, sealed: string | null, code: string) {
@@ -120,35 +122,57 @@ export async function login(_: unknown, form: FormData): Promise<LoginResult> {
   const parsed = z.object({ email: Email, password: z.string().min(1).max(200) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, error: "Enter your email and password." };
   const { email, password } = parsed.data;
-  const { ip } = await clientInfo();
-  try {
-    await rateLimit(`login:ip:${ip}`, 20, 600);
-    // per email and IP: a stranger who knows an admin's email can't lock that admin out from elsewhere;
-    // per email alone (higher): password guessing spread over many IPs still stops
-    await rateLimit(`login:ip-email:${sha256(`${ip}|${email}`)}`, 8, 600);
-    await rateLimit(`login:email:${sha256(email)}`, 40, 600);
-  } catch (e) { return { ok: false, error: (e as Error).message }; }
-
+  const where = await clientInfo(), { ip } = where;
   const [user] = await getDb().select().from(schema.adminUsers).where(sql`lower(${schema.adminUsers.email}) = ${email}`).limit(1);
+  // a browser this admin has logged in with before counts its own tries: wrong tries by strangers, however many and
+  // from wherever (the same office too), can't keep the admin out
+  const known = user ? await knownBrowser(user) : null;
+  try {
+    if (known) await rateLimit(`login:known:${known}`, 10, 600);
+    else {
+      await rateLimit(`login:ip:${ip}`, 20, 600);
+      await rateLimit(`login:ip-email:${sha256(`${ip}|${email}`)}`, 8, 600);
+      // password guessing spread over many connections: stopped per email, for new browsers only
+      await rateLimit(`login:email:${sha256(email)}`, 20, 600);
+      await rateLimit(`login:email-day:${sha256(email)}`, 200, 86400);
+    }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message + (known ? "" : " A browser you have logged in with before may still work.") };
+  }
+
   // same work and the same message whether or not the email exists
   const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid || !user.enabled) {
     if (user) await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip });
     return { ok: false, error: "That email and password don't match an active admin." };
   }
+  const code = String(form.get("code") ?? "").trim();
   // two-step login: the code from the admin's authenticator app as well
   if (user.totpEnabledAt) {
-    const code = String(form.get("code") ?? "").trim();
-    if (!code) return { ok: false, error: "Enter the 6-digit code from your authenticator app.", needCode: true };
-    // per account, wherever the guesses come from: 5 codes per 10 minutes
-    try { await rateLimit(`totp:${user.id}`, 5, 600); } catch (e) { return { ok: false, error: (e as Error).message, needCode: true }; }
+    if (!code) return { ok: false, error: "Enter the 6-digit code from your authenticator app.", needCode: "app" };
+    // per account, wherever the guesses come from: 5 codes per 10 minutes (a known browser counts its own)
+    try { await rateLimit(known ? `totp:known:${known}` : `totp:${user.id}`, 5, 600); } catch (e) { return { ok: false, error: (e as Error).message, needCode: "app" }; }
     if (!(await spendTotpCode(user.id, user.totpSecret, code))) {
       await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip, reason: "two-step code" });
-      return { ok: false, error: "That code is not right or was already used. Wait for the next code and try again.", needCode: true };
+      return { ok: false, error: "That code is not right or was already used. Wait for the next code and try again.", needCode: "app" };
+    }
+  } else if (!known && !user.totpExempt) {
+    // no authenticator app, and a browser never used before: a stolen password alone must not be enough
+    const checked = code && !form.get("again") ? await checkLoginCode(user, code) : "none";
+    if (checked === "wrong") {
+      await audit({ id: user.id, email: user.email }, "admin.login_failed", user.email, undefined, { ip, reason: "emailed code" });
+      return { ok: false, error: "That code is not right. Check the newest email.", needCode: "email" };
+    }
+    if (checked === "none") {
+      let sent: Awaited<ReturnType<typeof sendLoginCode>>;
+      try { sent = await sendLoginCode(user, where); } catch (e) { return { ok: false, error: (e as Error).message, needCode: "email" }; }
+      if (sent === "failed") return { ok: false, error: "This is a new browser, and the login code could not be emailed. Try again in a minute, or use a browser you have logged in with before." };
+      if (sent === "sent") return { ok: false, error: code ? "That code has run out. We emailed you a new one." : "This is a new browser. We emailed you a login code.", needCode: "email" };
     }
   }
   await createSession(user.id);
-  await audit({ id: user.id, email: user.email }, "admin.login", user.email, undefined, { ip });
+  await audit({ id: user.id, email: user.email }, "admin.login", user.email, undefined, { ip, ...(known ? {} : { newBrowser: true }) });
+  if (!known) after(() => tellNewBrowser(user, where));
   redirect("/admin");
 }
 

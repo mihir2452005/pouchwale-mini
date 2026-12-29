@@ -96,14 +96,14 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
             onClick={() => { if (confirm(`Reset two-step login for ${user.email}? Do this if they lost their phone. They are logged out everywhere and must set it up again when they next log in.`)) run(() => resetAdminTwoFactor(user.id), "Two-step login reset. They set it up again when they next log in."); }}>
             Reset two-step login</button>
         )}
-        {user.id !== me && meSuper && (user.twoFactor || needs2fa) && (
+        {user.id !== me && meSuper && !user.twoFactorExempt && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Remove two-step login for ${user.email}? They will log in with only their email and password, so anyone who learns the password can get in.`)) run(() => setTwoFactorNeeded(user.id, false), "Two-step login removed for this person."); }}>
+            onClick={() => { if (confirm(`Remove two-step login for ${user.email}? They will log in with only their email and password, with no emailed code in a new browser either, so anyone who learns the password can get in.`)) run(() => setTwoFactorNeeded(user.id, false), "Two-step login removed for this person."); }}>
             Remove two-step login</button>
         )}
-        {meSuper && siteRequires2fa && user.twoFactorExempt && !managed && (
+        {meSuper && user.twoFactorExempt && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Ask ${user.email} for two-step login again?${user.twoFactor ? "" : " They must set it up before they can use the admin panel."}`)) run(() => setTwoFactorNeeded(user.id, true), "Two-step login is required for this person again."); }}>
+            onClick={() => { if (confirm(`Ask ${user.email} for two-step login again?${user.twoFactor ? "" : siteRequires2fa && !managed ? " They must set it up before they can use the admin panel." : " They get a code by email when they log in with a new browser."}`)) run(() => setTwoFactorNeeded(user.id, true), "Two-step login is required for this person again."); }}>
             Require two-step login</button>
         )}
         {user.id !== me && meSuper && !user.owner && (
