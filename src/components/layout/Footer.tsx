@@ -17,16 +17,17 @@ export default function Footer() {
   const { brand, faq, legal } = useContent();
   const fill = useFill();
   // two columns on larger screens, read down the first and then the second; one list on a phone
-  const half = Math.ceil(faq.questions.length / 2);
-  const columns = [faq.questions.slice(0, half), faq.questions.slice(half)].filter(c => c.length);
+  const questions = faq.questions.filter(q => q.question.trim() && q.answer.trim());
+  const half = Math.ceil(questions.length / 2);
+  const columns = [questions.slice(0, half), questions.slice(half)].filter(c => c.length);
   const legalLabel = (doc: string) => ({ privacy: legal.privacyLabel, cookies: legal.cookiesLabel, terms: legal.termsLabel } as Record<string, string>)[doc] ?? doc;
   return (
     <footer data-move="footer.all" className="border-t-2 border-ink bg-ink text-white">
       <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-8">
         <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-12" /></span>
       </div>
-      {faq.questions.length > 0 && (
-        <section id="faq" data-move="footer.faq" aria-labelledby="faq-title" className="container-pw pb-10 [overflow-anchor:none]">
+      {questions.length > 0 && (
+        <section id="faq" data-move="footer.faq" aria-labelledby="faq-title" className="container-pw pb-10 [overflow-anchor:none] [overflow-wrap:anywhere]">
           <h2 id="faq-title" className="pw-h2 !text-yellow">{fill(faq.title)}</h2>
           <div className="mt-4 grid items-start gap-x-14 lg:grid-cols-2">
             {columns.map((list, c) => (
