@@ -66,6 +66,8 @@ All of these are set on v1 and read in `src/server/limits.ts`. A value that is n
 | Name | What it is |
 |---|---|
 | `ADMIN_REQUIRE_2FA` | `true` = every admin must switch on two-step login (Your account) before using the rest of the admin panel. Turn it on once each admin has set it up. |
+| `ADMIN_NEW_DEVICE_CODE` | Optional. `false` stops the emailed code for a new browser. Only for when the shop's email is broken and an admin is stuck; remove it again afterwards. |
+| `PAGES_PER_VISITOR`, `BUSY_AFTER_MS` | Optional, flood protection, set on each site: 300 pages and data calls a minute per connection; 150 = how many milliseconds behind the server may be before it lets fewer new visits in. |
 | `V1_PUBLIC_SHOP` | v1 only. By default, when `LIVE_SITE_URL` is set, visitors to v1's shop pages are sent to the live website and v1's shop actions refuse them; signed-in admins still see v1's shop. `true` keeps v1's shop open to everyone. |
 
 Never commit real values; `.env.local` is ignored by git.
@@ -116,7 +118,7 @@ Never commit real values; `.env.local` is ignored by git.
 The person button in the shop's header opens `/account`.
 
 - Customers sign in with their mobile number and an OTP, never a password. The session is a signed, httpOnly cookie that lasts 30 days.
-- Sign-in on the internet works only when SMS OTP (MSG91, Fast2SMS or miniOrange) is switched on in Admin → Payments & OTP. On a developer's computer the demo OTP works. `ALLOW_DEMO_LOGIN=1` would also allow it, but don't set it on a public site.
+- Sign-in on the internet works only when SMS OTP (2Factor, MSG91, Fast2SMS or miniOrange) is switched on in Admin → Payments & OTP. On a developer's computer the demo OTP works. `ALLOW_DEMO_LOGIN=1` would also allow it, but don't set it on a public site.
 - The page shows every order placed with that mobile: tracking, items, sizes, totals, address and extra payments.
 - **Change address:** the customer can change the address, pincode and city of an order until it is dispatched (`src/lib/address.ts`). Shipping is
   one price per order, so the amount stays the same. The order's History keeps the old and new address, its "Deliver to" says the customer
@@ -203,7 +205,19 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
   count toward the database ceiling.
 - **Admins:** a starting or reset password must be changed before anything else (and before two-step login can be
   set up). Only superadmins can reset someone's password or two-step login. Sessions end after 12 hours unused
-  (7 days at most). Login is limited per email and IP (8 / 10 min) and per email (40 / 10 min).
+  (7 days at most).
+- **Admin login from a new browser** needs more than the password: the authenticator app's code, or else an 8-digit code
+  emailed to that admin (10 minutes, 5 tries, one browser, once). They are also emailed that a new browser logged in.
+  Not asked of an admin whose two-step login a superadmin removed, or while the shop has no email set up. A browser is
+  known for 60 days after its last login, until the password or two-step login changes (`src/server/admin-device.ts`).
+- **Blocking an admin's login on purpose:** a known browser counts its own tries (10 / 10 min), so strangers' wrong tries
+  don't lock the admin out there. New browsers: 20 / 10 min per IP, 8 per IP and email, 20 / 10 min and 200 a day per email.
+- **Floods** (`src/server/flood.ts`, on each site, in memory): 300 pages and data calls a minute per connection
+  (`PAGES_PER_VISITOR`; 4 times that for the admin panel and the API), then a 429. When the server falls behind
+  (`BUSY_AFTER_MS`, 150), it halves how many new shop visits it lets in, then raises it slowly; the others get a tiny 503
+  page that retries after 5 s; orders, payments, signed-in customers and
+  the admin go through. Razorpay messages over 1 MB and WhatsApp ones over 4 MB are refused unread. A flood from thousands
+  of addresses needs Cloudflare in front of the shop as well.
 - **API keys:** expire after 90 days (keys made earlier got 90 days from this change), stop working when the admin
   who made them is disabled or deleted, read only what that admin can still see, and every read is written to the
   audit log (`apikey.read`). Customer staff notes are not in the API.
@@ -223,7 +237,7 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
   - the server no longer names its framework
 - **Passwords:** admin passwords are stored only as scrypt hashes.
 - **Sessions and API keys:** stored only as SHA-256 hashes of random tokens. A copy of the database can't be used to log in or call the API.
-- **Provider keys:** Razorpay, MSG91, Fast2SMS and miniOrange secrets are encrypted with AES-256-GCM before they're saved. The key comes from `SETTINGS_SECRET` in the environment, never from the database.
+- **Provider keys:** Razorpay, 2Factor, MSG91, Fast2SMS and miniOrange secrets are encrypted with AES-256-GCM before they're saved. The key comes from `SETTINGS_SECRET` in the environment, never from the database.
 - **Customer and OTP tokens:** the customer login cookie and the OTP tokens are sealed with AES-256-GCM. The browser can't read the mobile number inside them or change it. They're httpOnly, Secure and SameSite=Lax.
 - **Payments:** a payment counts only after the Razorpay signature checks out, and webhooks need the HMAC signature. Card and UPI details never reach this server.
 - **Database:** the replica talks to Postgres over Render's private network. External connection strings use TLS.

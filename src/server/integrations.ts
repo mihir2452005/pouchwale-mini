@@ -9,10 +9,11 @@ import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
 import { FAST2SMS_METHODS, checkFast2sms, fast2smsMissing, sendFast2sms, type Fast2smsSettings } from "./fast2sms";
 import { checkMsg91, sendMsg91 } from "./msg91";
+import { checkTwofactor, sendTwofactor } from "./twofactor";
 import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 
 /**
- * Payment (Razorpay), phone OTP (MSG91, Fast2SMS or miniOrange) and team email (SMTP, Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
+ * Payment (Razorpay), phone OTP (2Factor, MSG91, Fast2SMS or miniOrange) and team email (SMTP, Google Workspace or Resend) settings, entered in Admin → Payments, OTP & email.
  * Stored in `settings` under "integrations"; every secret is encrypted (see secrets.ts) and never sent back to the browser.
  */
 
@@ -21,7 +22,7 @@ const PHONE_PREFIX = /^\+?\d{0,4}$/;
 /** settings saved before the prefix was a typed field stored a format name */
 const OLD_FORMATS: Record<string, string> = { plus91: "+91", cc91: "91", plain: "" };
 
-export const OTP_PROVIDERS = ["msg91", "fast2sms", "miniorange"] as const;
+export const OTP_PROVIDERS = ["twofactor", "msg91", "fast2sms", "miniorange"] as const;
 export type OtpProvider = (typeof OTP_PROVIDERS)[number];
 
 type Stored = {
@@ -30,6 +31,7 @@ type Stored = {
     enabled: boolean; provider: OtpProvider; customerKey: string; apiKey: string | null; phonePrefix: string;
     fast2sms: Fast2smsSettings & { apiKey: string | null };
     msg91: { widgetId: string; authKey: string | null };
+    twofactor: { apiKey: string | null; template: string };
   };
   payments: { enabled: boolean; keyId: string; keySecret: string | null; webhookSecret: string | null };
   /**
@@ -68,6 +70,7 @@ const EMPTY: Stored = {
     enabled: false, provider: "fast2sms", customerKey: "", apiKey: null, phonePrefix: "+91",
     fast2sms: { method: "quick", apiKey: null, otpId: "", senderId: "", messageId: "", variables: "" },
     msg91: { widgetId: "", authKey: null },
+    twofactor: { apiKey: null, template: "" },
   },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
   email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, design: false, po: false, dispatch: true, customerOrder: true, customerKit: true }, routes: {} },
@@ -105,7 +108,7 @@ async function readStoredNow(): Promise<Stored> {
   }
   // settings saved before Fast2SMS was added have no provider: they are miniOrange's if its key is there
   const provider = otp.provider ?? (otp.apiKey ? "miniorange" : EMPTY.otp.provider);
-  return { otp: { ...EMPTY.otp, ...otp, provider, customerKey: openStored(otp.customerKey), phonePrefix, fast2sms: { ...EMPTY.otp.fast2sms, ...otp.fast2sms }, msg91: { ...EMPTY.otp.msg91, ...otp.msg91 } }, payments: { ...EMPTY.payments, ...v.payments }, email: withDispatch({ ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify }, routes: { ...v.email?.routes } }) };
+  return { otp: { ...EMPTY.otp, ...otp, provider, customerKey: openStored(otp.customerKey), phonePrefix, fast2sms: { ...EMPTY.otp.fast2sms, ...otp.fast2sms }, msg91: { ...EMPTY.otp.msg91, ...otp.msg91 }, twofactor: { ...EMPTY.otp.twofactor, ...otp.twofactor } }, payments: { ...EMPTY.payments, ...v.payments }, email: withDispatch({ ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify }, routes: { ...v.email?.routes } }) };
 }
 
 /** The dispatch reminder came later: until Team emails is saved with it, it goes to whoever gets the new order emails. */
@@ -134,6 +137,7 @@ export async function getIntegrationsView() {
       enabled: s.otp.enabled, provider: s.otp.provider, customerKey: s.otp.customerKey, phonePrefix: s.otp.phonePrefix, apiKey: hint(s.otp.apiKey),
       fast2sms: { ...s.otp.fast2sms, apiKey: hint(s.otp.fast2sms.apiKey) },
       msg91: { ...s.otp.msg91, authKey: hint(s.otp.msg91.authKey) },
+      twofactor: { ...s.otp.twofactor, apiKey: hint(s.otp.twofactor.apiKey) },
     },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId, mode: keyMode(s.payments.keyId),
@@ -166,6 +170,10 @@ export const IntegrationsInput = z.object({
     msg91: z.object({
       widgetId: z.string().trim().max(60).regex(/^[0-9A-Za-z]*$/, "The MSG91 Widget ID has only letters and numbers."),
       authKey: secretInput.refine(v => !v || /^[\x21-\x7e]+$/.test(v), "The MSG91 Auth Key has no spaces in it. Copy it again."),
+    }),
+    twofactor: z.object({
+      apiKey: secretInput.refine(v => !v || /^[0-9A-Za-z-]+$/.test(v), "The 2Factor API key has only letters, numbers and dashes. Copy it again."),
+      template: z.string().trim().max(60).regex(/^[0-9A-Za-z _-]*$/, "The 2Factor template name has only letters, numbers, spaces, - and _."),
     }),
     fast2sms: z.object({
       method: z.enum(FAST2SMS_METHODS),
@@ -211,6 +219,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       customerKey: input.otp.customerKey, phonePrefix: input.otp.phonePrefix, apiKey: seal(input.otp.apiKey, before.otp.apiKey),
       fast2sms: { ...input.otp.fast2sms, apiKey: seal(input.otp.fast2sms.apiKey, before.otp.fast2sms.apiKey) },
       msg91: { widgetId: input.otp.msg91.widgetId, authKey: seal(input.otp.msg91.authKey, before.otp.msg91.authKey) },
+      twofactor: { apiKey: seal(input.otp.twofactor.apiKey, before.otp.twofactor.apiKey), template: input.otp.twofactor.template },
     },
     payments: {
       enabled: input.payments.enabled, keyId: input.payments.keyId,
@@ -232,6 +241,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
   if (before.email.smtpPassword && !input.email.smtpPassword && (next.email.smtpHost !== before.email.smtpHost || next.email.smtpUser !== before.email.smtpUser)) {
     throw badRequest("You changed the SMTP server or username, so type the SMTP password again.");
   }
+  if (next.otp.enabled && next.otp.provider === "twofactor" && !next.otp.twofactor.apiKey) throw badRequest("Add the 2Factor API key before switching OTP on.");
   if (next.otp.enabled && next.otp.provider === "msg91" && (!next.otp.msg91.widgetId || !next.otp.msg91.authKey)) throw badRequest("Add the MSG91 Widget ID and Auth Key before switching OTP on.");
   if (next.otp.enabled && next.otp.provider === "fast2sms") {
     if (!next.otp.fast2sms.apiKey) throw badRequest("Add the Fast2SMS API key before switching OTP on.");
@@ -253,6 +263,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
       enabled: s.otp.enabled, provider: s.otp.provider, customerKey: lastFour(s.otp.customerKey), phonePrefix: s.otp.phonePrefix, apiKey: s.otp.apiKey ? (changed?.otpKey ? "changed" : "saved") : "none",
       fast2sms: { ...s.otp.fast2sms, apiKey: s.otp.fast2sms.apiKey ? (changed?.fast2smsKey ? "changed" : "saved") : "none" },
       msg91: { ...s.otp.msg91, authKey: s.otp.msg91.authKey ? (changed?.msg91Key ? "changed" : "saved") : "none" },
+      twofactor: { ...s.otp.twofactor, apiKey: s.otp.twofactor.apiKey ? (changed?.twofactorKey ? "changed" : "saved") : "none" },
     },
     payments: {
       enabled: s.payments.enabled, keyId: s.payments.keyId,
@@ -271,7 +282,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
   return {
     value: { ...next, otp: { ...next.otp, customerKey: sealStored(next.otp.customerKey) } },
     auditBefore: summary(before),
-    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, fast2smsKey: !!input.otp.fast2sms.apiKey, msg91Key: !!input.otp.msg91.authKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword, smtpPassword: !!input.email.smtpPassword }),
+    auditAfter: summary(next, { otpKey: !!input.otp.apiKey, fast2smsKey: !!input.otp.fast2sms.apiKey, msg91Key: !!input.otp.msg91.authKey, twofactorKey: !!input.otp.twofactor.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword, smtpPassword: !!input.email.smtpPassword }),
   };
 }
 
@@ -381,6 +392,10 @@ async function saveEmailFields(changes: Partial<Stored["email"]>, adminId: strin
 export async function getOtpConfig({ requireEnabled = true } = {}) {
   const { otp } = await readStored();
   if (requireEnabled && !otp.enabled) return null;
+  if (otp.provider === "twofactor") {
+    const { apiKey, template } = otp.twofactor;
+    return apiKey ? { provider: "twofactor" as const, name: "2Factor", apiKey: decryptSecret(apiKey), template } : null;
+  }
   if (otp.provider === "msg91") {
     const { widgetId, authKey } = otp.msg91;
     return widgetId && authKey ? { provider: "msg91" as const, name: "MSG91", widgetId, authKey: decryptSecret(authKey) } : null;
@@ -556,6 +571,7 @@ type OtpConfig = NonNullable<Awaited<ReturnType<typeof getOtpConfig>>>;
 export async function sendOtp(cfg: OtpConfig, mobile: string) {
   if (cfg.provider === "fast2sms") return sendFast2sms(cfg, mobile);
   if (cfg.provider === "msg91") return sendMsg91(cfg, mobile);
+  if (cfg.provider === "twofactor") return sendTwofactor(cfg, mobile);
   const r = await miniOrange("challenge", cfg, { customerKey: cfg.customerKey, phone: formatPhone(mobile, cfg.phonePrefix), authType: "SMS" });
   return { ok: r.status === "SUCCESS" && !!r.txId, txId: r.txId, message: r.message, httpStatus: r.httpStatus };
 }
@@ -563,6 +579,7 @@ export async function sendOtp(cfg: OtpConfig, mobile: string) {
 export async function checkOtp(cfg: OtpConfig, txId: string, code: string) {
   if (cfg.provider === "fast2sms") return checkFast2sms(txId, code);
   if (cfg.provider === "msg91") return checkMsg91(cfg, txId, code);
+  if (cfg.provider === "twofactor") return checkTwofactor(cfg, txId, code);
   const r = await miniOrange("validate", cfg, { txId, token: code });
   return { ok: r.status === "SUCCESS", message: r.message, httpStatus: r.httpStatus };
 }

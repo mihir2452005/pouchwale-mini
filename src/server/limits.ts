@@ -45,6 +45,9 @@ const LIMITS = {
   DEMO_ORDERS_PER_VISITOR: [3, 1, 1000],
   DEMO_ORDERS_PER_MOBILE: [2, 1, 1000],
   DEMO_ORDERS_PER_DAY: [30, 1, 100_000],
+  /** flood protection, on each site by itself: pages and data calls from one internet connection in a minute, and how many milliseconds behind the server may be before it lets fewer new visits in */
+  PAGES_PER_VISITOR: [300, 60, 100_000],
+  BUSY_AFTER_MS: [150, 50, 60_000],
 } as const satisfies Record<string, readonly [normal: number, min: number, max: number]>;
 
 const warned = new Set<string>();
