@@ -9,7 +9,8 @@ import type { Tx } from "./store";
 /**
  * Which designer an order belongs to. The artwork manager chooses one when sending the artwork on, and can choose
  * another later. A designer sees, downloads and uploads only for their own orders; the artwork manager for all.
- * The row that names the designer (order_chats) also opens the chat with the customer (chat.ts).
+ * The row that names the designer (order_chats) also holds the chat with the customer (chat.ts); it has no designer yet
+ * when the customer wrote first.
  */
 
 const c = schema.orderChats, a = schema.adminUsers;
@@ -55,7 +56,7 @@ export async function worksOn(admin: Admin, orderId: string) {
   return !!mine;
 }
 
-/** A designer was chosen at some time, so the order has a chat. */
+/** The customer wrote or a designer was chosen, so the order has a chat. */
 export async function hasChat(orderId: string) {
   return (await getDb().select({ id: c.orderId }).from(c).where(eq(c.orderId, orderId)).limit(1)).length > 0;
 }

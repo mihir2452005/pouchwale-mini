@@ -8,11 +8,12 @@ import { inr, linePieces } from "@/lib/catalog";
 import { useContent, useFill, useNames } from "@/content/SiteProvider";
 import OrderCard from "./OrderCard";
 import DeliveryAddress from "./DeliveryAddress";
-import DesignerChat from "./DesignerChat";
+import AskPouch, { PouchIcon } from "./AskPouch";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { payWithRazorpay } from "@/components/checkout/razorpay";
 import { confirmExtraPayment, customerLogout, downloadInvoice, startExtraPayment } from "@/app/account-actions";
-import { useHold } from "@/store/keep";
+import { chatOpen } from "@/lib/chat";
+import { useHold, useKeep } from "@/store/keep";
 import type { CustomerOrder, CustomerRequest } from "@/server/customer";
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -24,6 +25,10 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
   const { describe } = useNames();
   const router = useRouter();
   const [leaving, startLeave] = useTransition();
+  // the order whose chat is open; the pouch in the corner and the button on the order both open it
+  const [ask, setAsk] = useState<string | null>(null);
+  useKeep("ask", () => ask, setAsk);
+  const chats = orders.flatMap(o => (o.chat ? [{ code: o.code, ...o.chat, open: chatOpen(o.status) }] : []));
   const due = orders.flatMap(o => o.requests.filter(r => r.status === "open").map(r => ({ r, order: o })));
   const PAYMENT: Record<string, string> = { paid: t.payPaid, pending: t.payPending, failed: t.payFailed, demo_unpaid: t.payDemo };
 
@@ -91,7 +96,14 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
                       <ArtworkUpload key={JSON.stringify(o.artwork)} code={o.code} initial={o.artwork} look={o.items[0] ? { product: o.items[0].product as never, finish: o.items[0].finish as never, size: o.items[0].size as never } : undefined} />
                     </div>
                   )}
-                  {o.chat && <div className="mb-8"><DesignerChat code={o.code} designer={o.chat.designer} /></div>}
+                  {o.chat && (
+                    <button type="button" onClick={() => setAsk(o.code)} aria-haspopup="dialog"
+                      className="mb-8 flex w-full items-center gap-4 rounded-[16px] border-2 border-ink bg-yellow-tint px-4 py-3 text-left transition-colors hover:bg-yellow">
+                      <PouchIcon word={t.askWord} className="w-11 shrink-0" />
+                      <span className="min-w-0"><span className="block text-[17px] font-extrabold">{t.askButton}</span>
+                        <span className="meta block">{o.chat.designer ? fill(t.chatLead, { name: o.chat.designer }) : t.chatLeadNoName}</span></span>
+                    </button>
+                  )}
                   {details(o)}
                 </OrderCard>
               );
@@ -100,6 +112,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
         )}
       </section>
 
+      <AskPouch orders={chats} code={ask} onOpen={setAsk} onClose={() => setAsk(null)} onRead={() => router.refresh()} />
     </div>
   );
 

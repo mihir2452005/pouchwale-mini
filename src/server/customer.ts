@@ -113,7 +113,7 @@ export type CustomerOrder = {
   artwork: ArtworkState;
   /** approved invoices and credit notes, to download */
   invoices: { id: string; kind: InvoiceKind; number: string; total: number }[];
-  /** the chat with the designer, once one is chosen */
+  /** the chat with the team and, once one is chosen, the designer; null until the order is paid */
   chat: { designer: string | null; unread: number } | null;
 };
 
@@ -148,7 +148,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
     db.select().from(r).where(and(inArray(r.orderId, ids), inArray(r.status, ["open", "paid"]))).orderBy(r.createdAt),
     artworkStates(rows),
     db.select({ orderId: v.orderId, id: v.id, kind: v.kind, number: v.number, total: v.total }).from(v).where(and(inArray(v.orderId, ids), eq(v.status, "approved"))).orderBy(v.issuedAt),
-    customerChats(ids),
+    customerChats(rows),
   ]);
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
   return {

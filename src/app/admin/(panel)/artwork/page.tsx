@@ -34,7 +34,7 @@ export default async function ArtworkPage({ searchParams }: { searchParams: Prom
       <PageHeader eyebrow="Orders" title={own ? "My designs" : "Artwork"} intro={own ? "The orders given to you. Upload our version of the design, and talk to the customer on the order." : "Check what customers send and give it to a designer. The designer uploads our version, the customer approves it in Your orders, and that starts the dispatch days and the production order."} />
       {unread.length > 0 && (
         <section aria-labelledby="unread" className="mb-6 rounded-xl border-2 border-ink bg-blue-tint px-4 py-3">
-          <h2 id="unread" className="font-extrabold">{own ? "New messages from customers" : "Messages the designer has not read yet"}</h2>
+          <h2 id="unread" className="font-extrabold">{own ? "New messages from customers" : "Messages from customers not read yet"}</h2>
           <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
             {unread.map(u => <li key={u.code}><Link href={`/admin/artwork/${u.code}`} className="link-line font-bold">{u.code}</Link> <span className="text-[14px]">{u.name}, {u.unread} new</span></li>)}
           </ul>

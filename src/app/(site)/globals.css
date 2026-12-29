@@ -290,3 +290,11 @@ html.motion-ok [data-reveal] { visibility: hidden; }
 /* a full-screen overlay is open (menu, cart, checkout, legal): the page holds still under it */
 html { scrollbar-gutter: stable; } /* the scrollbar's room stays put, so nothing shifts sideways when it hides */
 html.scroll-locked { overflow: hidden; }
+
+/* Your orders: the ASK pouch in the corner stands up a little when pointed at, and nods now and then */
+.ask-pouch { transform-origin: 50% 100%; transition: transform 0.2s; filter: drop-shadow(4px 4px 0 var(--pw-ink)); }
+.ask-pouch:hover { transform: translateY(-4px) scale(1.05); }
+@media (prefers-reduced-motion: no-preference) {
+  .ask-pouch > svg { transform-origin: 50% 100%; animation: ask-nod 6s ease-in-out infinite; }
+  @keyframes ask-nod { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(-6deg); } 93% { transform: rotate(5deg); } 97% { transform: rotate(-2deg); } }
+}

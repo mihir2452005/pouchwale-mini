@@ -1,7 +1,7 @@
 /** The chat between a customer and the designer of their order: what both screens and the server share. */
 
 export const CHAT_MAX = 1000;
-/** The chat closes when the order leaves or is cancelled; it can still be read. */
+/** The chat opens with the verified payment (server/chat.ts) and closes when the order leaves or is cancelled; it can still be read. */
 export const chatOpen = (status: string) => !["dispatched", "delivered", "cancelled"].includes(status);
 
 export type ChatMessage = { id: number; mine: boolean; fromCustomer: boolean; from: string; text: string; at: string };

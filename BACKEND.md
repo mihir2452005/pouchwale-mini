@@ -137,8 +137,9 @@ The person button in the shop's header opens `/account`.
 - The artwork manager chooses a designer when sending artwork on (Admin → Artwork), and can choose another later. One designer for the whole order.
   Anyone whose role has `artwork.design` can be chosen. Orders sent on before this existed show **Choose one** until someone does.
 - A login with only the Designer role sees **My designs**: just their own orders, on every list, page, download and upload (`src/server/designers.ts`).
-- Choosing a designer opens the chat (`src/server/chat.ts`; tables `order_chats`, `order_messages`). The customer finds it in Your orders, signed in with the
-  mobile of the order, and sees first names only. The artwork manager can read and answer in every chat, but only the designer reading counts as read.
+- The chat (`src/server/chat.ts`; tables `order_chats`, `order_messages`) is open to the customer once the order's payment is verified (`paid`), never before; demo orders have none.
+  They open it with the **ASK pouch** in Your orders (`src/components/account/AskPouch.tsx`), signed in with the mobile of the order, and see first names only.
+  Until a designer is chosen the artwork manager answers, and their reading counts as read; after that only the designer's does. The manager can answer in every chat.
 - An open chat asks for new messages every 10 seconds. A message unread for 5 minutes is emailed by the 5-minute timer: once, until it is read, or again after a day.
   The customer's email is **Customer emails → Message from the designer**; the designer's goes to the email they log in with.
 - Messages can not be deleted or changed, by anyone: database triggers refuse it, and an order with messages can not be deleted. Removing an admin login keeps their messages and name.
