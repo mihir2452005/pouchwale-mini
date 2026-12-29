@@ -6,6 +6,12 @@ import { LEGAL } from "@/lib/nav";
 import Logo from "@/components/ui/Logo";
 import LegalLink from "@/components/legal/LegalLink";
 
+/** Opening a question closes the one open before it. When that one is higher up, the page would jump: keep the tapped question where it is. */
+function holdStill(question: HTMLElement) {
+  const before = question.getBoundingClientRect().top;
+  requestAnimationFrame(() => window.scrollBy({ top: question.getBoundingClientRect().top - before, behavior: "instant" }));
+}
+
 /** The closing strip under the three slides: common questions, who runs the shop and the policies (details from Admin → Website content). */
 export default function Footer() {
   const { brand, faq, legal } = useContent();
@@ -20,14 +26,14 @@ export default function Footer() {
         <span data-move="footer.logo" className="inline-block"><Logo onColor alt={brand.logoAlt} className="h-12" /></span>
       </div>
       {faq.questions.length > 0 && (
-        <section id="faq" data-move="footer.faq" aria-labelledby="faq-title" className="container-pw pb-10">
+        <section id="faq" data-move="footer.faq" aria-labelledby="faq-title" className="container-pw pb-10 [overflow-anchor:none]">
           <h2 id="faq-title" className="pw-h2 !text-yellow">{fill(faq.title)}</h2>
           <div className="mt-4 grid items-start gap-x-14 lg:grid-cols-2">
             {columns.map((list, c) => (
               <div key={c}>
                 {list.map((q, i) => (
-                  <details key={i} className="group border-b-2 border-white/25">
-                    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[16px] font-extrabold leading-snug transition-colors hover:text-yellow group-open:text-yellow sm:text-[17px] [&::-webkit-details-marker]:hidden">
+                  <details key={i} name="faq" className="group border-b-2 border-white/25">
+                    <summary onClick={e => holdStill(e.currentTarget)} className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[16px] font-extrabold leading-snug transition-colors hover:text-yellow group-open:text-yellow sm:text-[17px] [&::-webkit-details-marker]:hidden">
                       {fill(q.question)}
                       <Plus size={22} strokeWidth={3} aria-hidden className="shrink-0 text-yellow transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none" />
                     </summary>
