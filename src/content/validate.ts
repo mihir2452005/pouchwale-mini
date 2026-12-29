@@ -103,15 +103,16 @@ export function eachVariant<T>(v: T): T {
   return v;
 }
 
-/** Our liability is money back for a late dispatch and a replacement or refund for a genuine defect: the earlier wordings saved in Admin before that become it too. */
+/** Our liability is money back for a late dispatch, a refund for missing pouches, and a replacement or refund for a genuine defect: the earlier wordings saved in Admin before that become it too. */
 const EARLIER_LIABILITY = [
   "If we are at fault, the most we pay is the price you paid for the order. We do not cover indirect losses, such as lost profit, lost sales or the product packed in the pouches.\n\nNothing in these terms takes away rights that the law gives you, or our dispatch promise above.",
   "Our liability is limited to money back only, in two cases:\n\n- if we dispatch late, we refund what you paid, as set out in our dispatch promise above;\n- if we dispatch fewer pouches than you ordered, we refund the price of the missing pouches.\n\nWe do not cover any other loss, such as lost profit, lost sales or the product packed in the pouches.\n\nNothing in these terms takes away rights that the law gives you, or our dispatch promise above.",
   "Our liability is limited to money back only: if we dispatch late, as set out in our Terms, or if we dispatch fewer pouches than you ordered, for the missing pouches. We do not cover any other loss.",
   "Our liability is limited to money back in case of late dispatch.",
+  "Our liability is limited to money back in case of late dispatch, and to a replacement or refund of the defective pouches in case of a genuine defect.",
 ];
 export function lateDispatchOnly<T>(v: T): T {
-  if (typeof v === "string") return EARLIER_LIABILITY.reduce((s, old) => s.replace(old, "Our liability is limited to money back in case of late dispatch, and to a replacement or refund of the defective pouches in case of a genuine defect."), v as string) as T;
+  if (typeof v === "string") return EARLIER_LIABILITY.reduce((s, old) => s.replace(old, "Our liability is limited to money back in case of late dispatch, a refund for missing pouches, and a replacement or refund of the defective pouches in case of a genuine defect."), v as string) as T;
   if (Array.isArray(v)) return v.map(lateDispatchOnly) as T;
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, lateDispatchOnly(x)])) as T;
   return v;
