@@ -330,11 +330,11 @@ function hasBarcode(c: HTMLCanvasElement, r: Rect) {
     const hit = new Uint8Array(cols * rows);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       let across = 0, along = 0;
-      for (let y = j * bh; y < (j + 1) * bh; y += 1) for (let x = i * bw; x < (i + 1) * bw; x++) {
+      for (let y = j * bh; y < (j + 1) * bh; y++) for (let x = i * bw; x < (i + 1) * bw; x++) {
         const v = at(x, y), dx = Math.abs(at(x + 1, y) - v), dy = Math.abs(at(x, y + 1) - v);
         across += upright ? dx : dy; along += upright ? dy : dx;
       }
-      hit[j * cols + i] = +(across > LONG * SHORT * 25 && along < across * 0.12);
+      hit[j * cols + i] = +(across > LONG * SHORT * 10 && along < across * 0.12);
     }
     const [m, n] = upright ? [3, 2] : [2, 3]; // that many patches together
     for (let j = 0; j + n <= rows; j++) for (let i = 0; i + m <= cols; i++) {
