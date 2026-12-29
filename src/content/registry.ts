@@ -646,6 +646,8 @@ export const CONTENT = {
       proofAlt: text("Our design: picture description", "Print design, page {n} of {total}", "{n} and {total} are filled in."),
       proofLarger: text("Our design: make larger", "Make larger"),
       proofSmaller: text("Our design: make smaller", "Fit to screen"),
+      proofDownload: text("Our design: download", "Download design"),
+      proofDownloadPage: text("Our design: download, when it has several pages", "Download page {n}", "{n} is the page number."),
       proofLoading: text("Our design: while loading", "Loading the design…"),
       proofShow: text("Our design: show after approval", "See the approved design"),
       approveType: text("Our design: above the approval box", "I have checked this design. To approve it for printing, type {word} in this box:", "{word} is APPROVE, the word the customer has to type."),
