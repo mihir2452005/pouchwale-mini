@@ -16,3 +16,12 @@
 /* no text in the admin is smaller than 13px */
 .admin .text-\[11px\] { font-size: 13px; }
 .admin .text-\[12px\], .admin .text-\[13px\] { font-size: 14px; }
+/* wide tables: a shadow at the side that still has columns to show; the white covers move with the table and hide it at the end */
+.admin .admin-scroll {
+  background:
+    linear-gradient(to right, #fff 40%, transparent) left / 48px 100% no-repeat local,
+    linear-gradient(to left, #fff 40%, transparent) right / 48px 100% no-repeat local,
+    linear-gradient(to right, rgb(17 17 17 / .28), transparent) left / 18px 100% no-repeat scroll,
+    linear-gradient(to left, rgb(17 17 17 / .28), transparent) right / 18px 100% no-repeat scroll,
+    #fff;
+}

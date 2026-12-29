@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LogOut } from "lucide-react";
 import Logo from "@/components/ui/Logo";
 import AutoRefresh from "@/components/admin/AutoRefresh";
+import MenuFrame from "@/components/admin/MenuFrame";
 import Nav from "@/components/admin/Nav";
 import { can, requireAdminPage } from "@/server/auth";
 import { artworkWaitingCount, designWaitingCount } from "@/server/artwork";
@@ -31,11 +32,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   ]);
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[264px_1fr]">
-      <aside className="border-b-2 border-ink bg-yellow p-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r-2">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/admin" aria-label="Admin home"><Logo className="h-11" /></Link>
-          <span className="chip !bg-pink !text-white">Admin</span>
-        </div>
+      <MenuFrame brand={<><Link href="/admin" aria-label="Admin home"><Logo className="h-11" /></Link><span className="chip !bg-pink !text-white max-lg:mr-auto">Admin</span></>}>
         <div className="mt-6"><Nav permissions={admin.permissions} counts={{ [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, "/admin/invoices": invoices, ...Object.fromEntries(Object.entries(stages).map(([s, n]) => [`/admin/production/${s}`, n])) }} /></div>
         <div className="mt-8 border-t-2 border-ink pt-5">
           {managedLogin(admin) ? <div className="px-2 py-1.5">{who}</div>
@@ -45,7 +42,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <Link href="/" className="link-action text-[14px]" target="_blank">View the shop</Link>
           </div>
         </div>
-      </aside>
+      </MenuFrame>
       <AutoRefresh />
       <main className="min-w-0 px-4 py-8 md:px-8 lg:px-10">{children}</main>
     </div>

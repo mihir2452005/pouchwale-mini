@@ -39,7 +39,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
               <td className="max-w-[340px]"><span className="font-bold">{l.topic}</span>
                 {l.address && <span className="mt-1 block whitespace-pre-line text-[14px]">{l.address}{l.pincode ? ` · PIN ${l.pincode}` : ""}</span>}
                 {l.product && <span className="mt-1 block text-[14px] text-fg2">Will pack: {l.product}</span>}
-                {l.email && <a href={`mailto:${l.email}`} className="link-line mt-1 block text-[14px]">{l.email}</a>}
+                {l.email && <a href={`mailto:${l.email}`} className="link-line mt-1 block break-all text-[14px]">{l.email}</a>}
                 {l.message && <span className="mt-1 block whitespace-pre-line text-[14px] text-fg2">{l.message}</span>}</td>
               <td><Status value={l.status} />
                 {l.amount && <span className="mt-2 block text-[14px]"><span className="font-bold">Shipping {inr(l.amount)}: {l.paymentStatus === "paid" ? "Paid" : l.paymentStatus === "pending" ? "Not paid yet" : "Not paid online"}</span>

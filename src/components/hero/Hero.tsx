@@ -73,7 +73,7 @@ export default function Hero() {
     <section id="intro" ref={root} className="loud relative flex h-[calc(100svh-78px)] min-h-[520px] flex-col overflow-hidden bg-blue text-ink">
       <ul className="sr-only">{FACTS.map((f, k) => <li key={k}>{f}</li>)}</ul>
 
-      <div className="container-pw grid min-h-0 flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-12 sm:py-[min(48px,4svh)] min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
+      <div className="container-pw grid min-h-0 flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-8 min-[961px]:gap-12 sm:py-[min(48px,4svh)] min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
         <div className="min-w-0">
           {/* the small label is part of the headline, so search engines read "Custom printed pouches" in the H1;
               on short phones it is kept for them and screen readers but not shown */}
@@ -99,7 +99,7 @@ export default function Hero() {
         {/* on one-column screens the pouch and the guarantee sticker come first */}
         <div className="min-w-0 max-[960px]:order-first min-[961px]:self-start">
           {/* the pouch sits behind the guarantee seal, lifted towards the top-right corner; it grows with the screen height */}
-          <figure data-move="hero.pouch" className="relative h-[min(330px,38svh)] sm:max-[960px]:h-[min(460px,46svh)] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:left-[6%] lg:h-[min(620px,66svh)]">
+          <figure data-move="hero.pouch" className="relative h-[min(330px,38svh)] sm:max-[960px]:h-[min(460px,39svh)] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:left-[6%] lg:h-[min(620px,66svh)]">
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div data-move="hero.blob" className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>

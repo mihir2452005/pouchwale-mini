@@ -152,7 +152,7 @@ export default function CartDrawer() {
                     </AnimatePresence>
                   </ul>
                   <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,2.4svh)] pt-[min(16px,2svh)]">
-                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[64px] w-full !text-[17px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
+                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,8svh,64px)] w-full !text-[17px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
                   </div>
                 </div>
 

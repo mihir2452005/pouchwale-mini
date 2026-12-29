@@ -107,9 +107,9 @@ export default function Configurator() {
 
   return (
     // fills what is left of slide 3: preview and price on the left, the steps on the right (stacked on phones and tablets)
-    <div data-move="order.designer" data-kept className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]">
-      {/* Preview + live price; the review step (phones and tablets) and the quantity step (phones) hide the preview so everything on them fits */}
-      <div className={`flex min-h-0 min-w-0 flex-col ${step === 4 ? "max-lg:hidden" : step === 3 ? "max-sm:hidden" : ""}`}>
+    <div data-move="order.designer" data-kept className={`container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"} gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]`}>
+      {/* Preview + live price; the quantity and review steps hide the preview on phones and tablets so everything on them fits */}
+      <div className={`flex min-h-0 min-w-0 flex-col ${step >= 3 ? "max-lg:hidden" : ""}`}>
         <figure className="flex min-h-0 flex-1 flex-col">
           <div className="relative h-[min(260px,22svh)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[min(380px,32svh)] lg:h-auto lg:min-h-0 lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
@@ -158,7 +158,7 @@ export default function Configurator() {
         </ol>
 
         {/* the step's options are sized to the screen height so every step fits without scrolling; on a very short screen the box can still be swiped */}
-        <div ref={panel} data-scroll-box className="relative -mx-2 mt-[min(16px,2svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mt-[min(26px,2.8svh)]">
+        <div ref={panel} data-scroll-box className="relative -mx-2 mt-[min(16px,2svh)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 lg:[@media(max-height:700px)]:pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mt-[min(26px,2.8svh)]">
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
               key={step} custom={dir}
@@ -211,14 +211,14 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle}>
-                  <QuantityNote qty={qty} rule className="mb-[min(16px,1.8svh)] bg-yellow-tint lg:[@media(max-height:700px)]:mb-2.5 lg:[@media(max-height:700px)]:py-1.5" />
+                  <QuantityNote qty={qty} rule className="mb-[min(16px,1.8svh)] bg-yellow-tint lg:[@media(max-height:800px)]:mb-2.5 lg:[@media(max-height:800px)]:py-1.5" />
                   {/* one quantity, in one or more variants (designs); each variant is a full run of that quantity */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
                     {quantities.map(q => <Choice key={q} on={qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />)}
                   </div>
                   <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
-                    className="mt-[min(10px,1.2svh)] overflow-hidden lg:mt-[min(16px,1.8svh)] lg:[@media(max-height:700px)]:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
-                    <div className="flex items-center justify-between gap-4 px-4 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:700px)]:py-1">
+                    className="mt-[min(10px,1.2svh)] overflow-hidden lg:mt-[min(16px,1.8svh)] lg:[@media(max-height:800px)]:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
+                    <div className="flex items-center justify-between gap-4 px-4 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-1">
                       <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
                       <span className="flex items-center gap-3">
                         <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
@@ -230,7 +230,7 @@ export default function Configurator() {
                         </button>
                       </span>
                     </div>
-                    <p aria-live="polite" className="flex items-baseline justify-between gap-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:700px)]:py-0.5">
+                    <p aria-live="polite" className="flex items-baseline justify-between gap-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-0.5">
                       <span className="text-[14px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.totalPieces}</span>
                       <span className="text-right text-[16px] font-extrabold tabular-nums sm:text-[20px]">{fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") })}</span>
                     </p>
@@ -329,7 +329,7 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
       className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,2.2svh)] transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
     >
-      <span aria-hidden className={`absolute right-1.5 top-1.5 grid h-[18px] w-[18px] sm:right-4 sm:top-4 sm:h-6 sm:w-6 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
+      <span aria-hidden className={`absolute right-1.5 top-1.5 grid h-[18px] w-[18px] sm:right-4 sm:top-4 sm:h-6 sm:w-6 lg:max-xl:right-2 lg:max-xl:top-2 lg:max-xl:h-5 lg:max-xl:w-5 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
       <span className="h-display block pr-5 text-[15px] sm:pr-8 sm:text-[clamp(18px,2.8svh,24px)]">{title}</span>

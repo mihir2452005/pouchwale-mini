@@ -354,7 +354,7 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
         </label>
 
         {/* one card per side: pick a card to turn the pouch to it */}
-        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:max-xl:grid-cols-1">
           {sides.map(([s, label]) => {
             const p = files[s];
             const a = p?.art;

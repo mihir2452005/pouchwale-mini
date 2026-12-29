@@ -41,10 +41,10 @@ export function Status({ value }: { value: string }) {
   return <span className={`inline-block shrink-0 self-start whitespace-nowrap rounded-full border-2 border-ink px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em] ${TONES[value] ?? "bg-white"}`}>{statusLabel(value)}</span>;
 }
 
-/** A table that scrolls sideways on small screens instead of squashing. */
+/** A table that scrolls sideways on small screens instead of squashing; a shadow at the edge shows there is more. */
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   return (
-    <div className="stamp overflow-x-auto p-0">
+    <div className="stamp admin-scroll relative overflow-x-auto p-0">
       <table className="w-full min-w-[720px] border-collapse text-left text-[15px]">
         <thead className="border-b-2 border-ink bg-yellow">
           <tr>{head.map((h, i) => <th key={i} scope="col" className="whitespace-nowrap px-4 py-3 text-[12px] font-extrabold uppercase tracking-[0.04em]">{h}</th>)}</tr>

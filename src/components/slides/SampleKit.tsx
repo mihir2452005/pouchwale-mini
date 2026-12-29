@@ -32,7 +32,7 @@ export default async function SampleKit() {
   ];
   return (
     <section id="sample-kit" className="flex h-[calc(100svh-78px)] min-h-[560px] flex-col overflow-hidden bg-pink">
-      <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(16px,2svh)] py-[min(18px,2.2svh)] sm:gap-[min(28px,3svh)] sm:py-[min(36px,4svh)] lg:grid-cols-[0.82fr_1.18fr] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-12 xl:gap-16">
+      <div className="container-pw grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-[min(16px,2svh)] py-[min(18px,2.2svh)] sm:gap-[min(28px,3svh)] sm:py-[min(36px,4svh)] lg:grid-cols-[0.72fr_1.28fr] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-8 xl:grid-cols-[0.82fr_1.18fr] xl:gap-16">
         <div className="min-w-0">
           <p data-move="sampleKit.chip" data-edit="sampleKit.chip" className="loud-chip bg-yellow [@media(max-height:760px)]:hidden">{t.chip}</p>
           <h2 data-move="sampleKit.head" className="pw-mega mt-[min(20px,2svh)] !text-[clamp(30px,min(6.67vw,8.5svh),96px)] text-white [@media(max-height:760px)]:mt-0">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
@@ -48,7 +48,7 @@ export default async function SampleKit() {
                 </span>
                 <span>
                   <span className="pw-h4 block max-sm:!text-[13px] max-sm:!leading-[1.1] lg:!text-[22px]">{title}</span>
-                  <span className="mt-0.5 block text-[11px] font-semibold leading-[1.3] text-fg2 sm:mt-1 sm:text-[13px] lg:text-[clamp(13px,1.9svh,16px)] lg:leading-[1.35] max-sm:[@media(max-height:740px)]:hidden">{body}</span>
+                  <span className="mt-0.5 block text-[11px] font-semibold leading-[1.3] text-fg2 sm:mt-1 sm:text-[13px] lg:text-[clamp(13px,1.9svh,16px)] lg:leading-[1.35] max-sm:[@media(max-height:740px)]:hidden sm:max-lg:[@media(max-height:1100px)]:hidden">{body}</span>
                 </span>
               </li>
             ))}
@@ -63,7 +63,7 @@ export default async function SampleKit() {
                 <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>
                 <h3 className="pw-h3 !text-[clamp(22px,3.4svh,30px)]">{t.formTitle}</h3>
               </div>
-              <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden">{fill(paid ? t.formNotePaid : t.formNote)}</p>
+              <p className="meta mt-2 text-[13px] [@media(max-height:820px)]:hidden max-lg:[@media(max-height:1100px)]:hidden">{fill(paid ? t.formNotePaid : t.formNote)}</p>
             </div>
             <div data-scroll-box className="min-h-0 overflow-y-auto px-5 pb-[min(22px,2.4svh)] pt-[min(16px,1.8svh)] sm:px-6 lg:px-7">
               <LeadForm kind="sampleKit" fields={FIELDS} submit={fill(paid ? t.submitPaid : t.submit)} fee={paid ? { label: t.feeLabel, text: fill(t.feeNote) } : undefined} compact

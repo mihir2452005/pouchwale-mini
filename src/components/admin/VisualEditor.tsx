@@ -206,7 +206,7 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
   const changedWords = Object.keys(changedTexts).length;
 
   return (
-    <div className="-mx-4 -my-8 flex h-[calc(100vh)] flex-col md:-mx-8 lg:-mx-10">
+    <div className="-mx-4 -my-8 flex h-screen max-lg:h-[calc(100vh-80px)] flex-col md:-mx-8 lg:-mx-10">
       {/* top bar */}
       <div className="flex flex-wrap items-center gap-2 border-b-2 border-ink bg-white px-4 py-3">
         <h1 className="pw-h4 mr-2">Visual editor</h1>

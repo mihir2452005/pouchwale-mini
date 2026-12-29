@@ -197,7 +197,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
   }
 
   return (
-    <form ref={form} data-kept onSubmit={onSubmit} noValidate className={`grid ${compact ? "grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4" : "gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5"}`}>
+    <form ref={form} data-kept onSubmit={onSubmit} noValidate className={`grid ${compact ? "grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 lg:[@media(max-height:700px)]:gap-y-2.5" : "gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5"}`}>
       {fields.map(f => {
         const fid = `${id}-${f.name}`;
         const err = errors[f.name]?.[0] ?? (f.otp ? errors.phoneVerified?.[0] : undefined);
@@ -218,7 +218,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
               {f.label}{f.optional && <span className="normal-case tracking-normal"> {fm.optional}</span>}
             </label>
             {f.type === "textarea" ? (
-              <textarea {...box} rows={compact ? 2 : 4} className={`${common.className} resize-y ${compact ? "!min-h-0 h-[68px]" : "max-sm:!min-h-0 max-sm:h-[88px]"}`} />
+              <textarea {...box} rows={compact ? 2 : 4} className={`${common.className} resize-y ${compact ? "!min-h-0 h-[68px] lg:[@media(max-height:700px)]:h-[48px]" : "max-sm:!min-h-0 max-sm:h-[88px]"}`} />
             ) : f.type === "select" ? (
               <div className="relative">
                 <select {...common} defaultValue={f.defaultValue ?? ""} className={`${common.className} appearance-none pr-12`}>
@@ -230,7 +230,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
             ) : f.otp ? (
               <>
                 <div className="flex gap-2">
-                  <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} readOnly={otp.verified}
+                  <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} className={`${common.className} ${compact ? "lg:max-xl:!px-3" : ""}`} readOnly={otp.verified}
                     onChange={e => changeMobile(e.target.value)} />
                   {!otp.sent && (
                     <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>
