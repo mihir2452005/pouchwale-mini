@@ -362,6 +362,7 @@ export default function Checkout() {
             <p id="terms-note" className={`mt-3 text-[14px] font-bold ${agreed ? "text-fg2" : "text-pink-shade"}`}>
               {agreed ? t.ticksDone : left < 4 ? fill(t.ticksLeft, { left }) : t.ticksNeeded}
             </p>
+            {t.liabilityNote && <p className="mt-4 rounded-xl border-2 border-ink bg-yellow-tint p-4 text-[14px] font-semibold leading-[1.5]">{fill(t.liabilityNote)}</p>}
             {t.whatsappOptIn && (
               <label className="mt-4 flex cursor-pointer gap-4 rounded-xl border-2 border-dashed border-ink bg-white p-4 text-[15px] font-semibold leading-[1.5]">
                 <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--pw-pink)]" checked={whatsapp} onChange={e => setWhatsapp(e.target.checked)} />

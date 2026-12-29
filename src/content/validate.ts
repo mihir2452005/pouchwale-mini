@@ -103,6 +103,15 @@ export function eachVariant<T>(v: T): T {
   return v;
 }
 
+/** Our liability is money back only, for a late dispatch or missing pouches: terms saved in Admin before that say so too. */
+export function shortOnly<T>(v: T): T {
+  if (typeof v === "string") return v.replace("If we are at fault, the most we pay is the price you paid for the order. We do not cover indirect losses, such as lost profit, lost sales or the product packed in the pouches.",
+    "Our liability is limited to money back only, in two cases:\n\n- if we dispatch late, we refund what you paid, as set out in our dispatch promise above;\n- if we dispatch fewer pouches than you ordered, we refund the price of the missing pouches.\n\nWe do not cover any other loss, such as lost profit, lost sales or the product packed in the pouches.") as T;
+  if (Array.isArray(v)) return v.map(shortOnly) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shortOnly(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
@@ -118,7 +127,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v)))))));
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = shortOnly(eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v))))))));
     }
   }
   return out as unknown as Content;
