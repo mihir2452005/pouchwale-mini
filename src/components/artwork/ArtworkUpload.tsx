@@ -338,24 +338,24 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
         </label>
 
         {picked.length > 0 && (
-          <ul className="grid gap-2">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
             {picked.map((p, i) => {
               const a = p.art;
               const side = !a ? null : picked.length === 2 ? (i === 0 ? t.front : t.back) : !a.exact ? null : cur?.split ? t.both : t.front;
               const thumb = a?.exact ? (i === 0 ? art.front : art.back) : null;
               return (
-                <li key={`${p.file.name}-${p.file.lastModified}-${p.file.size}`} className="flex items-center gap-3 rounded-[16px] border-2 border-ink bg-white p-3">
+                <li key={`${p.file.name}-${p.file.lastModified}-${p.file.size}`} className="flex items-center gap-3 max-sm:flex-wrap rounded-[16px] border-2 border-ink bg-white p-3">
                   <span className="grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-2 border-ink bg-white">
                     {thumb
                       // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
                       ? <img src={thumb} alt="" className="h-full w-full object-cover" />
                       : <FileUp size={16} strokeWidth={2.4} aria-hidden className={a ? "" : "animate-pulse"} />}
                   </span>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 max-sm:basis-[calc(100%-7rem)]">
                     <span className="block text-[14px] font-bold leading-[1.3] max-sm:line-clamp-2 max-sm:break-all sm:truncate">{p.file.name}</span>
                     <span className="block text-[12px] font-semibold leading-[1.3] text-fg2">{!a ? t.reading : a.exact ? fill(t.onPouch, { kind: a.kind }) : t.teamOpens}</span>
                   </span>
-                  {side && <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{side}</span>}
+                  {side && <span className="chip shrink-0 max-sm:order-last !px-2 !py-0.5 text-[11px]">{side}</span>}
                   {!sending && (
                     <button type="button" onClick={() => remove(p)} aria-label={fill(t.removeFile, { name: p.file.name })}
                       className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-white hover:bg-pink hover:text-white">
@@ -371,11 +371,11 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
         {!sending && (canSplit || picked.length === 2 || cur?.split) && (
           <div className="flex flex-wrap gap-2">
             {canSplit && cur && (
-              <button type="button" className="btn btn-outline !py-2" aria-pressed={cur.split}
+              <button type="button" className="btn btn-outline !py-2 max-sm:max-w-full max-sm:whitespace-normal" aria-pressed={cur.split}
                 onClick={() => setOpts({ ...cur, split: !cur.split })}>{cur.split ? t.single : t.split}</button>
             )}
             {(picked.length === 2 || cur?.split) && (
-              <button type="button" className="btn btn-outline !py-2"
+              <button type="button" className="btn btn-outline !py-2 max-sm:max-w-full max-sm:whitespace-normal"
                 onClick={() => (picked.length === 2 ? setSwapped(x => !x) : cur && setOpts({ ...cur, swap: !cur.swap }))}>
                 <ArrowLeftRight size={16} strokeWidth={2.4} aria-hidden /> {t.swap}
               </button>
@@ -386,7 +386,7 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
         {error && <p role="alert" className="flex items-start gap-2 text-[15px] font-bold"><CircleAlert aria-hidden size={18} strokeWidth={2.6} className="mt-0.5 shrink-0 text-pink-shade" />{error}</p>}
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-pink btn-pop" disabled={!picked.length || picked.some(p => !p.art) || sending} onClick={send}>
+          <button type="button" className="btn btn-pink btn-pop max-sm:max-w-full max-sm:whitespace-normal" disabled={!picked.length || picked.some(p => !p.art) || sending} onClick={send}>
             <Upload size={17} strokeWidth={2.4} aria-hidden /> {sending ? fill(t.sending, { percent: percent ?? 0 }) : t.send}
           </button>
           {onCancel && !sending && <button type="button" className="btn btn-outline" onClick={onCancel}><X size={16} strokeWidth={2.4} aria-hidden /> {t.cancel}</button>}
