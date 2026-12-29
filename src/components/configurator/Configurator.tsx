@@ -16,6 +16,7 @@ import { useCart } from "@/store/cart";
 import PouchView from "@/components/three/PouchView";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import QuantityNote from "@/components/pricing/QuantityNote";
+import ReviewSpec, { SizeDrawing } from "./ReviewSpec";
 import { useContent, useDims, useFill, useNames, useRules, useSiteVersion } from "@/content/SiteProvider";
 import { useKeep } from "@/store/keep";
 import { scrollToId } from "@/components/layout/SmoothScroll";
@@ -246,34 +247,26 @@ export default function Configurator() {
               )}
               {step === 4 && (
                 <Step title={t.reviewTitle} sub={fill(t.reviewSub)} full>
-                  {/* the whole order as a list, one detail on each line, ending in the amount to pay */}
-                  <dl className="panel overflow-hidden bg-white">
-                    {[
-                      [d.rowPouch, names.product(PRODUCTS[0].id).name, product.zipper ? d.withZipper : d.withoutZipper],
-                      [d.rowSize, names.size(config.size), fill(d.sizeInWords, dims)],
-                      [d.rowFinish, names.finish(config.finish).name, ""],
-                      [d.rowPrinting, d.printValue, d.printNote],
-                      [d.rowQty, fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") }), variants > 1 ? fill(d.qtySplit, { n: variants, qty: qty.toLocaleString("en-IN") }) : ""],
-                      [d.rowArtwork, d.artLater, variants > 1 ? d.artEach : ""],
-                    ].map(([label, value, note], row) => (
-                      <ReviewLine key={row} label={label} className={row ? "border-t-[1.5px] border-ink/10" : ""}>
-                        <span className="text-[14px] font-extrabold sm:text-[15px]">{value}</span>{note && ` ${note}`}
-                        {row === 4 && rules.tolerance > 0 && <span className="block text-[12px] text-fg2 sm:text-[13px]">{fill(t.variantQtyNote)}</span>}
-                      </ReviewLine>
-                    ))}
-                    <ReviewLine label={d.rowPrice} className="border-t-2 border-ink">
-                      {quote ? (
-                        <span className="flex flex-wrap justify-between gap-x-4 tabular-nums">
-                          <span>{fill(d.priceSum, { subtotal: inr(quote.subtotal), gst: inr(quote.gst), rate: Math.round(quote.gstRate * 10000) / 100 })}</span>
-                          <span>{quote.shipping ? fill(d.priceShipping, { price: inr(quote.shipping) }) : d.priceFreeShipping}</span>
-                        </span>
-                      ) : "-"}
-                    </ReviewLine>
-                    <div className="flex items-center justify-between gap-4 border-t-2 border-ink bg-yellow px-3 py-[clamp(4px,calc(1.8svh-7px),12px)] sm:px-[18px]">
+                  {/* the whole order as a specification sheet, ending in the amount to pay */}
+                  <ReviewSpec item={fill(d.specItem, { n: items.length + 1 })} name={names.product(PRODUCTS[0].id).name} heading={d.specHeading}
+                    rows={[
+                      { label: d.specSize, value: fill(d.sizeDims, dims), aside: names.size(config.size) },
+                      { label: d.rowFinish, value: names.finish(config.finish).name },
+                      { label: d.rowPrinting, value: d.printValue, note: d.printNote },
+                      { label: d.specZipper, value: product.zipper ? d.specYes : d.specNo },
+                      { label: d.rowQty, value: fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") }),
+                        note: [variants > 1 && fill(d.qtySplit, { n: variants, qty: qty.toLocaleString("en-IN") }), rules.tolerance > 0 && fill(t.variantQtyNote)].filter(Boolean).join(" · ") },
+                      { label: d.rowArtwork, value: d.artLater, note: variants > 1 ? d.artEach : "" },
+                      { label: d.rowPrice, value: quote ? inr(quote.subtotal) : "-",
+                        note: quote ? `${fill(d.specGst, { gst: inr(quote.gst), rate: Math.round(quote.gstRate * 10000) / 100 })} · ${quote.shipping ? fill(d.priceShipping, { price: inr(quote.shipping) }) : d.priceFreeShipping}` : "" },
+                    ]}
+                    drawing={<SizeDrawing dims={dims} zipper={product.zipper} mm={d.mm} gusset={`${d.dimG} ${dims.g} ${d.mm}`} note={d.specDrawingNote}
+                      shown={fill(d.specShown, { option: product.zipper ? d.withZipper : d.withoutZipper })} label={fill(d.sizeInWords, dims)} />}>
+                    <div className="flex items-center justify-between gap-4 border-b-[3px] border-ink bg-yellow px-2 py-[clamp(4px,calc(1.8svh-7px),12px)]">
                       <dt className="text-[16px] font-extrabold sm:text-[17px]">{d.toPay}</dt>
                       <dd className="h-display text-[clamp(22px,3.4svh,30px)] leading-none tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
                     </div>
-                  </dl>
+                  </ReviewSpec>
                 </Step>
               )}
             </motion.div>
@@ -308,22 +301,12 @@ export default function Configurator() {
   );
 }
 
-/** One line of the review list: the label on the left, what the customer chose on the right. */
-function ReviewLine({ label, className = "", children }: { label: string; className?: string; children: React.ReactNode }) {
-  return (
-    <div className={`grid grid-cols-[68px_minmax(0,1fr)] items-baseline gap-2.5 px-3 py-[clamp(1px,calc(1.6svh-9px),7px)] sm:grid-cols-[86px_minmax(0,1fr)] sm:px-[18px] ${className}`}>
-      <dt className="text-[13px] font-semibold leading-[1.35] text-fg2 sm:text-[14px]">{label}</dt>
-      <dd className="min-w-0 break-words text-[13px] font-semibold leading-[1.35] sm:text-[14px]">{children}</dd>
-    </div>
-  );
-}
-
 /** `full`: a step with a lot to show; on short screens its line of text gives way so the rest fits. */
 function Step({ title, sub, full = false, children }: { title: string; sub?: string; full?: boolean; children: React.ReactNode }) {
   return (
     <div>
       <h3 className="pw-h2 !text-[clamp(22px,min(3vw,4.2svh),40px)]">{title}</h3>
-      {sub && <p className={`mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,1.2svh)] lg:text-[clamp(14px,2svh,16px)] ${full ? "lg:[@media(max-height:700px)]:hidden" : ""}`}>{sub}</p>}
+      {sub && <p className={`mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,1.2svh)] lg:text-[clamp(14px,2svh,16px)] ${full ? "lg:[@media(max-height:950px)]:hidden" : ""}`}>{sub}</p>}
       <div className="mt-[min(16px,1.8svh)] lg:mt-[min(22px,2.4svh)]">{children}</div>
     </div>
   );
