@@ -45,7 +45,7 @@ export default function Nav({ permissions, counts = {} }: { permissions: string[
   const own = !permissions.some(p => p === "artwork.manage" || p === "orders.update");
   const items = NAV.filter(i => [i.perm].flat().some(p => permissions.includes(p))).map(i => (own && i.href === "/admin/artwork" ? { ...i, label: "My designs" } : i));
   return (
-    <nav aria-label="Admin" className="grid gap-1">
+    <nav aria-label="Admin" className="grid gap-1 sm:max-lg:grid-cols-2 md:max-lg:grid-cols-3">
       {items.map(({ href, label, icon: Icon }) => {
         const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
         const n = counts[href] ?? 0, what = href === "/admin/purchase-orders" ? "without a PO" : href === "/admin/invoices" ? "to approve" : href.startsWith("/admin/production/") ? "to do" : permissions.some(p => p === "artwork.manage" || p === "orders.view" || p === "orders.update") ? "with artwork to check" : "to design or answer";

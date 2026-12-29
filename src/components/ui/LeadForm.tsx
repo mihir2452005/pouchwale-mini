@@ -127,13 +127,14 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
     if (state.status !== "error") return;
     const field = form.current?.querySelector<HTMLElement>("[aria-invalid='true']");
     if (!field) {
-      // a problem about no single field is shown under the button: bring that line into view inside the slide's form
+      // a problem about no single field is shown under the button: bring that line into view
       const alert = form.current?.querySelector<HTMLElement>("[role='alert']"), box = alert?.closest<HTMLElement>("[data-scroll-box]");
       if (alert && box) box.scrollTo({ top: box.scrollTop + alert.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 24, behavior: "smooth" });
+      else if (alert && alert.getBoundingClientRect().bottom > window.innerHeight - 24) scrollToY(window.scrollY + alert.getBoundingClientRect().bottom - window.innerHeight + 24);
       return;
     }
     const label = form.current?.querySelector(`label[for="${field.id}"]`) ?? field;
-    // the form scrolls inside its slide: bring the field into view there, without moving the page
+    // inside a panel that scrolls on its own, bring the field into view there, without moving the page
     const box = label.closest<HTMLElement>("[data-scroll-box]");
     if (box) box.scrollTo({ top: box.scrollTop + label.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: "smooth" });
     else {
@@ -197,7 +198,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
   }
 
   return (
-    <form ref={form} data-kept onSubmit={onSubmit} noValidate className={`grid ${compact ? "grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4" : "gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5"}`}>
+    <form ref={form} data-kept onSubmit={onSubmit} noValidate className={`grid ${compact ? "grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 lg:[@media(max-height:700px)]:gap-y-2.5" : "gap-x-6 gap-y-4 sm:grid-cols-2 sm:gap-y-5"}`}>
       {fields.map(f => {
         const fid = `${id}-${f.name}`;
         const err = errors[f.name]?.[0] ?? (f.otp ? errors.phoneVerified?.[0] : undefined);
@@ -218,7 +219,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
               {f.label}{f.optional && <span className="normal-case tracking-normal"> {fm.optional}</span>}
             </label>
             {f.type === "textarea" ? (
-              <textarea {...box} rows={compact ? 2 : 4} className={`${common.className} resize-y ${compact ? "!min-h-0 h-[68px]" : "max-sm:!min-h-0 max-sm:h-[88px]"}`} />
+              <textarea {...box} rows={compact ? 2 : 4} className={`${common.className} resize-y ${compact ? "!min-h-0 h-[68px] lg:[@media(max-height:700px)]:h-[48px]" : "max-sm:!min-h-0 max-sm:h-[88px]"}`} />
             ) : f.type === "select" ? (
               <div className="relative">
                 <select {...common} defaultValue={f.defaultValue ?? ""} className={`${common.className} appearance-none pr-12`}>
@@ -229,8 +230,8 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
               </div>
             ) : f.otp ? (
               <>
-                <div className="flex gap-2">
-                  <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} readOnly={otp.verified}
+                <div className="flex gap-2 max-[374px]:flex-col">
+                  <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} className={`${common.className} ${compact ? "lg:max-xl:!px-3" : ""}`} readOnly={otp.verified}
                     onChange={e => changeMobile(e.target.value)} />
                   {!otp.sent && (
                     <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>
@@ -244,7 +245,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                   </div>
                 )}
                 {/* only the status is announced: the resend countdown ticks every second and stays out of the live region */}
-                <p className={`meta mt-2 ${compact ? "!mt-1.5 text-[12px] leading-[1.35]" : ""}`}>
+                <p className={`meta mt-2 ${compact ? "!mt-1.5 text-[13px] leading-[1.35] lg:text-[12px]" : ""}`}>
                   <span aria-live="polite">
                     {otp.verified ? <span className="inline-flex items-center gap-1.5 font-extrabold text-ink"><Check size={15} strokeWidth={3} aria-hidden /> {fill(fm.verified, { mobile: otp.mobile })}</span>
                       : otp.error ? <span className="inline-flex items-center gap-1.5 font-bold text-ink"><CircleAlert size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-pink-shade" />{otp.error}</span>
@@ -265,13 +266,13 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                   value={city} onChange={e => setCity(e.target.value)} />
                 <CityChoices choices={pin.choices} value={city} label={f.label} onPick={setCity} compact={compact} />
                 {pin.note && !err && (
-                  <p id={`${fid}-pin`} aria-live="polite" className={`meta ${compact ? "mt-1.5 text-[12px] leading-[1.35]" : "mt-2"} ${pin.status === "notFound" || pin.status === "offline" ? "font-bold !text-ink" : ""}`}>{pin.note}</p>
+                  <p id={`${fid}-pin`} aria-live="polite" className={`meta ${compact ? "mt-1.5 text-[13px] leading-[1.35] lg:text-[12px]" : "mt-2"} ${pin.status === "notFound" || pin.status === "offline" ? "font-bold !text-ink" : ""}`}>{pin.note}</p>
                 )}
               </>
             ) : (
               <input {...box} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />
             )}
-            {f.hint &&<p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[12px] leading-[1.35] [@media(max-height:720px)]:sr-only" : "meta mt-2"}>{f.hint}</p>}
+            {f.hint &&<p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[13px] leading-[1.35] lg:text-[12px] lg:[@media(max-height:720px)]:sr-only" : "meta mt-2"}>{f.hint}</p>}
             {err && (
               <p id={`${fid}-err`} className="mt-2 flex items-center gap-2 text-[14px] font-bold">
                 <CircleAlert aria-hidden size={16} strokeWidth={2.6} className="shrink-0 text-pink-shade" />{err}
@@ -292,7 +293,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                 </select>
                 <ChevronDown aria-hidden size={20} strokeWidth={2.4} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
               </div>
-              <p id={`${id}-saved-hint`} className={compact ? "meta mt-1.5 text-[12px] leading-[1.35] [@media(max-height:720px)]:sr-only" : "meta mt-2"}>{co.savedHint}</p>
+              <p id={`${id}-saved-hint`} className={compact ? "meta mt-1.5 text-[13px] leading-[1.35] lg:text-[12px] lg:[@media(max-height:720px)]:sr-only" : "meta mt-2"}>{co.savedHint}</p>
             </div>
             {field}
           </Fragment>

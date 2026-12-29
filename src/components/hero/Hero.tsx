@@ -69,15 +69,15 @@ export default function Hero() {
   }, { scope: root });
 
   return (
-    // exactly one screen tall under the header; everything inside scales with the screen height
-    <section id="intro" ref={root} className="loud relative flex h-[calc(100svh-78px)] min-h-[520px] flex-col overflow-hidden bg-blue text-ink">
+    // one screen tall under the header, scaled with the screen height; it grows when its content needs more room
+    <section id="intro" ref={root} className="loud relative flex min-h-[calc(100svh-78px)] flex-col overflow-clip bg-blue text-ink">
       <ul className="sr-only">{FACTS.map((f, k) => <li key={k}>{f}</li>)}</ul>
 
-      <div className="container-pw grid min-h-0 flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-12 sm:py-[min(48px,4svh)] min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
+      <div className="container-pw grid flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-8 min-[961px]:gap-12 sm:py-[min(48px,4svh)] [@media(min-width:640px)_and_(max-width:960px)_and_(max-height:500px)]:grid-cols-2 min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
         <div className="min-w-0">
           {/* the small label is part of the headline, so search engines read "Custom printed pouches" in the H1;
               on short phones it is kept for them and screen readers but not shown */}
-          <h1 className="hero-title loud-display text-[clamp(30px,5.4svh,44px)] text-white sm:text-[clamp(40px,min(6.67vw,10svh),96px)]">
+          <h1 className="hero-title loud-display text-[clamp(30px,5.4svh,44px)] text-white sm:text-[clamp(40px,min(6.67vw,10svh),96px)] [@media(min-width:640px)_and_(max-width:960px)_and_(max-height:500px)]:text-[34px]">
             <span data-move="hero.kicker" data-edit="hero.kicker" className="hero-kicker loud-chip mb-[min(14px,1.8svh)] block bg-yellow [font-family:var(--font-mulish),system-ui,sans-serif] max-sm:[@media(max-height:740px)]:sr-only sm:mb-[min(20px,2svh)]">{fill(hero.kicker)}</span>
             <span data-move="hero.line1" data-edit="hero.line1" className="block">{hero.line1}</span>
             <span data-move="hero.line2" className="max-sm:inline sm:block"><span data-edit="hero.line2">{hero.line2}</span> </span>
@@ -99,7 +99,7 @@ export default function Hero() {
         {/* on one-column screens the pouch and the guarantee sticker come first */}
         <div className="min-w-0 max-[960px]:order-first min-[961px]:self-start">
           {/* the pouch sits behind the guarantee seal, lifted towards the top-right corner; it grows with the screen height */}
-          <figure data-move="hero.pouch" className="relative h-[min(330px,38svh)] sm:max-[960px]:h-[min(460px,46svh)] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:left-[6%] lg:h-[min(620px,66svh)]">
+          <figure data-move="hero.pouch" className="relative h-[min(330px,38svh)] sm:max-[960px]:h-[min(460px,39svh)] [@media(min-width:640px)_and_(max-width:960px)_and_(max-height:500px)]:h-[60svh] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:left-[6%] lg:h-[min(620px,66svh)]">
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div data-move="hero.blob" className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>

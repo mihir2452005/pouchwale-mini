@@ -129,10 +129,10 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1"><span className="field-label">Customer Key</span>
+              <label className="grid content-start gap-1"><span className="field-label">Customer Key</span>
                 <input className="field font-mono" autoComplete="off" spellCheck={false} value={otp.customerKey} onChange={e => setOtp(o => ({ ...o, customerKey: e.target.value.trim() }))} /></label>
               <Secret label="API Key" saved={initial.otp.apiKey} value={otp.apiKey} onChange={v => setOtp(o => ({ ...o, apiKey: v }))} />
-              <label className="grid gap-1"><span className="field-label">Prefix before the mobile number</span>
+              <label className="grid content-start gap-1"><span className="field-label">Prefix before the mobile number</span>
                 <input className="field font-mono" autoComplete="off" spellCheck={false} maxLength={5} placeholder="+91" value={otp.phonePrefix}
                   onChange={e => setOtp(o => ({ ...o, phonePrefix: e.target.value.replace(/[^\d+]/g, "") }))} />
                 <span className="meta">
@@ -149,13 +149,13 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           </div>
           <p className="meta">Razorpay dashboard → Account &amp; Settings → API Keys. Start with Test mode keys (rzp_test_…); switch to Live keys after Razorpay activates your account.</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1"><span className="field-label">Key Id</span>
+            <label className="grid content-start gap-1"><span className="field-label">Key Id</span>
               <input className="field font-mono" autoComplete="off" spellCheck={false} placeholder="rzp_test_…" value={pay.keyId} onChange={e => setPay(p => ({ ...p, keyId: e.target.value.trim() }))} /></label>
             <Secret label="Key Secret" saved={initial.payments.keySecret} value={pay.keySecret} onChange={v => setPay(p => ({ ...p, keySecret: v }))}
               help="Razorpay shows it only once, when the key is made." />
             <Secret label="Webhook Secret" saved={initial.payments.webhookSecret} value={pay.webhookSecret} onChange={v => setPay(p => ({ ...p, webhookSecret: v }))}
               help="A password you choose when adding the webhook in Razorpay. Type the same one here." />
-            <div className="grid gap-1">
+            <div className="grid content-start gap-1">
               <span className="field-label">Webhook URL to add in Razorpay</span>
               <code className="field select-all break-all !text-[13px]">{webhookUrl}</code>
               <span className="meta">Account &amp; Settings → Webhooks → Add New Webhook. Events: payment.authorized, payment.captured, payment.failed, order.paid, refund.processed, refund.failed, payment.dispute.created. Must be your public https address (not localhost).</span>
@@ -199,21 +199,21 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
           )}
           <div className="grid gap-4 sm:grid-cols-2">
             {mail.provider === "smtp" ? <>
-              <label className="grid gap-1"><span className="field-label">SMTP server</span>
+              <label className="grid content-start gap-1"><span className="field-label">SMTP server</span>
                 <input className="field font-mono" autoComplete="off" spellCheck={false} placeholder="smtp.yourprovider.com" value={mail.smtpHost} onChange={e => setMail(m => ({ ...m, smtpHost: e.target.value.trim() }))} /></label>
-              <label className="grid gap-1"><span className="field-label">Port</span>
+              <label className="grid content-start gap-1"><span className="field-label">Port</span>
                 <select className="field" value={mail.smtpPort} onChange={e => setMail(m => ({ ...m, smtpPort: Number(e.target.value) }))}>
                   {[587, 465, 2525, 2587, 2465].map(p => <option key={p} value={p}>{p}</option>)}
                 </select>
                 <span className="meta">The connection is always encrypted.</span></label>
-              <label className="grid gap-1"><span className="field-label">Username</span>
+              <label className="grid content-start gap-1"><span className="field-label">Username</span>
                 <input className="field font-mono" autoComplete="off" spellCheck={false} value={mail.smtpUser} onChange={e => setMail(m => ({ ...m, smtpUser: e.target.value }))} />
                 <span className="meta">Often the full email address.</span></label>
               <Secret label="SMTP password" saved={initial.email.smtpPassword} value={mail.smtpPassword} onChange={v => setMail(m => ({ ...m, smtpPassword: v }))} help="Stored encrypted. Type it again if you change the server or username." />
             </> : mail.provider === "google"
               ? <Secret label="App password" saved={initial.email.appPassword} value={mail.appPassword} onChange={v => setMail(m => ({ ...m, appPassword: v }))} help="16 letters from Google. Spaces don't matter." />
               : <Secret label="API key" saved={initial.email.apiKey} value={mail.apiKey} onChange={v => setMail(m => ({ ...m, apiKey: v }))} help="Starts with re_." />}
-            <label className="grid gap-1"><span className="field-label">Sender</span>
+            <label className="grid content-start gap-1"><span className="field-label">Sender</span>
               <input className="field" autoComplete="off" spellCheck={false} placeholder="Pouchwale Mini <orders@pouchwale.com>" value={mail.from} onChange={e => setMail(m => ({ ...m, from: e.target.value }))} />
               <span className="meta">{mail.provider === "smtp" ? "An address your mail provider lets you send from." : mail.provider === "google" ? "The Google mailbox the app password belongs to. The name before it is optional." : "An address on the domain you verified in Resend."}</span></label>
           </div>
@@ -227,7 +227,7 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Secret label="Resend API key" saved={initial.email.apiKey} value={mail.apiKey} onChange={v => setMail(m => ({ ...m, apiKey: v }))} help="Starts with re_." />
-                  <label className="grid gap-1"><span className="field-label">Backup sender</span>
+                  <label className="grid content-start gap-1"><span className="field-label">Backup sender</span>
                     <input className="field" autoComplete="off" spellCheck={false} placeholder="Same as the sender above" value={mail.backupFrom} onChange={e => setMail(m => ({ ...m, backupFrom: e.target.value }))} />
                     <span className="meta">Must be on the domain you verified in Resend. Blank uses the sender above.</span></label>
                 </div>
@@ -261,12 +261,12 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
         <div className="grid gap-2 border-t-2 border-ink pt-4">
           <p className="font-bold">Phone OTP</p>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1"><span className="field-label">Your mobile</span>
+            <label className="grid content-start gap-1"><span className="field-label">Your mobile</span>
               <input className="field w-[200px]" inputMode="numeric" maxLength={10} value={testMobile} onChange={e => { setTestMobile(e.target.value.replace(/\D/g, "")); setTxId(null); }} /></label>
             <button type="button" className="btn btn-outline" disabled={otpTest.pending || testMobile.length !== 10}
               onClick={() => otpTest.run(() => sendTestOtp(testMobile), "", r => setTxId(r.txId))}>Send test OTP</button>
             {txId && <>
-              <label className="grid gap-1"><span className="field-label">Code from the SMS</span>
+              <label className="grid content-start gap-1"><span className="field-label">Code from the SMS</span>
                 <input className="field w-[140px]" inputMode="numeric" maxLength={8} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} /></label>
               <button type="button" className="btn btn-ink" disabled={otpTest.pending || code.length < 4} onClick={() => otpTest.run(() => checkTestOtp(txId, code), "")}>Check code</button>
             </>}

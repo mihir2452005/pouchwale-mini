@@ -137,7 +137,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
       <section className="stamp p-5 md:p-6">
         <h2 className="pw-h4">Pouch sizes</h2>
         <p className="meta mt-1">Height × width × bottom gusset, in mm. The designer, the 3D pouch and new orders use them; names are under Website content.</p>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {SIZES.map(s => (
             <fieldset key={s.id} className="rounded-xl border-2 border-ink p-4">
               <legend className="px-1 text-[13px] font-extrabold uppercase tracking-[0.04em]">{s.name}</legend>

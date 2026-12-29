@@ -70,7 +70,7 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
   return (
     <li className="stamp grid gap-3 p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
+        <div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-[17px] font-extrabold">{user.name}{user.id === me && <span className="meta"> (you)</span>}</p>
           <p className="meta">{user.email} · last login {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "never"}</p></div>
         <p className="flex flex-wrap gap-2">{user.owner && <span className="chip">Main login</span>}{user.isSuperadmin && <span className="chip !bg-pink !text-white">Superadmin</span>}{!user.enabled && <span className="chip !bg-white">Disabled</span>}
           <span className={`chip ${user.twoFactor ? "!bg-blue-tint" : "!bg-white"}`}>{user.twoFactor ? "Two-step login on" : needs2fa ? "Two-step login not set up yet" : "No two-step login"}</span></p>

@@ -259,7 +259,7 @@ export default function Checkout() {
           </div>
         </div>
       ) : (
-      <div className="container-pw grid gap-8 pb-24 pt-10 md:pt-14 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
+      <div className="container-pw grid grid-cols-[minmax(0,1fr)] gap-8 pb-24 pt-10 md:pt-14 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
         <div className="space-y-6">
           {/* 1. Mobile + OTP */}
           <Panel n={1} title={t.step1} done={verified}>
