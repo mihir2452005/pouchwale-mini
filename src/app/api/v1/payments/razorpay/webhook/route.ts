@@ -4,12 +4,10 @@ import { capturedPayment, dueFor, markOrderFailed, webhookSignatureOk } from "@/
 import { settlePayment } from "@/server/settle";
 import { refundSent } from "@/server/payment-mail";
 import { alertPayment } from "@/server/payment-alerts";
-import { json, readTextLimited, route } from "@/server/http";
+import { json, readUpTo, route } from "@/server/http";
 import { log } from "@/server/errors";
 
 type PaymentEntity = { id?: string; order_id?: string; error_description?: string; amount_refunded?: number };
-/** Razorpay's messages are a few kilobytes: anything larger is not one */
-const MAX_BYTES = 1024 * 1024;
 type Event = {
   event?: string;
   payload?: {
@@ -27,7 +25,7 @@ type Event = {
  */
 export const POST = route(async req => {
   await connection();
-  const raw = await readTextLimited(req, MAX_BYTES); // the signature is over these exact bytes: read before any parsing
+  const raw = (await readUpTo(req, 1024 * 1024, "Message too big.")).toString("utf8"); // the signature is over these exact bytes: read before any parsing
   const cfg = await getPaymentConfig({ requireEnabled: false });
   const signature = req.headers.get("x-razorpay-signature"); // calls without one are not from Razorpay: nobody is emailed
   if (cfg?.enabled && !cfg.webhookSecret && signature) alertPayment("webhook", { reason: "No Webhook Secret is saved in the admin" });

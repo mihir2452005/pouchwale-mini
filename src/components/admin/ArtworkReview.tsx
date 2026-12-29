@@ -60,7 +60,7 @@ export function ArtworkReview({ orderId, status, feedback, files, proofs, jobs, 
         {set.map((f, k) => (
           <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-white px-4 py-3">
             <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{set.length === 2 ? (k === 0 ? "Front" : "Back") : "One file"}</span>
-            <span className="min-w-0 flex-1 break-all font-bold">{f.name}</span>
+            <span className="min-w-0 flex-1 break-all font-bold max-sm:order-first max-sm:basis-full">{f.name}</span>
             <span className="meta tabular-nums">{fmtSize(f.size)}</span>
             {canShow(f.mime) && !onlyFormat(f.risks ?? []) && (
               <button type="button" className="btn btn-outline !px-3 !py-1.5 text-[13px]" onClick={() => setViewing(f)}>

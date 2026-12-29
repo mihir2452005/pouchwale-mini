@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { log } from "@/server/errors";
-import { json, readTextLimited, route } from "@/server/http";
+import { json, readUpTo, route } from "@/server/http";
 
 const PER_HOUR = 60;
 const g = globalThis as unknown as { __pwmCrashes?: { hour: number; n: number } };
@@ -11,7 +11,7 @@ const g = globalThis as unknown as { __pwmCrashes?: { hour: number; n: number } 
  */
 export const POST = route(async req => {
   await connection();
-  const raw = await readTextLimited(req, 8000);
+  const raw = (await readUpTo(req, 8000, "Too large.")).toString("utf8");
   const hour = Math.floor(Date.now() / 3600000);
   if (g.__pwmCrashes?.hour !== hour) g.__pwmCrashes = { hour, n: 0 };
   if (g.__pwmCrashes.n++ < PER_HOUR) {

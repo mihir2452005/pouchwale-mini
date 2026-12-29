@@ -26,26 +26,27 @@ export function LoginForm() {
   // kept in state: a form resets its fields after each submit, and the code step sends email and password again
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const needCode = Boolean(state && !state.ok && "needCode" in state);
+  const needCode = state && !state.ok && "needCode" in state ? state.needCode : null;
   return (
     <form action={action} className="grid gap-5">
       <Error state={state} />
       <label className="block">
         <span className="field-label">Email</span>
-        <input className="field" name="email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} readOnly={needCode} />
+        <input className="field" name="email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} readOnly={Boolean(needCode)} />
       </label>
       <label className="block">
         <span className="field-label">Password</span>
-        <input className="field" name="password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} readOnly={needCode} />
+        <input className="field" name="password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} readOnly={Boolean(needCode)} />
       </label>
       {needCode && (
         <label className="block">
-          <span className="field-label">Code from your authenticator app</span>
-          <input className="field tracking-[0.3em]" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus />
-          <span className="meta mt-1.5 block">The 6-digit code for PouchWale Admin. It changes every 30 seconds.</span>
+          <span className="field-label">{needCode === "app" ? "Code from your authenticator app" : "Code from your email"}</span>
+          <input className="field tracking-[0.3em]" name="code" inputMode="numeric" autoComplete="one-time-code" pattern={needCode === "app" ? "[0-9 ]{6,7}" : "[0-9 ]{8,9}"} maxLength={needCode === "app" ? 7 : 9} required autoFocus />
+          <span className="meta mt-1.5 block">{needCode === "app" ? "The 6-digit code for PouchWale Admin. It changes every 30 seconds." : "The 8-digit code we sent to your email. It works for 10 minutes. Never give it to anyone."}</span>
         </label>
       )}
       <button className="btn btn-pink btn-pop mt-2" disabled={pending}>{pending ? "Logging in…" : needCode ? "Check the code" : "Log in"}</button>
+      {needCode === "email" && <button className="btn btn-outline" name="again" value="1" formNoValidate disabled={pending}>Send a new code</button>}
     </form>
   );
 }

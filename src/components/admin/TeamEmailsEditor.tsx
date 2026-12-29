@@ -117,7 +117,7 @@ function WordingCard({ kind, w, set, canTest, to }: { kind: Worded; w: Wording; 
           <label className="grid gap-1"><span className="field-label">Subject</span>
             <input className="field" maxLength={200} value={w.subject} onChange={e => set({ ...w, subject: e.target.value })} /></label>
           <label className="grid gap-1"><span className="field-label">Email</span>
-            <textarea ref={box} className="field min-h-[320px] !text-[15px]" maxLength={5000} value={w.text} onChange={e => set({ ...w, text: e.target.value })} /></label>
+            <textarea ref={box} className="field min-h-[320px] md:!text-[15px]" maxLength={5000} value={w.text} onChange={e => set({ ...w, text: e.target.value })} /></label>
           {problem && <p role="alert" className="text-[14px] font-bold">{problem}</p>}
           <p className="field-label">Add a detail</p>
           <div className="flex flex-wrap gap-2">

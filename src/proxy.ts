@@ -2,6 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { hasDatabase } from "@/server/db";
 import { ADMIN_COOKIE, adminDetour, adminFromToken } from "@/server/auth";
 import { log } from "@/server/errors";
+import { busyPage, overloaded, tooManyCalls } from "@/server/flood";
 
 /**
  * On v1 on the internet (a database, and LIVE_SITE_URL naming the live website): where shop visitors are sent.
@@ -33,8 +34,14 @@ function wakeV1(event: NextFetchEvent) {
  * Visits are counted by the page itself, not here (src/app/api/v1/visit), so programs fetching pages are not visitors.
  */
 export async function proxy(req: NextRequest, event: NextFetchEvent) {
+  // floods first, before any other work. The admin panel gets more (a whole office can share a connection) and never
+  // waits for "busy": the team must be able to get in during an attack.
+  const admin = req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/");
+  if (tooManyCalls(req.headers, admin ? 4 : 1)) return busyPage(429, 60);
+  // buttons (POST: OTP, order, payment) and signed-in customers are let through
+  if (!admin && (req.method === "GET" || req.method === "HEAD") && !req.cookies.has("pwm_customer") && overloaded()) return busyPage(503, 5);
   // the live site has no database and no admin panel: /admin is answered "not found" before any page runs
-  if (req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/")) {
+  if (admin) {
     return hasDatabase() ? NextResponse.next() : new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain" } });
   }
   // v1 (the database and admin panel) is not a second public shop: visitors are sent to the live website, and
