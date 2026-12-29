@@ -185,15 +185,14 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
                       {fill(tracking.waitingNote)}
                     </p>
-                    {live && reached === 0 && !["pending", "failed"].includes(live.paymentStatus) && tick > 0 && (tick < deadline.getTime() ? (
+                    {live && reached === 0 && !["pending", "failed"].includes(live.paymentStatus) && tick > 0 && (
+                      // the clock stands at 0 until the artwork is approved; then it counts down to the dispatch date
                       <div className="mt-5 border-t-2 border-ink pt-5">
-                        <p className="text-[16px] font-extrabold">{fill(tracking.approveBy, { date: fmtDate(deadline) })}</p>
-                        <div className="mt-3"><Countdown to={deadline} units={tracking.units} overText="" label={fill(tracking.approveBy, { date: fmtDate(deadline) })} /></div>
-                        <p className="meta mt-3">{fill(tracking.approveByNote)}</p>
+                        <p className="text-[16px] font-extrabold">{fill(tracking.clockStarts)}</p>
+                        <div className="mt-3"><Countdown to={null} units={tracking.units} overText="" label={fill(tracking.clockStarts)} /></div>
+                        <p className="meta mt-3">{fill(tick < deadline.getTime() ? tracking.approveByNote : tracking.windowPassed)}</p>
                       </div>
-                    ) : (
-                      <p className="meta mt-5 border-t-2 border-ink pt-5">{fill(tracking.windowPassed)}</p>
-                    ))}
+                    )}
                   </>
                 )}
                 {tracking.demoNote && <p className="meta mt-3">{tracking.demoNote}</p>}
