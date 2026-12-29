@@ -23,7 +23,7 @@ export function JobCard({ job: v, children, address = false }: { job: JobView; c
           <a className="btn btn-outline !px-3 !py-1.5 text-[13px]" href={`/api/v1/admin/job-bag/${v.id}`} target="_blank" rel="noreferrer"><Printer size={15} strokeWidth={2.4} aria-hidden /> Job bag sheet</a>
         </div>
       </div>
-      <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 md:grid-cols-4">
+      <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
         <Fact k="Order">{v.order.code}{v.variants > 1 && <span className="meta block">Variant {v.slot} of {v.variants}</span>}</Fact>
         <Fact k="Customer">{v.order.name}</Fact>
         <Fact k="Pouches">{v.pouches.toLocaleString("en-IN")}</Fact>

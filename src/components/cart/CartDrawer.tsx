@@ -119,10 +119,11 @@ export default function CartDrawer() {
               </div>
             ) : (
               <>
-                {/* the designs, with "Add another item" right under the last one; only a long cart scrolls, and then inside
-                    the list, so the button and the totals stay in view */}
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <ul className="min-h-0 overflow-y-auto overscroll-contain px-6 [scrollbar-width:thin]">
+                {/* the designs, with "Add another item" right under the last one; a long cart scrolls inside the list. On a short
+                    screen everything above the total scrolls as one, so the list is never squeezed into a sliver */}
+                <div className="flex min-h-0 flex-1 flex-col [@media(max-height:740px)]:overflow-y-auto [@media(max-height:740px)]:overscroll-contain">
+                <div className="flex min-h-0 flex-1 flex-col [@media(max-height:740px)]:flex-none">
+                  <ul className="min-h-0 overflow-y-auto [@media(max-height:740px)]:overflow-visible overscroll-contain px-6 [scrollbar-width:thin]">
                     <AnimatePresence initial={false}>
                       {items.map((it, i) => (
                         <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
@@ -152,22 +153,26 @@ export default function CartDrawer() {
                     </AnimatePresence>
                   </ul>
                   <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,2.4svh)] pt-[min(16px,2svh)]">
-                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[64px] w-full !text-[17px] [@media(max-height:620px)]:min-h-[46px] [@media(max-height:620px)]:!py-2 [@media(max-height:620px)]:!text-[15px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
+                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,8svh,64px)] w-full !text-[17px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
                   </div>
                 </div>
 
-                <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(18px,2.2svh)]">
+                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,1.6svh)] pt-[min(18px,2.2svh)]">
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
                   <QuantityNote rule className="mb-[min(14px,1.6svh)] bg-white" />
-                  {/* subtotal, GST and shipping side by side, so the total and Checkout always fit */}
+                  {/* subtotal, GST and shipping side by side; the total and Checkout stay in view below */}
                   <dl className="grid grid-cols-3 gap-3 text-[14px]">
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "-"}</dd></div>
                     <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "-"}</dd></div>
                   </dl>
-                  <div className="mt-[min(14px,1.6svh)] flex items-baseline justify-between gap-3 border-t-2 border-ink pt-[min(12px,1.4svh)]">
+                </div>
+                </div>
+
+                <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(12px,1.4svh)]">
+                  <div className="flex items-baseline justify-between gap-3">
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}
-                      <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums max-sm:[@media(max-height:620px)]:hidden">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
+                      <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
                     </span>
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] tabular-nums" />
                   </div>

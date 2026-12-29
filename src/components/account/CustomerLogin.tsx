@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CircleAlert, Smartphone } from "lucide-react";
 import { useContent, useFill } from "@/content/SiteProvider";
@@ -32,6 +32,10 @@ export default function CustomerLogin({ open }: { open: boolean }) {
     });
   }, [otp.proof]); // eslint-disable-line react-hooks/exhaustive-deps -- only when a new proof arrives
 
+  // ready to type, without the page jumping past its heading on short laptop screens
+  const mobileField = useRef<HTMLInputElement>(null);
+  useEffect(() => mobileField.current?.focus({ preventScroll: true }), []);
+
   const problem = otp.error;
 
   return (
@@ -51,7 +55,7 @@ export default function CustomerLogin({ open }: { open: boolean }) {
             <span className="flex gap-2">
               <span className="field !w-auto shrink-0 font-bold">+91</span>
               <input className="field tabular-nums" inputMode="numeric" autoComplete="tel-national" placeholder={fm.mobilePlaceholder}
-                value={otp.mobile} onChange={e => otp.setMobile(e.target.value)} disabled={otp.verified} autoFocus />
+                value={otp.mobile} onChange={e => otp.setMobile(e.target.value)} disabled={otp.verified} ref={mobileField} />
             </span>
           </label>
 

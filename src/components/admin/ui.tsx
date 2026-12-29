@@ -42,11 +42,11 @@ export function Status({ value }: { value: string }) {
 }
 
 /** A table. On phones each row becomes a card with the column names beside the values (see .cards in admin.css);
-    on other small screens it scrolls sideways instead of squashing. */
+    on other small screens it scrolls sideways, with a shadow at the edge that has more columns. */
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   const names = Object.fromEntries(head.flatMap((h, i) => (typeof h === "string" && h ? [[`--h${i + 1}`, JSON.stringify(h)]] : []))) as CSSProperties;
   return (
-    <div className="cards stamp relative overflow-x-auto p-0" style={names}>
+    <div className="cards admin-scroll stamp relative overflow-x-auto p-0" style={names}>
       <table className="w-full min-w-[720px] border-collapse text-left text-[15px]">
         <thead className="border-b-2 border-ink bg-yellow">
           <tr>{head.map((h, i) => <th key={i} scope="col" className="whitespace-nowrap px-4 py-3 text-[12px] font-extrabold uppercase tracking-[0.04em]">{h}</th>)}</tr>

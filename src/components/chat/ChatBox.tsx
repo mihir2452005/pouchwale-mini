@@ -123,7 +123,7 @@ export default function ChatBox({ id, url, ask, send, words: w, onRead }: {
         {chat && !messages.length && <p className="meta">{w.empty}</p>}
         {messages.map(x => (
           <div key={x.id} className={`max-w-[85%] rounded-xl border-2 border-ink px-4 py-2.5 ${x.mine ? "justify-self-end bg-yellow-tint" : `justify-self-start ${x.fromCustomer ? "bg-white" : "bg-blue-tint"}`}`}>
-            <p className="text-[13px] font-extrabold">{x.mine ? w.you : x.from} <time dateTime={x.at} className="inline-block whitespace-nowrap font-semibold text-fg2">· {fmtTime(x.at)}</time></p>
+            <p className="text-[13px] font-extrabold [overflow-wrap:anywhere]">{x.mine ? w.you : x.from} <time dateTime={x.at} className="inline-block min-[480px]:whitespace-nowrap font-semibold text-fg2">· {fmtTime(x.at)}</time></p>
             <p className="mt-1 whitespace-pre-line text-[15px] leading-[1.5] [overflow-wrap:anywhere]">{x.text}</p>
           </div>
         ))}

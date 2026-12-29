@@ -213,7 +213,7 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
       <p className="mt-3 text-[16px] font-medium leading-[1.5] text-fg2">This screen needs a computer or a tablet: the shop and its tools don&apos;t fit side by side on a phone. On this phone you can change the words in Website content.</p>
       <Link href="/admin/content" className="btn btn-yellow mt-5">Open Website content</Link>
     </div>
-    <div className="-mx-4 -my-8 flex h-[calc(100vh)] flex-col max-md:hidden md:-mx-8 lg:-mx-10">
+    <div className="-mx-4 -my-8 flex h-screen flex-col max-md:hidden md:-mx-8 lg:-mx-10">
       {/* top bar */}
       <div className="flex flex-wrap items-center gap-2 border-b-2 border-ink bg-white px-4 py-3">
         <h1 className="pw-h4 mr-2">Visual editor</h1>

@@ -9,7 +9,7 @@ type Moment = { key: UpdateEvent; label: string; when: string };
 
 function Secret({ label, saved, value, onChange, help }: { label: string; saved: string | null; value: string; onChange: (v: string) => void; help?: ReactNode }) {
   return (
-    <label className="grid gap-1">
+    <label className="grid content-start gap-1">
       <span className="field-label">{label}</span>
       <input className="field font-mono" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" spellCheck={false} value={value} onChange={e => onChange(e.target.value)}
         placeholder={saved ? `Saved (${saved}). Leave blank to keep it.` : "Not saved yet"} />
@@ -66,24 +66,24 @@ export function UpdatesForm({ initial, moments, variables, webhookUrl }: {
           Settings), not the 24-hour test token. Messages are sent only with templates Meta has approved.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid gap-1"><span className="field-label">Phone number ID</span>
+          <label className="grid content-start gap-1"><span className="field-label">Phone number ID</span>
             <input className="field font-mono" inputMode="numeric" autoComplete="off" spellCheck={false} value={s.phoneNumberId}
               onChange={e => setS(o => ({ ...o, phoneNumberId: e.target.value.replace(/\D/g, "") }))} /></label>
-          <label className="grid gap-1"><span className="field-label">WhatsApp Business Account ID <span className="font-semibold normal-case">(optional)</span></span>
+          <label className="grid content-start gap-1"><span className="field-label">WhatsApp Business Account ID <span className="font-semibold normal-case">(optional)</span></span>
             <input className="field font-mono" inputMode="numeric" autoComplete="off" spellCheck={false} value={s.businessAccountId}
               onChange={e => setS(o => ({ ...o, businessAccountId: e.target.value.replace(/\D/g, "") }))} /></label>
           <Secret label="Access token" saved={initial.accessToken} value={s.accessToken} onChange={v => setS(o => ({ ...o, accessToken: v }))} />
-          <label className="grid gap-1"><span className="field-label">API version</span>
+          <label className="grid content-start gap-1"><span className="field-label">API version</span>
             <input className="field font-mono" autoComplete="off" spellCheck={false} value={s.apiVersion} onChange={e => setS(o => ({ ...o, apiVersion: e.target.value.trim() }))} />
             <span className="meta">As in Meta&rsquo;s API setup page, e.g. v21.0.</span></label>
         </div>
         <div className="grid gap-4 border-t-2 border-ink pt-4 sm:grid-cols-2">
-          <div className="grid gap-1 sm:col-span-2">
+          <div className="grid content-start gap-1 sm:col-span-2">
             <span className="field-label">Delivery reports (optional): webhook address to add in Meta</span>
             <code className="field select-all break-all !text-[13px]">{webhookUrl}</code>
             <span className="meta">Meta → WhatsApp → Configuration → Webhook: paste this address and the verify token below, then subscribe to <b>messages</b>. Each message on an order then shows delivered, read or failed.</span>
           </div>
-          <label className="grid gap-1"><span className="field-label">Verify token</span>
+          <label className="grid content-start gap-1"><span className="field-label">Verify token</span>
             <span className="flex gap-2">
               <input className="field font-mono" autoComplete="off" spellCheck={false} value={s.verifyToken} onChange={e => setS(o => ({ ...o, verifyToken: e.target.value.trim() }))} />
               <button type="button" className="btn btn-outline shrink-0 !px-4" onClick={newToken}>Make one</button>
@@ -129,26 +129,26 @@ export function UpdatesForm({ initial, moments, variables, webhookUrl }: {
                 </div>
                 {isOpen && (
                   <div className="grid gap-4 border-t-2 border-ink p-3 sm:grid-cols-2">
-                    <label className="grid gap-1"><span className="field-label">Name of this moment</span>
+                    <label className="grid content-start gap-1"><span className="field-label">Name of this moment</span>
                       <input className="field" maxLength={60} value={ev.label} onChange={e => setEv(m.key, { label: e.target.value })} />
                       <span className="meta">Shown in the order&rsquo;s message list, and what {"{status}"} says.</span></label>
-                    <label className="grid gap-1"><span className="field-label">Template name (as in Meta)</span>
+                    <label className="grid content-start gap-1"><span className="field-label">Template name (as in Meta)</span>
                       <input className="field font-mono" autoComplete="off" spellCheck={false} value={ev.template} onChange={e => setEv(m.key, { template: e.target.value.trim().toLowerCase() })} /></label>
-                    <label className="grid gap-1"><span className="field-label">Language code</span>
+                    <label className="grid content-start gap-1"><span className="field-label">Language code</span>
                       <input className="field font-mono" autoComplete="off" spellCheck={false} value={ev.language} onChange={e => setEv(m.key, { language: e.target.value.trim() })} />
                       <span className="meta">e.g. en, en_US, hi. Must match the approved template.</span></label>
                     <label className="grid gap-1 sm:row-span-2"><span className="field-label">Parameters ({"{{1}}"}, {"{{2}}"}…), one per line</span>
                       <textarea className="field min-h-[140px] font-mono !text-[14px]" spellCheck={false} value={ev.body} onChange={e => setEv(m.key, { body: e.target.value })} />
                       <span className="meta">Leave empty if the template has no parameters.</span></label>
-                    <label className="grid gap-1"><span className="field-label">Header parameter <span className="font-semibold normal-case">(optional)</span></span>
+                    <label className="grid content-start gap-1"><span className="field-label">Header parameter <span className="font-semibold normal-case">(optional)</span></span>
                       <input className="field font-mono" spellCheck={false} value={ev.header} onChange={e => setEv(m.key, { header: e.target.value })} />
                       <span className="meta">Only if the template&rsquo;s header has a {"{{1}}"} text parameter.</span></label>
-                    <label className="grid gap-1"><span className="field-label">Link button parameter <span className="font-semibold normal-case">(optional)</span></span>
+                    <label className="grid content-start gap-1"><span className="field-label">Link button parameter <span className="font-semibold normal-case">(optional)</span></span>
                       <input className="field font-mono" spellCheck={false} value={ev.button} onChange={e => setEv(m.key, { button: e.target.value })} />
                       <span className="meta">Only if the template has a link button whose address ends in {"{{1}}"}, e.g. {"{order}"}.</span></label>
                     <div className="grid gap-2 sm:col-span-2">
                       <div className="flex flex-wrap items-end gap-3">
-                        <label className="grid gap-1"><span className="field-label">Test on your WhatsApp</span>
+                        <label className="grid content-start gap-1"><span className="field-label">Test on your WhatsApp</span>
                           <input className="field w-[200px]" inputMode="numeric" maxLength={10} placeholder="10-digit mobile" value={testMobile} onChange={e => setTestMobile(e.target.value.replace(/\D/g, ""))} /></label>
                         <button type="button" className="btn btn-outline" disabled={test.pending || testMobile.length !== 10}
                           onClick={() => test.run(() => testWhatsApp(m.key, testMobile), "")}>{test.pending ? "Sending…" : "Send a test"}</button>
