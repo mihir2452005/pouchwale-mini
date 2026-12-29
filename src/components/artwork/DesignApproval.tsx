@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck, Maximize2, Minimize2, Send } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, Maximize2, Minimize2, Send } from "lucide-react";
 import { useContent, useFill } from "@/content/SiteProvider";
 import { useHold } from "@/store/keep";
 import { approveDesign, askDesignChange, getProofPage } from "@/app/artwork-actions";
@@ -12,6 +12,13 @@ import type { ArtworkState } from "@/server/artwork";
 type Proof = { version: number; pages: number };
 // what was typed survives the card being drawn again (approving one variant refreshes the whole order)
 const drafts = new Map<string, string>();
+
+/** Saves one page exactly as shown here (a picture, never the print file). Made into a blob: long data: links fail in some browsers. */
+function savePage(src: string, name: string) {
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(src.slice(src.indexOf(",") + 1)), c => c.charCodeAt(0))], { type: "image/jpeg" }));
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 /** The pages of our print design, loaded one after the other. */
 export function DesignPages({ code, pass, slot, proof }: { code: string; pass?: string; slot: number; proof: Proof }) {
@@ -49,9 +56,17 @@ export function DesignPages({ code, pass, slot, proof }: { code: string; pass?: 
       </div>
       {error ? <Problem text={error} /> : pages.length < proof.pages && <p className="meta" role="status">{t.proofLoading}</p>}
       {pages.length > 0 && (
-        <button type="button" className="btn btn-outline justify-self-start !py-2 text-[14px]" onClick={() => setLarge(v => !v)}>
-          {large ? <Minimize2 size={15} strokeWidth={2.4} aria-hidden /> : <Maximize2 size={15} strokeWidth={2.4} aria-hidden />} {large ? t.proofSmaller : t.proofLarger}
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="btn btn-outline max-w-full !whitespace-normal !py-2 text-[14px] text-balance max-sm:!px-3 max-sm:text-[13px]" onClick={() => setLarge(v => !v)}>
+            {large ? <Minimize2 size={15} strokeWidth={2.4} className="shrink-0" aria-hidden /> : <Maximize2 size={15} strokeWidth={2.4} className="shrink-0" aria-hidden />} {large ? t.proofSmaller : t.proofLarger}
+          </button>
+          {pages.map((src, i) => (
+            <button key={i} type="button" className="btn btn-outline max-w-full !whitespace-normal !py-2 text-[14px] text-balance max-sm:!px-3 max-sm:text-[13px]"
+              onClick={() => savePage(src, `${code}-variant-${slot}-design-v${proof.version}${proof.pages > 1 ? `-page-${i + 1}` : ""}.jpg`)}>
+              <Download size={15} strokeWidth={2.4} className="shrink-0" aria-hidden /> {proof.pages > 1 ? fill(t.proofDownloadPage, { n: i + 1 }) : t.proofDownload}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
