@@ -63,13 +63,13 @@ export function watchContext(canvas: HTMLCanvasElement) {
 }
 
 /** The 3D pouch's picture, for browsers that cannot draw 3D: same pouch, same place, same size. */
-export function PouchPicture({ label, fit, hidden, className = "" }: { label: string; fit: number; hidden: boolean; className?: string }) {
+export function PouchPicture({ label, fit, className = "" }: { label: string; fit: number; className?: string }) {
   const side = `${fit * 100}%`;
   return (
     <div className={`flex items-center justify-center ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/pouch-hero.webp" alt={label} draggable={false} style={{ width: side, height: side }}
-        className={`object-contain transition-opacity duration-500 ${hidden ? "opacity-0" : ""}`} />
+        className="object-contain" />
     </div>
   );
 }

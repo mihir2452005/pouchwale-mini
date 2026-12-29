@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 import { ArrowDown, ArrowRight, Sparkle } from "lucide-react";
 import PouchAnchor from "@/components/three/PouchAnchor";
 import { gsap, useGSAP } from "@/animations/gsap";
@@ -45,8 +45,6 @@ function Ticker({ facts }: { facts: string[] }) {
  */
 export default function Hero() {
   const root = useRef<HTMLElement>(null);
-  // the 3D pouch stays out of sight until the entrance reaches it (straight away when motion is reduced)
-  const [pouchIn, setPouchIn] = useState(() => typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const choice = { finish: DEFAULT_CONFIG.finish, size: DEFAULT_CONFIG.size };
   const product = { ...productOf("standup-zipper"), ...useNames().product("standup-zipper") };
   const fill = useFill();
@@ -55,14 +53,13 @@ export default function Hero() {
 
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
-      // entrance: chip, headline lines and copy pop in, the blob grows and the pouch steps onto it
+      // entrance: chip, headline lines and copy pop in, the blob grows behind the pouch
       const tl = gsap.timeline();
       tl
         .from(".hero-kicker", { y: 16, autoAlpha: 0, duration: 0.36, ease: "back.out(1.7)" })
         .from(".hero-title > span:not(.hero-kicker)", { y: 44, autoAlpha: 0, duration: 0.5, stagger: 0.07, ease: "back.out(1.5)" }, 0.08)
         .from(".hero-copy > *", { y: 20, autoAlpha: 0, duration: 0.45, stagger: 0.08, ease: "power3.out" }, 0.45)
         .from(".hero-blob", { scale: 0, duration: 0.6, ease: "back.out(1.6)" }, 0.2)
-        .call(() => setPouchIn(true), undefined, 0.55)
         .from(".hero-seal", { scale: 0, rotate: -50, autoAlpha: 0, duration: 0.7, ease: "back.out(1.8)" }, 0.35)
         .from(".hero-ticker", { yPercent: 100, duration: 0.5, ease: "power3.out" }, 0.3);
     });
@@ -103,7 +100,7 @@ export default function Hero() {
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div data-move="hero.blob" className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
-            <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} hidden={!pouchIn} fit={0.92} rotY={-0.32} turn={0}
+            <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} fit={0.92} rotY={-0.32} turn={0}
               label={fill(hero.previewLabel, { product: product.name })} className="absolute inset-0" />
             {/* the guarantee seal is the star of the slide: large, in front of the pouch's top-left corner; it grows with the screen height */}
             <div data-move="hero.seal" className="hero-seal absolute -left-[2%] -top-[4%] z-40 w-[46%] max-w-[min(200px,24svh)] sm:max-w-[min(280px,30svh)] min-[961px]:-left-[14%] min-[961px]:top-0 min-[961px]:w-[52%] min-[961px]:max-w-[min(330px,40svh)] lg:max-w-[min(360px,42svh)]">

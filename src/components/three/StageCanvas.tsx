@@ -10,7 +10,7 @@ import PouchModel from "./PouchModel";
 import Studio from "./Studio";
 import { POUCH_H, POUCH_W } from "./pouchGeometry";
 import { watchContext } from "./webgl";
-import { anchorsOf, getActorsKey, hostOf, measure, pointer, subscribe } from "./stage";
+import { anchorsOf, getActorsKey, hostOf, measure, pointer, setDrawn, subscribe } from "./stage";
 
 const FOV = 22, CAM_Z = 16;
 const WORLD_PER_VH = 2 * Math.tan((FOV * Math.PI) / 360) * CAM_Z; // world units covered by the viewport height at z = 0
@@ -46,9 +46,11 @@ function Actor({ name, calm }: { name: string; calm: boolean }) {
   // what the pouch is right now: it takes the product, finish and size of the anchor it sits on
   const [look, setLook] = useState<{ zipper: boolean; finish: FinishId; size: SizeId; grounded: boolean }>({ zipper: false, finish: "matte", size: "m", grounded: false });
   const s = useRef({
-    el: null as HTMLElement | null, shown: false, appear: 0,
+    el: null as HTMLElement | null, shown: false, ready: false,
     off: new THREE.Vector3(), rotOff: 0, scaleOff: 0, tiltX: 0, tiltY: 0,
   });
+
+  useEffect(() => () => setDrawn(false), []);
 
   useFrame((state, delta) => {
     const g = group.current, st = s.current;
@@ -66,6 +68,11 @@ function Actor({ name, calm }: { name: string; calm: boolean }) {
     const { spec } = active, r = active.rect!;
     if (spec.finish !== look.finish || spec.zipper !== look.zipper || spec.size !== look.size || spec.grounded !== look.grounded) setLook({ zipper: spec.zipper, finish: spec.finish, size: spec.size, grounded: spec.grounded });
 
+    // until the print is ready the anchor's still picture stands in for the pouch
+    if (st.ready) setDrawn(true); // the frame before this one drew it
+    st.ready = !!g.getObjectByProperty("isMesh", true)?.visible;
+    if (!st.ready) return;
+
     const wpp = WORLD_PER_VH / vh;
     const cy = r.top - c.top + r.height / 2;
     const tx = (r.left - c.left + r.width / 2 - vw / 2) * wpp;
@@ -82,25 +89,24 @@ function Actor({ name, calm }: { name: string; calm: boolean }) {
       }
       st.el = active.el;
     }
-    if (!spec.hidden && !st.shown) {
-      // entrance: rises into place while it turns to face the viewer
+    if (!st.shown) {
+      // entrance: takes the still picture's place in the same pose, then makes one full turn
       st.shown = true;
-      if (!calm) { st.off.set(0, -1.6 * ts, 0); st.rotOff = spec.rotY < 0 ? 2.5 : -2.5; } // spins in towards the side it rests on
+      if (!calm) st.rotOff = spec.rotY < 0 ? Math.PI * 2 : -Math.PI * 2;
     }
 
     const decay = Math.exp(-dt * 3.4);
     st.off.multiplyScalar(decay); st.rotOff *= decay; st.scaleOff *= decay;
-    st.appear += ((spec.hidden ? 0 : 1) - st.appear) * (calm ? 1 : 1 - Math.exp(-dt * 6));
     const lean = calm ? 1 : 1 - Math.exp(-dt * 4);
     st.tiltY += (pointer.x * 0.22 - st.tiltY) * lean;
     st.tiltX += (pointer.y * 0.1 - st.tiltX) * lean;
 
     const flight = st.off.length();
     const bob = calm ? 0 : Math.sin(state.clock.elapsedTime * 1.1 + tx) * 0.05 * ts;
-    g.visible = st.appear > 0.01;
+    g.visible = true;
     g.position.set(tx + st.off.x, ty + st.off.y + bob, Math.min(2.5, flight * 0.35)); // lifts towards the camera mid-flight
     g.rotation.set(0.06 + (calm ? 0 : st.tiltX), trot + st.rotOff + (calm ? 0 : st.tiltY), 0);
-    g.scale.setScalar(Math.max(0.0001, (ts + st.scaleOff) * st.appear));
+    g.scale.setScalar(Math.max(0.0001, ts + st.scaleOff));
   });
 
   return <group ref={group} visible={false}><PouchModel {...look} /></group>;

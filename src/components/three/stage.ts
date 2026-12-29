@@ -18,8 +18,6 @@ export type AnchorSpec = {
   rotY: number;
   /** extra turn while the anchor crosses the viewport, radians */
   turn: number;
-  /** keep the pouch out of sight (for example until an entrance animation reaches it) */
-  hidden: boolean;
   /** keep the base on a shared floor line when sizes differ, so pouches can be compared side by side */
   grounded: boolean;
 };
@@ -54,6 +52,15 @@ export const getActorsKey = () => actorsKey;
 export const anchorsOf = (actor: string) => anchors.filter(a => a.spec.actor === actor);
 /** the box the stage canvas lives in: the first anchor on the page */
 export const hostOf = () => anchors[0]?.el ?? null;
+
+/** whether the 3D pouch is on screen; until then its anchor shows a still picture of it */
+let drawn = false;
+export const getDrawn = () => drawn;
+export function setDrawn(next: boolean) {
+  if (drawn === next) return;
+  drawn = next;
+  listeners.forEach(l => l());
+}
 
 /** Read every anchor's box once per frame. Returns whether any of them is on screen. */
 export function measure() {

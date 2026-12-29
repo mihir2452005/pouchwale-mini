@@ -381,8 +381,8 @@ export default function Checkout() {
                 <span className="h-display text-[24px] tabular-nums">{total !== null ? inr(total) : "-"}</span></li>}
               {!items.length && <li className="py-3 text-[16px] font-semibold">{t.nothingYet} <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">{t.designAbove}</button></li>}
             </ul>
-            <button className="btn btn-pink btn-pop mt-6 w-full" disabled={!canPay || pending} onClick={pay}>
-              <Lock size={18} strokeWidth={2.6} /> {pending ? t.placing : t.pay}
+            <button className="btn btn-pink btn-pop mt-6 w-full max-[374px]:!px-3" disabled={!canPay || pending} onClick={pay}>
+              <Lock size={18} strokeWidth={2.6} className="shrink-0" /> {pending ? t.placing : t.pay}
             </button>
             {error
               ? <p role="alert" className="mt-3 text-[14px] font-bold text-pink-shade">{error}</p>
