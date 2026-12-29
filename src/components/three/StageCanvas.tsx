@@ -89,8 +89,8 @@ function Actor({ name, calm }: { name: string; calm: boolean }) {
       }
       st.el = active.el;
     }
-    if (!st.shown) {
-      // entrance: takes the still picture's place in the same pose, then makes one full turn
+    if (!st.shown && !active.el.querySelector("img")) {
+      // entrance: takes the still picture's place in the same pose and, once the picture is gone, makes one full turn
       st.shown = true;
       if (!calm) st.rotOff = spec.rotY < 0 ? Math.PI * 2 : -Math.PI * 2;
     }
