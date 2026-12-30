@@ -2,6 +2,7 @@ import "server-only";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
+import { can, type Admin } from "./auth";
 import { getDb, hasDatabase, schema } from "./db";
 import { bridgeSecretProblem, sendSealed } from "./bridge";
 import { log } from "./errors";
@@ -37,6 +38,8 @@ const trimUrl = (u: string | undefined) => u?.trim().replace(/\/+$/, "") || null
 export const liveSource = () => trimUrl(process.env.LIVE_SOURCE_URL);
 /** On the replica: where the live site is. */
 export const liveSiteUrl = () => trimUrl(process.env.LIVE_SITE_URL);
+/** What this admin publishes shows on the shop straight away; otherwise it waits here until a superadmin sends it. */
+export const goesLive = (admin: Admin) => !liveSiteUrl() || can(admin, "live.publish");
 /** This server is the live site: no database of its own, content comes from the replica. */
 export const isLiveMirror = () => !hasDatabase() && Boolean(liveSource());
 
@@ -66,6 +69,13 @@ export function liveDifferences(live: LiveSnapshot, now: Pick<LiveSnapshot, "con
     sections: keys.filter(k => !same(live.content[k], now.content[k])),
     pricing: !same(live.pricing, now.pricing),
   };
+}
+
+/** How many sections (the price list counts as one) are published here but not on the live site yet. */
+export async function liveWaitingCount() {
+  if (!liveSiteUrl()) return 0;
+  const d = liveDifferences(await readLiveSnapshot(), await currentPublished());
+  return d.sections.length + (d.pricing ? 1 : 0);
 }
 
 /** What to send: only these sections and/or the price list. Left out = everything published. */

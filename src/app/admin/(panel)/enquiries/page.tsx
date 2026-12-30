@@ -17,15 +17,15 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   const { rows, total } = await listLeads({ ...listParamsFrom(get), limit: LIMIT, offset });
   const [emails, on] = await Promise.all([kitEmails(rows), kitEmailsOn()]);
   const exportHref = can(admin, "export.download") ? `/api/v1/admin/export/leads?${qs}` : undefined;
-  const edit = can(admin, "leads.update");
+  const edit = can(admin, "leads.update"), sets = can(admin, "integrations.manage");
 
   return (
     <>
       <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. When you post a kit, set it to Sent with its courier and AWB number: the customer gets them by email. Close a request once it is finished." />
       {(!on.team || !on.customer) && (
         <div role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
-          {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>, and check that emails are switched on.</p>}
-          {!on.customer && <p><strong>Customers get no sample kit email.</strong> Tick &ldquo;Sample kit request received&rdquo; in <Link className="link-line font-bold" href="/admin/customer-emails">Customer emails</Link>, and check that emails are switched on.</p>}
+          {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in {sets ? <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link> : "Team emails (by a superadmin)"}, and check that emails are switched on.</p>}
+          {!on.customer && <p><strong>Customers get no sample kit email.</strong> Tick &ldquo;Sample kit request received&rdquo; in {sets ? <Link className="link-line font-bold" href="/admin/customer-emails">Customer emails</Link> : "Customer emails (by a superadmin)"}, and check that emails are switched on.</p>}
         </div>
       )}
       <Filters q={get("q")} status={get("status")} statuses={LEAD_STATUSES} from={get("from")} to={get("to")} placeholder="Name, phone, email, reference, address, product or AWB" exportHref={exportHref} />

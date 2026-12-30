@@ -33,10 +33,11 @@ import {
   ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setAwb, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
+import { OTHERS_KEPT, Was, keepOthers } from "@/server/merge";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
-import { TEXT_KEY, setTextAt } from "@/content/textKeys";
-import { defaultContent } from "@/content/registry";
+import { TEXT_KEY, setTextAt, textEntries } from "@/content/textKeys";
+import { CONTENT, defaultContent, type ContentKey } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
 import { liveSiteUrl, pingLiveSite, readLiveSnapshot, saveLiveSnapshot, type LivePart } from "@/server/live";
 import { addressLine, endAllCustomerSessions, newRequestCode } from "@/server/customer";
@@ -319,30 +320,52 @@ async function revokeKeysOf(adminId: string) {
  * A section that was never published has data = {} (the built-in wording).
  */
 
-async function saveDraft(admin: Admin, section: string, value: Record<string, unknown>, action: string) {
-  const db = getDb();
-  const [before] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
-  await db.insert(schema.contentSections).values({ section, data: {}, draft: value, updatedBy: admin.id })
-    .onConflictDoUpdate({ target: schema.contentSections.section, set: { draft: value, updatedBy: admin.id, updatedAt: new Date() } });
-  await audit(admin, action, section, before?.draft ?? before?.data, value);
+/** `next` makes the draft from what is saved now (null = nothing to save). Saves of one section go one after the other. */
+async function saveDraft(admin: Admin, section: ContentKey, next: (now: Record<string, unknown>) => Record<string, unknown> | null, action: string) {
+  const c = schema.contentSections;
+  const saved = await getDb().transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`content:${section}`}))`);
+    const [row] = await tx.select().from(c).where(eq(c.section, section));
+    const before = row?.draft ?? row?.data;
+    const value = next(mergeContent({ [section]: before ?? {} })[section] as Record<string, unknown>);
+    if (!value) return null;
+    await tx.insert(c).values({ section, data: {}, draft: value, updatedBy: admin.id })
+      .onConflictDoUpdate({ target: c.section, set: { draft: value, updatedBy: admin.id, updatedAt: new Date() } });
+    return { before, value };
+  });
+  if (saved) await audit(admin, action, section, saved.before, saved.value);
+  return Boolean(saved);
+}
+
+/** A whole section as typed, over what a colleague may have saved since the form was opened (`was`). */
+async function saveTyped(admin: Admin, section: ContentKey, data: unknown, was: unknown): Promise<{ note?: string }> {
+  const typed = parseSection(section, data), old = parseSection(section, Was.parse(was));
+  const fields = CONTENT[section].fields as Record<string, { label: string }>;
+  let others = false;
+  await saveDraft(admin, section, now => {
+    const m = keepOthers(typed, old, parseSection(section, now), k => `“${fields[k]?.label ?? k}”`);
+    others = m.others;
+    return m.value;
+  }, "content.draft");
+  return others ? { note: OTHERS_KEPT } : {};
 }
 
 /** Saves a section as a draft (not live until published). */
-export async function saveContentSection(section: string, data: unknown): Promise<Result> {
+export async function saveContentSection(section: string, data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("content.edit", async admin => {
     if (!isContentKey(section)) throw notFound("No such section.");
-    await saveDraft(admin, section, parseSection(section, data), "content.draft");
+    const kept = await saveTyped(admin, section, data, was);
     updateTag(TAGS.content);
-    return {};
+    return kept;
   });
 }
 
-/** "Save and make live": saves a section and publishes it, here and on the live website, in one step. */
-export async function saveAndPublishContent(section: string, data: unknown): Promise<Result<{ message: string }>> {
+/** "Save and make live": saves a section and publishes it, here and (for those who may) on the live website, in one step. */
+export async function saveAndPublishContent(section: string, data: unknown, was: unknown): Promise<Result<{ message: string; note?: string }>> {
   return act("content.edit", async admin => {
     if (!isContentKey(section)) throw notFound("No such section.");
-    await saveDraft(admin, section, parseSection(section, data), "content.draft");
-    return { message: await publishedMessage(admin, { sections: await publishDrafts(admin, [section]) }) };
+    const kept = await saveTyped(admin, section, data, was);
+    return { message: await publishedMessage(admin, { sections: await publishDrafts(admin, [section]) }), ...kept };
   });
 }
 
@@ -350,7 +373,7 @@ export async function saveAndPublishContent(section: string, data: unknown): Pro
 export async function resetContentSection(section: string): Promise<Result> {
   return act("content.edit", async admin => {
     if (!isContentKey(section)) throw notFound("No such section.");
-    await saveDraft(admin, section, defaultContent()[section] as Record<string, unknown>, "content.reset");
+    await saveDraft(admin, section, () => defaultContent()[section] as Record<string, unknown>, "content.reset");
     updateTag(TAGS.content);
     return {};
   });
@@ -384,7 +407,7 @@ async function sendLive(admin: Admin, only?: LivePart) {
  */
 async function publishedMessage(admin: Admin, only: LivePart): Promise<string> {
   if (!liveSiteUrl()) return "Published. The shop shows it now.";
-  if (!can(admin, "live.publish")) return "Published here, but not on the live website yet: someone allowed to do that has to press “Send to live website”.";
+  if (!can(admin, "live.publish")) return "Published here, but not on the live website yet: a superadmin has to press “Send to live website”.";
   try {
     const ping = await sendLive(admin, only);
     return ping.ok ? "Published. The live website shows it now: reload the page there."
@@ -418,46 +441,57 @@ export async function discardContentDraft(section: string): Promise<Result> {
 
 /**
  * Saves what was changed in Visual editor as drafts: colours, moved parts and retyped words ("section.field" keys).
- * Each section is merged over its current draft, so other unsaved edits to the same section are kept.
+ * Each section is merged over its current draft, so a colleague's edits to the same section are kept; what both changed
+ * since the editor was opened (`was`) is refused.
  * Returns the sections that now have a draft, for Publish.
  */
-export async function saveVisualEdits(data: unknown): Promise<Result<{ sections: string[] }>> {
+export async function saveVisualEdits(data: unknown): Promise<Result<{ sections: string[]; note?: string }>> {
   return act("content.edit", async admin => {
-    const input = z.object({
+    const Looks = {
       theme: z.record(z.string(), z.string()).optional(),
       layout: z.record(z.string(), z.unknown()).optional(),
       texts: z.record(z.string().regex(TEXT_KEY).max(80), z.string().max(20000)).optional(),
-    }).parse(data);
-    const changes: Record<string, Record<string, unknown>> = {};
-    if (input.theme) changes.theme = input.theme;
-    if (input.layout) changes.layout = { elements: tidyLayout(input.layout as never) };
+    };
+    const input = z.object({ ...Looks, was: z.object(Looks, { error: "This page is out of date. Reload it and try again." }) }).parse(data);
+    const { was } = input, sections = new Set<string>();
+    if (input.theme) sections.add("theme");
+    if (input.layout) sections.add("layout");
     // words, by "section.field", "section.lines.3" or "section.items.0.field" (src/content/textKeys.ts)
     const words = new Map<string, [string, string][]>();
     for (const [key, value] of Object.entries(input.texts ?? {})) {
       const section = key.split(".")[0];
       if (!isContentKey(section)) throw badRequest("Those words can’t be changed here.");
       words.set(section, [...(words.get(section) ?? []), [key, value]]);
-      changes[section] ??= {};
+      sections.add(section);
     }
-    const db = getDb();
     const saved: string[] = [];
-    for (const [section, patch] of Object.entries(changes)) {
+    let others = false;
+    for (const section of sections) {
       if (!isContentKey(section)) continue;
-      const [row] = await db.select().from(schema.contentSections).where(eq(schema.contentSections.section, section));
-      const current = mergeContent({ [section]: row?.draft ?? row?.data ?? {} })[section] as Record<string, unknown>;
-      let merged: Record<string, unknown> = { ...current, ...patch };
-      for (const [key, value] of words.get(section) ?? []) {
-        const r = setTextAt(merged, key, value);
-        if (!r) throw badRequest("Those words can’t be changed here.");
-        merged = r.values;
-      }
-      const next = parseSection(section, merged);
-      if (JSON.stringify({ ...current, ...next }) === JSON.stringify(current)) continue;
-      await saveDraft(admin, section, { ...current, ...next }, "content.visual");
-      saved.push(section);
+      const done = await saveDraft(admin, section, current => {
+        let merged = current;
+        if (section === "theme") {
+          const m = keepOthers(input.theme!, was.theme ?? {}, current, () => "a colour");
+          merged = m.value; others ||= m.others;
+        }
+        if (section === "layout") {
+          const m = keepOthers(tidyLayout(input.layout as never), tidyLayout((was.layout ?? {}) as never), (current.elements ?? {}) as Record<string, unknown>, () => "the same part of the page");
+          merged = { ...current, elements: m.value }; others ||= m.others;
+        }
+        const shown = new Map(textEntries(mergeContent({ [section]: current })).map(e => [e.key, e.value]));
+        for (const [key, value] of words.get(section) ?? []) {
+          if (shown.get(key) !== was.texts?.[key] && shown.get(key) !== value) throw badRequest("Someone else changed the same words meanwhile. Copy what you typed, then reload the page.");
+          const r = setTextAt(merged, key, value);
+          if (!r) throw badRequest("Those words can’t be changed here.");
+          merged = r.values;
+        }
+        const next = { ...current, ...parseSection(section, merged) };
+        return JSON.stringify(next) === JSON.stringify(current) ? null : next;
+      }, "content.visual");
+      if (done) saved.push(section);
     }
     if (saved.length) updateTag(TAGS.content);
-    return { sections: saved };
+    return others ? { sections: saved, note: OTHERS_KEPT } : { sections: saved };
   });
 }
 
@@ -472,20 +506,38 @@ export async function deleteMedia(id: string): Promise<Result> {
 
 /* ---------- Prices ---------- */
 
-async function saveSetting(admin: Admin, key: "pricing" | "pricing_draft", value: object) {
-  const db = getDb();
-  const [before] = await db.select().from(schema.settings).where(eq(schema.settings.key, key));
-  await db.insert(schema.settings).values({ key, value, updatedBy: admin.id })
-    .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
-  await audit(admin, `${key}.update`, key, before?.value, value);
+const PRICE_LABEL: Record<string, string> = {
+  gstRate: "the GST", shippingPaise: "the shipping", kitShippingPaise: "the sample kit shipping", dims: "the sizes", quantities: "the quantities",
+  tolerance: "the allowance", dispatchDays: "the dispatch time", artworkMaxMb: "the largest artwork file", approvalDays: "the approval days",
+  productionDay: "the production day", qualityDay: "the quality check day",
+};
+
+/** The price list as typed, over what a colleague may have saved since the form was opened (`was`). */
+async function savePriceDraft(admin: Admin, data: unknown, was: unknown): Promise<{ note?: string }> {
+  const { perPiece, ...rest } = PricingSchema.parse(data);
+  const { perPiece: oldPrices, ...old } = Was.parse(was);
+  const key = "pricing_draft", s = schema.settings;
+  const { before, value, others } = await getDb().transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+    const [row] = await tx.select().from(s).where(eq(s.key, key));
+    const { isSample: _, perPiece: prices, ...now } = (await getPricingForAdmin()).current;
+    const m = keepOthers(rest, old, now, k => PRICE_LABEL[k] ?? "the same setting");
+    const p = keepOthers(perPiece, Was.parse(oldPrices), prices, () => "the same price");
+    const value = PricingSchema.parse({ ...m.value, perPiece: p.value });
+    await tx.insert(s).values({ key, value, updatedBy: admin.id })
+      .onConflictDoUpdate({ target: s.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+    return { before: row?.value, value, others: m.others || p.others };
+  });
+  await audit(admin, "pricing_draft.update", key, before, value);
+  return others ? { note: OTHERS_KEPT } : {};
 }
 
 /** Saves the price list as a draft: quotes in preview use it, the live shop keeps the published list. */
-export async function savePricing(data: unknown): Promise<Result> {
+export async function savePricing(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("catalog.edit", async admin => {
-    await saveSetting(admin, "pricing_draft", PricingSchema.parse(data));
+    const kept = await savePriceDraft(admin, data, was);
     updateTag(TAGS.pricing);
-    return {};
+    return kept;
   });
 }
 
@@ -509,11 +561,11 @@ async function publishPriceDraft(admin: Admin) {
 }
 
 /** "Save and make live" for the price list. */
-export async function saveAndPublishPricing(data: unknown): Promise<Result<{ message: string }>> {
+export async function saveAndPublishPricing(data: unknown, was: unknown): Promise<Result<{ message: string; note?: string }>> {
   return act("catalog.edit", async admin => {
-    await saveSetting(admin, "pricing_draft", PricingSchema.parse(data));
+    const kept = await savePriceDraft(admin, data, was);
     await publishPriceDraft(admin);
-    return { message: await publishedMessage(admin, { pricing: true }) };
+    return { message: await publishedMessage(admin, { pricing: true }), ...kept };
   });
 }
 
@@ -785,8 +837,8 @@ export async function undoJobStage(jobId: string, stage: unknown): Promise<Resul
   return act(stagePerm(stage), async admin => { await undoStage(jobId, stage, admin); return {}; });
 }
 
-export async function saveProductionSetup(data: unknown): Promise<Result> {
-  return act("catalog.edit", async admin => { await saveSetup(SetupInput.parse(data), admin); return {}; });
+export async function saveProductionSetup(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
+  return act("catalog.edit", admin => saveSetup(SetupInput.parse(data), was, admin));
 }
 
 /** Changes the layers of one PO; without `layers` it takes today's from Production setup. */

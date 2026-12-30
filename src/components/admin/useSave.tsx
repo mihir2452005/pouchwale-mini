@@ -20,7 +20,7 @@ export function useSave() {
       try {
         const r = await fn();
         // okText "" = show the message the action returned (e.g. what a provider said)
-        if (r.ok) { setMsg({ ok: true, text: okText || ((r as { message?: string }).message ?? "Done.") }); after?.(r); router.refresh(); }
+        if (r.ok) { setMsg({ ok: true, text: [okText || ((r as { message?: string }).message ?? "Done."), (r as { note?: string }).note].filter(Boolean).join(" ") }); after?.(r); router.refresh(); }
         else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Couldn’t reach the site. Check the connection and try again." });

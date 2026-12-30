@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { artworkMime, isArtwork } from "../src/lib/artwork-types";
 import { isValidGstin } from "../src/lib/gstin";
 import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
+import { mergeFields } from "../src/lib/merge";
 import { planAfterHold, planFrom, stepsDue } from "../src/lib/pipeline";
 import { openToken, signToken } from "../src/server/secrets";
 
@@ -73,4 +74,16 @@ test("database updates: every file is listed, in order", () => {
   entries.forEach((e, i) => assert.ok(i === 0 || e.when > entries[i - 1].when, `${e.tag} is dated before the update above it`));
   for (const e of entries) assert.ok(existsSync(`drizzle/${e.tag}.sql`), `${e.tag}.sql is missing`);
   assert.deepEqual(readdirSync("drizzle").filter(f => f.endsWith(".sql")).sort(), entries.map(e => `${e.tag}.sql`).sort());
+});
+
+test("two people on one form: nobody's change is lost", () => {
+  const was = { gst: 0.18, shipping: 0, sizes: { w: 1, h: 2 }, "s|500": 497 };
+  // each changed something else: both stay, also when the database gives the keys back in another order
+  assert.deepEqual(mergeFields({ ...was, gst: 0.12 }, was, { ...was, sizes: { h: 2, w: 1 }, shipping: 5000 }),
+    { value: { ...was, gst: 0.12, shipping: 5000 }, clash: [], others: true });
+  // both changed the same field: said, not overwritten
+  assert.deepEqual(mergeFields({ ...was, gst: 0.12 }, was, { ...was, gst: 0.05 }).clash, ["gst"]);
+  // the same change twice is no clash; a removed price goes away, one added by the other stays
+  assert.deepEqual(mergeFields({ gst: 0.12, shipping: 0, sizes: was.sizes }, was, { ...was, gst: 0.12, "s|900": 300 }),
+    { value: { gst: 0.12, shipping: 0, sizes: was.sizes, "s|900": 300 }, clash: [], others: true });
 });

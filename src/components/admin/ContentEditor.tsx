@@ -77,19 +77,21 @@ function ImageInput({ f, value, onChange, canUpload, id }: { f: Extract<Field, {
  * `groups` puts related fields together in one card, short ones side by side; fields in no group are left out.
  * `onValues` hears every change before it is saved, for a preview beside the form.
  */
-export default function ContentEditor({ sectionKey, section, initial, canUpload, groups, onValues, savedText = "Draft saved. Preview it on the shop, then publish.", live, tokens, notShown = [] }: {
+export default function ContentEditor({ sectionKey, section, initial, canUpload, groups, onValues, savedText = "Draft saved. Preview it on the shop, then publish.", live, tokens, notShown = [], goesLive }: {
   sectionKey: string; section: Section; initial: Values; canUpload: boolean;
   groups?: { title: string; help?: string; fields: string[] }[]; onValues?: (v: Values) => void; savedText?: string;
   /** what the live website shows for this section, and what {days} and the like stand for there */
   live?: Values; tokens?: Record<string, string>;
   /** fields the shop does not show with today's prices: set apart at the end */
   notShown?: string[];
+  /** off for someone whose changes a superadmin still has to send to the live website */
+  goesLive: boolean;
 }) {
   const [v, setV] = useState<Values>(initial);
   const { run, pending, Notice } = useSave();
   const set = (k: string, val: unknown) => setV(s => ({ ...s, [k]: val }));
   useEffect(() => { onValues?.(v); }, [v, onValues]);
-  const clean = () => Object.fromEntries(Object.entries(section.fields).map(([k, f]) => {
+  const clean = (v: Values) => Object.fromEntries(Object.entries(section.fields).map(([k, f]) => {
     const val = v[k];
     if (f.type === "lines") return [k, (val as string[]).map(s => s.trim()).filter(Boolean)];
     if (f.type === "items") return [k, (val as Values[]).map(it => Object.fromEntries(Object.entries(f.fields).map(([sk, sf]) =>
@@ -99,8 +101,10 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
 
   const view = tokens && { tokens };
   /** what is saved, as the server keeps it, so the form shows exactly that afterwards */
-  const tidy = () => { const next = shortDashes(clean()); setV(next); return next; };
-  const makeLive = () => { const next = tidy(); run(() => saveAndPublishContent(sectionKey, next), ""); };
+  const tidy = () => { const next = shortDashes(clean(v)); setV(next); return next; };
+  // what this form started from, or last saved: a field someone else changes meanwhile is kept
+  const [was, setWas] = useState(() => clean(initial));
+  const makeLive = () => { const next = tidy(); run(() => saveAndPublishContent(sectionKey, next, was), "", () => setWas(next)); };
 
   const field = (k: string, f: Field) => {
     const id = `f-${k}`;
@@ -130,7 +134,7 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
   };
 
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); const next = tidy(); run(() => saveContentSection(sectionKey, next), savedText); }}>
+    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); const next = tidy(); run(() => saveContentSection(sectionKey, next, was), savedText, () => setWas(next)); }}>
       {groups ? groups.map(g => (
         <section key={g.title} className="stamp p-5 md:p-6">
           <h2 className="pw-h4">{g.title}</h2>
@@ -154,7 +158,7 @@ export default function ContentEditor({ sectionKey, section, initial, canUpload,
       )}
       <div className={`sticky z-10 flex flex-wrap items-center gap-3 max-sm:gap-2 max-sm:[&_.btn]:px-3 max-sm:[&_.btn]:text-[13px] ${groups ? "stamp bottom-3 !bg-yellow p-4 max-sm:p-2.5" : "bottom-0 -mx-4 border-t-2 border-ink bg-yellow px-4 py-4 max-sm:px-2.5 max-sm:py-2.5 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10"}`}>
         {/* not the form's own button: Enter in a field saves a draft, only a press here goes live */}
-        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={makeLive}><Globe size={16} strokeWidth={2.4} className="max-sm:hidden" aria-hidden /> {pending ? "Working…" : "Save and make live"}</button>
+        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={makeLive}><Globe size={16} strokeWidth={2.4} className="max-sm:hidden" aria-hidden /> {pending ? "Working…" : goesLive ? "Save and make live" : "Save on v1"}</button>
         <button className="btn btn-outline" disabled={pending}>Save draft</button>
         <button type="button" className="btn btn-outline" disabled={pending}
           onClick={() => { if (confirm("Put the original wording for this whole section into the draft? It goes live only when you publish.")) run(() => resetContentSection(sectionKey), "Original wording saved as a draft. Publish to make it live.", () => location.reload()); }}>

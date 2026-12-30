@@ -173,7 +173,8 @@ export default function VisualEditor({ theme, layout, texts, textInfo, drafted, 
   const switchDevice = (d: Device) => { if (d !== device) { setDevice(d); reload(); } };
 
   const save = (then?: (sections: string[]) => void) => run(
-    () => saveVisualEdits({ theme: state.theme, layout: state.layout, texts: changedTexts }),
+    () => saveVisualEdits({ theme: state.theme, layout: state.layout, texts: changedTexts,
+      was: { theme: saved.theme, layout: saved.layout, texts: Object.fromEntries(Object.keys(changedTexts).map(k => [k, saved.texts[k]])) } }),
     "Draft saved. Only admins in preview see it until you publish.",
     r => {
       setSaved(state);

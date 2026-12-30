@@ -10,6 +10,7 @@ import { artworkWaitingCount, designWaitingCount } from "@/server/artwork";
 import { invoicesWaiting } from "@/server/invoices";
 import { stageCounts } from "@/server/production";
 import { poWaitingCount } from "@/server/item-codes";
+import { liveWaitingCount } from "@/server/live";
 import { leadsWaitingCount } from "@/server/queries";
 import { ARTWORK_PERMS, DESIGN_PERMS, STAGE_PERMS, managedLogin } from "@/server/permissions";
 import { logout } from "../actions";
@@ -25,14 +26,15 @@ async function Shell({ children }: { children: React.ReactNode }) {
     </>
   );
   // orders whose artwork is waiting to be checked, shown beside Artwork (or Orders, for someone who only looks at orders)
-  const [artwork, po, invoices, stages, leads] = await Promise.all([
+  const [artwork, po, invoices, stages, leads, live] = await Promise.all([
     can(admin, ["orders.view", ...ARTWORK_PERMS]) ? artworkWaitingCount().catch(() => 0) : can(admin, "artwork.design") ? designWaitingCount(admin.id).catch(() => 0) : 0,
     can(admin, "po.manage") ? poWaitingCount().catch(() => 0) : 0,
     can(admin, "invoices.approve") ? invoicesWaiting().catch(() => 0) : 0,
     can(admin, STAGE_PERMS) ? stageCounts().catch((): Record<string, number> => ({})) : {} as Record<string, number>,
     can(admin, "leads.update") ? leadsWaitingCount().catch(() => 0) : 0,
+    can(admin, "live.publish") ? liveWaitingCount().catch(() => 0) : 0,
   ]);
-  const counts: Record<string, number> = { [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, "/admin/invoices": invoices, "/admin/enquiries": leads, ...Object.fromEntries(Object.entries(stages).map(([s, n]) => [`/admin/production/${s}`, n])) };
+  const counts: Record<string, number> = { [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, "/admin/invoices": invoices, "/admin/enquiries": leads, "/admin/live": live, ...Object.fromEntries(Object.entries(stages).map(([s, n]) => [`/admin/production/${s}`, n])) };
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[264px_1fr]">
       <aside className="border-b-2 border-ink bg-yellow p-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r-2">
