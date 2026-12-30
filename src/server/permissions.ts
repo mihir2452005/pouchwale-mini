@@ -8,7 +8,7 @@ export const PERMISSIONS = {
   "orders.update": { module: "Orders", label: "Change order status, courier and notes" },
   "artwork.manage": { module: "Artwork", label: "Check customers' artwork: see it, download it, send it to the designer or ask for a new file (no prices, phone or address)" },
   "artwork.design": { module: "Artwork", label: "Designer: see artwork to redraw and upload the company-format version for the customer to approve (no prices, phone or address)" },
-  "po.manage": { module: "Purchase orders", label: "See production orders and their job bag sheets, and enter the PO number of older orders (no prices, phone or address)" },
+  "po.manage": { module: "Purchase orders", label: "See, correct and print production orders, and enter the PO number of older orders (no prices, phone or address)" },
   "production.printing": { module: "Production", label: "Printing: see approved jobs and mark them done" },
   "production.lamination": { module: "Production", label: "Lamination: see jobs done in Printing and mark them done" },
   "production.slitting": { module: "Production", label: "Slitting: see jobs done in Lamination and mark them done" },

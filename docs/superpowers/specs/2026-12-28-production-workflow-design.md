@@ -37,3 +37,7 @@ steps by date.
 2. `src/server/production.ts`: designer, approval, codes and POs in one transaction, stages. `job-bag-pdf.ts`.
 3. Your orders: design pages, APPROVE box, change box. Admin: Artwork tabs, stage screens, Production orders and setup.
 4. Test on a copy: two variants, a change, undo, dispatch, each role, an old order, the PO email.
+
+## Update, 30 December 2026: the production order PDF
+
+The job bag sheet is replaced by the company's own form F-PRD - 14.E (`src/server/po-pdf.ts`). Its boxes are listed in `src/lib/po-sheet.ts`: filled from the order, from Production setup (every PO, or per pouch size), or worked out. Any box except the PO number and item code can be typed over on one PO; only the corrections are stored (`production_jobs.sheet`).

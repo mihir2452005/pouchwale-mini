@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { can, requireAdminPage } from "@/server/auth";
 import { indiaToday, poOrder } from "@/server/item-codes";
-import { jobsOfOrder } from "@/server/production";
+import { jobsOfOrder, sheetBase } from "@/server/production";
 import { ART_LABEL } from "@/lib/production";
 import { JobCard } from "@/components/admin/JobCard";
 import { PoTools } from "@/components/admin/JobActions";
@@ -20,6 +20,8 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
   if (!o) notFound();
   const unpaid = o.status === "placed" && !["paid", "demo_unpaid"].includes(o.paymentStatus);
   const jobs = await jobsOfOrder(o.id);
+  const manage = can(admin, "po.manage");
+  const bases = new Map(await Promise.all(jobs.filter(v => manage && v.po).map(async v => [v.id, await sheetBase(v)] as const)));
   const early = !jobs.length && !o.po.number && ["placed", "artwork_pending"].includes(o.status);
   return (
     <>
@@ -27,7 +29,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
       <PageHeader eyebrow={`Placed ${fmtDateTime(o.placedAt)}`} title={o.code} intro={o.name} actions={<Status value={o.status} />} />
       {jobs.length > 0 && (
         <div className="grid gap-6">
-          {jobs.map(v => (v.po ? <JobCard key={v.id} job={v}>{can(admin, "po.manage") && <PoTools jobId={v.id} layers={v.layers} />}</JobCard>
+          {jobs.map(v => (v.po ? <JobCard key={v.id} job={v}>{bases.has(v.id) && <PoTools jobId={v.id} layers={v.layers} base={bases.get(v.id)!} typed={v.sheet?.typed ?? {}} />}</JobCard>
             : <Card key={v.id}><p className="font-extrabold">{v.variants > 1 ? `Variant ${v.slot} of ${v.variants}: ` : ""}{v.label}</p><p className="meta mt-1">{ART_LABEL[v.art]}. Its PO is made when the customer approves the design.</p></Card>))}
           {can(admin, "orders.view") && <Link href={`/admin/orders/${o.code}`} className="link-line justify-self-start font-bold">Open the full order</Link>}
         </div>
@@ -53,7 +55,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           <h2 className="pw-h4 mb-4">Production order</h2>
           {unpaid ? <p className="font-bold">This order isn’t paid yet. Make its PO once it is.</p>
             : early ? <p className="font-bold">The PO is made by itself when the customer approves the design.</p>
-            : <PurchaseOrderForm orderId={o.id} po={o.po} canEdit={can(admin, "po.manage")} cancelled={o.status === "cancelled"} today={indiaToday()} />}
+            : <PurchaseOrderForm orderId={o.id} po={o.po} canEdit={manage} cancelled={o.status === "cancelled"} today={indiaToday()} />}
         </Card>
       </div>}
     </>

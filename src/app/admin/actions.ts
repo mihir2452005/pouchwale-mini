@@ -30,7 +30,7 @@ import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
 import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
 import {
-  ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setAwb, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
+  PoSheetInput, ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, refreshPoSetup, savePoSheet as savePoSheetHere, saveSetup, sendToDesigner, setAwb, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
 import { OTHERS_KEPT, Was, keepOthers } from "@/server/merge";
@@ -841,9 +841,14 @@ export async function saveProductionSetup(data: unknown, was: unknown): Promise<
   return act("catalog.edit", admin => saveSetup(SetupInput.parse(data), was, admin));
 }
 
-/** Changes the layers of one PO; without `layers` it takes today's from Production setup. */
-export async function savePoLayers(jobId: string, layers: unknown = null): Promise<Result> {
-  return act("po.manage", async admin => { await setPoLayers(z.uuid().parse(jobId), SetupInput.shape.layers.shape.matte.nullable().parse(layers), admin); return {}; });
+/** Saves the values typed on one PO: its layers, and the boxes of its PDF. */
+export async function savePoSheet(jobId: string, data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
+  return act("po.manage", admin => savePoSheetHere(z.uuid().parse(jobId), PoSheetInput.parse(data), was, admin));
+}
+
+/** Gives one PO today's layers and fixed values from Production setup. */
+export async function takePoSetup(jobId: string): Promise<Result> {
+  return act("po.manage", async admin => { await refreshPoSetup(z.uuid().parse(jobId), admin); return {}; });
 }
 
 /** Emails one PO again to operations (Admin → Team emails: New PO). */

@@ -38,14 +38,14 @@ export type Font = keyof typeof FONTS;
 
 let files: Promise<[string, Buffer][]> | null = null;
 /** The fonts, read once (they stay the same until the next deploy). */
-const fonts = () => (files ??= Promise.all(Object.entries(FONTS).map(async ([k, f]) =>
+export const fonts = () => (files ??= Promise.all(Object.entries(FONTS).map(async ([k, f]) =>
   [k, await readFile(join(process.cwd(), "assets/pdf", `${f}.ttf`))] as [string, Buffer])).catch(err => { files = null; throw err; }));
 
 /** Names and addresses can be typed in Hindi or Gujarati, which the brand fonts don't have. Emoji are left out. */
 export const clean = (s: string) => s.replace(/[\p{Extended_Pictographic}\p{Cc}\u200d\ufe0f]/gu, " ").replace(/ {2,}/g, " ").trim();
 /** The same for text that may run over several lines: the line breaks typed in the admin are kept. */
 const cleanLines = (s: string) => s.split("\n").map(clean).filter(Boolean).join("\n");
-const fontFor = (s: string, f: Font): Font => (/[\u0A80-\u0AFF]/.test(s) ? "gujarati" : /[\u0900-\u097F]/.test(s) ? "hindi" : f);
+export const fontFor = (s: string, f: Font): Font => (/[\u0A80-\u0AFF]/.test(s) ? "gujarati" : /[\u0900-\u097F]/.test(s) ? "hindi" : f);
 
 /** How light a colour looks, 0 to 1 (WCAG relative luminance). */
 const light = (hex: string) => [1, 3, 5].reduce((sum, at, i) => {

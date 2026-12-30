@@ -1,4 +1,5 @@
 import type { FinishId } from "./catalog";
+import { DEFAULT_SHEET, type SheetSetup } from "./po-sheet";
 
 /**
  * How a variant is made after the customer approves its artwork: a DG code, one production order (PO) and five stages.
@@ -26,11 +27,16 @@ export type ProductionSetup = {
   layers: Record<FinishId, Layer[]>;
   /** managers may record an approval the customer gave by phone or WhatsApp */
   phoneApproval: boolean;
+  /** the boxes of the production order PDF that are the same on every PO, or for every pouch of a size */
+  sheet: SheetSetup;
 };
 export const LAYER_COUNT = 3;
-const LAYERS: Layer[] = [12, 25, 75].map(micron => ({ material: "", micron }));
-/** The microns the owner named; the materials are filled in at Admin → Production setup. */
-export const DEFAULT_SETUP: ProductionSetup = { layers: { matte: LAYERS, gloss: LAYERS }, phoneApproval: false };
+const INNER: Layer[] = [{ material: "White METPET", micron: 23 }, { material: "Natural LowSIT LDPE", micron: 50 }];
+/** The layers the owner named; changed at Admin → Production setup. */
+export const DEFAULT_SETUP: ProductionSetup = {
+  layers: { matte: [{ material: "Matt BOPP", micron: 20 }, ...INNER], gloss: [{ material: "PET", micron: 12 }, ...INNER] }, phoneApproval: false,
+  sheet: { all: DEFAULT_SHEET, size: { s: {}, m: {}, l: {} } },
+};
 
 /** The financial year of that moment in India, April to March: "26-27". */
 export function financialYear(at: Date) {

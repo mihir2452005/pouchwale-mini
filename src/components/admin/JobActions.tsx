@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Download, Eye, Mail, Printer, TriangleAlert, Undo2 } from "lucide-react";
-import { finishJobStage, resendPo, savePoLayers, setDispatchAwb, undoJobStage } from "@/app/admin/actions";
+import { Check, Download, Eye, Mail, Pencil, Printer, TriangleAlert, Undo2 } from "lucide-react";
+import { finishJobStage, resendPo, setDispatchAwb, undoJobStage } from "@/app/admin/actions";
 import { EWAY_ABOVE, rupees } from "@/lib/invoice";
-import { STAGE_LABEL, nextStage, type Layer, type Stage } from "@/lib/production";
+import { STAGE_LABEL, nextStage, type Stage } from "@/lib/production";
 import { ArtworkPreview } from "./ArtworkPreview";
-import { LayerInputs } from "./LayerInputs";
+import { PoSheetForm, type PoSheetProps } from "./PoSheetForm";
 import type { InvoiceState } from "@/server/invoices";
 import { useSave } from "./useSave";
 
@@ -101,25 +101,16 @@ export function StageUndo({ jobId, stage, code }: { jobId: string; stage: Stage;
   );
 }
 
-/** For the PO manager: email the PO again, and change the layers of this one PO. */
-export function PoTools({ jobId, layers }: { jobId: string; layers: Layer[] }) {
-  const [edit, setEdit] = useState<Layer[] | null>(null);
+/** For the PO manager: email the PO again, and fill in or correct the values on its PDF. */
+export function PoTools(p: PoSheetProps) {
+  const [open, setOpen] = useState(false);
   const { run, pending, Notice } = useSave();
   return (
     <div className="mt-5 grid gap-4 border-t-2 border-ink pt-5">
-      {edit ? (
-        <form className="grid gap-4" onSubmit={e => { e.preventDefault(); run(() => savePoLayers(jobId, edit), "Layers saved. Print the job bag sheet again.", () => setEdit(null)); }}>
-          <LayerInputs layers={edit} onChange={setEdit} name="this PO" />
-          <div className="flex flex-wrap gap-3">
-            <button className="btn btn-pink" disabled={pending}>Save layers</button>
-            <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run(() => savePoLayers(jobId), "Now the same as Production setup.", () => setEdit(null))}>Use the ones from Production setup</button>
-            <button type="button" className="btn btn-outline" onClick={() => setEdit(null)}>Cancel</button>
-          </div>
-        </form>
-      ) : (
+      {open ? <PoSheetForm {...p} onClose={() => setOpen(false)} /> : (
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run(() => resendPo(jobId), "")}><Mail size={16} strokeWidth={2.4} aria-hidden /> Email the PO again</button>
-          <button type="button" className="btn btn-outline" onClick={() => setEdit(layers)}>Change the layers</button>
+          <button type="button" className="btn btn-pink" onClick={() => setOpen(true)}><Pencil size={16} strokeWidth={2.4} aria-hidden /> Fill or correct the values</button>
+          <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run(() => resendPo(p.jobId), "")}><Mail size={16} strokeWidth={2.4} aria-hidden /> Email the PO again</button>
         </div>
       )}
       <Notice />

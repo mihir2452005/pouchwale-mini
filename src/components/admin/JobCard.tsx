@@ -26,7 +26,7 @@ export function JobCard({ job: v, children, address = false }: { job: JobView; c
         <div className="flex flex-wrap items-center gap-2">
           {v.stage && v.stage !== "done" && v.order.dueAt && isPast(v.order.dueAt) && <span className="chip !bg-pink !text-white">Late</span>}
           {v.stage && <span className="chip !bg-yellow">{STAGE_LABEL[v.stage]}</span>}
-          <a className="btn btn-outline !px-3 !py-1.5 text-[13px]" href={`/api/v1/admin/job-bag/${v.id}`} target="_blank" rel="noreferrer"><Printer size={15} strokeWidth={2.4} aria-hidden /> Job bag sheet</a>
+          <a className="btn btn-outline !px-3 !py-1.5 text-[13px]" href={`/api/v1/admin/job-bag/${v.id}`} target="_blank" rel="noreferrer"><Printer size={15} strokeWidth={2.4} aria-hidden /> Production order PDF</a>
         </div>
       </div>
       {v.order.refunded && v.stage !== "done" && (

@@ -3,6 +3,7 @@ import {
   type AnyPgColumn, bigint, bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { FinalInvoice, InvoiceDraft, InvoiceKind, InvoiceStatus } from "../../lib/invoice";
+import type { PoSheet } from "../../lib/po-sheet";
 import type { ArtStep, JobStage, Layer, Stage } from "../../lib/production";
 
 /**
@@ -400,6 +401,8 @@ export const productionJobs = pgTable("production_jobs", {
   poDate: date("po_date"),
   /** the layers as they were set for this finish when the PO was made */
   layers: jsonb("layers").$type<Layer[]>(),
+  /** the other boxes of its PDF: the setup of that day, and what was typed over by hand */
+  sheet: jsonb("sheet").$type<PoSheet>(),
   /** where it waits now; "done" once dispatched; none before the approval */
   stage: text("stage").$type<JobStage>(),
   stageAt: timestamp("stage_at", { withTimezone: true }),
