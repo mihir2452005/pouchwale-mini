@@ -72,10 +72,9 @@ export default function Hero() {
 
       <div className="container-pw grid flex-1 content-center items-center gap-[min(12px,calc(1.5*var(--svh)))] py-[min(20px,calc(2.5*var(--svh)))] sm:gap-8 min-[961px]:gap-12 sm:py-[min(48px,calc(4*var(--svh)))] side:grid-cols-2 side:gap-4 side:py-3 min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
         <div className="min-w-0">
-          {/* the small label is part of the headline, so search engines read "Custom printed pouches" in the H1;
-              on short phones it is kept for them and screen readers but not shown */}
+          {/* the small label is part of the headline, so search engines read "Custom printed pouches" in the H1 */}
           <h1 className="hero-title loud-display text-[clamp(30px,calc(5.4*var(--svh)),44px)] text-white sm:text-[clamp(40px,min(6.67vw,calc(10*var(--svh))),96px)] side:text-[34px] max-sm:!leading-[1.04]">
-            <span data-move="hero.kicker" data-edit="hero.kicker" className="hero-kicker loud-chip mb-[min(14px,calc(1.8*var(--svh)))] block bg-yellow [font-family:var(--font-mulish),system-ui,sans-serif] max-sm:h740:sr-only side:sr-only sm:mb-[min(20px,calc(2*var(--svh)))]">{fill(hero.kicker)}</span>
+            <span data-move="hero.kicker" data-edit="hero.kicker" className="hero-kicker loud-chip mb-[min(14px,calc(1.8*var(--svh)))] block bg-yellow [font-family:var(--font-mulish),system-ui,sans-serif] side:mb-1.5 side:!text-[10px] sm:mb-[min(20px,calc(2*var(--svh)))]">{fill(hero.kicker)}</span>
             <span data-move="hero.line1" data-edit="hero.line1" className="block">{hero.line1}</span>
             <span data-move="hero.line2" className="max-sm:inline sm:block"><span data-edit="hero.line2">{hero.line2}</span> </span>
             <span data-move="hero.line3" className="max-sm:inline sm:block">
@@ -83,7 +82,7 @@ export default function Hero() {
             </span>
           </h1>
           <div className="hero-copy">
-            <p data-move="hero.copy" data-edit="hero.copy" className="mt-[min(28px,calc(3*var(--svh)))] hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px] min-[961px]:h680:text-[18px] max-[1100px]:h680:hidden max-[960px]:h760:hidden">
+            <p data-move="hero.copy" data-edit="hero.copy" className="mt-[min(28px,calc(3*var(--svh)))] max-w-[520px] text-[16px] font-bold leading-[1.45] text-white sm:text-[19px] md:text-[20px] min-[961px]:h680:text-[18px] side:mt-2 side:!text-[13px] side:!leading-[1.35]">
               {fill(hero.copy)}
             </p>
             <div className="mt-[min(16px,calc(2*var(--svh)))] grid gap-2.5 sm:mt-[min(32px,calc(3.5*var(--svh)))] side:mt-3 side:gap-y-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">

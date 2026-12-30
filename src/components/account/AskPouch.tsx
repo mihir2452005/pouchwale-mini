@@ -71,7 +71,7 @@ export default function AskPouch({ orders, code, onOpen, onClose, onRead }: {
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain p-4 max-sm:p-3 [&_[role=log]]:max-h-[calc(34*var(--svh))] max-sm:[&_[role=log]]:max-h-[calc(24*var(--svh))] max-sm:[&_[role=log]]:min-h-[84px] max-sm:[&_textarea]:!h-[60px] max-sm:[&_textarea]:!min-h-0">
         {orders.length > 1 && (
-          <label className="mb-3 block"><span className="field-label max-sm:sr-only">{t.askChoose}</span>
+          <label className="mb-3 block"><span className="field-label">{t.askChoose}</span>
             <select className="field" value={now.code} onChange={e => onOpen(e.target.value)}>
               {orders.map(o => <option key={o.code} value={o.code}>{o.code}{o.unread ? ` (${o.unread === 1 ? t.chatBadgeOne : fill(t.chatBadge, { n: o.unread })})` : ""}</option>)}
             </select>
