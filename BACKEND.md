@@ -43,12 +43,29 @@ npm run db:generate               # after changing src/server/db/schema.ts: writ
 npm run db:studio                 # browse the database
 ```
 
+## Automatic checks (GitHub)
+
+`.github/workflows/checks.yml` runs on every push, in two parts at the same time:
+
+- **Code and rules**: lint, types, and `tests/rules.test.ts` (GST numbers, invoice tax, working days, file types, sealed tokens, order of the migrations).
+- **Build, order and artwork**: the production build, then `tests/site.test.ts`. It starts a new empty database, v1 and the public shop, places an
+  order, sends an artwork file through the shop into the database, downloads it as an admin and compares every byte.
+
+The checks use made-up keys and a database that is thrown away: no secrets belong in GitHub. A failed check stops a deploy only when both
+Render services are set to it: **Settings → Build & Deploy → Auto-Deploy → After CI Checks Pass**.
+
+```powershell
+npm run lint; npm run typecheck; npm run test:rules
+npm run build; npm run test:site  # the site test uses the last build
+```
+
 ## Settings (environment variables)
 
 | Name | What it is |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. Required in production (the app refuses to start without it). |
 | `DB_POOL_MAX` | Optional, database connections per instance (default 10). |
+| `ARTWORK_DB_LIMIT_MB` | v1 only. Artwork is kept in the database; new files are refused once the whole database reaches this many MB (default 950, for Render's free 1 GB). After moving to a bigger database, set it to about 85% of its disk (15 GB = `13000`), or uploads still stop at 950 MB. The team is emailed at 80% of it. |
 | `OTP_SENDS_PER_HOUR` | Optional, the most OTP text messages the whole shop sends in an hour (default 120). |
 | `OTP_MOBILE_MAX`, `OTP_MOBILE_MINUTES` | Optional, OTP texts to one mobile number: 5 in 10 minutes. |
 | `OTP_MOBILE_LONG_MAX`, `OTP_MOBILE_LONG_HOURS` | Optional, and at most 8 in 3 hours. The hours (at most 24) are also the longest wait a customer can be shown. |
