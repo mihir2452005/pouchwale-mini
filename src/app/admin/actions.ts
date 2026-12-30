@@ -1215,20 +1215,31 @@ async function superadminCount(excludeId?: string) {
   return n;
 }
 
-export async function createAdminUser(data: unknown): Promise<Result<{ password: string }>> {
+/**
+ * The password for someone else's login. Typed by a superadmin: it is theirs to keep. Nothing typed: a one-time
+ * password, returned to be shown once, which its owner must change after logging in.
+ */
+async function passwordFor(admin: Admin, typed: unknown) {
+  const own = Password.optional().parse(typed || undefined);
+  if (own && !admin.isSuperadmin) throw forbidden("Only a superadmin can choose someone's password.");
+  const password = own ?? randomToken(9);
+  return { password: own ? null : password, save: { passwordHash: await hashPassword(password), mustChangePassword: !own } };
+}
+
+/** `password` in the answer: the one-time password, or null when a superadmin typed one. */
+export async function createAdminUser(data: unknown, typed?: unknown): Promise<Result<{ password: string | null }>> {
   return act("users.manage", async admin => {
     const v = z.object({ name: Name, email: Email, roleId: z.uuid().nullable(), isSuperadmin: z.boolean() }).parse(data);
     if (v.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can make another superadmin.");
     await assertCanGiveRole(admin, v.roleId);
-    // a one-time password the new admin changes after logging in
-    const password = randomToken(9);
+    const { password, save } = await passwordFor(admin, typed);
     try {
-      await getDb().insert(schema.adminUsers).values({ ...v, passwordHash: await hashPassword(password), mustChangePassword: true });
+      await getDb().insert(schema.adminUsers).values({ ...v, ...save });
     } catch (e) {
       if (brokenRule(e) === "admin_users_email_uq") throw conflict("An admin with that email already exists.");
       throw e;
     }
-    await audit(admin, "admin.create", v.email, undefined, { name: v.name, roleId: v.roleId, isSuperadmin: v.isSuperadmin });
+    await audit(admin, "admin.create", v.email, undefined, { name: v.name, roleId: v.roleId, isSuperadmin: v.isSuperadmin, password: password ? "one-time" : "chosen by the superadmin" });
     return { password };
   });
 }
@@ -1258,19 +1269,20 @@ export async function updateAdminUser(id: string, data: unknown): Promise<Result
   });
 }
 
-export async function resetAdminPassword(id: string): Promise<Result<{ password: string }>> {
+/** Changes someone else's password (see passwordFor) and logs them out everywhere. */
+export async function resetAdminPassword(id: string, typed?: unknown): Promise<Result<{ password: string | null }>> {
   return act("users.manage", async admin => {
     const [user] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
     if (!user) throw notFound();
-    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can reset someone's password.");
+    if (!admin.isSuperadmin) throw forbidden("Only a superadmin can change someone's password.");
     if (user.id === admin.id) throw badRequest("Change your own password under Your account.");
     // resetting a password means being able to log in as that admin: only for admins who can't do more than you
     await assertCanGiveRole(admin, user.roleId);
-    const password = randomToken(9);
-    await getDb().update(schema.adminUsers).set({ passwordHash: await hashPassword(password), mustChangePassword: true, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
+    const { password, save } = await passwordFor(admin, typed);
+    await getDb().update(schema.adminUsers).set({ ...save, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
     await revokeKeysOf(id);
-    await audit(admin, "admin.password_reset", user.email);
+    await audit(admin, "admin.password_reset", user.email, undefined, { password: password ? "one-time" : "chosen by the superadmin" });
     return { password };
   });
 }

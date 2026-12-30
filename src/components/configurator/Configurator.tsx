@@ -148,7 +148,7 @@ export default function Configurator() {
       <div ref={steps} className="flex min-w-0 flex-col">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}</p>
-          <p className="meta min-w-0 text-[13px] max-sm:basis-full sm:flex-1 sm:truncate sm:text-right sm:text-[14px]" title={summary}>{summary}</p>
+          <p className="meta min-w-0 text-[13px] max-sm:basis-full sm:flex-1 sm:text-right sm:text-[14px]">{summary}</p>
         </div>
         <ol className="mt-2 grid shrink-0 grid-cols-5 gap-1 sm:mt-3 side:mt-1" aria-label={d.stepsLabel}>
           {STEPS.map((s, i) => (
