@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, exists, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "./db";
 import { openToken, signToken } from "./secrets";
 import { bridgeContext } from "./bridge";
@@ -14,6 +14,7 @@ import type { OrderItem, OrderStatus, PaymentRequestStatus, PaymentStatus } from
 import { ADDRESS_CHANGED, addressOpen } from "@/lib/address";
 import { artworkStates, type ArtworkState } from "./artwork";
 import type { InvoiceKind } from "@/lib/invoice";
+import { waitsForIrn } from "./invoices";
 import { customerChats } from "./chat";
 import { inr } from "@/lib/catalog";
 import type { Tx } from "./store";
@@ -147,7 +148,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
       .where(and(inArray(e.orderId, ids), eq(e.status, "artwork_approved"))).groupBy(e.orderId),
     db.select().from(r).where(and(inArray(r.orderId, ids), inArray(r.status, ["open", "paid"]))).orderBy(r.createdAt),
     artworkStates(rows),
-    db.select({ orderId: v.orderId, id: v.id, kind: v.kind, number: v.number, total: v.total }).from(v).where(and(inArray(v.orderId, ids), eq(v.status, "approved"))).orderBy(v.issuedAt),
+    db.select({ orderId: v.orderId, id: v.id, kind: v.kind, number: v.number, total: v.total }).from(v).where(and(inArray(v.orderId, ids), eq(v.status, "approved"), not(waitsForIrn))).orderBy(v.issuedAt),
     customerChats(rows),
   ]);
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);

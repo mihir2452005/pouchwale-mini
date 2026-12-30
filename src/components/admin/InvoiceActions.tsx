@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { FilePlus, Mail } from "lucide-react";
-import { creditInvoice, emailInvoice, makeInvoice, redoInvoice } from "@/app/admin/invoice-actions";
+import { Check, FilePlus, Mail } from "lucide-react";
+import { addIrn, creditInvoice, emailInvoice, makeInvoice, redoInvoice, setEwayBill } from "@/app/admin/invoice-actions";
 import { rupees, type TaxLine } from "@/lib/invoice";
 import { useSave } from "./useSave";
 
@@ -25,13 +25,43 @@ export function InvoiceAgain({ id }: { id: string }) {
   return <div className="mt-4 grid gap-3"><button type="button" className="btn btn-pink justify-self-start" disabled={pending} onClick={() => run(() => redoInvoice(id), "")}>Send to the accountant again</button><Notice /></div>;
 }
 
+/** The e-invoice number and QR code, from the JSON file of the government portal or the text of the QR code. */
+export function IrnForm({ id, version }: { id: string; version: number }) {
+  const [text, setText] = useState("");
+  const [file, setFile] = useState("");
+  const { run, pending, Notice } = useSave();
+  return (
+    <form className="mt-4 grid gap-4" onSubmit={e => { e.preventDefault(); run(() => addIrn(id, version, text), ""); }}>
+      <label><span className="field-label">JSON file from the e-invoice portal</span>
+        <input type="file" accept=".json,application/json" className="field" onChange={async e => { const f = e.target.files?.[0]; if (f) { setText(await f.text()); setFile(f.name); } }} />
+        {file && <span className="meta mt-1 block">{file} is ready to check.</span>}</label>
+      <label><span className="field-label">Or the text of the QR code</span>
+        <textarea className="field min-h-[96px]" value={file ? "" : text} placeholder="Scan the QR code with a scanner app and paste all of its text" onChange={e => { setFile(""); setText(e.target.value); }} /></label>
+      <button className="btn btn-pink justify-self-start" disabled={pending || !text.trim()}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Checking…" : "Check, save and send"}</button>
+      <Notice />
+    </form>
+  );
+}
+
+export function EwayForm({ id, version, value }: { id: string; version: number; value: string }) {
+  const [no, setNo] = useState(value);
+  const { run, pending, Notice } = useSave();
+  return (
+    <form className="mt-4 grid max-w-[420px] gap-3" onSubmit={e => { e.preventDefault(); run(() => setEwayBill(id, version, no), "Saved. It is printed on the invoice."); }}>
+      <label><span className="field-label">E-way bill number</span><input className="field" inputMode="numeric" maxLength={14} value={no} placeholder="12 digits" onChange={e => setNo(e.target.value)} /></label>
+      <button className="btn btn-outline justify-self-start" disabled={pending || no === value}>{pending ? "Saving…" : "Save"}</button>
+      <Notice />
+    </form>
+  );
+}
+
 export function SendAgain({ id, sent }: { id: string; sent: boolean }) {
   const { run, pending, Notice } = useSave();
   return <div className="mt-4 grid gap-3"><button type="button" className="btn btn-outline justify-self-start" disabled={pending} onClick={() => run(() => emailInvoice(id), "")}><Mail size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Sending…" : sent ? "Send again" : "Send now"}</button><Notice /></div>;
 }
 
 /** A credit note against an approved invoice: all of it, some pouches, or an amount. */
-export function CreditForm({ id, version, lines, left }: { id: string; version: number; lines: TaxLine[]; left: number }) {
+export function CreditForm({ id, version, lines, left, irn }: { id: string; version: number; lines: TaxLine[]; left: number; /** it needs an e-invoice number of its own */ irn: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [how, setHow] = useState<"all" | "pouches" | "amount">("all");
@@ -44,7 +74,7 @@ export function CreditForm({ id, version, lines, left }: { id: string; version: 
   return (
     <form className="mt-4 grid gap-4" onSubmit={e => {
       e.preventDefault();
-      if (!confirm("Make this credit note? It gets its number, goes to the customer and can’t be changed after that.")) return;
+      if (!confirm(`Make this credit note? It gets its number${irn ? ", and then needs its e-invoice number (IRN) before it goes to the customer. It" : ", goes to the customer and"} can’t be changed after that.`)) return;
       const input = how === "all" ? { how } : how === "pouches" ? { how, qty } : { how, amount: Math.round(Number(amount) * 100) };
       run(() => creditInvoice(id, { version, reason, input }), "", r => router.push(`/admin/invoices/${r.id}`));
     }}>

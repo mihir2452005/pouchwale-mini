@@ -141,7 +141,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                 {invoices.map(x => (
                   <li key={x.id} className="rounded-xl border-2 border-ink p-4">
                     <p className="flex flex-wrap justify-between gap-3 font-extrabold">{can(admin, "invoices.view") ? <Link className="link-line" href={`/admin/invoices/${x.id}`}>{x.number ?? "Draft invoice"}</Link> : x.number ?? "Draft invoice"}<span className="tabular-nums">{rupees(x.total)}</span></p>
-                    <p className="meta mt-1">{x.kind === "credit_note" ? `Credit note, ${fmtDateTime(x.issuedAt)}` : x.status === "approved" ? `Approved ${fmtDateTime(x.issuedAt)}${x.closed ? ", credited in full" : ""}` : x.status === "sent_back" ? "Sent back by the accountant" : "Waiting for the accountant"}</p>
+                    <p className="meta mt-1">{x.kind === "credit_note" ? `Credit note, ${fmtDateTime(x.issuedAt)}` : x.status === "approved" ? `Approved ${fmtDateTime(x.issuedAt)}${x.closed ? ", credited in full" : ""}${x.waitsForIrn ? ", waiting for its e-invoice number" : ""}` : x.status === "sent_back" ? "Sent back by the accountant" : "Waiting for the accountant"}</p>
                     {x.status === "sent_back" && <><p className="mt-2 rounded-xl border-2 border-ink bg-pink-tint px-3 py-2 text-[15px] font-bold">To correct: {x.backNote}</p>{can(admin, ["orders.update", "invoices.approve"]) && <InvoiceAgain id={x.id} />}</>}
                   </li>
                 ))}

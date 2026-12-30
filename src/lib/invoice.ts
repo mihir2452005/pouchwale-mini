@@ -73,7 +73,12 @@ export type FinalInvoice = {
   corrects?: { number: string; date: string; reason: string; from: number[] };
 };
 
-export const isHsn = (s: string) => /^(\d{4}|\d{6}|\d{8})$/.test(s);
+/** 6 digits at least: above ₹5 crore of turnover GST does not take 4. */
+export const isHsn = (s: string) => /^(\d{6}|\d{8})$/.test(s);
+/** Approved, but not a valid invoice yet: above ₹5 crore of turnover, one for a customer with a GSTIN needs the government's number (IRN). */
+export const needsIrn = (x: { status: InvoiceStatus; final: Pick<FinalInvoice, "buyer"> | null; irn: string | null }) => x.status === "approved" && !!x.final?.buyer.gstin && !x.irn;
+/** Goods worth more than this (GST included) need an e-way bill to travel. In paise. */
+export const EWAY_ABOVE = 50_000_00;
 /** GST allows letters, digits, "-" and "/" and 16 characters at most. */
 export const numberFrom = (format: string, fy: string, n: number) => format.replaceAll("{fy}", fy).replaceAll("{number}", String(n).padStart(4, "0"));
 export function formatProblem(format: string): string | null {
@@ -103,7 +108,7 @@ export function draftProblems(d: InvoiceDraft): string[] {
     !stateName(d.ship.state) && "Pick the delivery state.",
     !stateName(d.placeOfSupply) && "Pick the place of supply.",
     !lines.length && "The invoice has nothing on it.",
-    lines.some(l => !isHsn(l.hsn)) && "Each line needs an HSN code of 4, 6 or 8 digits.",
+    lines.some(l => !isHsn(l.hsn)) && "Each line needs an HSN code of 6 or 8 digits.",
   ].filter((x): x is string => !!x);
 }
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { linePieces } from "@/lib/catalog";
 import { isValidGstin } from "@/lib/gstin";
 import {
-  DEFAULT_INVOICE_SETUP, computeInvoice, creditLines, draftProblems, formatProblem, isHsn, leftOf, numberFrom, rateOf, rupees, setupMissing, stateCodeOf, withoutGst,
+  DEFAULT_INVOICE_SETUP, computeInvoice, creditLines, draftProblems, formatProblem, isHsn, leftOf, needsIrn, numberFrom, rateOf, rupees, setupMissing, stateCodeOf, withoutGst,
   type CreditInput, type FinalInvoice, type InvoiceDraft, type InvoiceKind, type InvoiceLine, type InvoiceSetup, type Totals,
 } from "@/lib/invoice";
 import { financialYear } from "@/lib/production";
@@ -14,6 +14,7 @@ import type { Admin } from "./auth";
 import { sha256 } from "./crypto";
 import { mailInvoice } from "./customer-mail";
 import { getDb, schema } from "./db";
+import { readEInvoice } from "./e-invoice";
 import { badRequest, log, notFound } from "./errors";
 import { invoicePdf, type Copy } from "./invoice-pdf";
 import { codedItems, itemCodesByOrder } from "./item-codes";
@@ -27,7 +28,8 @@ import { adminLink, tellTeam } from "./team-mail";
  *  1. when every variant of an order is done in Pouching, a draft is made from the order and the accountant is emailed
  *     (draftWhenReady). Orders from before the production stages get theirs by hand (makeDraft)
  *  2. the accountant corrects it (saveDraft), sends it back to the team with a note (sendBack), or approves it
- *  3. approving gives it the next number of the financial year and freezes it; the customer gets it by email and in Your orders
+ *  3. approving gives it the next number of the financial year and freezes it; the customer gets it by email and in Your orders.
+ *     For a customer with a GSTIN that waits until the accountant has added the government's e-invoice number (saveIrn)
  *  4. after that only a credit note corrects it (makeCredit)
  */
 
@@ -83,8 +85,8 @@ const seqInput = z.number({ error: "Enter the next number." }).int().min(1, "The
 export const InvoiceSetupInput = z.object({
   name: text(160), address: text(600), extra: text(400), bank: text(600), terms: text(1500), signatory: text(80),
   gstin: Gstin.refine(s => !s || isValidGstin(s), "The company GSTIN is not valid. Check each character."),
-  hsn: text(8).refine(s => !s || isHsn(s), "The HSN code has 4, 6 or 8 digits."),
-  shippingHsn: text(8).refine(s => !s || isHsn(s), "The shipping code has 4, 6 or 8 digits."),
+  hsn: text(8).refine(s => !s || isHsn(s), "The HSN code has 6 or 8 digits."),
+  shippingHsn: text(8).refine(s => !s || isHsn(s), "The shipping code has 6 or 8 digits."),
   unit: text(10).toUpperCase().refine(Boolean, "Enter the unit, for example PCS."),
   shippingTaxed: z.boolean(), invoiceFormat: text(30), creditFormat: text(30), nextInvoice: seqInput, nextCredit: seqInput,
 });
@@ -101,11 +103,11 @@ export async function saveInvoiceSetup({ nextInvoice, nextCredit, ...setup }: z.
     await tx.insert(schema.settings).values({ key: SETUP, value: setup, updatedBy: admin.id })
       .onConflictDoUpdate({ target: schema.settings.key, set: { value: setup, updatedBy: admin.id, updatedAt: new Date() } });
     await saveNumbers(tx, fy, { invoice: nextInvoice, credit_note: nextCredit }, admin.id);
-    // drafts made before the codes were known get them now
+    // drafts made before the codes were known, or with one that is too short, get them now
     const waiting = await tx.select({ id: v.id, draft: v.draft, version: v.version }).from(v).where(ne(v.status, "approved")).for("update");
     for (const { id, draft, version } of waiting) {
-      if (!draft?.lines.some(l => !l.hsn)) continue;
-      const lines = draft.lines.map(l => ({ ...l, hsn: l.hsn || (l.kind === "shipping" && setup.shippingHsn) || setup.hsn }));
+      if (!draft?.lines.some(l => !isHsn(l.hsn))) continue;
+      const lines = draft.lines.map(l => ({ ...l, hsn: isHsn(l.hsn) ? l.hsn : (l.kind === "shipping" && setup.shippingHsn) || setup.hsn }));
       await tx.update(v).set({ draft: { ...draft, lines }, version: version + 1 }).where(eq(v.id, id));
     }
     await audit(admin, "invoice.setup", undefined, { ...before, next: was }, { ...setup, nextInvoice, nextCredit });
@@ -383,11 +385,41 @@ export async function makeCredit(id: string, { version, reason, input }: z.infer
   });
 }
 
+const indiaDate = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }); // dd/mm/yyyy, as in the e-invoice
+
+/** Adds the e-invoice number and QR code the accountant got from the government. Only the ones that belong to this document are taken. */
+export async function saveIrn(id: string, version: number, text: string, admin: Admin) {
+  return getDb().transaction(async tx => {
+    const { order, row } = await lockInvoice(tx, id);
+    if (row.irn) throw badRequest("The e-invoice number is already saved. Reload the page.");
+    if (!needsIrn(row)) throw badRequest("Only an approved invoice or credit note of a customer with a GSTIN gets an e-invoice number.");
+    same(row, version);
+    const f = row.final!;
+    const e = readEInvoice(text, { kind: row.kind, number: row.number!, date: indiaDate(row.issuedAt!), seller: f.seller.gstin, buyer: f.buyer.gstin, total: row.total });
+    await tx.update(v).set({ irn: e.irn, irnAck: e.ack, irnAckAt: e.ackAt, irnQr: e.qr, version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
+    await addEvent(tx, order, `E-invoice number added to ${row.number}`, admin.id);
+    await audit(admin, "invoice.irn", order.code, undefined, { number: row.number, irn: e.irn });
+    return { number: row.number! };
+  });
+}
+
+/** The e-way bill number is printed on the invoice that travels with the goods. Empty takes it off again. */
+export async function saveEwayBill(id: string, version: number, ewayBill: string, admin: Admin) {
+  await getDb().transaction(async tx => {
+    const { order, row } = await lockInvoice(tx, id);
+    if (row.kind !== "invoice" || row.status !== "approved") throw badRequest("Approve the invoice first.");
+    same(row, version);
+    await tx.update(v).set({ ewayBill: ewayBill || null, version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
+    await audit(admin, "invoice.eway", order.code, { ewayBill: row.ewayBill }, { ewayBill });
+  });
+}
+
 /** Emails an approved invoice or credit note to the customer. `force`: the accountant pressed Send again. */
-export async function sendToCustomer(id: string, adminId: string, force = false): Promise<{ ok: boolean; message: string }> {
+export async function sendToCustomer(id: string, adminId: string, force = false): Promise<{ ok: boolean; message: string; waits?: boolean }> {
   const db = getDb();
   const [row] = await db.select().from(v).where(and(eq(v.id, z.uuid().parse(id)), eq(v.status, "approved"))).limit(1);
   if (!row?.final) throw notFound("No such invoice.");
+  if (needsIrn(row)) return { ok: false, waits: true, message: "It needs its e-invoice number (IRN) first. It goes to the customer after that." };
   let sent: Awaited<ReturnType<typeof mailInvoice>>;
   try {
     const content = await pdfOf(row);
@@ -405,19 +437,20 @@ export async function sendToCustomer(id: string, adminId: string, force = false)
 
 export const fileName = (row: Pick<Row, "kind" | "number">) => `${row.kind === "invoice" ? "Invoice" : "Credit-note"}-${row.number ?? "draft"}.pdf`.replace(/[^\w.-]+/g, "-");
 
-export function pdfOf(row: Pick<Row, "kind" | "number" | "issuedAt" | "final">, copies: Copy[] = ["Original for recipient"]) {
-  return invoicePdf({ ...row.final!, kind: row.kind, number: row.number!, date: day(row.issuedAt!) }, row.kind === "invoice" ? copies : [null]);
+export function pdfOf(row: Pick<Row, "kind" | "status" | "number" | "issuedAt" | "final" | "irn" | "irnAck" | "irnAckAt" | "irnQr" | "ewayBill">, copies: Copy[] = ["Original for recipient"]) {
+  const e = row.irn && row.irnQr ? { irn: row.irn, ack: row.irnAck, ackAt: row.irnAckAt, qr: row.irnQr } : null;
+  return invoicePdf({ ...row.final!, kind: row.kind, number: row.number!, date: day(row.issuedAt!), e, ewayBill: row.ewayBill }, row.kind === "invoice" ? copies : [null], needsIrn(row) ? "NOT VALID YET: WAITING FOR THE E-INVOICE NUMBER (IRN)" : "");
 }
 
 /** What the invoice will look like, marked as a draft. */
 async function previewOf(x: NonNullable<Awaited<ReturnType<typeof invoiceView>>>) {
-  return invoicePdf({ kind: "invoice", number: "", date: day(new Date()), seller: sellerOf(x.setup), buyer: x.draft!.buyer, ship: x.draft!.ship, placeOfSupply: x.draft!.placeOfSupply, ...x.computed!, order: { code: x.order.code, date: day(x.order.placedAt) } }, [null], true);
+  return invoicePdf({ kind: "invoice", number: "", date: day(new Date()), seller: sellerOf(x.setup), buyer: x.draft!.buyer, ship: x.draft!.ship, placeOfSupply: x.draft!.placeOfSupply, ...x.computed!, order: { code: x.order.code, date: day(x.order.placedAt) } }, [null], "DRAFT: NOT A TAX INVOICE");
 }
 
 /** The PDF for the admin panel. `approvedOnly`: Dispatch prints it to go with the parcel, but sees no drafts. */
 export async function adminPdf(id: string, { three = false, approvedOnly = false } = {}) {
   const x = await invoiceView(id);
-  if (!x || (approvedOnly && x.row.status !== "approved")) return null;
+  if (!x || (approvedOnly && (x.row.status !== "approved" || needsIrn(x.row)))) return null;
   const pdf = x.row.status === "approved" ? await pdfOf(x.row, three ? ["Original for recipient", "Duplicate for transporter", "Triplicate for supplier"] : undefined) : await previewOf(x);
   return { name: fileName(x.row), pdf };
 }
@@ -425,7 +458,7 @@ export async function adminPdf(id: string, { three = false, approvedOnly = false
 /** An approved invoice or credit note for the customer it belongs to, looked up by the mobile they signed in with. */
 export async function customerPdf(id: string, mobile: string) {
   const [x] = await getDb().select({ row: v }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(and(eq(v.id, z.uuid().parse(id)), eq(v.status, "approved"), eq(o.mobile, mobile))).limit(1);
-  return x ? { name: fileName(x.row), pdf: await pdfOf(x.row) } : null;
+  return x && !needsIrn(x.row) ? { name: fileName(x.row), pdf: await pdfOf(x.row) } : null;
 }
 
 /* ---------- screens ---------- */
@@ -458,13 +491,16 @@ export async function invoiceView(id: string) {
   };
 }
 
-export const INVOICE_TABS = ["todo", "sent", "back", "credits", "none"] as const;
+export const INVOICE_TABS = ["todo", "irn", "sent", "back", "credits", "none"] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
 const live = ne(o.status, "cancelled");
+/** needsIrn, for the database */
+export const waitsForIrn = and(eq(v.status, "approved"), isNull(v.irn), sql`coalesce(${v.final} -> 'buyer' ->> 'gstin', '') <> ''`)!;
 const TAB: Record<Exclude<InvoiceTab, "none">, SQL | undefined> = {
   todo: and(eq(v.kind, "invoice"), eq(v.status, "draft"), live),
   back: and(eq(v.kind, "invoice"), eq(v.status, "sent_back"), live),
-  sent: and(eq(v.kind, "invoice"), eq(v.status, "approved")),
+  irn: waitsForIrn,
+  sent: and(eq(v.kind, "invoice"), eq(v.status, "approved"), not(waitsForIrn)),
   credits: eq(v.kind, "credit_note"),
 };
 /** Made and paid, but without an invoice: orders from before this module, and any whose draft could not be made. */
@@ -496,11 +532,11 @@ export async function listInvoices(p: { tab: InvoiceTab; q?: string; month?: str
   const issued = p.month && (p.tab === "sent" || p.tab === "credits") ? and(gte(v.issuedAt, monthRange(p.month)[0]), lt(v.issuedAt, monthRange(p.month)[1])) : undefined;
   const count = (w: SQL | undefined) => db.select({ n: sql<number>`count(*)::int` }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(w).then(x => x[0].n);
   const none = and(notInvoiced(), byOrder);
-  const [todo, sent, back, credits, [{ n }]] = await Promise.all([
-    count(and(TAB.todo, found)), count(and(TAB.sent, found, issued)), count(and(TAB.back, found)), count(and(TAB.credits, found, issued)),
+  const [todo, irn, sent, back, credits, [{ n }]] = await Promise.all([
+    count(and(TAB.todo, found)), count(and(TAB.irn, found)), count(and(TAB.sent, found, issued)), count(and(TAB.back, found)), count(and(TAB.credits, found, issued)),
     db.select({ n: sql<number>`count(*)::int` }).from(o).where(none),
   ]);
-  const counts: Record<InvoiceTab, number> = { todo, sent, back, credits, none: n };
+  const counts: Record<InvoiceTab, number> = { todo, irn, sent, back, credits, none: n };
   if (p.tab === "none") {
     const orders = await db.select({ id: o.id, code: o.code, name: o.contactName, gstin: o.gstin, total: o.total, status: o.status, paymentStatus: o.paymentStatus, placedAt: o.placedAt }).from(o).where(none).orderBy(desc(o.placedAt)).limit(p.limit).offset(p.offset);
     return { counts, rows: [], orders };
@@ -510,18 +546,19 @@ export async function listInvoices(p: { tab: InvoiceTab; q?: string; month?: str
   return { counts, rows, orders: [] };
 }
 
-export const invoicesToApprove = async () => (await getDb().select({ n: sql<number>`count(*)::int` }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(TAB.todo))[0].n;
+/** What waits for the accountant: drafts to approve, and approved ones without their e-invoice number. */
+export const invoicesWaiting = async () => (await getDb().select({ n: sql<number>`count(*)::int` }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(or(TAB.todo, TAB.irn)))[0].n;
 
-export type InvoiceState = { id: string; status: "draft" | "sent_back" | "approved"; number: string | null; backNote: string | null };
+export type InvoiceState = { id: string; status: "draft" | "sent_back" | "approved"; number: string | null; backNote: string | null; waitsForIrn: boolean; total: number; ewayBill: string | null };
 /** The invoice each order stands on now, for Dispatch and the order page. An order without one is not in the map. */
 export async function invoiceStates(orderIds: string[]): Promise<Map<string, InvoiceState>> {
   if (!orderIds.length) return new Map();
-  const rows = await getDb().select({ orderId: v.orderId, id: v.id, status: v.status, number: v.number, backNote: v.backNote }).from(v)
+  const rows = await getDb().select({ orderId: v.orderId, id: v.id, status: v.status, number: v.number, backNote: v.backNote, waitsForIrn: sql<boolean>`${waitsForIrn}`, total: v.total, ewayBill: v.ewayBill }).from(v)
     .where(and(inArray(v.orderId, orderIds), eq(v.kind, "invoice"), eq(v.closed, false)));
   return new Map(rows.map(({ orderId, ...x }) => [orderId, x]));
 }
 export async function invoicesOfOrder(orderId: string) {
-  return getDb().select({ id: v.id, kind: v.kind, status: v.status, number: v.number, total: v.total, closed: v.closed, backNote: v.backNote, issuedAt: v.issuedAt }).from(v).where(eq(v.orderId, orderId)).orderBy(asc(v.createdAt));
+  return getDb().select({ id: v.id, kind: v.kind, status: v.status, number: v.number, total: v.total, closed: v.closed, backNote: v.backNote, issuedAt: v.issuedAt, waitsForIrn: sql<boolean>`${waitsForIrn}` }).from(v).where(eq(v.orderId, orderId)).orderBy(asc(v.createdAt));
 }
 
 /** Everything approved in a month, oldest first: the source of the GST Excel file. */

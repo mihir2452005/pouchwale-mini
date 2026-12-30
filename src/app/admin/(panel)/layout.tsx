@@ -7,7 +7,7 @@ import Nav from "@/components/admin/Nav";
 import SideMenu from "@/components/admin/SideMenu";
 import { can, requireAdminPage } from "@/server/auth";
 import { artworkWaitingCount, designWaitingCount } from "@/server/artwork";
-import { invoicesToApprove } from "@/server/invoices";
+import { invoicesWaiting } from "@/server/invoices";
 import { stageCounts } from "@/server/production";
 import { poWaitingCount } from "@/server/item-codes";
 import { ARTWORK_PERMS, DESIGN_PERMS, STAGE_PERMS, managedLogin } from "@/server/permissions";
@@ -27,7 +27,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const [artwork, po, invoices, stages] = await Promise.all([
     can(admin, ["orders.view", ...ARTWORK_PERMS]) ? artworkWaitingCount().catch(() => 0) : can(admin, "artwork.design") ? designWaitingCount(admin.id).catch(() => 0) : 0,
     can(admin, "po.manage") ? poWaitingCount().catch(() => 0) : 0,
-    can(admin, "invoices.approve") ? invoicesToApprove().catch(() => 0) : 0,
+    can(admin, "invoices.approve") ? invoicesWaiting().catch(() => 0) : 0,
     can(admin, STAGE_PERMS) ? stageCounts().catch((): Record<string, number> => ({})) : {} as Record<string, number>,
   ]);
   const counts: Record<string, number> = { [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, "/admin/invoices": invoices, ...Object.fromEntries(Object.entries(stages).map(([s, n]) => [`/admin/production/${s}`, n])) };
