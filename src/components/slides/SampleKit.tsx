@@ -34,11 +34,7 @@ export default async function SampleKit() {
     <section id="sample-kit" className="flex min-h-[calc(calc(100*var(--svh))-var(--header-h))] flex-col overflow-x-clip bg-pink">
       <div className="container-pw grid flex-1 grid-cols-[minmax(0,1fr)] content-center gap-5 py-6 sm:gap-7 sm:py-9 lg:py-[min(36px,calc(4*var(--svh)))] lg:grid-cols-[0.72fr_1.28fr] lg:items-center lg:gap-8 xl:grid-cols-[0.82fr_1.18fr] xl:gap-16">
         <div className="min-w-0">
-          <p data-move="sampleKit.chip" data-edit="sampleKit.chip" className="loud-chip bg-yellow lg:h760:hidden">{t.chip}</p>
-          <h2 data-move="sampleKit.head" className="pw-mega mt-[min(20px,calc(2*var(--svh)))] !text-[clamp(30px,min(6.67vw,calc(8.5*var(--svh))),96px)] text-white lg:h760:mt-0">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
-          <p data-move="sampleKit.lead" data-edit="sampleKit.lead" className="mt-[min(22px,calc(2.4*var(--svh)))] max-w-[48ch] text-[16px] font-bold leading-[1.45] text-white sm:text-[17px] lg:text-[20px] lg:h820:hidden">
-            {fill(t.lead)}
-          </p>
+          <h2 data-move="sampleKit.head" className="pw-mega !text-[clamp(30px,min(6.67vw,calc(8.5*var(--svh))),96px)] text-white">{t.headBefore} {t.headHighlight && <span className="text-yellow">{t.headHighlight}</span>} {t.headAfter}</h2>
 
           <ul data-move="sampleKit.kit" className="mt-[min(28px,calc(2.6*var(--svh)))] grid gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-1 lg:gap-[min(14px,calc(1.6*var(--svh)))]">
             {IN_KIT.map(({ icon: Icon, title, body, tint }, i) => (
@@ -63,7 +59,6 @@ export default async function SampleKit() {
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>
                 <h3 className="pw-h3 !text-[clamp(22px,calc(3.4*var(--svh)),30px)]">{t.formTitle}</h3>
               </div>
-              <p className="meta mt-2 text-[14px] lg:text-[13px] lg:h820:hidden">{fill(paid ? t.formNotePaid : t.formNote)}</p>
             </div>
             <div className="px-5 pb-[min(22px,calc(2.4*var(--svh)))] pt-[min(16px,calc(1.8*var(--svh)))] sm:px-6 lg:px-7">
               <LeadForm kind="sampleKit" fields={FIELDS} submit={fill(paid ? t.submitPaid : t.submit)} fee={paid ? { label: t.feeLabel, text: fill(t.feeNote) } : undefined} compact
