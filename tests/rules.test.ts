@@ -6,6 +6,8 @@ import { isValidGstin } from "../src/lib/gstin";
 import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
 import { mergeFields } from "../src/lib/merge";
 import { planAfterHold, planFrom, stepsDue } from "../src/lib/pipeline";
+import { defaultContent } from "../src/content/registry";
+import { mergeContent } from "../src/content/validate";
 import { openToken, signToken } from "../src/server/secrets";
 
 /** The rules that cost money or trust when they break. No server or database: runs in seconds. */
@@ -86,4 +88,12 @@ test("two people on one form: nobody's change is lost", () => {
   // the same change twice is no clash; a removed price goes away, one added by the other stays
   assert.deepEqual(mergeFields({ gst: 0.12, shipping: 0, sizes: was.sizes }, was, { ...was, gst: 0.12, "s|900": 300 }),
     { value: { gst: 0.12, shipping: 0, sizes: was.sizes, "s|900": 300 }, clash: [], others: true });
+});
+
+test("the shop's words: no notes from before the launch, also when they were saved in Admin", () => {
+  const before = { legal: { badge: "Draft - pending legal review", terms: [{ title: "Ownership", body: "Ours until paid." }, { title: "Still to confirm before launch", body: "The grievance contact." }] } };
+  const saved = mergeContent(before);
+  assert.equal(saved.legal.badge, "");
+  assert.deepEqual(saved.legal.terms.map(t => t.title), ["Ownership"]);
+  for (const words of [JSON.stringify(defaultContent()), JSON.stringify(saved)]) assert.doesNotMatch(words, /draft|pending legal|still to confirm|before launch|coming soon|lorem|switched on/i);
 });

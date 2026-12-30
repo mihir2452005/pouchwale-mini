@@ -140,6 +140,26 @@ export function lateDispatchOnly<T>(v: T): T {
 
 /** Grammar put right in the shop's words: the same sentences saved in Admin before that follow. */
 const GRAMMAR: [string, string][] = [
+  ["PouchWale is a brand name used for marketing purposes by / a brand of Gujarat Print Pack.", "PouchWale is a brand of Gujarat Print Pack, and the name is used for marketing purposes."],
+  ["(distinguished from other similar name brands by our web domain", "(distinguished from other brands with similar names by our web domain"],
+  ["Printed pouches are custom manufactured products", "Printed pouches are custom-manufactured products"],
+  ["Artwork approval received from the customer is a global printing industry benchmark.", "Getting the customer's approval of the artwork is a global printing industry standard."],
+  ["Claims will not be accepted if material supplied is in line with the artwork", "Claims will not be accepted if the material supplied is in line with the artwork"],
+  ["we can accommodate revisions up to 3 times.", "we can accommodate up to 3 revisions."],
+  ["We will try to intimate you of any issues with your artwork or files or selection of materials as well as on other aspects of pouches / laminates, however we do not guarantee to be able to find all issues.", "We will try to inform you of any issues with your artwork, files or choice of materials, and with other aspects of the pouches / laminates. However, we do not guarantee that we will find every issue."],
+  ["Colour to colour misregistration", "Colour-to-colour misregistration"],
+  ["Printing: 2-3 mm joint line may be visible at top / bottom of artwork on roll form laminates", "Printing: a 2-3 mm joint line may be visible at the top / bottom of the artwork on roll-form laminates"],
+  ["colours can vary depending on substrates, printing process, inks, and a variety of other parameters.", "colours can vary depending on the substrate, printing process, inks and a variety of other parameters."],
+  ["but chances of variation are high.", "but the chances of variation are high."],
+  ["do not have any correlation to the final print.", "do not have any correlation with the final print."],
+  ["(window not possible in that case)", "(a window is not possible in that case)"],
+  ["the advance payment would be adjusted first against the outstanding amount, and the balance would be refunded within", "the advance payment will first be adjusted against the outstanding amount, and the balance will be refunded within"],
+  ["if you find a print or making defect.", "if you find a printing or manufacturing defect."],
+  ["against short run pouch industry norms.", "against short-run pouch industry norms."],
+  ["a refund against the defective quantity.", "a refund for the defective quantity."],
+  ["- A note that you have watched the intro film, so it does not play again.", "- When you sign in, a cookie that keeps you signed in to Your orders."],
+  ["These are kept in your browser’s local storage on your device. They are not sent to us with every page, and clearing your browser data removes them.", "Your cart and recent orders are kept in your browser’s local storage on your device and are not sent to us with every page. The cookies are sent only to our own website. Clearing your browser data removes all of them."],
+  ["Sign in with the mobile you ordered with to", "Sign in with the mobile number you ordered with to"],
   ["Login with your mobile", "Sign in with your mobile number"],
   ["Printing with a matt finish makes all colours appear muted and less vibrant compared to printing on a glossy finish. Even with the same artwork, printed on matt vs gloss, there will be significant difference in colour vibrancy and shade.", "Printing with a matte finish makes all colours appear muted and less vibrant compared to printing on a gloss finish. Even with the same artwork, printed on matte vs gloss, there will be a significant difference in colour vibrancy and shade."],
   ["Monitors display colours in RGB, printing is done in CMYK.", "Monitors display colours in RGB, while printing is done in CMYK."],
@@ -154,6 +174,24 @@ const GRAMMAR: [string, string][] = [
 ];
 /** Short texts: only when they are the whole text, never inside another sentence. */
 const GRAMMAR_WHOLE: Record<string, string> = {
+  "Draft - pending legal review": "",
+  "We approve and print": "You approve, we print",
+  "Artwork approved within {approvalDays} days of ordering: dispatch time guaranteed.": "Approve your artwork within {approvalDays} days of ordering, and the dispatch time is guaranteed.",
+  "Sign in with your mobile": "Sign in with your mobile number",
+  "How do I log in?": "How do I sign in?",
+  "Delivery Address": "Delivery address",
+  "Check your details": "Check your details.",
+  "Tell us your name": "Tell us your name.",
+  "Enter your email address": "Enter your email address.",
+  "Add your full address": "Add your full address.",
+  "Add your city": "Add your city.",
+  "Enter a 6-digit pincode": "Enter a 6-digit pincode.",
+  "Check the GST number": "Check the GST number.",
+  "Pick what it’s about": "Pick what it’s about.",
+  "Verify your mobile number with the OTP": "Verify your mobile number with the OTP.",
+  "Signing in opens once SMS OTP is switched on.": "Signing in isn't available right now. Please try again later.",
+  "Online payment isn't switched on yet. We'll get in touch on your mobile number to arrange this payment.": "Online payment isn't available right now. We'll get in touch on your mobile number to arrange this payment.",
+  "Artwork upload isn't available here yet. We'll contact you about your artwork for order {id}.": "Artwork upload isn't available right now. We'll contact you about your artwork for order {id}.",
   "stand-up pouch": "Stand-up pouch",
   "A Stand-Up pouch with zipper or without zipper": "A stand-up pouch, with or without a zipper.",
   "Two different finishes": "Two different finishes.",
@@ -165,7 +203,8 @@ const GRAMMAR_WHOLE: Record<string, string> = {
 };
 export function goodGrammar<T>(v: T): T {
   if (typeof v === "string") return (GRAMMAR_WHOLE[v.trim()] ?? GRAMMAR.reduce((s, [a, b]) => s.replaceAll(a, b), v as string)) as T;
-  if (Array.isArray(v)) return v.map(goodGrammar) as T;
+  // notes to ourselves from before the launch are no part of a policy
+  if (Array.isArray(v)) return v.filter(x => x?.title !== "Still to confirm before launch").map(goodGrammar) as T;
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, goodGrammar(x)])) as T;
   return v;
 }

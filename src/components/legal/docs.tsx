@@ -5,9 +5,8 @@ import RichText from "@/content/RichText";
 import { useContent, useFill } from "@/content/SiteProvider";
 
 /**
- * The three policies, in plain language. Every one is a DRAFT written from the rules Pouchwale Mini runs on today;
- * they need legal review before launch. The wording lives in Admin → Website content → Policies
- * (src/content/registry.ts holds today's text as the default).
+ * The three policies, in plain language. The wording lives in Admin → Website content → Policies
+ * (src/content/registry.ts holds the default).
  */
 export type LegalDocument = { id: string; label: string; title: string; intro: string; sections: { title: string; body: ReactNode }[] };
 
