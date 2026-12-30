@@ -15,7 +15,7 @@ type View = {
 };
 
 /** A secret field: never shows the saved value, only its last 4 characters; leaving it blank keeps it. */
-function Secret({ label, saved, value, onChange, help }: { label: string; saved: string | null; value: string; onChange: (v: string) => void; help?: ReactNode }) {
+export function Secret({ label, saved, value, onChange, help }: { label: string; saved: string | null; value: string; onChange: (v: string) => void; help?: ReactNode }) {
   return (
     <label className="grid content-start gap-1">
       <span className="field-label">{label}</span>
@@ -26,7 +26,7 @@ function Secret({ label, saved, value, onChange, help }: { label: string; saved:
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <label className="flex items-center gap-2 font-bold">
       <input type="checkbox" className="size-5 accent-[var(--pw-pink)]" checked={checked} onChange={e => onChange(e.target.checked)} />{label}
