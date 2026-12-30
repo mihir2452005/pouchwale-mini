@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start --keepAliveTimeout 120000",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:rules": "node --conditions=react-server --import tsx --test tests/rules.test.ts",
+    "test:site": "node --conditions=react-server --import tsx --test tests/site.test.ts",
     "postinstall": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs');require('fs').mkdirSync('public/pdfjs',{recursive:true});for(const f of ['openjpeg_nowasm_fallback.js','jbig2_nowasm_fallback.js'])require('fs').copyFileSync('node_modules/pdfjs-dist/wasm/'+f,'public/pdfjs/'+f)\"",
     "db:dev": "node scripts/dev-db.mjs",
     "db:generate": "drizzle-kit generate",
@@ -47,9 +50,11 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   },
   "allowScripts": {
+    "@embedded-postgres/linux-x64@17.12.0-beta.19": true,
     "@embedded-postgres/windows-x64@17.12.0-beta.19": true,
     "esbuild@0.18.20": true,
     "esbuild@0.25.12": true,
