@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Check, FilePlus, Mail } from "lucide-react";
-import { addIrn, creditInvoice, emailInvoice, makeInvoice, redoInvoice, setEwayBill } from "@/app/admin/invoice-actions";
+import { Check, FilePlus, Landmark, Mail } from "lucide-react";
+import { addIrn, creditInvoice, emailInvoice, makeInvoice, redoInvoice, registerInvoice, setEwayBill } from "@/app/admin/invoice-actions";
 import { rupees, type TaxLine } from "@/lib/invoice";
 import { useSave } from "./useSave";
 
@@ -23,6 +23,12 @@ export function MakeInvoice({ orderId, stay = false }: { orderId: string; stay?:
 export function InvoiceAgain({ id }: { id: string }) {
   const { run, pending, Notice } = useSave();
   return <div className="mt-4 grid gap-3"><button type="button" className="btn btn-pink justify-self-start" disabled={pending} onClick={() => run(() => redoInvoice(id), "")}>Send to the accountant again</button><Notice /></div>;
+}
+
+/** Sends an approved document to the government, when that did not work at once or it is from before the connection. */
+export function RegisterNow({ id }: { id: string }) {
+  const { run, pending, Notice } = useSave();
+  return <div className="mt-4 grid gap-3"><button type="button" className="btn btn-pink justify-self-start" disabled={pending} onClick={() => run(() => registerInvoice(id), "")}><Landmark size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Asking the government…" : "Register with the government"}</button><Notice /></div>;
 }
 
 /** The e-invoice number and QR code, from the JSON file of the government portal or the text of the QR code. */

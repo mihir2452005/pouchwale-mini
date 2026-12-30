@@ -492,6 +492,9 @@ export const invoices = pgTable("invoices", {
   irnAck: text("irn_ack"),
   irnAckAt: text("irn_ack_at"),
   irnQr: text("irn_qr"),
+  /** what the government's system said last, and since when it has been asked without an answer (gst-portal.ts) */
+  irnError: text("irn_error"),
+  irnTriedAt: timestamp("irn_tried_at", { withTimezone: true }),
   ewayBill: text("eway_bill"),
   createdAt: created(),
   updatedAt: updated(),

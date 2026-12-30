@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, RotateCcw, Undo2 } from "lucide-react";
-import { approveInvoice, redoInvoice, saveInvoiceDraft, sendInvoiceBack } from "@/app/admin/invoice-actions";
+import { Check, Landmark, RotateCcw, Undo2 } from "lucide-react";
+import { approveInvoice, findBusiness, redoInvoice, saveInvoiceDraft, sendInvoiceBack } from "@/app/admin/invoice-actions";
 import { GST_STATES, computeInvoice, rupees, stateName, type InvoiceDraft, type InvoiceStatus } from "@/lib/invoice";
 import { InvoiceLines } from "./InvoiceLines";
 import { Card } from "./ui";
@@ -12,6 +12,8 @@ type Props = {
   id: string; version: number; status: InvoiceStatus; initial: InvoiceDraft; sellerState: string;
   /** what the order comes to, and what the customer has paid */
   charged: number; received: number; paidOnline: boolean; email: string | null; blocked: boolean; canEdit: boolean;
+  /** the site registers it with the government itself */
+  auto: boolean;
 };
 type Place = "buyer" | "ship";
 
@@ -23,7 +25,7 @@ function StateSelect({ label, value, onChange }: { label: string; value: string;
 }
 
 /** One draft: the accountant corrects names, addresses, HSN codes and quantities, then approves it or sends it back. */
-export function InvoiceEditor({ id, version, status, initial, sellerState, charged, received, paidOnline, email, blocked, canEdit }: Props) {
+export function InvoiceEditor({ id, version, status, initial, sellerState, charged, received, paidOnline, email, blocked, canEdit, auto }: Props) {
   const [v, setV] = useState(initial);
   const [back, setBack] = useState<string | null>(null);
   const { run, pending, Notice } = useSave();
@@ -33,6 +35,7 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
   const dirty = JSON.stringify(v) !== JSON.stringify(initial);
   const { lines, totals } = computeInvoice(v, sellerState || v.placeOfSupply, charged);
   const gap = totals.total - received;
+  const byHand = !!v.buyer.gstin && !auto;
   const place = (k: Place, patch: Partial<InvoiceDraft["buyer"]>) => setV(d => ({ ...d, [k]: { ...d[k], ...patch } }));
   const line = (i: number, patch: Partial<InvoiceDraft["lines"][number]>) => setV(d => ({ ...d, lines: d.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) }));
   const party = (k: Place) => (
@@ -40,6 +43,7 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
       <h2 className="pw-h4">{k === "buyer" ? "Bill to" : "Deliver to"}</h2>
       <label><span className="field-label">{k === "buyer" ? "Business or customer name" : "Name"}</span><input className="field" maxLength={160} value={v[k].name} onChange={e => place(k, { name: e.target.value })} /></label>
       {k === "buyer" && <label><span className="field-label">GSTIN (empty: not registered)</span><input className="field uppercase" maxLength={15} value={v.buyer.gstin} onChange={e => place("buyer", { gstin: e.target.value.toUpperCase().trim() })} /></label>}
+      {k === "buyer" && auto && v.buyer.gstin && <button type="button" className="btn btn-outline justify-self-start" onClick={() => run(() => findBusiness(v.buyer.gstin), "", r => place("buyer", r.party))}><Landmark size={16} strokeWidth={2.4} aria-hidden /> Fill in from the GST records</button>}
       <label><span className="field-label">Address</span><textarea className="field min-h-[84px]" maxLength={600} value={v[k].address} onChange={e => place(k, { address: e.target.value })} /></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label><span className="field-label">City</span><input className="field" maxLength={120} value={v[k].city} onChange={e => place(k, { city: e.target.value })} /></label>
@@ -82,8 +86,8 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
           {dirty && <button className="btn btn-pink" disabled={pending}>{pending ? "Saving…" : "Save corrections"}</button>}
           {!dirty && status === "draft" && (
             <button type="button" className="btn btn-pink" disabled={pending || blocked} onClick={() => {
-              if (confirm(`Approve this invoice of ${rupees(totals.total)}? It gets its number${v.buyer.gstin ? ", and then needs its e-invoice number (IRN) before it goes to the customer" : email ? ` and goes to ${email}` : ""}. It can’t be changed after that.`)) run(() => approveInvoice(id, version), "");
-            }}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Working…" : email && !v.buyer.gstin ? "Approve and send" : "Approve"}</button>
+              if (confirm(`Approve this invoice of ${rupees(totals.total)}? It gets its number${byHand ? ", and then needs its e-invoice number (IRN) before it goes to the customer" : `${v.buyer.gstin ? ", is registered with the government" : ""}${email ? ` and goes to ${email}` : ""}`}. It can’t be changed after that.`)) run(() => approveInvoice(id, version), "");
+            }}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Working…" : email && !byHand ? "Approve and send" : "Approve"}</button>
           )}
           {!dirty && status === "draft" && <button type="button" className="btn btn-outline" disabled={pending} onClick={() => setBack("")}><Undo2 size={16} strokeWidth={2.4} aria-hidden /> Send back</button>}
           <button type="button" className="btn btn-outline" disabled={pending} onClick={() => { if (confirm("Make the draft again from the order? Corrections made here are lost.")) run(() => redoInvoice(id), ""); }}><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Read the order again</button>

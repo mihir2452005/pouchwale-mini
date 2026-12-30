@@ -33,6 +33,11 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:rules
+      - name: npm run test:gst
+        shell: bash
+        run: |
+          npm run test:gst > gst.log 2>&1 && exit 0
+          M=$(grep -vE '^\{' gst.log | sed -n '/failing tests/,$p' | head -c 3500); M="${M//'%'/'%25'}"; M="${M//$'\n'/'%0A'}"; echo "::error::$M"; exit 1
 
   site:
     name: Build, order and artwork
