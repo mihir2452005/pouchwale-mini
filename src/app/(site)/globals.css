@@ -8,8 +8,16 @@
   @media (max-width: 899px), (prefers-reduced-motion: reduce) { @slot; }
 }
 
+/* a phone held sideways: wide but very short. The 480px floor keeps an upright phone with its keyboard open out of it */
+@custom-variant side {
+  @media (min-width: 480px) and (max-width: 960px) and (max-height: 500px) { @slot; }
+}
+
 /* ---------- PouchWale tokens ---------- */
+/* the height of the top bar, lower on a phone held sideways (SmoothScroll reads it too) */
+@media (min-width: 480px) and (max-width: 960px) and (max-height: 500px) { html:root { --header-h: 60px; } }
 :root {
+  --header-h: 78px;
   --pw-yellow: #F3E33F; --pw-pink: #FE4587; --pw-blue: #149EDA; --pw-orange: #FF561D;
   --pw-white: #FFFFFF; --pw-ink: #111111;
   --pw-yellow-tint: #FAF1A6; --pw-yellow-shade: #D9C92A;
@@ -60,8 +68,8 @@
 }
 
 html { background: var(--pw-paper); }
-/* section links land right under the top bar (HEADER_H in SmoothScroll), also when clicked before the page has finished loading */
-section[id] { scroll-margin-top: 78px; }
+/* section links land right under the top bar (--header-h), also when clicked before the page has finished loading */
+section[id] { scroll-margin-top: var(--header-h); }
 /* the slides have a fixed height, so content settling inside one must not nudge the page off its top edge */
 #intro, #sample-kit, #order { overflow-anchor: none; }
 body {

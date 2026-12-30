@@ -140,10 +140,10 @@ export default function CartDrawer() {
                               </div>
                               <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
                               {variantsOf(it) > 1 && <p className="text-[13px] font-extrabold tabular-nums">{fill(t.linePieces, { total: piecesOf(it).toLocaleString("en-IN") })}</p>}
-                              <div className="mt-1 flex items-center justify-between gap-3">
+                              <div className="mt-1 flex items-center justify-between gap-x-3 max-[319px]:flex-wrap">
                                 <p className="meta line-clamp-2 text-[12px] [overflow-wrap:anywhere]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
                                 <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
-                                  className="-my-2 -mr-2 flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
+                                  className="-my-2 -mr-2 max-[319px]:my-0 max-[319px]:-ml-2 flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
                                   <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
                                 </button>
                               </div>
@@ -154,31 +154,32 @@ export default function CartDrawer() {
                     </AnimatePresence>
                   </ul>
                   <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,2.4svh)] pt-[min(16px,2svh)]">
-                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,8svh,64px)] w-full !text-[17px]"><Plus size={24} strokeWidth={3} aria-hidden /> {t.another}</Link>
+                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,8svh,64px)] w-full !text-[17px] max-[319px]:!px-3 max-[319px]:!text-[14px]"><Plus size={24} strokeWidth={3} aria-hidden className="shrink-0" /> {t.another}</Link>
                   </div>
                 </div>
 
-                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,1.6svh)] pt-[min(18px,2.2svh)] [@media(max-height:620px)]:flex [@media(max-height:620px)]:flex-col">
-                  {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
-                  <QuantityNote rule className="mb-[min(14px,1.6svh)] bg-white" />
-                  {/* subtotal, GST and shipping side by side; the total and Checkout stay in view below.
-                      On a very short screen they come before the note, so the amounts show without scrolling */}
-                  <dl className="grid grid-cols-3 gap-3 text-[14px] [@media(max-height:620px)]:-order-1 [@media(max-height:620px)]:mb-2.5">
-                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
-                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "-"}</dd></div>
-                    <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "-"}</dd></div>
-                  </dl>
+                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,1.6svh)] pt-[min(18px,2.2svh)]">
+                  <QuantityNote rule className="bg-white" />
                 </div>
                 </div>
 
                 <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(12px,1.4svh)]">
-                  <div className="flex items-baseline justify-between gap-3">
+                  {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
+                  {/* the amounts, the total and Checkout always stay in view, however short the screen; sideways the last two share a row */}
+                  <dl className="grid grid-cols-3 gap-3 text-[14px] mb-[min(12px,1.4svh)]">
+                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
+                    <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "-"}</dd></div>
+                    <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "-"}</dd></div>
+                  </dl>
+                  <div className="side:flex side:items-center side:gap-4">
+                  <div className="flex items-baseline justify-between gap-3 side:min-w-0 side:flex-1 side:flex-wrap side:gap-y-0">
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}
                       <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
                     </span>
-                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] tabular-nums" />
+                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] side:text-[24px] tabular-nums" />
                   </div>
-                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,1.8svh)] w-full">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,1.8svh)] w-full side:mt-0 side:!min-h-11 side:w-auto side:shrink-0">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  </div>
                 </footer>
               </>
             )}

@@ -300,7 +300,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
         );
       })}
       <div className={`flex flex-col items-start gap-4 pt-2 sm:flex-row sm:items-center ${compact ? "col-span-2" : "sm:col-span-2"}`}>
-        <button type="submit" disabled={pending || blocked} className="btn btn-pink btn-pop">
+        <button type="submit" disabled={pending || blocked} className="btn btn-pink btn-pop max-[319px]:!px-3 max-[319px]:!text-[12px]">
           <Roll>{pending ? fm.sending : submit}</Roll> <ArrowGo />
         </button>
         {blocked ? <p className="meta">{fm.verifyToSend}</p> : note && <p className="meta">{note}</p>}

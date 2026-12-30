@@ -107,7 +107,7 @@ export default function Header() {
     <header className="loud">
       {/* top bar */}
       <div data-move="header.bar" className="fixed inset-x-0 top-0 z-50 bg-pink">
-        <div className="container-pw flex h-[78px] items-center gap-6">
+        <div className="container-pw flex h-[var(--header-h)] items-center gap-6">
           <Link href="/" aria-label={nav.homeLabel} data-move="header.logo" className="hidden shrink-0 min-[860px]:block">
             <Logo onColor className="h-12" preload />
           </Link>
@@ -135,12 +135,12 @@ export default function Header() {
 
           {/* phones: one yellow pill with the menu, the logo, your orders and the cart */}
           <div ref={root} className="relative flex-1 min-[860px]:hidden">
-            <div data-move="header.phoneBar" className="grid h-[56px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
+            <div data-move="header.phoneBar" className="grid h-[56px] side:h-[48px] grid-cols-[1fr_auto_1fr] items-center rounded-full border-2 border-ink bg-yellow px-2 shadow-[3px_3px_0_0_var(--pw-ink)]">
               <button ref={toggle} type="button" onClick={() => setOpenOn(open ? null : path)} aria-expanded={open} aria-controls={open ? "site-menu" : undefined}
                 aria-label={open ? nav.menuClose : nav.menuOpen} className={`grid h-11 w-11 place-items-center justify-self-start rounded-full transition-colors ${open ? "bg-ink text-white" : "text-ink hover:bg-yellow-shade"}`}>
                 {open ? <X size={22} strokeWidth={2.6} aria-hidden /> : <Menu size={24} strokeWidth={2.6} aria-hidden />}
               </button>
-              <Link href="/" aria-label={nav.homeLabel}><Logo className="h-8 min-[375px]:h-9" preload /></Link>
+              <Link href="/" aria-label={nav.homeLabel}><Logo className="h-8 max-[319px]:h-7 min-[375px]:h-9" preload /></Link>
               <div className="flex items-center gap-1 justify-self-end">
                 {orders("text-ink hover:bg-yellow-shade")}
                 {cart}
@@ -152,24 +152,24 @@ export default function Header() {
                 <motion.nav id="site-menu" aria-label={nav.siteLabel} data-scroll-box
                   initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }}
                   transition={{ duration: 0.3, ease: EASE }}
-                  className="loud-card absolute inset-x-0 top-[calc(100%+12px)] max-h-[calc(100dvh-112px)] origin-top overflow-y-auto overscroll-contain p-6">
+                  className="loud-card absolute inset-x-0 top-[calc(100%+12px)] max-h-[calc(100dvh-var(--header-h)-20px)] origin-top overflow-y-auto overscroll-contain p-6 side:py-3">
                   <ul>
                     {SECTIONS.map(([id], i) => (
                       <motion.li key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i, duration: 0.3, ease: EASE }}
                         className="border-b-2 border-ink/15">
-                        <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5">
-                          <span className={`loud-display text-[28px] ${active === id ? "text-pink-shade" : ""}`}>{sectionLabel(id)}</span>
+                        <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5 side:py-2">
+                          <span className={`loud-display text-[28px] side:text-[22px] ${active === id ? "text-pink-shade" : ""}`}>{sectionLabel(id)}</span>
                           <ArrowRight size={18} strokeWidth={2.4} aria-hidden />
                         </Link>
                       </motion.li>
                     ))}
                   </ul>
-                  <div className="mt-6 flex flex-wrap gap-3">
+                  <div className="mt-6 flex flex-wrap gap-3 side:mt-3">
                     <Link href="/#order" onClick={jump("order")} className="loud-btn loud-btn-pop">{nav.orderNow}</Link>
                     <Link href="/#sample-kit" onClick={jump("sample-kit")} className="loud-btn loud-btn-orange">{nav.freeKit}</Link>
                   </div>
-                  <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-fg2">
-                    {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line">{legalLabel(doc)}</LegalLink></li>)}
+                  <ul className="mt-5 side:mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px] font-semibold text-fg2">
+                    {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line inline-block pt-1.5">{legalLabel(doc)}</LegalLink></li>)}
                   </ul>
                 </motion.nav>
               )}

@@ -49,8 +49,8 @@ export default function Footer() {
       <div className="border-t-2 border-white/20">
         <div className="container-pw flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5 text-[14px] font-medium text-white/70">
           <p data-move="footer.company">{brand.legal} · {brand.address}</p>
-          <ul className="flex flex-wrap gap-x-6 gap-y-2">
-            {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line">{legalLabel(doc)}</LegalLink></li>)}
+          <ul className="flex flex-wrap gap-x-6 gap-y-1">
+            {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line inline-block pt-1.5">{legalLabel(doc)}</LegalLink></li>)}
           </ul>
         </div>
       </div>

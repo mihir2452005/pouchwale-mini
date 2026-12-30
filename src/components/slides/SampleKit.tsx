@@ -31,7 +31,7 @@ export default async function SampleKit() {
     { name: "product", label: t.productLabel, optional: true, hint: fill(t.productHint) || undefined },
   ];
   return (
-    <section id="sample-kit" className="flex min-h-[calc(100svh-78px)] flex-col overflow-x-clip bg-pink">
+    <section id="sample-kit" className="flex min-h-[calc(100svh-var(--header-h))] flex-col overflow-x-clip bg-pink">
       <div className="container-pw grid flex-1 grid-cols-[minmax(0,1fr)] content-center gap-5 py-6 sm:gap-7 sm:py-9 lg:py-[min(36px,4svh)] lg:grid-cols-[0.72fr_1.28fr] lg:items-center lg:gap-8 xl:grid-cols-[0.82fr_1.18fr] xl:gap-16">
         <div className="min-w-0">
           <p data-move="sampleKit.chip" data-edit="sampleKit.chip" className="loud-chip bg-yellow lg:[@media(max-height:760px)]:hidden">{t.chip}</p>
@@ -60,7 +60,7 @@ export default async function SampleKit() {
           <div data-move="sampleKit.form" className="stamp !rounded-[20px] !border-[3px] !shadow-[6px_6px_0_0_var(--pw-ink)] sm:!shadow-[8px_8px_0_0_var(--pw-ink)]">
             <div className="px-5 pt-[min(20px,2.2svh)] sm:px-6 lg:px-7">
               <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-yellow"><Package size={20} strokeWidth={2.4} aria-hidden /></span>
                 <h3 className="pw-h3 !text-[clamp(22px,3.4svh,30px)]">{t.formTitle}</h3>
               </div>
               <p className="meta mt-2 text-[14px] lg:text-[13px] lg:[@media(max-height:820px)]:hidden">{fill(paid ? t.formNotePaid : t.formNote)}</p>

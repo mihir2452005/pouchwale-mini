@@ -113,12 +113,12 @@ export default function Configurator() {
   const [captionStart, ...more] = fill(t.previewCaption).split(/(?<=[.!?])\s+/);
   const captionRest = more.join(" ");
   return (
-    // fills what is left of slide 3 and grows with the step: preview and price on the left, the steps on the right (stacked on phones and tablets)
-    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr]" : "grid-rows-[auto_1fr]"} gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]`}>
+    // fills what is left of slide 3 and grows with the step: preview and price on the left, the steps on the right (stacked on phones and tablets, side by side again on a phone held sideways)
+    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr]" : "grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6"} gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]`}>
       {/* Preview + live price; the quantity and review steps hide the preview on phones and tablets so everything on them fits */}
       <div className={`flex min-w-0 flex-col ${step >= 3 ? "max-lg:hidden" : ""}`}>
         <figure className="flex flex-1 flex-col">
-          <div className="relative h-[clamp(170px,27svh,300px)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[clamp(200px,32svh,380px)] lg:h-auto lg:min-h-[240px] lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
+          <div className="relative h-[clamp(170px,27svh,300px)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[clamp(200px,32svh,380px)] side:!h-[max(170px,calc(100svh-190px))] lg:h-auto lg:min-h-[240px] lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
               key={config.finish}
               initial={{ clipPath: "circle(0% at 50% 50%)" }} animate={{ clipPath: "circle(75% at 50% 50%)" }}
@@ -126,13 +126,13 @@ export default function Configurator() {
               className="pw-blob absolute left-1/2 top-[calc(50%+17px)] aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-pink"
             />
             <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="absolute inset-0" />
-            <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[12px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 sm:text-[12px] uppercase tracking-[0.04em]">
+            <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[12px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 side:gap-2 side:px-3 side:py-1.5 uppercase tracking-[0.04em]">
               {([["h", dims.h], ["w", dims.w], ["g", dims.g]] as const).map(([k, v]) => (
-                <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? <><span className="sm:hidden">{d.dimGShort}</span><span className="max-sm:hidden">{d.dimG}</span></> : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden"> {d.mm}</span></dd></div>
+                <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? <><span className="sm:hidden side:!inline">{d.dimGShort}</span><span className="max-sm:hidden side:hidden">{d.dimG}</span></> : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden side:hidden"> {d.mm}</span></dd></div>
               ))}
             </dl>
           </div>
-          <figcaption className="meta mt-2 shrink-0 text-[13px] leading-[1.35] lg:mt-3 lg:line-clamp-2 lg:text-[13px]">{d.sizesInMm && <span className="sm:hidden">{d.sizesInMm} </span>}{captionStart}{captionRest && <span> {captionRest}</span>}</figcaption>
+          <figcaption className="meta mt-2 shrink-0 text-[13px] leading-[1.35] side:text-[12px] lg:mt-3 lg:line-clamp-2 lg:text-[13px]">{d.sizesInMm && <span className="sm:hidden side:!inline">{d.sizesInMm} </span>}{captionStart}{captionRest && <span> {captionRest}</span>}</figcaption>
         </figure>
 
         <div className="stamp mt-[min(20px,2.2svh)] hidden shrink-0 items-end justify-between gap-4 px-5 py-[min(16px,1.8svh)] lg:flex">
@@ -149,16 +149,16 @@ export default function Configurator() {
       {/* Steps */}
       <div ref={steps} className="flex min-w-0 flex-col">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}<span className="sm:hidden"> · {STEPS[step]}</span></p>
-          <p className="meta min-w-0 text-[13px] max-sm:hidden sm:flex-1 sm:truncate sm:text-right sm:text-[14px]" title={summary}>{summary}</p>
+          <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}<span className="sm:hidden side:!inline"> · {STEPS[step]}</span></p>
+          <p className="meta min-w-0 text-[13px] max-sm:hidden side:hidden sm:flex-1 sm:truncate sm:text-right sm:text-[14px]" title={summary}>{summary}</p>
         </div>
-        <ol className="mt-2 grid shrink-0 grid-cols-5 gap-1 sm:mt-3" aria-label={d.stepsLabel}>
+        <ol className="mt-2 grid shrink-0 grid-cols-5 gap-1 sm:mt-3 side:mt-1" aria-label={d.stepsLabel}>
           {STEPS.map((s, i) => (
             <li key={s}>
               <button onClick={() => go(i)} aria-current={i === step ? "step" : undefined} aria-label={fill(d.stepLabel, { n: i + 1, name: s })}
-                className="group -mb-2 block w-full py-2 text-left sm:mb-0 sm:pb-0">
+                className="group -mb-2 block w-full py-2 text-left sm:mb-0 sm:pb-0 side:-mb-2 side:pb-2">
                 <span className={`block h-3 rounded-full border-2 border-ink transition-colors ${i < step ? "bg-ink" : i === step ? "bg-pink" : "bg-white group-hover:bg-pink-tint"}`} />
-                <span className={`mt-2 hidden text-[12px] font-extrabold uppercase tracking-[0.04em] sm:block ${i === step ? "text-ink" : "text-fg2"}`}>{s}</span>
+                <span className={`mt-2 hidden text-[12px] font-extrabold uppercase tracking-[0.04em] sm:block side:hidden ${i === step ? "text-ink" : "text-fg2"}`}>{s}</span>
               </button>
             </li>
           ))}
@@ -225,9 +225,9 @@ export default function Configurator() {
                   </div>
                   <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
                     className="mt-[min(10px,1.2svh)] overflow-hidden lg:mt-[min(16px,1.8svh)] lg:[@media(max-height:800px)]:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
-                    <div className="flex items-center justify-between gap-4 px-4 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-1">
-                      <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.variantsLabel}</span>
-                      <span className="flex items-center gap-3">
+                    <div className="flex items-center justify-between gap-4 px-4 max-[319px]:gap-2 max-[319px]:px-2.5 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-1">
+                      <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] max-[319px]:text-[13px] sm:text-[17px]">{d.variantsLabel}</span>
+                      <span className="flex items-center gap-3 max-[319px]:gap-1.5">
                         <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
                           <Minus size={18} strokeWidth={3} aria-hidden />
                         </button>
@@ -237,7 +237,7 @@ export default function Configurator() {
                         </button>
                       </span>
                     </div>
-                    <p aria-live="polite" className="flex items-baseline justify-between gap-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-0.5">
+                    <p aria-live="polite" className="flex flex-wrap items-baseline justify-between gap-x-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-0.5">
                       <span className="text-[14px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.totalPieces}</span>
                       <span className="text-right text-[16px] font-extrabold tabular-nums sm:text-[20px]">{fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") })}</span>
                     </p>
@@ -274,22 +274,22 @@ export default function Configurator() {
         </div>
 
         {/* Back / Next at the foot of the slide; on phones and tablets it carries the live total and stays in view at the foot of the screen */}
-        <div className="shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,1.6svh)] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 lg:pb-0">
+        <div className={`shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,1.6svh)] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 side:!pb-[max(6px,env(safe-area-inset-bottom))] side:!pt-1.5 ${step < 3 ? "side:!ml-0 side:!pl-0" : ""} lg:pb-0`}>
           <div className="flex items-center justify-between gap-2 sm:gap-4">
             {/* the live total, on one row with Back and Next */}
             <p className="mr-auto min-w-0 lg:hidden">
               <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
-              <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums max-[374px]:text-[19px] sm:text-[28px]" />
-              <span className="meta block text-[12px] leading-[1.3] max-sm:hidden">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
+              <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums max-[374px]:text-[19px] max-[319px]:text-[16px] sm:text-[28px] side:text-[22px] side:max-sm:text-[19px]" />
+              <span className="meta block text-[12px] leading-[1.3] max-sm:hidden side:hidden">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
             </p>
-            <button className="link-action max-sm:min-h-11 max-sm:min-w-9 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> <span className="max-sm:sr-only">{d.back}</span></button>
+            <button className="link-action side:min-h-11 side:min-w-9 side:justify-center max-sm:min-h-11 max-sm:min-w-9 max-[319px]:!min-w-6 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> <span className="max-sm:sr-only side:sr-only">{d.back}</span></button>
             {step < STEPS.length - 1 ? (
-              <button className="btn btn-yellow max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[374px]:[&_svg]:hidden" onClick={() => go(step + 1)}>
+              <button className="btn btn-yellow side:!min-h-11 side:!px-4 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[319px]:!px-2.5 max-[319px]:!text-[11px] max-[374px]:[&_svg]:hidden" onClick={() => go(step + 1)}>
                 {fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
               </button>
             ) : (
               /* on the review step, Add to cart takes Next's place so the summary fits the screen */
-              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || !quote} className="btn btn-pink btn-pop max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[374px]:[&_svg]:hidden">
+              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[374px]:[&_svg]:hidden">
                 {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
               </motion.button>
             )}
@@ -317,13 +317,13 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
     <motion.button
       type="button" onClick={onClick} aria-pressed={on} whileHover={{ y: -2 }} whileTap={{ y: 2 }}
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
-      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,2.2svh)] transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
+      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,2.2svh)] side:px-3 transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
     >
-      <span aria-hidden className={`absolute right-1.5 top-1.5 max-[374px]:right-1 max-[374px]:top-1 grid h-[18px] w-[18px] max-[374px]:h-[14px] max-[374px]:w-[14px] max-[374px]:[&_svg]:size-2 sm:right-4 sm:top-4 sm:h-6 sm:w-6 lg:max-xl:right-2 lg:max-xl:top-2 lg:max-xl:h-5 lg:max-xl:w-5 place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
+      <span aria-hidden className={`absolute right-1.5 top-1.5 max-[374px]:right-1 max-[374px]:top-1 grid h-[18px] w-[18px] max-[374px]:h-[14px] max-[374px]:w-[14px] max-[374px]:[&_svg]:size-2 sm:right-4 sm:top-4 sm:h-6 sm:w-6 lg:max-xl:right-2 lg:max-xl:top-2 lg:max-xl:h-5 lg:max-xl:w-5 side:right-1.5 side:top-1.5 side:h-[18px] side:w-[18px] place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
-      <span className="h-display block pr-5 text-[15px] max-[374px]:pr-0 max-[374px]:text-[13px] sm:pr-8 sm:text-[clamp(18px,2.8svh,24px)]">{title}</span>
-      {body && <span className="mt-1 block text-[13px] font-bold leading-[1.35] sm:mt-[min(8px,1svh)] sm:text-[15px]">{body}</span>}
+      <span className="h-display block pr-5 text-[15px] max-[374px]:pr-0 max-[374px]:text-[13px] sm:pr-8 sm:text-[clamp(18px,2.8svh,24px)] side:pr-5 side:text-[15px]">{title}</span>
+      {body && <span className="mt-1 block text-[13px] font-bold leading-[1.35] sm:mt-[min(8px,1svh)] sm:text-[15px] side:text-[13px]">{body}</span>}
       {foot && <span className="meta mt-2 block">{foot}</span>}
     </motion.button>
   );

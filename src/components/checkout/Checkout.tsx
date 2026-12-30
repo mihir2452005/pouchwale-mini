@@ -269,7 +269,7 @@ export default function Checkout() {
             ) : (
               <>
                 <div className="flex flex-wrap items-end gap-4">
-                  <label className="min-w-[220px] flex-1">
+                  <label className="min-w-[min(220px,100%)] flex-1">
                     <span className="field-label">{t.mobileLabel}</span>
                     <input className="field" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={16} placeholder={fm.mobilePlaceholder} value={mobile}
                       onChange={e => otp.setMobile(e.target.value)} />
@@ -381,7 +381,7 @@ export default function Checkout() {
                 <span className="h-display text-[24px] tabular-nums">{total !== null ? inr(total) : "-"}</span></li>}
               {!items.length && <li className="py-3 text-[16px] font-semibold">{t.nothingYet} <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">{t.designAbove}</button></li>}
             </ul>
-            <button className="btn btn-pink btn-pop mt-6 w-full max-[374px]:!px-3" disabled={!canPay || pending} onClick={pay}>
+            <button className="btn btn-pink btn-pop mt-6 w-full max-[374px]:!px-3 max-[319px]:!px-2 max-[319px]:!text-[12px]" disabled={!canPay || pending} onClick={pay}>
               <Lock size={18} strokeWidth={2.6} className="shrink-0" /> {pending ? t.placing : t.pay}
             </button>
             {error

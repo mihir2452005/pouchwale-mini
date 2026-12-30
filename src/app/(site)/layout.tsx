@@ -60,7 +60,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <SiteProvider content={content} dims={pricing.dims} rules={rulesOf(pricing)} version={version ?? ""}>
         <SmoothScroll />
         <Header />
-        <main className="pt-[78px]">
+        <main className="pt-[var(--header-h)]">
           {children}
         </main>
         <Footer />

@@ -15,7 +15,7 @@ gsap.registerPlugin(ScrollTrigger);
  */
 
 /** Height of the fixed top bar: a glide to a section stops right under it. */
-const HEADER_H = 78;
+const headerH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 78;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const glide = (top: number, instant = false) =>
   window.scrollTo({ top: Math.max(0, top), behavior: instant || reduced() ? "instant" : "smooth" });
@@ -31,7 +31,7 @@ export function scrollToId(id: string, immediate = false) {
   if (!el) return false;
   // leaving the checkout panel: let it close and give the page its scroll back first, then glide
   if (isCheckoutOpen()) { closeCheckout(); window.setTimeout(() => scrollToId(id, immediate), 80); return true; }
-  glide(el.getBoundingClientRect().top + window.scrollY - HEADER_H, immediate);
+  glide(el.getBoundingClientRect().top + window.scrollY - headerH(), immediate);
   return true;
 }
 
