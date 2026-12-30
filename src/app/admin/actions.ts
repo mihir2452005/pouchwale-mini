@@ -25,11 +25,12 @@ import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_SCOPES, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
+import { DETAILS_CHANGED } from "@/lib/address";
 import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
 import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
 import {
-  ProofStart, SetupInput, addAwb, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
+  ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setAwb, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -757,7 +758,7 @@ export async function recordCustomerApproval(orderId: string, data: unknown): Pr
 export async function finishJobStage(jobId: string, stage: unknown, data: unknown): Promise<Result<{ message: string }>> {
   if (!isStage(stage)) return { ok: false, error: "No such stage." };
   return act(stagePerm(stage), async admin => {
-    const v = z.object({ note: z.string().trim().max(300), courier: z.string().trim().max(300).optional(), awb: z.string().trim().max(300).optional() }).parse(data);
+    const v = z.object({ note: z.string().trim().max(300), courier: z.string().trim().max(300).optional(), awb: z.string().trim().max(300).optional(), seen: z.string().max(4000).optional() }).parse(data);
     const r = await finishStage(jobId, stage, v, admin);
     const soon = "will be shared soon";
     // no AWB number yet: say so, instead of leaving a gap. Entering it later sends the message again (updateOrder)
@@ -769,13 +770,13 @@ export async function finishJobStage(jobId: string, stage: unknown, data: unknow
   });
 }
 
-/** The AWB number of an order that left without one: the customer is told again, now with the number. */
-export async function addDispatchAwb(jobId: string, data: unknown): Promise<Result> {
+/** Dispatch adds a missing AWB number or corrects a wrong one: if the order has left, the customer is told again, now with the right number. */
+export async function setDispatchAwb(jobId: string, data: unknown): Promise<Result<{ message: string }>> {
   return act(stagePerm("dispatch"), async admin => {
-    const v = z.object({ courier: z.string().trim().min(1, "Enter the courier.").max(300), awb: z.string().trim().min(1, "Enter the AWB number.").max(300) }).parse(data);
-    const { orderId } = await addAwb(jobId, v, admin);
-    after(() => tellCustomer("dispatched", orderId, {}, { actorId: admin.id }));
-    return {};
+    const v = z.object({ courier: z.string().trim().min(1, "Enter the courier.").max(300), awb: z.string().trim().min(1, "Enter the AWB number.").max(300), was: z.object({ courier: z.string(), awb: z.string() }) }).parse(data);
+    const { orderId, left } = await setAwb(jobId, v, admin);
+    if (left) after(() => tellCustomer("dispatched", orderId, {}, { actorId: admin.id }));
+    return { message: left ? "Saved. The customer gets the number." : "Saved. The customer is told once every variant has left." };
   });
 }
 
@@ -859,8 +860,9 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
         { status: before.status, courier: before.courier, awb: before.awb, internalNotes: before.internalNotes },
         { status, courier, awb, internalNotes });
       // a new status that has a customer update (Admin → Customer updates) sends it once the change is saved
-      // and the AWB number of an order that left without one goes out as soon as it is entered
-      const event = before.status !== status || (status === "dispatched" && !before.awb && awb) ? STATUS_EVENT[status] : undefined;
+      // and the AWB number of an order that has left goes out as soon as it is entered or corrected
+      const parcel = awb && (awb !== (before.awb ?? "") || courier !== (before.courier ?? ""));
+      const event = before.status !== status || (status === "dispatched" && parcel) ? STATUS_EVENT[status] : undefined;
       if (isCustomerEmail(event)) after(() => tellCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
     });
     return {};
@@ -1008,7 +1010,7 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
       const customerId = v.mobile !== before.mobile ? await upsertCustomer(tx, v.mobile, v.contactName, "order") : before.customerId;
       await tx.update(schema.orders).set({ ...v, gstin: v.gstin || null, customerId, updatedAt: new Date() }).where(eq(schema.orders.id, id));
       const LABEL = { contactName: "name", mobile: "mobile", address: "address", city: "city", pincode: "pincode", gstin: "GST number" };
-      await tx.insert(schema.orderEvents).values({ orderId: id, status: before.status, note: `Details changed by the team: ${changed.map(k => LABEL[k]).join(", ")}`, actorId: admin.id });
+      await tx.insert(schema.orderEvents).values({ orderId: id, status: before.status, note: `${DETAILS_CHANGED}: ${changed.map(k => LABEL[k]).join(", ")}`, actorId: admin.id });
       await audit(admin, "order.details", before.code, Object.fromEntries(changed.map(k => [k, old[k]])), Object.fromEntries(changed.map(k => [k, v[k]])));
       return before;
     });

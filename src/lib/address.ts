@@ -4,3 +4,5 @@ export const addressOpen = (status: string) => (ADDRESS_OPEN as readonly string[
 
 /** How the order's history says the customer did it (the admin's order page looks for it). */
 export const ADDRESS_CHANGED = "Delivery address changed by the customer";
+/** The start of the line the order's history gets when the team changes its details; then what was changed. */
+export const DETAILS_CHANGED = "Details changed by the team";

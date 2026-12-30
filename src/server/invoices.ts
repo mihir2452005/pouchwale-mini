@@ -549,11 +549,11 @@ export async function listInvoices(p: { tab: InvoiceTab; q?: string; month?: str
 /** What waits for the accountant: drafts to approve, and approved ones without their e-invoice number. */
 export const invoicesWaiting = async () => (await getDb().select({ n: sql<number>`count(*)::int` }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(or(TAB.todo, TAB.irn)))[0].n;
 
-export type InvoiceState = { id: string; status: "draft" | "sent_back" | "approved"; number: string | null; backNote: string | null; waitsForIrn: boolean; total: number; ewayBill: string | null };
+export type InvoiceState = { id: string; status: "draft" | "sent_back" | "approved"; number: string | null; backNote: string | null; waitsForIrn: boolean; total: number; ewayBill: string | null; issuedAt: Date | null };
 /** The invoice each order stands on now, for Dispatch and the order page. An order without one is not in the map. */
 export async function invoiceStates(orderIds: string[]): Promise<Map<string, InvoiceState>> {
   if (!orderIds.length) return new Map();
-  const rows = await getDb().select({ orderId: v.orderId, id: v.id, status: v.status, number: v.number, backNote: v.backNote, waitsForIrn: sql<boolean>`${waitsForIrn}`, total: v.total, ewayBill: v.ewayBill }).from(v)
+  const rows = await getDb().select({ orderId: v.orderId, id: v.id, status: v.status, number: v.number, backNote: v.backNote, waitsForIrn: sql<boolean>`${waitsForIrn}`, total: v.total, ewayBill: v.ewayBill, issuedAt: v.issuedAt }).from(v)
     .where(and(inArray(v.orderId, orderIds), eq(v.kind, "invoice"), eq(v.closed, false)));
   return new Map(rows.map(({ orderId, ...x }) => [orderId, x]));
 }

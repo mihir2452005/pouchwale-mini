@@ -11,6 +11,10 @@ const Fact = ({ k, children }: { k: string; children: ReactNode }) => <div class
 export function JobCard({ job: v, children, address = false }: { job: JobView; children?: ReactNode; address?: boolean }) {
   const total = totalMicron(v.layers);
   const done = v.steps.filter((s, i) => !s.undone && !v.steps.slice(i + 1).some(x => x.stage === s.stage && x.undone));
+  const doneAt = (stage: string) => done.findLast(s => s.stage === stage)?.at;
+  // only a change Dispatch could have missed: made after the job arrived there
+  const moved = v.order.addressChangedAt, left = doneAt("dispatch"), arrived = doneAt("pouching");
+  const missed = moved && (left ? moved > left : arrived && moved > arrived) ? moved : null;
   return (
     <section className="stamp p-5 md:p-6" aria-label={`${v.code}, PO ${v.po}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -37,6 +41,10 @@ export function JobCard({ job: v, children, address = false }: { job: JobView; c
       </dl>
       {total > 0 && <p className="meta mt-2">{total} micron in all</p>}
       {address && <p className="mt-4 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3"><span className="font-extrabold">Send to:</span> {v.order.name}, {v.order.address}. <span className="font-extrabold">Phone:</span> <a className="underline" href={`tel:+91${v.order.mobile}`}>{v.order.mobile}</a></p>}
+      {address && missed && (
+        <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold"><TriangleAlert size={19} strokeWidth={2.4} className="mt-0.5 shrink-0" aria-hidden />
+          The delivery address was changed on {fmtDateTime(missed)}{left ? ", after this parcel left. Ask the office what to do." : ". Check that the parcel has the new one."}</p>
+      )}
       {v.files.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{v.files.map(f => <ViewDesign key={f.id} file={f} />)}</div>}
       {done.length > 0 && (
         <ul className="meta mt-4 grid gap-1">{done.map((s, i) => <li key={i}>{isStage(s.stage) ? STAGE_LABEL[s.stage] : s.stage} done {fmtDateTime(s.at)}{s.by ? ` by ${s.by}` : ""}{s.note ? `: ${s.note}` : ""}</li>)}</ul>

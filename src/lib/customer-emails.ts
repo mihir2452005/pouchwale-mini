@@ -106,7 +106,7 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   dispatched: {
-    label: "Dispatched", when: "When every variant is marked done in Dispatch, and again when you add a missing AWB number.", on: true, color: BLUE, step: 4,
+    label: "Dispatched", when: "When every variant is marked done in Dispatch, and again when an AWB number is added or corrected.", on: true, color: BLUE, step: 4,
     details: { courier: { label: "Courier", sample: "Delhivery" }, awb: { label: "Tracking (AWB) number", sample: "1234567890" }, ...COMMON },
     wording: {
       subject: "Your order {order} is on its way", headline: "Your pouches are on the way", button: "See your order",

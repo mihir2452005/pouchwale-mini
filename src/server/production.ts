@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
+import { ADDRESS_CHANGED, DETAILS_CHANGED } from "@/lib/address";
 import { chatOpen } from "@/lib/chat";
 import { dispatchPromise, finishOf, fmtDate } from "@/lib/catalog";
 import {
@@ -363,18 +364,26 @@ export type JobView = Awaited<ReturnType<typeof viewsOf>>[number];
 /** All the money went back: nobody works on it any more, and the office cancels it. */
 const refundedInFull = (order: Pick<Order, "total" | "refunded">) => order.total > 0 && order.refunded >= order.total;
 
+/** Where the parcel goes and what is written on it so far: Done in Dispatch is refused when it changed after the page was opened. */
+const parcelOf = (x: Order) => [x.contactName, x.address, x.city, x.pincode, x.mobile, x.courier ?? "", x.awb ?? ""].join("\n");
+
 /** Jobs with all a screen or the job bag sheet shows. No prices; the address and phone number are only shown in Dispatch. */
 async function viewsOf(rows: { job: Job; order: Order }[]) {
   if (!rows.length) return [];
   const db = getDb(), ids = [...new Set(rows.map(r => r.order.id))];
-  const s = schema.jobSteps, a = schema.adminUsers;
-  const [codes, files, steps] = await Promise.all([
+  const s = schema.jobSteps, a = schema.adminUsers, e = schema.orderEvents, p = schema.pincodes;
+  const [codes, files, steps, moves, states] = await Promise.all([
     itemCodesByOrder(ids),
     db.select({ id: af.id, orderId: af.orderId, slot: af.slot, submission: af.submission, kind: af.kind, name: af.name, mime: af.mime, size: af.size }).from(af)
       .where(and(inArray(af.orderId, ids), inArray(af.kind, ["proof", "preview"]), eq(af.complete, true))).orderBy(asc(af.createdAt)),
     db.select({ jobId: s.jobId, stage: s.stage, undone: s.undone, note: s.note, by: a.name, at: s.createdAt }).from(s).leftJoin(a, eq(a.id, s.actorId))
       .where(inArray(s.jobId, rows.map(r => r.job.id))).orderBy(asc(s.id)),
+    // when the delivery address was last changed, by the customer or the team
+    db.select({ orderId: e.orderId, at: e.createdAt }).from(e)
+      .where(and(inArray(e.orderId, ids), or(sql`starts_with(${e.note}, ${ADDRESS_CHANGED})`, sql`${e.note} ~ ${`^${DETAILS_CHANGED}:.*(address|city|pincode)`}`))).orderBy(asc(e.id)),
+    db.select({ pincode: p.pincode, state: p.state }).from(p).where(inArray(p.pincode, [...new Set(rows.map(r => r.order.pincode))])),
   ]);
+  const movedAt = new Map(moves.map(m => [m.orderId, m.at])), stateOf = new Map(states.map(x => [x.pincode, x.state]));
   return rows.map(({ job, order }) => {
     const d = codedItems(order.items, codes.get(order.id)).find(x => x.slot === job.slot)!;
     const mine = files.filter(f => f.orderId === order.id && f.slot === job.slot && f.submission === job.proof);
@@ -382,7 +391,8 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
       id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
       code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: job.layers ?? [],
       label: d.label, dims: d.dims, pouches: d.pouches, finish: designsOf(order.items).find(x => x.slot === job.slot)!.finish,
-      order: { id: order.id, code: order.code, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, address: `${order.address}, ${order.city} ${order.pincode}`, mobile: order.mobile, refunded: refundedInFull(order) },
+      order: { id: order.id, code: order.code, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, 
+        address: [order.address, `${order.city} ${order.pincode}`, stateOf.get(order.pincode)].filter(Boolean).join(", "), addressChangedAt: movedAt.get(order.id) ?? null, parcel: parcelOf(order), mobile: order.mobile, refunded: refundedInFull(order) },
       files: mine.filter(f => f.kind === "proof").map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size })),
       previews: mine.filter(f => f.kind === "preview").map(f => f.id),
       steps: steps.filter(x => x.jobId === job.id),
@@ -509,11 +519,12 @@ async function lockJob(tx: Tx, jobId: string) {
 }
 
 /** Done at one stage: the job appears at the next one. The answer says which customer update to send, if any. */
-export async function finishStage(jobId: string, stage: Stage, v: { note: string; courier?: string; awb?: string }, admin: Admin) {
+export async function finishStage(jobId: string, stage: Stage, v: { note: string; courier?: string; awb?: string; /** the parcel as the page showed it (parcelOf) */ seen?: string }, admin: Admin) {
   return getDb().transaction(async tx => {
     const { order, jobs, job } = await lockJob(tx, jobId);
     if (job.stage !== stage) throw badRequest("Someone already moved this job. Reload the page.");
     if (refundedInFull(order)) throw badRequest("This order was refunded in full. Ask the office before you go on: they cancel it.");
+    if (stage === "dispatch" && v.seen !== parcelOf(order)) throw badRequest("The delivery address, phone or AWB number of this order changed after you opened this page. Reload the page and check the parcel before you send it.");
     const now = new Date(), to = nextStage(stage), what = cap(which(order, job.slot));
     await tx.update(j).set({ stage: to, stageAt: now, updatedAt: now }).where(eq(j.id, job.id));
     const parcel = stage === "dispatch" ? [v.courier, v.awb].filter(Boolean).join(" ") : "";
@@ -532,16 +543,18 @@ export async function finishStage(jobId: string, stage: Stage, v: { note: string
   });
 }
 
-/** The courier and AWB number of an order that left without one. */
-export async function addAwb(jobId: string, v: { courier: string; awb: string }, admin: Admin) {
+/** The courier and AWB number of an order after a parcel of it has left: a missing one, or a correction. `left`: every variant has. */
+export async function setAwb(jobId: string, v: { courier: string; awb: string; was: { courier: string; awb: string } }, admin: Admin) {
   return getDb().transaction(async tx => {
-    const { order } = await lockJob(tx, jobId);
-    if (order.status !== "dispatched") throw badRequest("Only an order that is dispatched can get its AWB number here. Reload the page.");
-    if (order.awb) throw badRequest("This order already has an AWB number. Ask the office to change it.");
-    await tx.update(o).set({ courier: v.courier, awb: v.awb, updatedAt: new Date() }).where(eq(o.id, order.id));
-    await addEvent(tx, order.id, order.status, `AWB number added: ${v.courier} ${v.awb}`, admin.id);
-    await audit(admin, "production.awb", order.code, { courier: order.courier, awb: order.awb }, v);
-    return { orderId: order.id };
+    const { order, job } = await lockJob(tx, jobId);
+    const had = { courier: order.courier ?? "", awb: order.awb ?? "" }, { courier, awb } = v;
+    if (job.stage !== "done" || ["delivered", "cancelled"].includes(order.status)) throw badRequest("The AWB number can be changed here once the parcel has left and until the order is delivered. Reload the page.");
+    if (had.courier !== v.was.courier || had.awb !== v.was.awb) throw badRequest("Someone else changed the AWB number. Reload the page.");
+    if (had.courier === courier && had.awb === awb) throw badRequest("Nothing was changed.");
+    await tx.update(o).set({ courier, awb, updatedAt: new Date() }).where(eq(o.id, order.id));
+    await addEvent(tx, order.id, order.status, had.awb ? `AWB number corrected: ${courier} ${awb}. Before: ${had.courier} ${had.awb}` : `AWB number added: ${courier} ${awb}`, admin.id);
+    await audit(admin, "production.awb", order.code, had, { courier, awb });
+    return { orderId: order.id, left: order.status === "dispatched" };
   });
 }
 
