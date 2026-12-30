@@ -191,3 +191,12 @@ test("only Dispatch gets the customer's phone number and address, also in the pa
     }
   }
 });
+
+test("the invoice setup page opens, with the government login in it", async () => {
+  const token = randomBytes(32).toString("base64url");
+  const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('invoices@example.com', 'Invoices', 'none', true) returning id");
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin.id]);
+  const page = await fetch(`${V1}/admin/invoice-setup`, { headers: { cookie: `pwm_admin=${token}` } });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Government e-invoice portal/);
+});

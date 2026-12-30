@@ -8,6 +8,7 @@ import { getDb, hasDatabase, schema } from "./db";
 import { tellCustomer } from "./customer-mail";
 import { log } from "./errors";
 import { inTurn } from "./in-turn";
+import { retryIrns } from "./invoices";
 import { sendChatAlerts } from "./chat";
 import { mailsNeverSent, retryMails } from "./mail-retry";
 import { closeUnpaid, findMissedPayments } from "./missed-payments";
@@ -111,6 +112,7 @@ export async function runPipeline(now = new Date()) {
   await closeUnpaid().catch(err => log("warn", "closing unpaid orders failed", { err: String(err) }));
   await retryMails().catch(err => log("warn", "sending failed emails again did not work", { err: String(err) }));
   await mailsNeverSent().catch(err => log("warn", "looking for orders without their emails failed", { err: String(err) }));
+  await retryIrns(now).catch(err => log("warn", "registering invoices with the government failed", { err: String(err) }));
   await morningEmail(now).catch(err => log("warn", "the morning order email failed", { err: String(err) }));
   await sendReminders(now).catch(err => log("warn", "the reminders to customers failed", { err: String(err) }));
   await sendChatAlerts().catch(err => log("warn", "the emails about unread chat messages failed", { err: String(err) }));

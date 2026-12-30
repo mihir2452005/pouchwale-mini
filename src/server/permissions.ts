@@ -16,7 +16,7 @@ export const PERMISSIONS = {
   "production.dispatch": { module: "Production", label: "Dispatch: see jobs done in Pouching with the delivery address and phone number, enter courier and AWB, print the approved invoice, and mark them done" },
   "invoices.view": { module: "Invoices", label: "See invoices and credit notes, download them and the monthly GST Excel file" },
   "invoices.approve": { module: "Invoices", label: "Accountant: correct, approve and send invoices, send them back, and make credit notes" },
-  "invoices.setup": { module: "Invoices", label: "Change what is printed on invoices: company GSTIN, HSN code, numbers, bank details and terms" },
+  "invoices.setup": { module: "Invoices", label: "Change what is printed on invoices: company GSTIN, HSN code, numbers, bank details and terms, and the login of the government e-invoice portal" },
   "customers.view": { module: "Customers", label: "See customers and their details" },
   "customers.update": { module: "Customers", label: "Edit customer notes and details" },
   "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },

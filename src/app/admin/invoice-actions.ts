@@ -5,8 +5,11 @@ import { z } from "zod";
 import type { Result } from "./actions";
 import { act } from "@/server/act";
 import {
-  CreditFields, DraftInput, InvoiceSetupInput, approve, makeCredit, makeDraft, redoDraft, saveDraft, saveEwayBill, saveInvoiceSetup, saveIrn, sendBack, sendToCustomer, tellAccountant, tellSentBack,
+  CreditFields, DraftInput, InvoiceSetupInput, approve, businessOf, getInvoiceSetup, makeCredit, makeDraft, redoDraft, registerSaved, saveDraft, saveEwayBill, saveInvoiceSetup, saveIrn, sendBack, sendToCustomer, tellAccountant, tellSentBack,
 } from "@/server/invoices";
+import { PortalInput, savePortal } from "@/server/gst-portal";
+import { badRequest } from "@/server/errors";
+import type { Party } from "@/lib/invoice";
 
 /** Admin → Invoices. The server checks the permission in every action; the screens only hide what can't be used. */
 
@@ -22,7 +25,7 @@ export async function approveInvoice(id: string, version: unknown): Promise<Resu
   return act("invoices.approve", async admin => {
     const done = await approve(Id.parse(id), Version.parse(version), admin);
     const mail = await sendToCustomer(done.id, admin.id);
-    return { sent: mail.ok, message: mail.ok ? `Invoice ${done.number} is approved and sent to the customer.` : mail.waits ? `Invoice ${done.number} is approved. ${mail.message}` : `Invoice ${done.number} is approved, but the email did not go out. ${mail.message}` };
+    return { sent: mail.ok, message: mail.ok ? `Invoice ${done.number} is approved${mail.registered ? ", registered with the government" : ""} and sent to the customer.` : mail.waits ? `Invoice ${done.number} is approved. ${mail.message}` : `Invoice ${done.number} is approved, but the email did not go out. ${mail.message}` };
   });
 }
 
@@ -59,6 +62,24 @@ export async function emailInvoice(id: string): Promise<Result<{ message: string
   });
 }
 
+/** Registers an approved document with the government again, then emails the customer. */
+export async function registerInvoice(id: string): Promise<Result<{ message: string }>> {
+  return act("invoices.approve", async admin => {
+    const r = await registerSaved(Id.parse(id), admin);
+    if (!r.ok) return { message: `Not registered. ${r.message}` };
+    const mail = await sendToCustomer(id, admin.id);
+    return { message: mail.ok ? `${r.message} It is sent to the customer.` : `${r.message} The email did not go out. ${mail.message}` };
+  });
+}
+
+/** The name and address of a business in the GST records, for "Bill to". */
+export async function findBusiness(gstin: unknown): Promise<Result<{ party: Party; message: string }>> {
+  return act("invoices.approve", async () => {
+    const { party, status } = await businessOf(z.string().trim().toUpperCase().max(20).parse(gstin));
+    return { party, message: /^active$/i.test(status) ? "Filled in from the GST records. Check it, then save." : `Filled in, but the GST records say this GSTIN is “${status || "unknown"}”. Ask the customer.` };
+  });
+}
+
 /** The JSON file from the e-invoice portal, or the text of its QR code. Saved only when it belongs to this invoice; then the customer gets it. */
 export async function addIrn(id: string, version: unknown, text: unknown): Promise<Result<{ message: string }>> {
   return act("invoices.approve", async admin => {
@@ -87,4 +108,14 @@ export async function creditInvoice(id: string, data: unknown): Promise<Result<{
 
 export async function saveInvoicing(data: unknown): Promise<Result> {
   return act("invoices.setup", async admin => { await saveInvoiceSetup(InvoiceSetupInput.parse(data), admin); return {}; });
+}
+
+/** The login for registering invoices with the government. Switched on only when it works. */
+export async function saveGstPortal(data: unknown): Promise<Result<{ message: string }>> {
+  return act("invoices.setup", async admin => {
+    const input = PortalInput.parse(data), setup = await getInvoiceSetup();
+    if (input.on && (!setup.gstin || !setup.city || !setup.pincode)) throw badRequest("Save the company GSTIN, city and pincode above first.");
+    await savePortal(input, setup.gstin, admin);
+    return { message: input.on ? "The login works. Invoices are now registered automatically." : "Saved. Automatic registration is off." };
+  });
 }

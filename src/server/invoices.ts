@@ -4,7 +4,7 @@ import { z } from "zod";
 import { linePieces } from "@/lib/catalog";
 import { isValidGstin } from "@/lib/gstin";
 import {
-  DEFAULT_INVOICE_SETUP, computeInvoice, creditLines, draftProblems, formatProblem, isHsn, leftOf, needsIrn, numberFrom, rateOf, rupees, setupMissing, stateCodeOf, withoutGst,
+  DEFAULT_INVOICE_SETUP, computeInvoice, creditLines, draftProblems, eInvoiceBody, eInvoiceProblems, formatProblem, isHsn, leftOf, needsIrn, numberFrom, rateOf, rupees, setupMissing, stateCodeOf, withoutGst,
   type CreditInput, type FinalInvoice, type InvoiceDraft, type InvoiceKind, type InvoiceLine, type InvoiceSetup, type Totals,
 } from "@/lib/invoice";
 import { financialYear } from "@/lib/production";
@@ -15,7 +15,8 @@ import { sha256 } from "./crypto";
 import { mailInvoice } from "./customer-mail";
 import { getDb, schema } from "./db";
 import { readEInvoice } from "./e-invoice";
-import { badRequest, log, notFound } from "./errors";
+import { AppError, badRequest, log, notFound } from "./errors";
+import { NoAnswer, getPortal, lookupBusiness, noAnswerAs, openPortal, portalOn, register, type Portal } from "./gst-portal";
 import { invoicePdf, type Copy } from "./invoice-pdf";
 import { codedItems, itemCodesByOrder } from "./item-codes";
 import { findPincode } from "./pincodes";
@@ -29,7 +30,8 @@ import { adminLink, tellTeam } from "./team-mail";
  *     (draftWhenReady). Orders from before the production stages get theirs by hand (makeDraft)
  *  2. the accountant corrects it (saveDraft), sends it back to the team with a note (sendBack), or approves it
  *  3. approving gives it the next number of the financial year and freezes it; the customer gets it by email and in Your orders.
- *     For a customer with a GSTIN that waits until the accountant has added the government's e-invoice number (saveIrn)
+ *     For a customer with a GSTIN it is registered with the government first (registerNow, when that is set up); without
+ *     the connection it waits until the accountant has added the government's e-invoice number (saveIrn)
  *  4. after that only a credit note corrects it (makeCredit)
  */
 
@@ -88,6 +90,7 @@ export const InvoiceSetupInput = z.object({
   hsn: text(8).refine(s => !s || isHsn(s), "The HSN code has 6 or 8 digits."),
   shippingHsn: text(8).refine(s => !s || isHsn(s), "The shipping code has 6 or 8 digits."),
   unit: text(10).toUpperCase().refine(Boolean, "Enter the unit, for example PCS."),
+  city: text(50), pincode: text(6).refine(s => !s || /^[1-9]\d{5}$/.test(s), "The company pincode has 6 digits."),
   shippingTaxed: z.boolean(), invoiceFormat: text(30), creditFormat: text(30), nextInvoice: seqInput, nextCredit: seqInput,
 });
 
@@ -329,8 +332,96 @@ export async function sendBack(id: string, version: number, note: string, admin:
 const sellerOf = (s: InvoiceSetup): FinalInvoice["seller"] => ({ name: s.name, address: s.address, gstin: s.gstin, extra: s.extra, bank: s.bank, terms: s.terms, signatory: s.signatory });
 const amounts = (t: Totals) => ({ taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, total: t.total });
 
+const indiaDate = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }); // dd/mm/yyyy, as in the e-invoice
+
+/* ---------- registering with the government ---------- */
+
+const NOT_NOW = "The government’s e-invoice system does not answer. Nothing is approved. Try again in a few minutes, or switch automatic registration off in Invoice setup and add the number by hand.";
+
+/** Signed in and ready, before anything is locked. Null: switched off, or a customer without a GSTIN. */
+async function portalFor(id: string): Promise<Portal | null> {
+  const [row] = await getDb().select({ gstin: sql<string>`coalesce(${v.final}, ${v.draft}) -> 'buyer' ->> 'gstin'`, seller: sql<string | null>`${v.final} -> 'seller' ->> 'gstin'` }).from(v).where(eq(v.id, z.uuid().parse(id))).limit(1);
+  const portal = row?.gstin ? await getPortal() : null;
+  if (portal) await openPortal(portal, row.seller ?? (await getInvoiceSetup()).gstin);
+  return portal;
+}
+
+type Issued = { kind: InvoiceKind; number: string; at: Date; final: FinalInvoice; against?: { number: string; at: Date } };
+/**
+ * The columns to save after asking the government. Refused: throws the reason. No answer: it may be registered, so the
+ * number is kept and retryIrns asks again.
+ */
+async function registerNow(portal: Portal, setup: InvoiceSetup, d: Issued) {
+  const date = indiaDate(d.at), f = d.final;
+  const body = eInvoiceBody({ kind: d.kind, number: d.number, date, final: f, seller: setup, against: d.against && { number: d.against.number, date: indiaDate(d.against.at) } });
+  try {
+    const e = await register(portal, body, { kind: d.kind, number: d.number, date, seller: f.seller.gstin, buyer: f.buyer.gstin, total: f.totals.total });
+    return { irn: e.irn, irnAck: e.ack, irnAckAt: e.ackAt, irnQr: e.qr, irnError: null, irnTriedAt: null };
+  } catch (err) {
+    if (!(err instanceof NoAnswer)) throw err;
+    return { irnError: "The government’s e-invoice system did not answer.", irnTriedAt: new Date() };
+  }
+}
+
+/** Asks for the number of a document that is already approved: the button on its page, and retryIrns. */
+export async function registerSaved(id: string, admin: Admin | null): Promise<{ ok: boolean; message: string }> {
+  let portal: Portal | null = null, stopped: string | null = null;
+  try {
+    portal = await portalFor(id);
+    if (!portal) throw badRequest("Automatic registration is off. Set it up in Invoice setup, or add the number by hand.");
+  } catch (err) {
+    if (err instanceof NoAnswer) return { ok: false, message: "The government’s e-invoice system does not answer. Try again in a few minutes." };
+    if (!(err instanceof AppError)) throw err;
+    stopped = err.message;
+  }
+  return getDb().transaction(async tx => {
+    const { order, row } = await lockInvoice(tx, id);
+    if (row.irn) return { ok: true, message: `${row.number} already has its e-invoice number.` };
+    if (!needsIrn(row)) throw badRequest("Only an approved invoice or credit note of a customer with a GSTIN gets an e-invoice number.");
+    let set: Partial<Row> & { irnError: string | null };
+    try {
+      if (!portal) throw badRequest(stopped!);
+      const [inv] = row.invoiceId ? await tx.select({ number: v.number, at: v.issuedAt }).from(v).where(eq(v.id, row.invoiceId)) : [];
+      set = await registerNow(portal, await getInvoiceSetup(tx), { kind: row.kind, number: row.number!, at: row.issuedAt!, final: row.final!, against: inv && { number: inv.number!, at: inv.at! } });
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      set = { irnError: err.message, irnTriedAt: null }; // a clear no: asking again by itself would not help
+    }
+    await tx.update(v).set({ ...set, version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
+    if (!set.irn) return { ok: false, message: set.irnTriedAt ? `${set.irnError} The site asks again every few minutes.` : set.irnError! };
+    await addEvent(tx, order, `${row.number} registered with the government`, admin?.id ?? null);
+    if (admin) await audit(admin, "invoice.irn", order.code, undefined, { number: row.number, irn: set.irn });
+    return { ok: true, message: `${row.number} is registered with the government.` };
+  });
+}
+
+/** Every few minutes: documents the government's system gave no answer for. After 3 days it can't be asked any more. */
+export async function retryIrns(now: Date) {
+  const waiting = await getDb().select({ id: v.id }).from(v)
+    .where(and(waitsForIrn, lt(v.irnTriedAt, new Date(now.getTime() - 4 * 60_000)), gte(v.issuedAt, new Date(now.getTime() - 3 * 86400_000)))).orderBy(asc(v.issuedAt)).limit(5);
+  for (const { id } of waiting) {
+    const r = await registerSaved(id, null);
+    if (r.ok) { await sendToCustomer(id, null); continue; }
+    const x = await invoiceView(id);
+    if (!x || x.row.irn || x.row.irnTriedAt) continue;
+    await tellTeam("invoices", {
+      subject: `Not registered with the government: ${x.row.number}, order ${x.order.code}`,
+      text: [`${x.row.number} is approved, but the government’s e-invoice system refused it, so the customer has not got it yet.`, "", r.message, "", openIt(await adminLink(`/admin/invoices/${id}`))].join("\n"),
+    }, x.order.id);
+  }
+}
+
+/** The registered name and address behind a GSTIN, to fill in "Bill to". */
+export async function businessOf(gstin: string) {
+  if (!isValidGstin(gstin)) throw badRequest("This GSTIN is not valid. Check each character.");
+  const portal = await getPortal();
+  if (!portal) throw badRequest("Set up the government e-invoice portal in Invoice setup first.");
+  try { return await lookupBusiness(portal, gstin); } catch (err) { throw noAnswerAs(err, "The GST records do not answer. Try again in a few minutes."); }
+}
+
 /** Gives the next number and freezes the document. The customer's email goes out after this (sendToCustomer). */
 export async function approve(id: string, version: number, admin: Admin) {
+  const portal = await portalFor(id).catch(err => { throw noAnswerAs(err, NOT_NOW); });
   return getDb().transaction(async tx => {
     const { order, row } = await lockInvoice(tx, id);
     open(row); same(row, version);
@@ -340,12 +431,13 @@ export async function approve(id: string, version: number, admin: Admin) {
     if (row.source !== sourceOf(order, extras)) throw badRequest("The order changed after this draft was made. Press “Read the order again” first.");
     const missing = setupMissing(setup);
     if (missing.length) throw badRequest(`Fill in the ${missing.join(", ")} in Invoice setup first.`);
-    const problems = draftProblems(draft);
+    const problems = [...draftProblems(draft), ...(portal && draft.buyer.gstin ? eInvoiceProblems(draft, setup) : [])];
     if (problems.length) throw badRequest(problems[0]);
     const now = new Date(), fy = financialYear(now), next = await lockNumbers(tx, fy), seq = next.invoice, number = numberFrom(setup.invoiceFormat, fy, seq);
     const { lines, totals } = computeInvoice(draft, setup.gstin.slice(0, 2), chargedFor(order, extras));
     const final: FinalInvoice = { seller: sellerOf(setup), buyer: draft.buyer, ship: draft.ship, placeOfSupply: draft.placeOfSupply, lines, totals, order: { code: order.code, date: day(order.placedAt) } };
-    await tx.update(v).set({ status: "approved", final, fy, seq, number, issuedAt: now, ...amounts(totals), backNote: null, approvedBy: admin.id, approvedByName: admin.name || admin.email, version: row.version + 1, updatedAt: now }).where(eq(v.id, id));
+    const gov = portal && draft.buyer.gstin ? await registerNow(portal, setup, { kind: "invoice", number, at: now, final }) : {};
+    await tx.update(v).set({ ...gov, status: "approved", final, fy, seq, number, issuedAt: now, ...amounts(totals), backNote: null, approvedBy: admin.id, approvedByName: admin.name || admin.email, version: row.version + 1, updatedAt: now }).where(eq(v.id, id));
     await saveNumbers(tx, fy, { ...next, invoice: seq + 1 }, admin.id);
     await addEvent(tx, order, `Invoice ${number} approved: ${rupees(totals.total)}`, admin.id);
     await audit(admin, "invoice.approve", order.code, undefined, { number, ...totals });
@@ -366,6 +458,7 @@ const creditsOf = (db: Db, invoiceId: string) => db.select().from(v).where(and(e
 
 /** A credit note against an approved invoice. No money moves here: a refund is made in the Razorpay dashboard. */
 export async function makeCredit(id: string, { version, reason, input }: z.infer<typeof CreditFields>, admin: Admin) {
+  const portal = await portalFor(id).catch(err => { throw noAnswerAs(err, NOT_NOW.replace("approved", "made")); });
   return getDb().transaction(async tx => {
     const { order, row } = await lockInvoice(tx, id);
     if (row.kind !== "invoice" || row.status !== "approved" || !row.final) throw badRequest("Only an approved invoice can be credited.");
@@ -376,7 +469,8 @@ export async function makeCredit(id: string, { version, reason, input }: z.infer
     const setup = await getInvoiceSetup(tx), now = new Date(), fy = financialYear(now), next = await lockNumbers(tx, fy), seq = next.credit_note, number = numberFrom(setup.creditFormat, fy, seq);
     // the same company and customer details as on the invoice it corrects
     const final: FinalInvoice = { ...row.final, seller: { ...row.final.seller, bank: "", terms: "" }, lines: c.lines, totals: c.totals, corrects: { number: row.number!, date: day(row.issuedAt!), reason, from: c.from } };
-    const [made] = await tx.insert(v).values({ kind: "credit_note", orderId: order.id, invoiceId: id, status: "approved", final, fy, seq, number, issuedAt: now, ...amounts(c.totals), approvedBy: admin.id, approvedByName: admin.name || admin.email }).returning({ id: v.id });
+    const gov = portal ? await registerNow(portal, setup, { kind: "credit_note", number, at: now, final, against: { number: row.number!, at: row.issuedAt! } }) : {};
+    const [made] = await tx.insert(v).values({ ...gov, kind: "credit_note", orderId: order.id, invoiceId: id, status: "approved", final, fy, seq, number, issuedAt: now, ...amounts(c.totals), approvedBy: admin.id, approvedByName: admin.name || admin.email }).returning({ id: v.id });
     await tx.update(v).set({ closed: c.closes, version: row.version + 1, updatedAt: now }).where(eq(v.id, id));
     await saveNumbers(tx, fy, { ...next, credit_note: seq + 1 }, admin.id);
     await addEvent(tx, order, `Credit note ${number} against invoice ${row.number}: ${rupees(c.totals.total)}. ${reason}`, admin.id);
@@ -384,8 +478,6 @@ export async function makeCredit(id: string, { version, reason, input }: z.infer
     return { id: made.id, number };
   });
 }
-
-const indiaDate = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }); // dd/mm/yyyy, as in the e-invoice
 
 /** Adds the e-invoice number and QR code the accountant got from the government. Only the ones that belong to this document are taken. */
 export async function saveIrn(id: string, version: number, text: string, admin: Admin) {
@@ -396,7 +488,7 @@ export async function saveIrn(id: string, version: number, text: string, admin: 
     same(row, version);
     const f = row.final!;
     const e = readEInvoice(text, { kind: row.kind, number: row.number!, date: indiaDate(row.issuedAt!), seller: f.seller.gstin, buyer: f.buyer.gstin, total: row.total });
-    await tx.update(v).set({ irn: e.irn, irnAck: e.ack, irnAckAt: e.ackAt, irnQr: e.qr, version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
+    await tx.update(v).set({ irn: e.irn, irnAck: e.ack, irnAckAt: e.ackAt, irnQr: e.qr, irnError: null, irnTriedAt: null, version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
     await addEvent(tx, order, `E-invoice number added to ${row.number}`, admin.id);
     await audit(admin, "invoice.irn", order.code, undefined, { number: row.number, irn: e.irn });
     return { number: row.number! };
@@ -415,11 +507,11 @@ export async function saveEwayBill(id: string, version: number, ewayBill: string
 }
 
 /** Emails an approved invoice or credit note to the customer. `force`: the accountant pressed Send again. */
-export async function sendToCustomer(id: string, adminId: string, force = false): Promise<{ ok: boolean; message: string; waits?: boolean }> {
+export async function sendToCustomer(id: string, adminId: string | null, force = false): Promise<{ ok: boolean; message: string; waits?: boolean; registered?: boolean }> {
   const db = getDb();
   const [row] = await db.select().from(v).where(and(eq(v.id, z.uuid().parse(id)), eq(v.status, "approved"))).limit(1);
   if (!row?.final) throw notFound("No such invoice.");
-  if (needsIrn(row)) return { ok: false, waits: true, message: "It needs its e-invoice number (IRN) first. It goes to the customer after that." };
+  if (needsIrn(row)) return { ok: false, waits: true, message: row.irnTriedAt ? `${row.irnError} The site asks again every few minutes, and then emails the customer.` : "It needs its e-invoice number (IRN) first. It goes to the customer after that." };
   let sent: Awaited<ReturnType<typeof mailInvoice>>;
   try {
     const content = await pdfOf(row);
@@ -430,7 +522,7 @@ export async function sendToCustomer(id: string, adminId: string, force = false)
     sent = { ok: false, error: "The PDF could not be made." };
   }
   await db.update(v).set(sent.ok ? { emailedAt: new Date(), emailError: null } : { emailError: sent.error.slice(0, 500) }).where(eq(v.id, id));
-  return sent.ok ? { ok: true, message: "Sent to the customer." } : { ok: false, message: sent.error };
+  return sent.ok ? { ok: true, message: "Sent to the customer.", registered: !!row.irn } : { ok: false, message: sent.error };
 }
 
 /* ---------- PDFs ---------- */
@@ -470,8 +562,8 @@ export async function invoiceView(id: string) {
   if (!found) return null;
   const { row, order } = found;
   const e = schema.orderEvents;
-  const [extras, setup, credits, [against], jobs, refunds] = await Promise.all([
-    paidExtras(db, order.id), getInvoiceSetup(), row.kind === "invoice" ? creditsOf(db, id) : [],
+  const [auto, extras, setup, credits, [against], jobs, refunds] = await Promise.all([
+    portalOn(),    paidExtras(db, order.id), getInvoiceSetup(), row.kind === "invoice" ? creditsOf(db, id) : [],
     row.invoiceId ? db.select({ id: v.id, number: v.number }).from(v).where(eq(v.id, row.invoiceId)).limit(1) : [null],
     db.select({ stage: j.stage }).from(j).where(eq(j.orderId, order.id)),
     db.select({ note: e.note }).from(e).where(and(eq(e.orderId, order.id), ilike(e.note, "Refund %"))).orderBy(asc(e.id)),
@@ -479,11 +571,13 @@ export async function invoiceView(id: string) {
   const draft = row.status === "approved" ? null : row.draft;
   const charged = chargedFor(order, extras);
   return {
+    /** it is registered with the government by itself */
+    auto,
     row, order, draft, setup, credits, against, charged, received: receivedFor(order, extras),
     /** money sent back, as noted on the order */
     refunds: refunds.map(x => x.note),
     computed: draft && computeInvoice(draft, setup.gstin.slice(0, 2) || draft.placeOfSupply, charged),
-    problems: draft ? draftProblems(draft) : [], missing: draft ? setupMissing(setup) : [],
+    problems: draft ? [...draftProblems(draft), ...(auto && draft.buyer.gstin ? eInvoiceProblems(draft, setup) : [])] : [], missing: draft ? setupMissing(setup) : [],
     /** the order changed after the draft was made */
     stale: !!draft && row.source !== sourceOf(order, extras),
     unfinished: jobs.length > 0 && !jobs.every(x => x.stage === "dispatch" || x.stage === "done"),

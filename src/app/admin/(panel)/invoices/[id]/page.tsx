@@ -5,7 +5,7 @@ import { ArrowLeft, Download, FileText } from "lucide-react";
 import { can, requireAdminPage } from "@/server/auth";
 import { invoiceView } from "@/server/invoices";
 import { EWAY_ABOVE, KIND_LABEL, needsIrn, rupees, stateName, type Party } from "@/lib/invoice";
-import { CreditForm, EwayForm, IrnForm, SendAgain } from "@/components/admin/InvoiceActions";
+import { CreditForm, EwayForm, IrnForm, RegisterNow, SendAgain } from "@/components/admin/InvoiceActions";
 import { InvoiceEditor } from "@/components/admin/InvoiceEditor";
 import { InvoiceLines } from "@/components/admin/InvoiceLines";
 import { Card, PageHeader, fmtDateTime } from "@/components/admin/ui";
@@ -51,7 +51,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         {stops.length > 0 && <div role="alert" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold"><p>It can’t be approved yet:</p><ul className="ml-5 mt-1 list-disc">{stops.map(s => <li key={s}>{s}</li>)}</ul></div>}
         {notes.length > 0 && <ul className="grid gap-1 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px] font-bold">{notes.map(s => <li key={s}>{s}</li>)}</ul>}
 
-        {draft && <InvoiceEditor id={row.id} version={row.version} status={row.status} initial={draft} sellerState={x.setup.gstin.slice(0, 2)} charged={x.charged} received={x.received} paidOnline={order.paymentStatus === "paid"} email={order.email} blocked={stops.length > 0} canEdit={approver && !cancelled} />}
+        {draft && <InvoiceEditor id={row.id} version={row.version} status={row.status} initial={draft} sellerState={x.setup.gstin.slice(0, 2)} charged={x.charged} received={x.received} paidOnline={order.paymentStatus === "paid"} email={order.email} blocked={stops.length > 0} auto={x.auto} canEdit={approver && !cancelled} />}
 
         {f && <>
           {row.kind === "invoice" && cancelled && !row.closed && <p role="alert" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold">This order was cancelled after the invoice was approved. Make a credit note below.</p>}
@@ -68,6 +68,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               <h2 className="pw-h4">E-invoice</h2>
               {row.irn ? <><p className="mt-2 break-all font-bold">IRN {row.irn}</p>{row.irnAck && <p className="meta mt-1">Acknowledgement {row.irnAck}, {row.irnAckAt}</p>}</> : <>
                 <p role="alert" className="mt-3 rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold">This customer has a GSTIN, so {KIND_LABEL[row.kind].toLowerCase()} {row.number} is not valid until it has its e-invoice number (IRN). The customer doesn’t get it before that.</p>
+                {row.irnError && <p className="mt-3 font-bold">Last answer: {row.irnError}{row.irnTriedAt && x.auto && " The site asks again every few minutes."}</p>}
+                {x.auto && approver && <RegisterNow id={row.id} />}
+                {x.auto && <h3 className="field-label mt-6">Or add it by hand</h3>}
                 <ol className="ml-5 mt-4 grid list-decimal gap-1 font-semibold">
                   <li>Make the e-invoice on the government portal or in your accounting software. Use the same number, date, GSTINs and amounts as on this page.</li>
                   <li>Download its JSON file, or scan its QR code and copy the text.</li>
@@ -98,7 +101,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <li key={c.id} className="flex flex-wrap justify-between gap-3 rounded-xl border-2 border-ink px-4 py-3"><span><Link className="link-line font-extrabold" href={`/admin/invoices/${c.id}`}>{c.number}</Link><span className="meta block">{fmtDateTime(c.issuedAt)} · {c.final!.corrects!.reason}</span></span><b className="tabular-nums">{rupees(c.total)}</b></li>
               ))}</ul>}
               {row.closed ? <p className="mt-3 font-semibold">This invoice is credited in full. If the order still needs one, make a new invoice under “No invoice yet”.</p>
-                : approver ? <CreditForm key={row.version} id={row.id} version={row.version} lines={x.left!.lines} left={x.left!.total} irn={!!f.buyer.gstin} /> : !x.credits.length && <p className="meta mt-2">None.</p>}
+                : approver ? <CreditForm key={row.version} id={row.id} version={row.version} lines={x.left!.lines} left={x.left!.total} irn={!!f.buyer.gstin && !x.auto} /> : !x.credits.length && <p className="meta mt-2">None.</p>}
             </Card>
           )}
         </>}

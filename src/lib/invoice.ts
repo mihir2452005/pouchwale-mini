@@ -48,6 +48,8 @@ export type Totals = { taxable: number; cgst: number; sgst: number; igst: number
 
 export type InvoiceSetup = {
   name: string; address: string; gstin: string;
+  /** asked for separately by the government's e-invoice system; not printed (the address has them) */
+  city: string; pincode: string;
   /** more lines under the address: CIN, phone, email */
   extra: string;
   hsn: string; unit: string;
@@ -59,7 +61,7 @@ export type InvoiceSetup = {
   bank: string; terms: string; signatory: string;
 };
 export const DEFAULT_INVOICE_SETUP: InvoiceSetup = {
-  name: "", address: "", gstin: "", extra: "", hsn: "", unit: "PCS", shippingHsn: "", shippingTaxed: true,
+  name: "", address: "", gstin: "", city: "", pincode: "", extra: "", hsn: "", unit: "PCS", shippingHsn: "", shippingTaxed: true,
   invoiceFormat: "INV/{fy}/{number}", creditFormat: "CN/{fy}/{number}", bank: "", terms: "", signatory: "Authorised signatory",
 };
 
@@ -110,6 +112,53 @@ export function draftProblems(d: InvoiceDraft): string[] {
     !lines.length && "The invoice has nothing on it.",
     lines.some(l => !isHsn(l.hsn)) && "Each line needs an HSN code of 6 or 8 digits.",
   ].filter((x): x is string => !!x);
+}
+
+/* ---------- the government's e-invoice ---------- */
+
+const isPin = (s: string) => /^[1-9]\d{5}$/.test(s.trim());
+/** What the government's system refuses, on top of draftProblems. Only for a customer with a GSTIN. */
+export function eInvoiceProblems(d: Pick<InvoiceDraft, "buyer" | "ship">, seller: Pick<InvoiceSetup, "city" | "pincode">): string[] {
+  const party = (p: Party, who: string) => [
+    p.name.trim().length < 3 && `The ${who} name needs 3 letters at least.`,
+    p.city.trim().length < 3 && `The ${who} city needs 3 letters at least.`,
+    !isPin(p.pincode) && `The ${who} pincode needs 6 digits.`,
+  ];
+  return [
+    (seller.city.trim().length < 3 || !isPin(seller.pincode)) && "Fill in the company city and pincode in Invoice setup.",
+    ...party(d.buyer, "billing"), ...party(d.ship, "delivery"),
+  ].filter((x): x is string => !!x);
+}
+
+/** The document as the government's system (IRP) wants it: NIC schema 1.1. Dates are dd/mm/yyyy. */
+export function eInvoiceBody(x: { kind: InvoiceKind; number: string; date: string; final: FinalInvoice; seller: Pick<InvoiceSetup, "city" | "pincode">; /** credit notes */ against?: { number: string; date: string } }) {
+  const f = x.final, r = (paise: number) => paise / 100;
+  // " and \ are not allowed
+  const clean = (s: string, max: number) => s.replace(/["\\]/g, "").replace(/\s*\n\s*/g, ", ").replace(/\s+/g, " ").trim().slice(0, max).trim();
+  const address = (s: string) => {
+    const all = clean(s, 200);
+    if (all.length <= 100) return { Addr1: all };
+    const space = all.lastIndexOf(" ", 100), at = space > 0 ? space : 100, rest = all.slice(at).trim().slice(0, 100);
+    return { Addr1: all.slice(0, at).trim(), ...(rest.length >= 3 && { Addr2: rest }) };
+  };
+  const place = (p: Party) => ({ LglNm: clean(p.name, 100), ...address(p.address), Loc: clean(p.city, 50), Pin: Number(p.pincode), Stcd: p.state });
+  const elsewhere = (["name", "address", "city", "pincode", "state"] as const).some(k => f.ship[k] !== f.buyer[k]);
+  return {
+    Version: "1.1",
+    TranDtls: { TaxSch: "GST", SupTyp: "B2B", RegRev: "N", IgstOnIntra: "N" },
+    DocDtls: { Typ: x.kind === "invoice" ? "INV" : "CRN", No: x.number, Dt: x.date },
+    SellerDtls: { Gstin: f.seller.gstin, LglNm: clean(f.seller.name, 100), ...address(f.seller.address), Loc: clean(x.seller.city, 50), Pin: Number(x.seller.pincode), Stcd: f.seller.gstin.slice(0, 2) },
+    BuyerDtls: { Gstin: f.buyer.gstin, ...place(f.buyer), Pos: f.placeOfSupply },
+    ...(elsewhere && { ShipDtls: place(f.ship) }),
+    ItemList: f.lines.map((l, i) => ({
+      SlNo: String(i + 1), PrdDesc: clean(l.description, 300), /* codes of services start with 99 */ IsServc: l.hsn.startsWith("99") ? "Y" : "N", HsnCd: l.hsn,
+      // a price reduction takes back no pouches, only money
+      Qty: l.qty, Unit: l.unit, UnitPrice: Math.round((l.taxable / (l.qty || 1)) * 10) / 1000, TotAmt: r(l.taxable), AssAmt: r(l.taxable), GstRt: l.rate,
+      CgstAmt: r(l.cgst), SgstAmt: r(l.sgst), IgstAmt: r(l.igst), TotItemVal: r(l.taxable + l.cgst + l.sgst + l.igst),
+    })),
+    ValDtls: { AssVal: r(f.totals.taxable), CgstVal: r(f.totals.cgst), SgstVal: r(f.totals.sgst), IgstVal: r(f.totals.igst), RndOffAmt: r(f.totals.roundOff), TotInvVal: r(f.totals.total) },
+    ...(x.against && { RefDtls: { PrecDocDtls: [{ InvNo: x.against.number, InvDt: x.against.date }] } }),
+  };
 }
 
 /** The GST percentage an order was charged at, read back from its amounts (which are rounded to whole rupees). */
