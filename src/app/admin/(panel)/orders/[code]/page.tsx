@@ -153,7 +153,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <h2 className="pw-h4">Deliver to</h2>
             {moved && <p className="mt-3 rounded-xl border-2 border-ink bg-yellow px-3 py-2 text-[14px] font-bold">The customer changed the address on {fmtDateTime(moved.createdAt)}. The old one is in History.</p>}
             <OrderDetails id={o.id} canEdit={can(admin, "orders.update")}
-              initial={{ contactName: o.contactName, mobile: o.mobile, address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "" }}>
+              initial={{ contactName: o.contactName, mobile: o.mobile, email: o.email ?? "", address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "" }}>
               {customer && can(admin, "customers.view") && <Link href={`/admin/customers/${customer.id}`} className="link-line font-bold">Customer profile</Link>}
             </OrderDetails>
           </Card>

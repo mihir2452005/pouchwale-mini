@@ -372,14 +372,44 @@ export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent>
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 
+type Lead = typeof schema.leads.$inferSelect;
+
+/** The mobile was not really checked (demo OTP), so anyone could type any address: only the team's own ones, for testing. */
+const uncheckedKit = (lead: Lead, cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>) =>
+  !lead.phoneVerified && lead.paymentStatus !== "paid" && !cfg.everyone.some(a => a.toLowerCase() === lead.email?.toLowerCase());
+
+/** "Your sample kit is on its way", with the courier and AWB number (worded in Admin → Customer emails). Never throws. */
+export async function mailKitSent(leadId: string, actorId: string) {
+  try {
+    const [cfg, { emails }] = await Promise.all([getEmailConfig(), getCustomerEmails({ fresh: false })]);
+    if (!cfg || !emails.kitSent.on) return;
+    const [lead] = await getDb().select().from(schema.leads).where(eq(schema.leads.id, leadId)).limit(1);
+    if (!lead?.email || uncheckedKit(lead, cfg)) return;
+    const values = {
+      name: lead.name, ref: lead.ref, items: lead.topic ?? "Free sample kit", courier: lead.courier ?? "", awb: lead.awb ?? "",
+      address: [lead.address, lead.pincode].filter(Boolean).join(" "), link: linkFor("kitSent"),
+    };
+    const { r, subject, mail } = await deliver(cfg, "kitSent", emails.kitSent, values, lead.email, { paid: false });
+    const [line] = await getDb().insert(schema.customerMessages).values({
+      channel: "email", event: "kitSent", to: lead.email, template: `${CUSTOMER_EMAILS.kitSent.label} email`, params: [lead.ref, subject], actorId,
+      status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
+    }).returning({ id: schema.customerMessages.id });
+    if (!r.ok) {
+      await keepMail(line.id, [lead.email], mail);
+      log("warn", "sample kit sent email not sent", { ref: lead.ref, httpStatus: r.httpStatus, message: r.message });
+    }
+  } catch (err) {
+    log("warn", "sample kit sent email failed", { leadId, err: String(err) });
+  }
+}
+
 /** "We have your request", to someone who just asked for a free sample kit. */
 export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
   try {
     if (!lead.email) return;
     const cfg = await getEmailConfig({ event: "customerKit" });
     if (!cfg) return;
-    // the mobile was not really checked (demo OTP), so anyone could type any address: only the team's own ones, for testing
-    if (!lead.phoneVerified && lead.paymentStatus !== "paid" && !cfg.everyone.some(a => a.toLowerCase() === lead.email!.toLowerCase())) return;
+    if (uncheckedKit(lead, cfg)) return;
     const [content, pricing, team] = await Promise.all([getContent(), getPricing(), getEmailConfig({ event: "sampleKit" })]);
     const t = content.kitEmail;
     const vars = {

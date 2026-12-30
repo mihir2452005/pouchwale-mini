@@ -45,7 +45,7 @@ import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate } from "@/server/whatsapp";
-import { mailAddressChanged, mailCustomerNow, mailSample, tellCustomer } from "@/server/customer-mail";
+import { mailAddressChanged, mailCustomerNow, mailKitSent, mailSample, tellCustomer } from "@/server/customer-mail";
 import { CUSTOMER_EMAIL_KEYS, isCustomerEmail } from "@/lib/customer-emails";
 import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
 import { CustomerEmailsInput, IntegrationsInput, TeamEmailsInput, buildIntegrations, saveCustomerEmails, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
@@ -989,6 +989,7 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
     const v = z.object({
       contactName: z.string().trim().min(2, "Enter the name or brand name.").max(160),
       mobile: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number starting with 6, 7, 8 or 9."),
+      email: z.union([z.literal(""), z.email("Enter a valid email address.").max(200)]),
       address: z.string().trim().min(10, "Enter the full address (at least 10 characters).").max(600),
       city: z.string().trim().min(2, "Enter the city.").max(120),
       pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit pincode."),
@@ -999,7 +1000,7 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
     const before = await getDb().transaction(async tx => {
       const [before] = await tx.select().from(schema.orders).where(eq(schema.orders.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
-      const old = { contactName: before.contactName, mobile: before.mobile, address: before.address, city: before.city, pincode: before.pincode, gstin: before.gstin ?? "" };
+      const old = { contactName: before.contactName, mobile: before.mobile, email: before.email ?? "", address: before.address, city: before.city, pincode: before.pincode, gstin: before.gstin ?? "" };
       for (const k of Object.keys(old) as (keyof typeof old)[]) {
         if (old[k] === was[k] || old[k] === v[k]) continue;
         if (v[k] !== was[k]?.trim()) throw badRequest("This order changed. Reload the page.");
@@ -1008,8 +1009,8 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
       const changed = (Object.keys(old) as (keyof typeof old)[]).filter(k => old[k] !== v[k]);
       if (!changed.length) throw badRequest("Nothing was changed.");
       const customerId = v.mobile !== before.mobile ? await upsertCustomer(tx, v.mobile, v.contactName, "order") : before.customerId;
-      await tx.update(schema.orders).set({ ...v, gstin: v.gstin || null, customerId, updatedAt: new Date() }).where(eq(schema.orders.id, id));
-      const LABEL = { contactName: "name", mobile: "mobile", address: "address", city: "city", pincode: "pincode", gstin: "GST number" };
+      await tx.update(schema.orders).set({ ...v, email: v.email || null, gstin: v.gstin || null, customerId, updatedAt: new Date() }).where(eq(schema.orders.id, id));
+      const LABEL = { contactName: "name", mobile: "mobile", email: "email", address: "address", city: "city", pincode: "pincode", gstin: "GST number" };
       await tx.insert(schema.orderEvents).values({ orderId: id, status: before.status, note: `${DETAILS_CHANGED}: ${changed.map(k => LABEL[k]).join(", ")}`, actorId: admin.id });
       await audit(admin, "order.details", before.code, Object.fromEntries(changed.map(k => [k, old[k]])), Object.fromEntries(changed.map(k => [k, v[k]])));
       return before;
@@ -1059,13 +1060,42 @@ export async function cancelPaymentRequest(id: string): Promise<Result> {
   });
 }
 
+/**
+ * What a form saves when a colleague may have saved since it was opened: a field that was not touched stays as it is now,
+ * and one that both changed is refused, so nobody's text is lost.
+ */
+function mergeTyped<T extends Record<string, string>>(typed: T, was: Record<keyof T, string>, now: T): T {
+  const out = { ...now };
+  for (const k of Object.keys(now) as (keyof T)[]) {
+    if (typed[k] === was[k] || typed[k] === now[k]) continue;
+    if (now[k] !== was[k]) throw badRequest("Someone else changed this meanwhile. Copy what you typed, then reload the page.");
+    out[k] = typed[k];
+  }
+  return out;
+}
+
+/** A sample kit request or call-back. A kit marked sent, or whose courier or AWB number is corrected after that, emails the customer. */
 export async function updateLead(id: string, data: unknown): Promise<Result> {
   return act("leads.update", async admin => {
-    const v = z.object({ status: z.enum(LEAD_STATUSES), internalNotes: z.string().max(5000) }).parse(data);
-    const [before] = await getDb().select().from(schema.leads).where(eq(schema.leads.id, z.uuid().parse(id)));
-    if (!before) throw notFound();
-    await getDb().update(schema.leads).set({ ...v, updatedAt: new Date() }).where(eq(schema.leads.id, id));
-    await audit(admin, "lead.update", before.ref, { status: before.status, internalNotes: before.internalNotes }, v);
+    const parcel = z.string().trim().max(300);
+    const v = z.object({
+      status: z.enum(LEAD_STATUSES), internalNotes: z.string().max(5000), courier: parcel, awb: parcel,
+      was: z.object({ status: z.string(), internalNotes: z.string(), courier: z.string(), awb: z.string() }),
+    }).parse(data);
+    const l = schema.leads;
+    await getDb().transaction(async tx => {
+      const [before] = await tx.select().from(l).where(eq(l.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound();
+      const old = { status: before.status, internalNotes: before.internalNotes, courier: before.courier ?? "", awb: before.awb ?? "" };
+      const next = mergeTyped({ status: v.status, internalNotes: v.internalNotes, courier: v.courier, awb: v.awb }, v.was, old);
+      const nowSent = next.status === "sent" && old.status !== "sent";
+      if (nowSent && before.kind !== "sampleKit") throw badRequest("Only a sample kit can be marked sent.");
+      if (nowSent && before.paymentStatus === "pending") throw badRequest("The shipping of this kit is not paid yet, so it can't be marked sent.");
+      if (next.status === "sent" && !next.courier) throw badRequest("Write the courier, for example: Delhivery.");
+      await tx.update(l).set({ ...next, courier: next.courier || null, awb: next.awb || null, ...(nowSent && { sentAt: new Date() }), updatedAt: new Date() }).where(eq(l.id, before.id));
+      await audit(admin, "lead.update", before.ref, old, next);
+      if (nowSent || (next.status === "sent" && (next.courier !== old.courier || next.awb !== old.awb))) after(() => mailKitSent(before.id, admin.id));
+    });
     return {};
   });
 }
@@ -1074,12 +1104,17 @@ export async function updateCustomer(id: string, data: unknown): Promise<Result>
   return act("customers.update", async admin => {
     const v = z.object({
       name: z.string().trim().max(160), email: z.union([z.literal(""), z.email().max(200)]), notes: z.string().max(5000),
+      was: z.object({ name: z.string(), email: z.string(), notes: z.string() }),
     }).parse(data);
-    const [before] = await getDb().select().from(schema.customers).where(eq(schema.customers.id, z.uuid().parse(id)));
-    if (!before) throw notFound();
-    await getDb().update(schema.customers).set({ name: v.name || null, email: v.email || null, notes: v.notes, updatedAt: new Date() })
-      .where(eq(schema.customers.id, id));
-    await audit(admin, "customer.update", before.mobile, { name: before.name, email: before.email, notes: before.notes }, v);
+    const c = schema.customers;
+    await getDb().transaction(async tx => {
+      const [before] = await tx.select().from(c).where(eq(c.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound();
+      const old = { name: before.name ?? "", email: before.email ?? "", notes: before.notes ?? "" };
+      const next = mergeTyped({ name: v.name, email: v.email, notes: v.notes }, v.was, old);
+      await tx.update(c).set({ name: next.name || null, email: next.email || null, notes: next.notes, updatedAt: new Date() }).where(eq(c.id, before.id));
+      await audit(admin, "customer.update", before.mobile, old, next);
+    });
     return {};
   });
 }

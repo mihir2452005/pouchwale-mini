@@ -105,7 +105,8 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Mobile verified", key: "verified", width: 9 }, { header: "Email", key: "email", width: 26 },
       { header: "About", key: "topic", width: 22 }, { header: "Address", key: "address", width: 40 }, { header: "Pincode", key: "pincode", width: 9 },
       { header: "Shipping", key: "amount", width: 11, style: money }, { header: "Shipping payment", key: "paid", width: 16 }, { header: "Razorpay payment", key: "paymentId", width: 22 },
-      { header: "Will pack", key: "product", width: 28 }, { header: "Message", key: "message", width: 50 }, { header: "Notes", key: "notes", width: 36 },
+      { header: "Will pack", key: "product", width: 28 }, { header: "Sent on", key: "sentAt", width: 18, style: date }, { header: "Courier", key: "courier", width: 16 }, { header: "AWB number", key: "awb", width: 20 },
+      { header: "Message", key: "message", width: 50 }, { header: "Notes", key: "notes", width: 36 },
     ]);
     for await (const l of pages(offset => listLeads({ ...params, limit: PAGE, offset }))) {
       ws.addRow({
@@ -113,6 +114,7 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
         email: l.email ?? "", topic: l.topic ?? "", address: l.address ?? "", pincode: l.pincode ?? "", product: l.product ?? "",
         message: l.message ?? "", notes: l.internalNotes,
         amount: l.amount ? rupees(l.amount) : "", paid: l.amount ? (l.paymentStatus === "paid" ? "Paid" : "Not paid") : "", paymentId: l.razorpayPaymentId ?? "",
+        sentAt: l.sentAt ? ist(l.sentAt) : "", courier: l.courier ?? "", awb: l.awb ?? "",
       });
     }
   }

@@ -5,7 +5,7 @@ import { Ban, Pencil } from "lucide-react";
 import { cancelOrder, updateOrderDetails } from "@/app/admin/actions";
 import { useSave } from "./useSave";
 
-type Details = { contactName: string; mobile: string; address: string; city: string; pincode: string; gstin: string };
+type Details = { contactName: string; mobile: string; email: string; address: string; city: string; pincode: string; gstin: string };
 
 /** "Deliver to": shows the customer's details; with permission, "Edit details" opens them as a form. */
 export function OrderDetails({ id, initial, canEdit, children }: { id: string; initial: Details; canEdit: boolean; children?: React.ReactNode }) {
@@ -19,6 +19,7 @@ export function OrderDetails({ id, initial, canEdit, children }: { id: string; i
     <>
       <p className="mt-3 font-extrabold">{initial.contactName}</p>
       <p className="font-semibold">{initial.mobile}</p>
+      {initial.email && <p className="break-all font-semibold">{initial.email}</p>}
       <p className="mt-2 whitespace-pre-line">{initial.address}</p>
       <p className="font-bold">{initial.city ? `${initial.city} · ` : ""}PIN {initial.pincode}</p>
       {initial.gstin && <p className="mt-2 text-[14px]"><span className="font-extrabold">GST number</span> {initial.gstin}</p>}
@@ -37,6 +38,8 @@ export function OrderDetails({ id, initial, canEdit, children }: { id: string; i
         <label><span className="field-label">Name / brand name</span><input className="field" value={v.contactName} onChange={set("contactName")} maxLength={160} required /></label>
         <label><span className="field-label">Mobile</span><input className="field" value={v.mobile} onChange={set("mobile")} inputMode="numeric" maxLength={10} required />
           <span className="meta mt-1 block">A new number moves this order to that customer. They then see it in Your orders when they sign in with it.</span></label>
+        <label><span className="field-label">Email</span><input className="field" type="email" value={v.email} onChange={set("email")} maxLength={200} />
+          <span className="meta mt-1 block">From now on the emails about this order go here. To send an earlier one again, use Customer messages.</span></label>
         <label><span className="field-label">Full address</span><textarea className="field min-h-[90px]" value={v.address} onChange={set("address")} maxLength={600} required /></label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label><span className="field-label">City</span><input className="field" value={v.city} onChange={set("city")} maxLength={120} required /></label>

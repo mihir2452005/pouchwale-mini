@@ -6,7 +6,7 @@ import { fillWording } from "./team-emails";
  * The order confirmation and the sample kit email are older and have their own text in Website content.
  */
 
-export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "designerMessage", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged", "invoice", "creditNote"] as const;
+export const CUSTOMER_EMAIL_KEYS = ["paymentFailed", "artworkReminder", "artworkReceived", "artworkChanges", "artworkToApprove", "designerMessage", "approvalReminder", "artworkApproved", "inProduction", "dispatched", "delivered", "cancelled", "paymentRequest", "paymentReceived", "refunded", "addressChanged", "invoice", "creditNote", "kitSent"] as const;
 export type CustomerEmailKey = (typeof CUSTOMER_EMAIL_KEYS)[number];
 export const isCustomerEmail = (v: unknown): v is CustomerEmailKey => (CUSTOMER_EMAIL_KEYS as readonly unknown[]).includes(v);
 
@@ -30,6 +30,8 @@ type Kind = {
   on: boolean;
   /** the band behind the headline (a brand colour that ink text reads well on) */
   color: string;
+  /** about a sample kit request, not an order: its box shows the request, without a total */
+  kit?: boolean;
   /** how many of the four order steps are done; null: no steps shown */
   step: number | null;
 };
@@ -176,6 +178,17 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
       text: "Hello {name},\n\nWe have made a credit note for your order {order}. It is attached to this email.\n\nCredit note number: {number}\nAgainst invoice: {invoice}\nAmount: {amount}\nReason: {reason}\n\nIf you have a question about this, just reply to this email.",
     },
   },
+  kitSent: {
+    label: "Sample kit sent", when: "When your team sets a sample kit to Sent, and again when its courier or AWB number is corrected.", on: true, color: BLUE, step: null, kit: true,
+    details: {
+      courier: { label: "Courier", sample: "Delhivery" }, awb: { label: "Tracking (AWB) number", sample: "1234567890" },
+      name: COMMON.name, ref: { label: "Request number", sample: "PWM-KIT-12345" }, items: { label: "What was sent", sample: "Free sample kit" }, address: COMMON.address,
+    },
+    wording: {
+      subject: "Your sample kit {ref} is on its way", headline: "Your sample kit is on the way", button: "",
+      text: "Hello {name},\n\nWe have posted your free sample kit.\n\nCourier: {courier}\nTracking (AWB) number: {awb}\nGoing to: {address}\n\nWhen it arrives, feel the materials and check the sizes with your product. If you have a question, just reply to this email.",
+    },
+  },
 };
 
 export const customerSamples = (k: CustomerEmailKey) => Object.fromEntries(Object.entries(CUSTOMER_EMAILS[k].details).map(([d, v]) => [d, v.sample]));
@@ -207,7 +220,8 @@ export function renderCustomerEmail(k: CustomerEmailKey, w: CustomerWording, val
   const line = (s: string) => fillWording({ subject: s, text: "" }, values).subject;
   const subject = line(w.subject), headline = line(w.headline), button = line(w.button);
   const body = fillWording({ subject: "", text: w.text }, values).text.replace(/\n{3,}/g, "\n\n");
-  const text = [body, button && `${button}: ${f.link}`, `Order ${values.order}\n${values.items}\nTotal: ${values.total}`, f.company].filter(Boolean).join("\n\n");
+  const about = kind.kit ? `Request ${values.ref}` : `Order ${values.order}`;
+  const text = [body, button && `${button}: ${f.link}`, `${about}\n${values.items}${kind.kit ? "" : `\nTotal: ${values.total}`}`, f.company].filter(Boolean).join("\n\n");
 
   const font = "font-family:Mulish,Arial,Helvetica,sans-serif;color:#111111";
   const link = escapeHtml(f.link);
@@ -224,7 +238,7 @@ export function renderCustomerEmail(k: CustomerEmailKey, w: CustomerWording, val
 <tr><td bgcolor="${kind.color}" style="background:${kind.color};border-top:2px solid #111111;border-bottom:2px solid #111111;padding:26px 24px;font-family:Mada,'Arial Black',Arial,sans-serif;font-weight:900;font-size:32px;line-height:1.05;text-transform:uppercase;color:#111111">${escapeHtml(headline)}</td></tr>${steps}
 <tr><td style="padding:24px 24px 4px;${font};font-size:16px;line-height:1.5;word-break:break-word">${words}</td></tr>${button ? `
 <tr><td style="padding:20px 24px 4px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#F3E33F" style="background:#F3E33F;border:2px solid #111111;border-radius:999px"><a href="${link}" style="display:inline-block;padding:13px 26px;${font};font-size:15px;font-weight:800;text-decoration:none">${escapeHtml(button)}</a></td></tr></table></td></tr>` : ""}
-<tr><td style="padding:22px 24px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #111111;border-radius:12px;border-collapse:separate"><tr><td style="padding:14px 16px;${font};font-size:14px;line-height:1.5"><b>Order ${escapeHtml(values.order)}</b><br>${escapeHtml(values.items).replace(/\n/g, "<br>")}<br><b>Total ${escapeHtml(values.total)}</b></td></tr></table></td></tr>
+<tr><td style="padding:22px 24px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #111111;border-radius:12px;border-collapse:separate"><tr><td style="padding:14px 16px;${font};font-size:14px;line-height:1.5"><b>${escapeHtml(about)}</b><br>${escapeHtml(values.items).replace(/\n/g, "<br>")}${kind.kit ? "" : `<br><b>Total ${escapeHtml(values.total)}</b>`}</td></tr></table></td></tr>
 <tr><td style="border-top:2px solid #111111;padding:14px 24px;${font};font-size:13px;line-height:1.5">${escapeHtml(f.company)}<br>Questions? Just reply to this email.</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };

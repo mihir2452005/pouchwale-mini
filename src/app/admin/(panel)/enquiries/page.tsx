@@ -21,14 +21,14 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. Mark each one contacted or closed once it is handled." />
+      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. When you post a kit, set it to Sent with its courier and AWB number: the customer gets them by email. Close a request once it is finished." />
       {(!on.team || !on.customer) && (
         <div role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
           {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link>, and check that emails are switched on.</p>}
           {!on.customer && <p><strong>Customers get no sample kit email.</strong> Tick &ldquo;Sample kit request received&rdquo; in <Link className="link-line font-bold" href="/admin/customer-emails">Customer emails</Link>, and check that emails are switched on.</p>}
         </div>
       )}
-      <Filters q={get("q")} status={get("status")} statuses={LEAD_STATUSES} from={get("from")} to={get("to")} placeholder="Name, phone, reference, pincode or product" exportHref={exportHref} />
+      <Filters q={get("q")} status={get("status")} statuses={LEAD_STATUSES} from={get("from")} to={get("to")} placeholder="Name, phone, email, reference, address, product or AWB" exportHref={exportHref} />
       {rows.length ? (
         <Table head={["Request", "Person", "About", "Status", "Follow-up"]}>
           {rows.map(l => (
@@ -47,8 +47,12 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
                   {l.razorpayPaymentId && <span className="meta block">{l.razorpayPaymentId}</span>}</span>}
                 {emails.has(l.ref) && l.paymentStatus !== "pending" && <span className="mt-2 block text-[14px]">
                   <span className="block">Team email: {emails.get(l.ref)?.team ?? "not sent"}</span>
-                  <span className="block">Customer email: {emails.get(l.ref)?.customer ?? "not sent"}</span></span>}</td>
-              <td className="min-w-[240px]"><LeadEditor id={l.id} statuses={LEAD_STATUSES} canEdit={edit} initial={{ status: l.status, internalNotes: l.internalNotes ?? "" }} /></td>
+                  <span className="block">Customer email: {emails.get(l.ref)?.customer ?? "not sent"}</span></span>}
+                {l.sentAt && l.courier && <span className="mt-2 block text-[14px]"><span className="block font-bold">Posted {fmtDateTime(l.sentAt)}</span>
+                  <span className="block break-words">{l.courier}{l.awb ? ` · ${l.awb}` : ""}</span>
+                  <span className="block">Kit sent email: {emails.get(l.ref)?.posted ?? "not sent"}</span></span>}</td>
+              <td className="min-w-[240px]"><LeadEditor id={l.id} statuses={LEAD_STATUSES.filter(s => s !== "sent" || l.kind === "sampleKit")} canEdit={edit}
+                initial={{ status: l.status, internalNotes: l.internalNotes, courier: l.courier ?? "", awb: l.awb ?? "" }} /></td>
             </tr>
           ))}
         </Table>

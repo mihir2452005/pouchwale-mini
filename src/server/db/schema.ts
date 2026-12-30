@@ -504,7 +504,7 @@ export const invoices = pgTable("invoices", {
   index("invoices_issued_idx").on(t.issuedAt),
 ]);
 
-export const LEAD_STATUSES =["new", "contacted", "closed"] as const;
+export const LEAD_STATUSES = ["new", "contacted", "sent", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 export const leads = pgTable("leads", {
@@ -531,6 +531,10 @@ export const leads = pgTable("leads", {
   refunded: integer("refunded").notNull().default(0),
   status: text("status").$type<LeadStatus>().notNull().default("new"),
   internalNotes: text("internal_notes").notNull().default(""),
+  // the parcel of a sample kit that was posted
+  courier: text("courier"),
+  awb: text("awb"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
 }, t => [index("leads_created_idx").on(t.createdAt), index("leads_status_idx").on(t.status), index("leads_customer_idx").on(t.customerId),

@@ -67,18 +67,19 @@ export async function kitEmailsOn() {
   return { team: Boolean(team), customer: Boolean(customer) };
 }
 
-/** What became of the emails about these kit requests (Admin → Sample kits): "sent" or "failed", by reference. */
+/** What became of the emails about these kit requests (Admin → Sample kits): "sent" or "failed", by reference. `posted`: the one that says the kit is on its way. */
 export async function kitEmails(kits: Pick<Kit, "ref" | "kind" | "createdAt">[]) {
-  const found = new Map<string, { team?: string; customer?: string }>();
+  const found = new Map<string, { team?: string; customer?: string; posted?: string }>();
   const refs = kits.filter(k => k.kind === "sampleKit");
   if (!refs.length) return found;
   const m = schema.customerMessages;
-  const rows = await getDb().select({ channel: m.channel, status: m.status, template: m.template, params: m.params }).from(m)
-    .where(and(eq(m.event, "sampleKit"), inArray(m.channel, [TEAM_CHANNEL, "email"]), or(...refs.map(k => sql`${m.params}->>0 = ${k.ref} or position(${`${k.ref}:`} in ${m.template}) > 0`))))
+  const rows = await getDb().select({ event: m.event, channel: m.channel, status: m.status, template: m.template, params: m.params }).from(m)
+    .where(and(inArray(m.event, ["sampleKit", "kitSent"]), inArray(m.channel, [TEAM_CHANNEL, "email"]), or(...refs.map(k => sql`${m.params}->>0 = ${k.ref} or position(${`${k.ref}:`} in ${m.template}) > 0`))))
     .orderBy(m.createdAt);
   for (const { ref } of refs) {
     const mine = rows.filter(r => (r.channel === TEAM_CHANNEL ? r.template?.includes(`${ref}:`) : r.params?.[0] === ref));
-    found.set(ref, { team: mine.findLast(r => r.channel === TEAM_CHANNEL)?.status, customer: mine.findLast(r => r.channel === "email")?.status });
+    found.set(ref, { team: mine.findLast(r => r.channel === TEAM_CHANNEL)?.status, customer: mine.findLast(r => r.channel === "email" && r.event === "sampleKit")?.status,
+      posted: mine.findLast(r => r.event === "kitSent")?.status });
   }
   return found;
 }

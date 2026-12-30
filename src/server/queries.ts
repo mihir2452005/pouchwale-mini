@@ -18,7 +18,7 @@ const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 export async function listOrders(p: ListParams = {}) {
   const o = schema.orders;
   const where: SQL[] = [];
-  if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
+  if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.email, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
     sql`exists (select 1 from production_jobs j where j.order_id = orders.id and (j.po_year || '/' || j.po_seq) ilike ${like(p.q)})`,
     sql`exists (select 1 from item_codes where item_codes.order_id = ${o.id} and item_codes.code ilike ${like(p.q)})`)!);
   if (p.status) where.push(eq(o.status, p.status as OrderStatus));
@@ -140,7 +140,7 @@ export async function getCustomer(id: string) {
 export async function listLeads(p: ListParams = {}) {
   const l = schema.leads;
   const where: SQL[] = [];
-  if (p.q) where.push(or(ilike(l.name, like(p.q)), ilike(l.phone, like(p.q)), ilike(l.ref, like(p.q)), ilike(l.message, like(p.q)), ilike(l.pincode, like(p.q)), ilike(l.product, like(p.q)))!);
+  if (p.q) where.push(or(ilike(l.name, like(p.q)), ilike(l.phone, like(p.q)), ilike(l.ref, like(p.q)), ilike(l.message, like(p.q)), ilike(l.pincode, like(p.q)), ilike(l.product, like(p.q)), ilike(l.email, like(p.q)), ilike(l.address, like(p.q)), ilike(l.awb, like(p.q)))!);
   if (p.status) where.push(eq(l.status, p.status as LeadStatus));
   if (p.from) where.push(gte(l.createdAt, p.from));
   if (p.to) where.push(lte(l.createdAt, p.to));
@@ -151,6 +151,13 @@ export async function listLeads(p: ListParams = {}) {
     db.select({ total: sql<number>`count(*)::int` }).from(l).where(cond),
   ]);
   return { rows, total };
+}
+
+/** Requests nobody has answered yet. A kit whose shipping is not paid is not waiting for the team. */
+export async function leadsWaitingCount() {
+  const l = schema.leads;
+  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(l).where(and(eq(l.status, "new"), sql`${l.paymentStatus} is distinct from 'pending'`));
+  return n;
 }
 
 /** Parses ?q, ?status, ?from, ?to (YYYY-MM-DD) from a URL or a page's searchParams. */
