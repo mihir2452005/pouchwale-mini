@@ -7,12 +7,13 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { lockScroll } from "@/components/layout/SmoothScroll";
 import { useLegalDocs } from "./docs";
+import LegalText from "./LegalText";
 import { useContent } from "@/content/SiteProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 /**
- * Privacy, cookies and terms in a panel that slides in over the current page, instead of a page of their own.
+ * Privacy, cookies and terms in a panel that slides in over the current page (LegalPage has their own pages).
  * The open policy is part of the address, so each one can still be linked to and the back button closes it.
  */
 export default function LegalDrawer() {
@@ -92,18 +93,7 @@ export default function LegalDrawer() {
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={doc.id} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -8, opacity: 0 }} transition={{ duration: 0.25, ease: EASE }}
                 className="flex-1 overflow-y-auto overscroll-contain px-6 pb-10">
-                <p className="lead pt-6">{doc.intro}</p>
-                <div className="mt-6 border-t-2 border-ink">
-                  {doc.sections.map((s, i) => (
-                    <section key={s.title} className="grid gap-2 border-b-2 border-ink py-6 sm:grid-cols-[48px_1fr]">
-                      <span aria-hidden className="h-display text-[26px] text-pink-shade">{String(i + 1).padStart(2, "0")}</span>
-                      <div>
-                        <h3 className="pw-h4">{s.title}</h3>
-                        <div className="mt-3 space-y-3 text-[16px] font-medium leading-[1.7] text-fg2">{s.body}</div>
-                      </div>
-                    </section>
-                  ))}
-                </div>
+                <LegalText doc={doc} />
               </motion.div>
             </AnimatePresence>
           </motion.div>

@@ -15,10 +15,10 @@ export const CONTENT = {
   site: {
     label: "Browser title & search",
     fields: {
-      title: text("Browser tab title", "Pouchwale Mini - Custom printed pouches, dispatched in {days} working days"),
+      title: text("Browser tab title", "Custom printed pouches in {days} working days - Pouchwale Mini", "Google shows about 60 characters."),
       titleTemplate: text("Title ending on other pages", "Pouchwale Mini", "Shown as “Page · this text”."),
       description: textarea("Search engine description",
-        "Design your custom-printed stand-up pouch online. Matte or gloss, {minQty} to {maxQty} pouches, instant price, artwork upload, secure payment - dispatched in {days} working days."),
+        "Design custom printed stand-up pouches online. Matte or gloss, {minQty} to {maxQty} pieces, instant price. Dispatched in {days} working days or your money back.", "Google shows about 155 characters."),
       shareTitle: textarea("Picture shown when the link is shared: headline", "Custom printed\nstand-up pouches", "One or two short lines. WhatsApp and others keep an old picture for a while."),
       shareLine: text("Picture shown when the link is shared: line under the headline", "From {minQty} pouches · matte or gloss · zipper or no zipper"),
       shareStamp: text("Picture shown when the link is shared: yellow label", "Dispatched in {days} working days, or 100% refund"),

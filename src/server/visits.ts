@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { isPolicyPath } from "@/lib/nav";
 import { bridged, bridgeUrl, sendSealed } from "./bridge";
 import { getDb, hasDatabase } from "./db";
 import { FUNNEL_EVENTS, type FunnelEvent } from "./db/schema";
@@ -23,7 +24,7 @@ const VisitSchema = z.object({
 export const VisitsSchema = z.object({ visits: z.array(VisitSchema).max(BATCH) });
 
 /** Pages real visitors open; anything else a script makes up is not listed on the dashboard. */
-export const isShopPath = (p: string) => p === "/" || p === "/account";
+export const isShopPath = (p: string) => p === "/" || p === "/account" || isPolicyPath(p);
 
 /** Programs, not people: search engines, link previews, uptime checks and test browsers. (Cubot is a phone brand.) */
 export const isBot = (ua: string | null) =>

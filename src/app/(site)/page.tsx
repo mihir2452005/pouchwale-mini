@@ -10,6 +10,12 @@ import { SHARE_IMAGE, SITE_URL } from "@/lib/seo";
 // one address for the shop: "/?legal=privacy" and the like count as this page, not as copies of it
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
+/** "232 GIDC Phase 2, Mehsana 384002, Gujarat" in the parts search engines ask for; written another way, it stays in one piece. */
+function addressParts(address: string) {
+  const m = address.match(/^(.+),\s*([^,\d]+?)\s+(\d{6}),\s*([^,]+)$/);
+  return m ? { streetAddress: m[1], addressLocality: m[2], postalCode: m[3], addressRegion: m[4] } : { streetAddress: address };
+}
+
 /**
  * What search engines read about the business and the product (schema.org JSON-LD):
  * the company, the website, and the printed pouch with its price range per piece (GST included) in rupees.
@@ -27,7 +33,7 @@ async function StructuredData() {
       {
         "@type": "Organization", "@id": org, name, legalName: brand.legal, url: `${SITE_URL}/`,
         logo: `${SITE_URL}/brand/logo-mini.png`,
-        address: { "@type": "PostalAddress", streetAddress: brand.address, addressCountry: "IN" },
+        address: { "@type": "PostalAddress", ...addressParts(brand.address), addressCountry: "IN" },
       },
       { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name, publisher: { "@id": org }, inLanguage: "en-IN" },
       {

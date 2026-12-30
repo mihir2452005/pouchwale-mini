@@ -69,7 +69,7 @@ const nextConfig: NextConfig = {
     }, {
       // Next.js lets a browser reuse its old copy of a ready-made page for a year. After an update that copy brings the
       // old version's code into a new page, which then crashes. So: always ask first ...
-      source: "/",
+      source: "/:page(|privacy|cookies|terms)",
       headers: [{ key: "Cache-Control", value: "private, no-cache" }],
     }, {
       // ... and page data fetched ahead (links) is never kept after the tab is closed
@@ -94,12 +94,9 @@ const nextConfig: NextConfig = {
       to("/checkout", "/#checkout"),
       to("/cart", "/#checkout"),
       to("/sample", "/#sample-kit"),
-      // policies open as a panel over the page
-      { source: "/legal", has: [{ type: "query", key: "doc", value: "(?<doc>privacy|cookies|terms)" }], destination: "/?legal=:doc", permanent },
-      to("/legal", "/?legal=privacy"),
-      to("/privacy", "/?legal=privacy"),
-      to("/cookies", "/?legal=cookies"),
-      to("/terms", "/?legal=terms"),
+      // each policy has its own page
+      { source: "/legal", has: [{ type: "query", key: "doc", value: "(?<doc>privacy|cookies|terms)" }], destination: "/:doc", permanent },
+      to("/legal", "/privacy"),
     ];
   },
   turbopack: {

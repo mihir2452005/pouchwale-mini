@@ -116,6 +116,28 @@ test("public pages open, private ones stay closed", async () => {
   }
 });
 
+test("search engines: the policies have their own pages, and private pages say noindex", async () => {
+  const sitemap = await (await fetch(`${SHOP}/sitemap.xml`)).text();
+  const titles = new Set<string>();
+  for (const page of ["", "privacy", "cookies", "terms"]) {
+    const res = await fetch(`${SHOP}/${page}`, { redirect: "manual" });
+    assert.equal(res.status, 200, `/${page}`);
+    // a browser that keeps an old copy crashes after an update (next.config.ts)
+    assert.match(res.headers.get("cache-control") ?? "", /no-cache/, `/${page} may be kept by browsers`);
+    const html = await res.text(), title = html.match(/<title>([^<]*)/)?.[1] ?? "";
+    assert.match(html, new RegExp(`<link rel="canonical" href="[^"]*[^/]${page && `/${page}`}"`), `/${page} canonical`);
+    assert.equal(html.match(/<h1/g)?.length, 1, `/${page} has one h1`);
+    assert.ok(title.length > 5 && title.length <= 65, `/${page} title: ${title}`);
+    titles.add(title);
+    assert.match(sitemap, new RegExp(`<loc>[^<]*/${page}</loc>`));
+    if (page) assert.match(await (await fetch(`${SHOP}/`)).text(), new RegExp(`href="/${page}"`), `the shop links to /${page}`);
+  }
+  assert.equal(titles.size, 4);
+  assert.match(await (await fetch(`${SHOP}/terms`)).text(), /cancel/i); // the words are in the page, not fetched later
+  assert.match(await (await fetch(`${SHOP}/account`)).text(), /name="robots" content="noindex/);
+  assert.equal((await fetch(`${SHOP}/no-such-page`)).status, 404);
+});
+
 test("an order is saved with the server's own price", async () => {
   const { data } = await (await fetch(`${V1}/api/v1/catalog`)).json();
   const price = data.prices.find((p: Record<string, unknown>) => p.product === "standup-zipper" && p.finish === "matte" && p.size === "s" && p.qty === 500);
