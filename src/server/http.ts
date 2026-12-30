@@ -7,6 +7,7 @@ import { getDb, schema } from "./db";
 import { ADMIN_COOKIE, adminFromToken, blockedFor2fa, twoFactorMissing, type Admin } from "./auth";
 import { rateLimit } from "./rate-limit";
 import { sha256 } from "./crypto";
+import { offsetFrom } from "@/lib/params";
 import { AppError, badRequest, forbidden, log, tooMany, unauthorized } from "./errors";
 import { tooManyCalls } from "./flood";
 import { ALL_PERMISSIONS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "./permissions";
@@ -130,8 +131,8 @@ export function errorPayload(err: unknown, requestId: string, path: string) {
 
 /** Paging for every list: ?limit (1–100, default 25) and ?offset. */
 export function paging(url: URL) {
-  const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 25));
-  const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(url.searchParams.get("limit"))) || 25));
+  const offset = offsetFrom(url.searchParams.get("offset"));
   return { limit, offset };
 }
 

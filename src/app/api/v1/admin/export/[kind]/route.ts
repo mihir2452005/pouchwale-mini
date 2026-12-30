@@ -1,3 +1,4 @@
+import { cleanText } from "@/lib/params";
 import { buildExport, EXPORT_KINDS, type ExportKind } from "@/server/export";
 import { listParamsFrom } from "@/server/queries";
 import { audit } from "@/server/audit";
@@ -24,7 +25,7 @@ export const GET = route<{ params: Promise<{ kind: string }> }>(async (req, { pa
   const url = new URL(req.url);
   const filters = listParamsFrom(k => url.searchParams.get(k));
   const file = await buildExport(kind, filters);
-  await audit(admin, `export.${kind}`, undefined, undefined, { filters: Object.fromEntries(url.searchParams) });
+  await audit(admin, `export.${kind}`, undefined, undefined, { filters: Object.fromEntries([...url.searchParams].map(([k, v]) => [cleanText(k), cleanText(v)])) });
 
   const stamp = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, "");
   return new Response(new Uint8Array(file), {

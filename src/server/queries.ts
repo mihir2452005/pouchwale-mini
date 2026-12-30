@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
+import { cleanText } from "@/lib/params";
 import { getDb, schema } from "./db";
 import { notFound } from "./errors";
 import type { LeadStatus, OrderStatus } from "./db/schema";
@@ -164,11 +165,12 @@ export async function leadsWaitingCount() {
 export function listParamsFrom(get: (k: string) => string | null | undefined): ListParams {
   const date = (v: string | null | undefined, end = false) => {
     if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
-    return new Date(`${v}T${end ? "23:59:59.999" : "00:00:00"}+05:30`);
+    const d = new Date(`${v}T${end ? "23:59:59.999" : "00:00:00"}+05:30`);
+    return Number.isNaN(d.getTime()) ? undefined : d; // 2026-13-45
   };
   return {
-    q: get("q")?.trim().slice(0, 100) || undefined,
-    status: get("status")?.trim() || undefined,
+    q: cleanText(get("q"))?.trim().slice(0, 100) || undefined,
+    status: cleanText(get("status"))?.trim() || undefined,
     from: date(get("from")),
     to: date(get("to"), true),
   };

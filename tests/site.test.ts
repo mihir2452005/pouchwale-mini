@@ -188,3 +188,33 @@ test("only Dispatch gets the customer's phone number and address, also in the pa
     }
   }
 });
+
+test("odd search text, dates and page numbers in an address never break a list", async () => {
+  const token = secret();
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) select $1, id, now() + interval '1 hour' from admin_users where email = 'checks@example.com'", [createHash("sha256").update(token).digest("hex")]);
+  const get = (path: string) => fetch(`${V1}${path}`, { headers: { cookie: `pwm_admin=${token}` } });
+  const odd = ["q=%00", "q=a%00b", "status=%00", "from=2026-13-45", "to=2026-99-99", "offset=1e999", "offset=1.5", "offset=99999999999999999999", "limit=1.5", "limit=1e999", "q=%25_%5C'%22;--"];
+  const lists = ["orders", "customers", "leads"].map(l => `/api/v1/${l}`);
+  const pages = ["orders", "customers", "enquiries", "payments", "artwork", "invoices", "purchase-orders", "production/printing", "audit"].map(p => `/admin/${p}`);
+  const wrong: string[] = [];
+  for (const list of lists) for (const o of odd) {
+    const res = await get(`${list}?${o}`);
+    if (res.status !== 200) wrong.push(`${list}?${o}: ${res.status}`);
+  }
+  for (const kind of ["orders", "customers", "leads", "payments"]) {
+    const res = await get(`/api/v1/admin/export/${kind}.xlsx?q=a%00b&from=2026-13-45`);
+    if (res.status !== 200) wrong.push(`${kind}.xlsx: ${res.status}`);
+  }
+  // a page answers before its list is read, so what went wrong shows in what the server wrote
+  for (const page of pages) for (const o of ["q=a%00b&from=2026-13-45", "offset=1e999", "offset=1.5"]) {
+    const before = output.length;
+    const res = await get(`${page}?${o}`);
+    await res.text();
+    if (res.status !== 200 || /error/i.test(output.slice(before))) wrong.push(`${page}?${o}: ${res.status}`);
+  }
+  assert.deepEqual(wrong, []);
+  // the text around the odd character is still searched for
+  const { rows: [{ code }] } = await pool.query("select code from orders limit 1");
+  const found = await (await get(`/api/v1/orders?q=%00${code}`)).json();
+  assert.deepEqual(found.data.map((o: { code: string }) => o.code), [code]);
+});

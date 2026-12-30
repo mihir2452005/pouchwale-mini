@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Download, Search } from "lucide-react";
+import { cleanText, offsetFrom } from "@/lib/params";
 
 /** Shared building blocks for admin screens (server-safe: no hooks). */
 
@@ -107,8 +108,8 @@ export const fmtDateTime = (d: Date | string | null | undefined) =>
 /** Reads a page's searchParams into plain strings. */
 export async function readParams(sp: Promise<Record<string, string | string[] | undefined>>) {
   const raw = await sp;
-  const get = (k: string) => { const v = raw[k]; return (Array.isArray(v) ? v[0] : v) ?? undefined; };
+  const get = (k: string) => { const v = raw[k]; return cleanText(Array.isArray(v) ? v[0] : v); };
   const qs = new URLSearchParams();
   for (const k of ["q", "status", "from", "to", "sort", "days"]) { const v = get(k); if (v) qs.set(k, v); }
-  return { get, qs, offset: Math.max(0, Number(get("offset")) || 0) };
+  return { get, qs, offset: offsetFrom(get("offset")) };
 }
