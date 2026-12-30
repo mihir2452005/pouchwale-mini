@@ -272,7 +272,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
             ) : (
               <input {...box} type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} />
             )}
-            {f.hint &&<p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[13px] leading-[1.35] lg:text-[12px] lg:h720:sr-only" : "meta mt-2"}>{f.hint}</p>}
+            {f.hint &&<p id={`${fid}-hint`} className={compact ? "meta mt-1.5 text-[13px] leading-[1.35] lg:text-[12px]" : "meta mt-2"}>{f.hint}</p>}
             {err && (
               <p id={`${fid}-err`} className="mt-2 flex items-center gap-2 text-[14px] font-bold">
                 <CircleAlert aria-hidden size={16} strokeWidth={2.6} className="shrink-0 text-pink-shade" />{err}
@@ -293,7 +293,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                 </select>
                 <ChevronDown aria-hidden size={20} strokeWidth={2.4} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
               </div>
-              <p id={`${id}-saved-hint`} className={compact ? "meta mt-1.5 text-[13px] leading-[1.35] lg:text-[12px] lg:h720:sr-only" : "meta mt-2"}>{co.savedHint}</p>
+              <p id={`${id}-saved-hint`} className={compact ? "meta mt-1.5 text-[13px] leading-[1.35] lg:text-[12px]" : "meta mt-2"}>{co.savedHint}</p>
             </div>
             {field}
           </Fragment>
