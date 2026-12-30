@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, afterEach, before, test } from "node:test";
+import { parseEnv } from "node:util";
+import EmbeddedPostgres from "embedded-postgres";
+import { Pool } from "pg";
+import { sealRequest } from "../src/server/bridge";
+
+/**
+ * The whole system, as it runs on the internet: a new empty database, v1 on top of it, and the public shop in front.
+ * Needs `npm run build` first. Everything here (keys, numbers, files) is made up and thrown away afterwards.
+ */
+
+const DB = 55471, V1 = `http://127.0.0.1:4311`, SHOP = `http://127.0.0.1:4312`;
+const DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${DB}/checks`;
+/** Small on purpose: proves uploads stop at ARTWORK_DB_LIMIT_MB. An empty shop's database is about 10 MB. */
+const LIMIT_MB = 36;
+const MB = 1024 * 1024;
+const secret = () => randomBytes(48).toString("base64url");
+const BRIDGE_SECRET = process.env.BRIDGE_SECRET = secret();
+
+const dir = mkdtempSync(path.join(tmpdir(), "pwm-checks-"));
+const pg = new EmbeddedPostgres({ databaseDir: dir, user: "postgres", password: "postgres", port: DB, persistent: true,
+  initdbFlags: ["--encoding=UTF8", "--locale=C"], onLog: () => {}, onError: () => {} });
+const pool = new Pool({ connectionString: DATABASE_URL });
+// the server going away at the end is not a failure
+pool.on("error", () => {});
+/** `next start` also reads a developer's own .env files. Set to nothing here, so the checks can never reach a real database or key. */
+const blank = Object.fromEntries([".env", ".env.local", ".env.production", ".env.production.local"]
+  .filter(f => existsSync(f)).flatMap(f => Object.keys(parseEnv(readFileSync(f, "utf8")))).map(k => [k, ""]));
+const servers: ChildProcess[] = [];
+let output = "";
+
+function start(port: number, env: Record<string, string>) {
+  const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
+    env: { ...blank, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: "production", BRIDGE_SECRET, ...env } as NodeJS.ProcessEnv,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  for (const s of [child.stdout, child.stderr]) s.on("data", d => { output += `[${port}] ${d}`; });
+  servers.push(child);
+}
+
+async function ready(base: string) {
+  for (let i = 0; i < 120 && servers.every(s => s.exitCode === null); i++) {
+    const res = await fetch(`${base}/api/v1/health`).catch(() => null);
+    if (res?.ok) return res.json();
+    await new Promise(r => setTimeout(r, 500));
+  }
+  throw new Error(`${base} did not start:\n${output.slice(-3000)}`);
+}
+
+before(async () => {
+  await pg.initialise();
+  await pg.start();
+  await pg.createDatabase("checks");
+  start(4311, { DATABASE_URL, SETTINGS_SECRET: secret(), LIVE_SITE_URL: SHOP, OTP_DEMO: "true", ALLOW_DEMO_ORDERS: "true", ARTWORK_DB_LIMIT_MB: String(LIMIT_MB) });
+  assert.equal((await ready(V1)).database, "up");
+  start(4312, { LIVE_SOURCE_URL: V1 });
+  assert.equal((await ready(SHOP)).mode, "live site");
+}, { timeout: 150_000 });
+
+after(async () => {
+  await Promise.all(servers.map(s => new Promise<void>(done => { s.once("exit", () => done()); s.kill("SIGKILL"); })));
+  await pool.end();
+  // embedded-postgres kills Postgres on Windows, which can leave a part of it running: ask it to stop properly there
+  if (process.platform === "win32") execFileSync("node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe", ["stop", "-D", dir, "-m", "fast", "-w"], { stdio: "ignore" });
+  else await pg.stop();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); // Windows holds the files a moment longer
+});
+
+// what the servers said, when something failed
+let shown = 0;
+afterEach(t => {
+  if ("error" in t && t.error) console.log(output.slice(shown).slice(-6000));
+  shown = output.length;
+});
+
+/** A shop action, sent to v1 exactly as the public shop sends it. */
+async function shop<T>(action: string, ...args: unknown[]) {
+  const visitor = { ip: "203.0.113.7", userAgent: "checks", customer: null };
+  const msg = sealRequest("POST", "/api/v1/bridge", { visitor, call: { action, args } });
+  const send = () => fetch(`${V1}/api/v1/bridge`, { method: "POST", headers: msg.headers, body: new Uint8Array(msg.body) });
+  const res = await send();
+  assert.equal(res.status, 200, `${action} was refused`);
+  const reply = msg.openReply<{ result: T }>(Buffer.from(await res.arrayBuffer()));
+  assert.equal(reply.status, 200, JSON.stringify(reply.body));
+  return { result: reply.body.result, again: send };
+}
+
+type Placed = { ok: boolean; id: string; total: number; artworkPass: string; error?: string };
+type Started = { ok: boolean; error?: string; files: { id: string; parts: number }[]; partBytes: number };
+
+async function order(mobile: string, more: object = {}) {
+  const { result: sent } = await shop<{ ticket: string }>("requestOtp", mobile, null);
+  const { result: checked } = await shop<{ proof: string }>("verifyOtp", sent.ticket, "123456");
+  return shop<Placed>("placeOrder", {
+    items: [{ product: "standup-zipper", finish: "matte", size: "s", qty: 500, variants: 1 }], mobile, name: "Test Customer",
+    address: "1 Test Road, Test Area", city: "Ahmedabad", pincode: "380001", acks: { colour: true, qty: true, extras: true, cancel: true },
+    otpProof: checked.proof, ...more,
+  });
+}
+const pdf = (size: number) => { const b = randomBytes(size); b.write("%PDF-1.7\n"); return b; };
+
+test("public pages open, private ones stay closed", async () => {
+  const home = await fetch(SHOP);
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /pouch/i);
+  assert.equal((await fetch(`${V1}/admin/login`)).status, 200);
+  for (const p of ["orders", "customers", "leads", "analytics/summary", "admin/export/orders", `admin/artwork/${crypto.randomUUID()}`]) {
+    const res = await fetch(`${V1}/api/v1/${p}`);
+    assert.equal(res.status, 401, `/api/v1/${p} answered ${res.status} without a login`);
+  }
+});
+
+test("an order is saved with the server's own price", async () => {
+  const { data } = await (await fetch(`${V1}/api/v1/catalog`)).json();
+  const price = data.prices.find((p: Record<string, unknown>) => p.product === "standup-zipper" && p.finish === "matte" && p.size === "s" && p.qty === 500);
+  const subtotal = price.perPiecePaise * 500;
+  const total = subtotal + Math.round((subtotal * data.gstRate) / 100) * 100 + data.shippingPaise;
+  // a price changed in the browser is refused
+  assert.equal((await order("9876500001", { shownTotal: 1 })).result.ok, false);
+  const { result, again } = await order("9876500001", { shownTotal: total });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.total, total);
+  const { rows } = await pool.query("select total, status from orders where code = $1", [result.id]);
+  assert.deepEqual(rows, [{ total, status: "placed" }]);
+  // the same sealed message can't be used twice, so nobody can repeat an order by copying it
+  assert.equal((await again()).status, 404);
+});
+
+test("artwork goes into the database and comes back unchanged", async () => {
+  const { result: placed } = await order("9876500002");
+  assert.equal(placed.ok, true, placed.error);
+  const file = pdf(9 * MB + 123); // three pieces, the last one short
+  const announce = (code: string, pass: string, size: number) =>
+    shop<Started>("startArtworkUpload", { code, pass, slot: 1, files: [{ name: "front.pdf", size, mime: "application/pdf" }] });
+  const { result: up } = await announce(placed.id, placed.artworkPass, file.length);
+  assert.equal(up.ok, true, up.error);
+  assert.equal(up.files[0].parts, 3);
+  // through the public shop, as the customer's browser does it
+  const send = (part: number, body: Buffer, pass = placed.artworkPass) => fetch(`${SHOP}/api/v1/artwork/${up.files[0].id}/${part}`, {
+    method: "PUT", body: new Uint8Array(body), headers: { origin: SHOP, "x-order": placed.id, "x-artwork-pass": pass, "content-type": "application/octet-stream" },
+  });
+  const piece = (n: number) => file.subarray(n * up.partBytes, (n + 1) * up.partBytes);
+  assert.equal((await send(0, piece(0), "someone-else")).status, 403);
+  assert.equal((await send(0, Buffer.alloc(up.partBytes, "x"))).status, 415); // not a PDF inside
+  const finish = () => shop<{ ok: boolean; error?: string }>("finishArtworkUpload", { code: placed.id, pass: placed.artworkPass, fileIds: [up.files[0].id] });
+  for (const n of [0, 1]) assert.equal((await send(n, piece(n))).status, 200);
+  assert.equal((await finish()).result.ok, false); // a piece is still missing
+  assert.equal((await send(2, piece(2))).status, 200);
+  assert.equal((await finish()).result.ok, true);
+  assert.equal((await pool.query("select status from orders where code = $1", [placed.id])).rows[0].status, "artwork_pending");
+
+  // the team downloads it
+  const token = secret();
+  const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('checks@example.com', 'Checks', 'none', true) returning id");
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin.id]);
+  const down = await fetch(`${V1}/api/v1/admin/artwork/${up.files[0].id}`, { headers: { cookie: `pwm_admin=${token}` } });
+  assert.equal(down.status, 200);
+  assert.ok(Buffer.from(await down.arrayBuffer()).equals(file), "the file came back different");
+
+  // and uploads stop before the database is full (ARTWORK_DB_LIMIT_MB)
+  const { result: next } = await order("9876500003");
+  assert.equal((await announce(next.id, next.artworkPass, 24 * MB)).result.ok, false);
+  assert.match(output, /the database is nearly full/);
+  assert.equal((await announce(next.id, next.artworkPass, 1 * MB)).result.ok, true);
+});
