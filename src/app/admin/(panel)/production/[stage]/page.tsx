@@ -52,7 +52,7 @@ export default async function StagePage({ params, searchParams }: { params: Prom
           {jobs.map(v => (
             <JobCard key={v.id} job={v} address={stage === "dispatch"}>
               {invoices && <DispatchInvoice inv={invoices.get(v.order.id) ?? null} left={tab === "done"} addressChangedAt={v.order.addressChangedAt} />}
-              {tab === "todo" ? !v.order.refunded && <StageDone jobId={v.id} stage={stage} code={v.code!} courier={v.order.courier ?? ""} awb={v.order.awb ?? ""} parcel={v.order.parcel} />
+              {tab === "todo" ? !v.order.refunded && <StageDone jobId={v.id} stage={stage} code={v.code!} courier={v.order.courier ?? ""} awb={v.order.awb ?? ""} parcel={stage === "dispatch" ? v.order.parcel : undefined} />
                 : v.stage === nextStage(stage) && !["dispatched", "delivered"].includes(v.order.status) && <StageUndo jobId={v.id} stage={stage} code={v.code!} />}
               {stage === "dispatch" && v.stage === "done" && !["delivered", "cancelled"].includes(v.order.status) && <ParcelAwb jobId={v.id} courier={v.order.courier ?? ""} awb={v.order.awb ?? ""} parcels={v.variants > 1} />}
             </JobCard>
