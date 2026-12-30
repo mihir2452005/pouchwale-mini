@@ -18,6 +18,7 @@ import { ATTACH_MAX_BYTES } from "./integrations";
 import { assignItemCodes, codedItems, indiaToday, itemCodesByOrder } from "./item-codes";
 import { jobBagPdf } from "./job-bag-pdf";
 import { assignDesigner, designerOf, mustWorkOn } from "./designers";
+import { OTHERS_KEPT, Was, keepOthers } from "./merge";
 import { ShopError } from "./messages";
 import { getContent, getPricing } from "./site";
 import type { Tx } from "./store";
@@ -77,15 +78,24 @@ export const SetupInput = z.object({
   nextPo: z.number().int().min(1, "The next PO number must be 1 or higher.").max(9_999_999),
 });
 
-export async function saveSetup({ nextPo, ...setup }: z.infer<typeof SetupInput>, admin: Admin) {
-  await getDb().transaction(async tx => {
-    const before = await getSetup(tx), counter = await lockPoCounter(tx), last = await lastPo(tx, counter.year);
+const SETUP_LABEL: Record<string, string> = { matte: "the matte layers", gloss: "the gloss layers", phoneApproval: "the approval by phone", nextPo: "the next PO number" };
+
+/** `was`: the setup the form was opened with, so what a colleague saved since then is kept (see merge.ts). */
+export async function saveSetup(typed: z.infer<typeof SetupInput>, was: unknown, admin: Admin): Promise<{ note?: string }> {
+  const flat = ({ layers, phoneApproval, nextPo }: Pick<z.infer<typeof SetupInput>, "layers" | "phoneApproval" | "nextPo">) => ({ ...layers, phoneApproval, nextPo });
+  const old = flat(Was.pipe(SetupInput).parse(was));
+  return getDb().transaction(async tx => {
+    // the lock first: a save that waited here must see what the one before it saved
+    const counter = await lockPoCounter(tx), before = await getSetup(tx), last = await lastPo(tx, counter.year);
+    const m = keepOthers(flat(typed), old, flat({ ...before, nextPo: Math.max(counter.next, last + 1) }), k => SETUP_LABEL[k] ?? k);
+    const { nextPo, ...setup } = SetupInput.parse({ layers: { matte: m.value.matte, gloss: m.value.gloss }, phoneApproval: m.value.phoneApproval, nextPo: m.value.nextPo });
     if (nextPo <= last) throw badRequest(`PO ${counter.year}/${last} is already used, so the next one must be ${last + 1} or higher.`);
     const now = new Date();
     await tx.insert(schema.settings).values({ key: SETUP, value: setup, updatedBy: admin.id })
       .onConflictDoUpdate({ target: schema.settings.key, set: { value: setup, updatedBy: admin.id, updatedAt: now } });
     await tx.update(schema.settings).set({ value: { year: counter.year, next: nextPo }, updatedBy: admin.id, updatedAt: now }).where(eq(schema.settings.key, PO_NUMBERS));
     await audit(admin, "production.setup", undefined, { ...before, nextPo: counter.next }, { ...setup, nextPo });
+    return m.others ? { note: OTHERS_KEPT } : {};
   });
 }
 

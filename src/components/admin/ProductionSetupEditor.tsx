@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { saveProductionSetup } from "@/app/admin/actions";
+import { same } from "@/lib/merge";
 import type { ProductionSetup } from "@/lib/production";
 import { LayerInputs } from "./LayerInputs";
 import { Card } from "./ui";
@@ -12,13 +13,26 @@ type View = ProductionSetup & { year: string; nextPo: number; last: number };
 /** Admin → Production setup: the layers put on new POs, the next PO number, and whether approvals by phone may be recorded. */
 export function ProductionSetupEditor({ initial }: { initial: View }) {
   const [v, setV] = useState(initial);
-  // a PO made meanwhile moved the number on: start again from what is saved
+  // what this form started from, or last saved: a part someone else changes meanwhile is kept
+  const [was, setWas] = useState(initial);
+  // saved by someone else, or a PO moved the number on: shown at once, except in a part that was typed in
   const revision = JSON.stringify(initial);
   const [seen, setSeen] = useState(revision);
-  if (seen !== revision) { setSeen(revision); setV(initial); }
+  if (seen !== revision) {
+    setSeen(revision);
+    const pick = (base: View): View => {
+      const part = <T,>(typed: T, old: T, now: T, own: T) => (same(typed, old) ? now : own);
+      return { ...initial,
+        layers: { matte: part(v.layers.matte, was.layers.matte, initial.layers.matte, base.layers.matte), gloss: part(v.layers.gloss, was.layers.gloss, initial.layers.gloss, base.layers.gloss) },
+        phoneApproval: part(v.phoneApproval, was.phoneApproval, initial.phoneApproval, base.phoneApproval),
+        nextPo: part(v.nextPo, was.nextPo, initial.nextPo, base.nextPo) };
+    };
+    setV(pick(v)); setWas(pick(was));
+  }
+  const only = ({ layers, phoneApproval, nextPo }: View) => ({ layers, phoneApproval, nextPo });
   const { run, pending, Notice } = useSave();
   return (
-    <form className="grid max-w-[900px] gap-6" onSubmit={e => { e.preventDefault(); run(() => saveProductionSetup({ layers: v.layers, phoneApproval: v.phoneApproval, nextPo: v.nextPo }), "Saved. New POs use this; POs already made keep their layers."); }}>
+    <form className="grid max-w-[900px] gap-6" onSubmit={e => { e.preventDefault(); run(() => saveProductionSetup(only(v), only(was)), "Saved. New POs use this; POs already made keep their layers.", () => setWas(v)); }}>
       <Card>
         <h2 className="pw-h4">Layers on new POs</h2>
         <p className="meta mt-1">Filled in by itself from the finish of the pouch. A single PO can be changed in Production orders.</p>

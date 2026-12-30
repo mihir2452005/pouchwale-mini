@@ -19,7 +19,7 @@ type Initial = { perPiece: Record<string, number>; gstRate: number; shippingPais
  * the quantities on offer, the ± pieces allowance, the dispatch time and the pouch sizes. The pouches, finishes and
  * sizes themselves come from the shop's own catalogue (src/lib/catalog.ts).
  */
-export function PricingForm({ initial }: { initial: Initial }) {
+export function PricingForm({ initial, goesLive }: { initial: Initial; goesLive: boolean }) {
   const [dims, setDims] = useState(() => Object.fromEntries(SIZES.map(s => [s.id, { w: String(initial.dims[s.id].w), h: String(initial.dims[s.id].h), g: String(initial.dims[s.id].g) }])) as Record<SizeId, { w: string; h: string; g: string }>);
   // the quantity columns: each has a stable id, so its prices stay with it when its number is changed
   const nextId = useRef(initial.quantities.length);
@@ -46,22 +46,29 @@ export function PricingForm({ initial }: { initial: Initial }) {
   const colLabel = (qty: string) => (Number(qty) > 0 ? `${Number(qty).toLocaleString("en-IN")} pouches` : "New quantity");
 
   const form = useRef<HTMLFormElement>(null);
-  const submit = (live: boolean) => {
+  /** the price list as it is typed now */
+  const build = () => {
     // saved smallest first, each quantity with its own column of prices
     const sorted = [...cols].sort((a, b) => num(a.qty) - num(b.qty));
     const perPiece: Record<string, number> = {};
     for (const r of ROWS) for (const c of sorted) perPiece[`${r}|${num(c.qty)}`] = Math.round(num(prices[r]?.[c.id] ?? "") * 100);
     const sizes = Object.fromEntries(SIZES.map(s => [s.id, { w: num(dims[s.id].w), h: num(dims[s.id].h), g: num(dims[s.id].g) }]));
-    const list = {
+    return {
       perPiece, gstRate: num(gst) / 100, shippingPaise: Math.round(num(ship) * 100), dims: sizes,
       quantities: sorted.map(c => num(c.qty)), tolerance: num(tolerance), dispatchDays: num(days), artworkMaxMb: num(maxMb),
       variantPcs: num(variantPcs), approvalDays: num(approvalDays), productionDay: num(prodDay), qualityDay: num(qualityDay), kitShippingPaise: Math.round(num(kitShip) * 100),
     };
+  };
+  // what this form started from, or last saved: a price someone else changes meanwhile is kept
+  const [was, setWas] = useState(build);
+  const submit = (live: boolean) => {
+    const list = build(), saved = () => setWas(list);
     // a slip of the decimal point sells pouches for nothing
-    const cheap = Object.values(perPiece).filter(p => p < 100);
+    const cheap = Object.values(list.perPiece).filter(p => p < 100);
     if (cheap.length && !confirm(`${cheap.length === 1 ? "1 price is" : `${cheap.length} prices are`} below ₹1 a pouch (the lowest is ₹${Math.min(...cheap) / 100}). Is that right?`)) return;
-    if (!live) run(() => savePricing(list), "Draft saved. Preview the prices in the designer, then publish.");
-    else if (form.current?.reportValidity() && confirm("Put these prices and sizes on the live website? New orders use them straight away.")) run(() => saveAndPublishPricing(list), "");
+    if (!live) run(() => savePricing(list, was), "Draft saved. Preview the prices in the designer, then publish.", saved);
+    else if (form.current?.reportValidity() && confirm(goesLive ? "Put these prices and sizes on the live website? New orders use them straight away."
+      : "Save these prices and sizes on v1? The live website keeps its prices until a superadmin sends these.")) run(() => saveAndPublishPricing(list, was), "", saved);
   };
 
   return (
@@ -162,7 +169,7 @@ export function PricingForm({ initial }: { initial: Initial }) {
           <span className="meta mt-1 block">The kit is free; customers pay this online before it is sent. 0 = nothing to pay.</span></label>
       </section>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={() => submit(true)}><Globe size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Working…" : "Save and make live"}</button>
+        <button type="button" className="btn btn-pink btn-pop" disabled={pending} onClick={() => submit(true)}><Globe size={16} strokeWidth={2.4} aria-hidden /> {pending ? "Working…" : goesLive ? "Save and make live" : "Save on v1"}</button>
         <button className="btn btn-outline" disabled={pending}>Save draft</button><Notice /></div>
     </form>
   );

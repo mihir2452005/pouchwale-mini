@@ -4,6 +4,8 @@ import { Eye, IndianRupee, Package, UserPlus, type LucideIcon } from "lucide-rea
 import { redirect } from "next/navigation";
 import { getSummary, rangeFromDays } from "@/server/analytics";
 import { requireAdminPage, can } from "@/server/auth";
+import { liveWaitingCount } from "@/server/live";
+import { lateOrdersCount } from "@/server/queries";
 import { finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
 import { PERMISSIONS, isPermission } from "@/server/permissions";
 import { STAGES as PRODUCTION, stagePerm } from "@/lib/production";
@@ -94,7 +96,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const days = RANGES.includes(Number(get("days"))) ? Number(get("days")) : 30;
-  const s = await getSummary(rangeFromDays(days));
+  const [s, late, toSend] = await Promise.all([
+    getSummary(rangeFromDays(days)),
+    can(admin, "orders.view") ? lateOrdersCount() : 0,
+    can(admin, "live.publish") ? liveWaitingCount().catch(() => 0) : 0,
+  ]);
   const k = s.kpis;
   const change = (now: number, before: number) => {
     const pct = before ? Math.round(((now - before) / before) * 100) : 0;
@@ -133,6 +139,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {denied && isPermission(denied) && (
         <p role="alert" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 font-bold">That screen needs “{PERMISSIONS[denied].label}”. Ask a superadmin for access.</p>
+      )}
+
+      {late > 0 && (
+        <p role="status" className="rounded-xl border-2 border-ink bg-pink-tint px-4 py-2.5 text-[15px] font-bold">
+          {n(late)} {late === 1 ? "order is" : "orders are"} late: past the promised date and not dispatched. <Link href="/admin/orders?status=late" className="underline underline-offset-4">See {late === 1 ? "it" : "them"}</Link></p>
+      )}
+      {toSend > 0 && (
+        <p role="status" className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-2.5 text-[15px] font-bold">
+          {n(toSend)} {toSend === 1 ? "change is" : "changes are"} saved on v1 but not on the live website yet. <Link href="/admin/live" className="underline underline-offset-4">Check and send</Link></p>
       )}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

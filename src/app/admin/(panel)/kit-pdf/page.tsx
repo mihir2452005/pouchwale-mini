@@ -4,6 +4,7 @@ import { requireAdminPage, can } from "@/server/auth";
 import { CONTENT } from "@/content/registry";
 import type { Section } from "@/content/fields";
 import { getContentForAdmin, getLiveForAdmin, rulesOf } from "@/server/site";
+import { goesLive } from "@/server/live";
 import { tokenValues } from "@/content/text";
 import { PageHeader } from "@/components/admin/ui";
 import { StagingBar } from "@/components/admin/Staging";
@@ -12,7 +13,7 @@ import OrderPdfEditor from "@/components/admin/OrderPdfEditor";
 export const metadata: Metadata = { title: "Sample kit PDF" };
 
 export default async function KitPdfPage() {
-  const admin = await requireAdminPage("content.edit");
+  const admin = await requireAdminPage("content.edit"), sends = goesLive(admin);
   const [{ draft, drafted }, live] = await Promise.all([getContentForAdmin(), getLiveForAdmin()]);
   return (
     <>
@@ -23,8 +24,8 @@ export default async function KitPdfPage() {
           <Link href="/admin/content/sampleKit" className="btn btn-outline">Edit what is in the kit</Link>
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />
-      <StagingBar target={{ section: "kitPdf" }} drafted={drafted.includes("kitPdf")} preview={false} />
-      <OrderPdfEditor sectionKey="kitPdf" section={CONTENT.kitPdf as Section} initial={draft.kitPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
+      <StagingBar target={{ section: "kitPdf" }} drafted={drafted.includes("kitPdf")} goesLive={sends} preview={false} />
+      <OrderPdfEditor goesLive={sends} sectionKey="kitPdf" section={CONTENT.kitPdf as Section} initial={draft.kitPdf as Record<string, unknown>} canUpload={can(admin, "media.manage")}
         live={live.content.kitPdf as Record<string, unknown>} tokens={tokenValues(live.content, rulesOf(live.pricing))} />
     </>
   );

@@ -5,6 +5,7 @@ import type { JobView } from "@/server/production";
 import { ViewDesign } from "./JobActions";
 import { fmtDateTime } from "./ui";
 
+const isPast = (d: Date) => Date.now() > d.getTime();
 const Fact = ({ k, children }: { k: string; children: ReactNode }) => <div className="min-w-0"><dt className="field-label !mb-1">{k}</dt><dd className="break-words font-bold">{children}</dd></div>;
 
 /** One production order as the team sees it: codes, what to make, layers, the approved design and what is done. No prices; the address and phone number only with `address` (Dispatch). */
@@ -22,7 +23,8 @@ export function JobCard({ job: v, children, address = false }: { job: JobView; c
           <h2 className="pw-h3">{v.code}</h2>
           <p className="mt-1 font-bold">PO {v.po} · {v.label}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {v.stage && v.stage !== "done" && v.order.dueAt && isPast(v.order.dueAt) && <span className="chip !bg-pink !text-white">Late</span>}
           {v.stage && <span className="chip !bg-yellow">{STAGE_LABEL[v.stage]}</span>}
           <a className="btn btn-outline !px-3 !py-1.5 text-[13px]" href={`/api/v1/admin/job-bag/${v.id}`} target="_blank" rel="noreferrer"><Printer size={15} strokeWidth={2.4} aria-hidden /> Job bag sheet</a>
         </div>

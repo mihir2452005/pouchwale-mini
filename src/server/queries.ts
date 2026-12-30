@@ -1,8 +1,9 @@
 import "server-only";
-import { and, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { notFound } from "./errors";
-import type { LeadStatus, OrderStatus } from "./db/schema";
+import { rankOf } from "@/lib/pipeline";
+import { ORDER_STATUSES, type LeadStatus, type OrderStatus } from "./db/schema";
 
 /**
  * Reads shared by the admin panel, the Excel exports and the /api/v1 endpoints, so all three always agree.
@@ -15,13 +16,20 @@ const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 
 /* ---------- Orders ---------- */
 
+/** Late: approved, not dispatched yet, and past the date promised to the customer. Asked for as status "late". */
+const isLate = () => and(inArray(schema.orders.status, ORDER_STATUSES.filter(s => rankOf(s) >= 1 && rankOf(s) <= 3)), lt(schema.orders.dispatchDueAt, new Date()))!;
+export async function lateOrdersCount() {
+  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(isLate());
+  return n;
+}
+
 export async function listOrders(p: ListParams = {}) {
   const o = schema.orders;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.email, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
     sql`exists (select 1 from production_jobs j where j.order_id = orders.id and (j.po_year || '/' || j.po_seq) ilike ${like(p.q)})`,
     sql`exists (select 1 from item_codes where item_codes.order_id = ${o.id} and item_codes.code ilike ${like(p.q)})`)!);
-  if (p.status) where.push(eq(o.status, p.status as OrderStatus));
+  if (p.status) where.push(p.status === "late" ? isLate() : eq(o.status, p.status as OrderStatus));
   if (p.from) where.push(gte(o.placedAt, p.from));
   if (p.to) where.push(lte(o.placedAt, p.to));
   const cond = where.length ? and(...where) : undefined;

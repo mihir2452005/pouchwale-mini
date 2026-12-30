@@ -20,7 +20,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader eyebrow="Sales" title="Orders" intro="Every order placed on the shop. An order moves by itself as the customer approves the design and the production stages are marked done. Open one to add the courier and AWB, or keep notes." />
-      <Filters q={get("q")} status={get("status")} statuses={ORDER_STATUSES} from={get("from")} to={get("to")}
+      <Filters q={get("q")} status={get("status")} statuses={["late", ...ORDER_STATUSES]} from={get("from")} to={get("to")}
         placeholder="Order number, item code, PO, name, mobile, email or pincode" exportHref={exportHref} />
       {rows.length ? (
         <Table head={["Order", "Placed", "Customer", "Pouches", "Total", "Payment", "Status"]}>

@@ -34,13 +34,13 @@ const REQUESTS = { label: "Sample request", list: [[2, "Shipping paid"], [1, "Fr
 export type PdfSection = keyof typeof GROUPS;
 
 /** Admin → Order PDF, Artwork approved PDF and Sample kit PDF: the wording (and colours), with the real PDF of a made-up order or request beside them, redrawn while typing. */
-export default function OrderPdfEditor({ sectionKey, section, initial, canUpload, live, tokens }: { sectionKey: PdfSection; section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string> }) {
+export default function OrderPdfEditor({ sectionKey, section, initial, canUpload, live, tokens, goesLive }: { sectionKey: PdfSection; section: Section; initial: Values; canUpload: boolean; live: Values; tokens: Record<string, string>; goesLive: boolean }) {
   const [values, setValues] = useState(initial);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Preview section={sectionKey} values={values} />
       <div className="min-w-0 xl:order-first">
-        <ContentEditor sectionKey={sectionKey} section={section} initial={initial} canUpload={canUpload} groups={GROUPS[sectionKey]} onValues={setValues} live={live} tokens={tokens}
+        <ContentEditor sectionKey={sectionKey} section={section} initial={initial} canUpload={canUpload} groups={GROUPS[sectionKey]} onValues={setValues} live={live} tokens={tokens} goesLive={goesLive}
           savedText="Draft saved. Publish it to put it in customers’ emails." />
       </div>
     </div>
