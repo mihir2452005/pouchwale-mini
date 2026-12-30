@@ -169,3 +169,22 @@ test("artwork goes into the database and comes back unchanged", async () => {
   assert.match(output, /the database is nearly full/);
   assert.equal((await announce(next.id, next.artworkPass, 1 * MB)).result.ok, true);
 });
+
+test("only Dispatch gets the customer's phone number and address, also in the page's source", async () => {
+  const mobile = "9876500004", street = "42 Hidden Lane, Test Area";
+  const { result: placed } = await order(mobile, { address: street });
+  assert.equal(placed.ok, true, placed.error);
+  const { rows: [{ id }] } = await pool.query("select id from orders where code = $1", [placed.id]);
+  await pool.query("insert into production_jobs (order_id, slot, art, approved_at, po_year, po_seq, po_date, proof) values ($1, 1, 'approved', now(), '26-27', 1, now(), 1)", [id]);
+  for (const stage of ["printing", "lamination", "slitting", "pouching", "dispatch"]) {
+    await pool.query("update production_jobs set stage = $1, stage_at = now() where order_id = $2", [stage, id]);
+    const token = secret(), email = `${stage}@example.com`;
+    await pool.query("insert into admin_users (email, name, password_hash, role_id) select $1, $1, 'none', id from roles where permissions = $2", [email, [`production.${stage}`]]);
+    await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) select $1, id, now() + interval '1 hour' from admin_users where email = $2", [createHash("sha256").update(token).digest("hex"), email]);
+    const page = await (await fetch(`${V1}/admin/production/${stage}`, { headers: { cookie: `pwm_admin=${token}` } })).text();
+    assert.ok(page.includes(placed.id), `${stage} does not see the job`);
+    for (const [what, text] of [["phone number", mobile], ["address", "Hidden Lane"]]) {
+      assert.equal(page.includes(text), stage === "dispatch", `${stage}: the customer's ${what}`);
+    }
+  }
+});

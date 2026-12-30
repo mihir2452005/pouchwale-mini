@@ -38,7 +38,7 @@ export function DispatchInvoice({ inv, left, addressChangedAt }: { inv: InvoiceS
 }
 
 /** Marks a job done at this stage, so it appears at the next one. */
-export function StageDone({ jobId, stage, code, courier, awb, parcel }: { jobId: string; stage: Stage; code: string; courier: string; awb: string; /** Dispatch: address, phone and AWB as this page shows them */ parcel: string }) {
+export function StageDone({ jobId, stage, code, courier, awb, parcel }: { jobId: string; stage: Stage; code: string; courier: string; awb: string; /** only in Dispatch: address, phone and AWB as this page shows them */ parcel?: string }) {
   const [v, setV] = useState({ note: "", courier, awb });
   const { run, pending, Notice } = useSave();
   const last = stage === "dispatch";
