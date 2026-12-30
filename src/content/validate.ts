@@ -138,6 +138,35 @@ export function lateDispatchOnly<T>(v: T): T {
   return v;
 }
 
+/** Grammar put right in the shop's words: the same sentences saved in Admin before that follow. */
+const GRAMMAR: [string, string][] = [
+  ["Login with your mobile", "Sign in with your mobile number"],
+  ["Printing with a matt finish makes all colours appear muted and less vibrant compared to printing on a glossy finish. Even with the same artwork, printed on matt vs gloss, there will be significant difference in colour vibrancy and shade.", "Printing with a matte finish makes all colours appear muted and less vibrant compared to printing on a gloss finish. Even with the same artwork, printed on matte vs gloss, there will be a significant difference in colour vibrancy and shade."],
+  ["Monitors display colours in RGB, printing is done in CMYK.", "Monitors display colours in RGB, while printing is done in CMYK."],
+  ["We will print your artwork as per the file received, however not all printing processes are the same, hence files may print differently based on the process.", "We will print your artwork as per the file received. However, printing processes differ, so files may print differently based on the process."],
+  ["Your okay or approval on our artwork will be considered as an approval for all aspects of production.", "Your approval of our artwork will be considered approval of all aspects of production."],
+  ["Once an artwork is approved", "Once artwork is approved"],
+  ["Having a backing layer such as a white LDPE or MET PET or Foil gives", "A backing layer such as white LDPE, MET PET or foil gives"],
+  ["unable to fulfill", "unable to fulfil"],
+  ["One variant less", "One fewer variant"],
+  ["One variant more", "One more variant"],
+  ["Six quick choices with the price updating as you go - then check out right below.", "Five quick choices with the price updating as you go - then check out from your cart."],
+];
+/** Short texts: only when they are the whole text, never inside another sentence. */
+const GRAMMAR_WHOLE: Record<string, string> = {
+  "stand-up pouch": "Stand-up pouch",
+  "A Stand-Up pouch with zipper or without zipper": "A stand-up pouch, with or without a zipper.",
+  "Two different finishes": "Two different finishes.",
+  "(Small , Medium , Large)": "Small, medium and large.",
+  "you Order it.": "you order it.",
+};
+export function goodGrammar<T>(v: T): T {
+  if (typeof v === "string") return (GRAMMAR_WHOLE[v.trim()] ?? GRAMMAR.reduce((s, [a, b]) => s.replaceAll(a, b), v as string)) as T;
+  if (Array.isArray(v)) return v.map(goodGrammar) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, goodGrammar(x)])) as T;
+  return v;
+}
+
 /** Validates what an admin submits for one section. Unknown fields are dropped. */
 export function parseSection(key: ContentKey, input: unknown) {
   const fields = CONTENT[key].fields as Record<string, Field>;
@@ -153,7 +182,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = lateDispatchOnly(eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v))))))));
+      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v)))))))));
     }
   }
   return out as unknown as Content;
