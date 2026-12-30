@@ -103,7 +103,7 @@ export default function CartDrawer() {
             <header className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-[min(20px,calc(2.4*var(--svh)))]">
               <div>
                 <h2 className="pw-h3">{t.title}</h2>
-                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px] max-sm:h620:hidden">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
+                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px]">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
               </div>
               <button type="button" data-autofocus onClick={closeCart} aria-label={t.close}
                 className="loud-round hover:!bg-ink hover:text-white">

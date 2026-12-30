@@ -5,11 +5,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Menu, ShoppingBag, UserRound, X } from "lucide-react";
-import { LEGAL, SECTIONS } from "@/lib/nav";
+import { SECTIONS } from "@/lib/nav";
 import { useCart } from "@/store/cart";
 import { openCart } from "@/store/ui";
 import Logo from "@/components/ui/Logo";
-import LegalLink from "@/components/legal/LegalLink";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { useContent, useFill } from "@/content/SiteProvider";
 
@@ -24,11 +23,10 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  */
 export default function Header() {
   const { items, ready } = useCart();
-  const { nav, legal } = useContent();
+  const { nav } = useContent();
   const fill = useFill();
-  // menu labels and policy names from Admin → Website content
+  // menu labels from Admin → Website content
   const sectionLabel = (id: string) => ({ intro: nav.intro, "sample-kit": nav.sampleKit, order: nav.order } as Record<string, string>)[id] ?? id;
-  const legalLabel = (doc: string) => ({ privacy: legal.privacyLabel, cookies: legal.cookiesLabel, terms: legal.termsLabel } as Record<string, string>)[doc] ?? doc;
   const path = usePathname();
   const home = path === "/";
   const root = useRef<HTMLDivElement>(null);
@@ -158,18 +156,11 @@ export default function Header() {
                       <motion.li key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i, duration: 0.3, ease: EASE }}
                         className="border-b-2 border-ink/15">
                         <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5 side:py-2">
-                          <span className={`loud-display text-[28px] side:text-[22px] ${active === id ? "text-pink-shade" : ""}`}>{sectionLabel(id)}</span>
+                          <span className={`loud-display text-[28px] side:text-[22px] ${active === id ? "text-pink-shade" : ""}`}>{id === "sample-kit" ? nav.freeSamples : sectionLabel(id)}</span>
                           <ArrowRight size={18} strokeWidth={2.4} aria-hidden />
                         </Link>
                       </motion.li>
                     ))}
-                  </ul>
-                  <div className="mt-6 flex flex-wrap gap-3 side:mt-3">
-                    <Link href="/#order" onClick={jump("order")} className="loud-btn loud-btn-pop">{nav.orderNow}</Link>
-                    <Link href="/#sample-kit" onClick={jump("sample-kit")} className="loud-btn loud-btn-orange">{nav.freeKit}</Link>
-                  </div>
-                  <ul className="mt-5 side:mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px] font-semibold text-fg2">
-                    {LEGAL.map(([doc]) => <li key={doc}><LegalLink doc={doc} className="link-line inline-block pt-1.5">{legalLabel(doc)}</LegalLink></li>)}
                   </ul>
                 </motion.nav>
               )}

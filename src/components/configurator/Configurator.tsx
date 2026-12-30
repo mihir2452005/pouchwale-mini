@@ -109,14 +109,14 @@ export default function Configurator() {
   const dimsOf = useDims();
   const dims = dimsOf(config.size);
 
-  // on a short phone screen only the first sentence of the caption shows, whole, instead of a cut line
-  const [captionStart, ...more] = fill(t.previewCaption).split(/(?<=[.!?])\s+/);
-  const captionRest = more.join(" ");
+  // the price facts beside the total: the same on every screen
+  const perPouch = quote ? fill(d.perPouch, { price: inr(quote.perPiece) }) : " ";
+  const included = `${d.inclGst} · ${quote && quote.shipping ? fill(d.paidShipping, { price: inr(quote.shipping) }) : d.freeShipping}`;
   return (
     // fills what is left of slide 3 and grows with the step: preview and price on the left, the steps on the right (stacked on phones and tablets, side by side again on a phone held sideways)
-    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr]" : "grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6"} gap-[min(14px,calc(1.8*var(--svh)))] pb-0 pt-[min(14px,calc(1.8*var(--svh)))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,calc(3*var(--svh)))] lg:pt-[min(28px,calc(3*var(--svh)))]`}>
-      {/* Preview + live price; the quantity and review steps hide the preview on phones and tablets so everything on them fits */}
-      <div className={`flex min-w-0 flex-col ${step >= 3 ? "max-lg:hidden" : ""}`}>
+    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr_auto]" : "grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6"} gap-[min(14px,calc(1.8*var(--svh)))] pb-0 pt-[min(14px,calc(1.8*var(--svh)))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,calc(3*var(--svh)))] lg:pt-[min(28px,calc(3*var(--svh)))]`}>
+      {/* Preview + live price; on phones and tablets the quantity and review steps come first and the preview follows below them */}
+      <div className={`flex min-w-0 flex-col ${step >= 3 ? "max-lg:order-last max-lg:pb-6" : ""}`}>
         <figure className="flex flex-1 flex-col">
           <div className="relative h-[clamp(170px,calc(27*var(--svh)),300px)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[clamp(200px,calc(32*var(--svh)),380px)] side:!h-[max(170px,calc(calc(100*var(--svh))-190px))] lg:h-auto lg:min-h-[240px] lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
@@ -126,13 +126,13 @@ export default function Configurator() {
               className="pw-blob absolute left-1/2 top-[calc(50%+17px)] aspect-square h-[72%] max-w-[90%] -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-pink"
             />
             <PouchView zipper={product.zipper} finish={config.finish} size={config.size} spin={spin} className="absolute inset-0" />
-            <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[12px] font-extrabold sm:gap-3 sm:px-4 sm:py-2 side:gap-2 side:px-3 side:py-1.5 uppercase tracking-[0.04em]">
+            <dl aria-live="polite" className="absolute left-3 top-3 flex gap-2 whitespace-nowrap rounded-full border-2 border-ink bg-white px-3 py-1.5 text-[11px] font-extrabold sm:text-[12px] sm:gap-3 sm:px-4 sm:py-2 side:gap-2 side:px-3 side:py-1.5 side:text-[10px] uppercase tracking-[0.04em]">
               {([["h", dims.h], ["w", dims.w], ["g", dims.g]] as const).map(([k, v]) => (
-                <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? <><span className="sm:hidden side:!inline">{d.dimGShort}</span><span className="max-sm:hidden side:hidden">{d.dimG}</span></> : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v}<span className="max-sm:hidden side:hidden"> {d.mm}</span></dd></div>
+                <div key={k} className="flex gap-1"><dt className="text-fg2">{k === "g" ? d.dimG : k === "w" ? d.dimW : d.dimH}</dt><dd className="tabular-nums">{v} {d.mm}</dd></div>
               ))}
             </dl>
           </div>
-          <figcaption className="meta mt-2 shrink-0 text-[13px] leading-[1.35] side:text-[12px] lg:mt-3 lg:line-clamp-2 lg:text-[13px]">{d.sizesInMm && <span className="sm:hidden side:!inline">{d.sizesInMm} </span>}{captionStart}{captionRest && <span> {captionRest}</span>}</figcaption>
+          <figcaption className="meta mt-2 shrink-0 text-[13px] leading-[1.35] side:text-[12px] lg:mt-3 lg:text-[13px]">{fill(t.previewCaption)}</figcaption>
         </figure>
 
         <div className="stamp mt-[min(20px,calc(2.2*var(--svh)))] hidden shrink-0 items-end justify-between gap-4 px-5 py-[min(16px,calc(1.8*var(--svh)))] lg:flex">
@@ -140,25 +140,23 @@ export default function Configurator() {
             <p className="eyebrow">{d.total} {pending && <span className="normal-case tracking-normal">{d.updating}</span>}</p>
             <AnimatedPrice paise={quote?.total ?? null} className="h-display mt-1 block text-[clamp(32px,calc(5*var(--svh)),48px)] leading-none tabular-nums" />
           </div>
-          <p className="meta text-right">
-            {quote ? fill(d.perPouch, { price: inr(quote.perPiece) }) : " "}<br />{d.inclGst} · {quote && quote.shipping ? fill(d.paidShipping, { price: inr(quote.shipping) }) : d.freeShipping}
-          </p>
+          <p className="meta text-right">{perPouch}<br />{included}</p>
         </div>
       </div>
 
       {/* Steps */}
       <div ref={steps} className="flex min-w-0 flex-col">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}<span className="sm:hidden side:!inline"> · {STEPS[step]}</span></p>
-          <p className="meta min-w-0 text-[13px] max-sm:hidden side:hidden sm:flex-1 sm:truncate sm:text-right sm:text-[14px]" title={summary}>{summary}</p>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}</p>
+          <p className="meta min-w-0 text-[13px] max-sm:basis-full sm:flex-1 sm:truncate sm:text-right sm:text-[14px]" title={summary}>{summary}</p>
         </div>
         <ol className="mt-2 grid shrink-0 grid-cols-5 gap-1 sm:mt-3 side:mt-1" aria-label={d.stepsLabel}>
           {STEPS.map((s, i) => (
             <li key={s}>
               <button onClick={() => go(i)} aria-current={i === step ? "step" : undefined} aria-label={fill(d.stepLabel, { n: i + 1, name: s })}
-                className="group -mb-2 block w-full py-2 text-left sm:mb-0 sm:pb-0 side:-mb-2 side:pb-2">
+                className="group block w-full pt-2 text-left max-sm:pb-1">
                 <span className={`block h-3 rounded-full border-2 border-ink transition-colors ${i < step ? "bg-ink" : i === step ? "bg-pink" : "bg-white group-hover:bg-pink-tint"}`} />
-                <span className={`mt-2 hidden text-[12px] font-extrabold uppercase tracking-[0.04em] sm:block side:hidden ${i === step ? "text-ink" : "text-fg2"}`}>{s}</span>
+                <span className={`mt-1.5 block text-[min(10.5px,2.8vw)] font-extrabold uppercase leading-[1.2] sm:mt-2 sm:text-[12px] sm:tracking-[0.04em] side:mt-1 side:text-[9.5px] side:tracking-normal ${i === step ? "text-ink" : "text-fg2"}`}>{s}</span>
               </button>
             </li>
           ))}
@@ -242,11 +240,10 @@ export default function Configurator() {
                       <span className="text-right text-[16px] font-extrabold tabular-nums sm:text-[20px]">{fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") })}</span>
                     </p>
                   </div>
-                  <p className="meta mt-[min(12px,calc(1.4*var(--svh)))] text-[13px] leading-[1.4] lg:h820:hidden">{fill(t.variantsHelp)}</p>
                 </Step>
               )}
               {step === 4 && (
-                <Step title={t.reviewTitle} sub={fill(t.reviewSub)} full>
+                <Step title={t.reviewTitle} sub={fill(t.reviewSub)}>
                   {/* the whole order as a specification sheet, ending in the amount to pay */}
                   <ReviewSpec item={fill(d.specItem, { n: items.length + 1 })} name={names.product(PRODUCTS[0].id).name} heading={d.specHeading}
                     rows={[
@@ -275,14 +272,14 @@ export default function Configurator() {
 
         {/* Back / Next at the foot of the slide; on phones and tablets it carries the live total and stays in view at the foot of the screen */}
         <div className={`shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,calc(1.6*var(--svh)))] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 side:!pb-[max(6px,env(safe-area-inset-bottom))] side:!pt-1.5 ${step < 3 ? "side:!ml-0 side:!pl-0" : ""} lg:pb-0`}>
-          <div className="flex items-center justify-between gap-2 sm:gap-4">
-            {/* the live total, on one row with Back and Next */}
-            <p className="mr-auto min-w-0 lg:hidden">
+          <div className="flex items-center justify-between gap-x-2 gap-y-1 max-lg:flex-wrap sm:gap-x-4 side:gap-x-2">
+            {/* what the price includes on one line, then the live total on one row with Back and Next */}
+            <p className="meta basis-full text-[12px] leading-[1.3] side:text-[11px] lg:hidden">{perPouch} · {included}</p>
+            <p className="mr-auto shrink-0 lg:hidden">
               <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
               <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums max-[374px]:text-[19px] max-[319px]:text-[16px] sm:text-[28px] side:text-[22px] side:max-sm:text-[19px]" />
-              <span className="meta block text-[12px] leading-[1.3] max-sm:hidden side:hidden">{quote ? fill(d.perPc, { price: inr(quote.perPiece) }) : ""}</span>
             </p>
-            <button className="link-action side:min-h-11 side:min-w-9 side:justify-center max-sm:min-h-11 max-sm:min-w-9 max-[319px]:!min-w-6 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> <span className="max-sm:sr-only side:sr-only">{d.back}</span></button>
+            <button className="link-action side:min-h-11 side:min-w-9 side:justify-center max-sm:min-h-11 max-sm:min-w-9 max-[319px]:!min-w-6 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> {d.back}</button>
             {step < STEPS.length - 1 ? (
               <button className="btn btn-yellow side:!min-h-11 side:!px-4 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[319px]:!px-2.5 max-[319px]:!text-[11px] max-[374px]:[&_svg]:hidden" onClick={() => go(step + 1)}>
                 {fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
@@ -301,12 +298,11 @@ export default function Configurator() {
   );
 }
 
-/** `full`: a step with a lot to show; on short screens its line of text gives way so the rest fits. */
-function Step({ title, sub, full = false, children }: { title: string; sub?: string; full?: boolean; children: React.ReactNode }) {
+function Step({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <div>
       <h3 className="pw-h2 !text-[clamp(22px,min(3vw,calc(4.2*var(--svh))),40px)]">{title}</h3>
-      {sub && <p className={`mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,calc(1.2*var(--svh)))] lg:text-[clamp(14px,calc(2*var(--svh)),16px)] ${full ? "lg:h950:hidden" : ""}`}>{sub}</p>}
+      {sub && <p className="mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,calc(1.2*var(--svh)))] lg:text-[clamp(14px,calc(2*var(--svh)),16px)]">{sub}</p>}
       <div className="mt-[min(16px,calc(1.8*var(--svh)))] lg:mt-[min(22px,calc(2.4*var(--svh)))]">{children}</div>
     </div>
   );
