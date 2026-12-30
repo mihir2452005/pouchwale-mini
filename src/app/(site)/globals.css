@@ -8,6 +8,23 @@
   @media (max-width: 899px), (prefers-reduced-motion: reduce) { @slot; }
 }
 
+/*
+ * The shop is sized to the screen height, but a phone's browser changes that height while you scroll (its bars hide and
+ * come back), and iPhone browsers change svh with it: everything would grow and shrink under the finger. So sizes use
+ * --svh and the h* variants ("screen at most that many px high") instead of svh and @media (max-height).
+ * src/lib/screen-height.ts sets both before the first paint, and on a phone again only when it is turned.
+ */
+@custom-variant h950 { :where(html[data-h~="950"]) & { @slot; } }
+@custom-variant h820 { :where(html[data-h~="820"]) & { @slot; } }
+@custom-variant h800 { :where(html[data-h~="800"]) & { @slot; } }
+@custom-variant h760 { :where(html[data-h~="760"]) & { @slot; } }
+@custom-variant h740 { :where(html[data-h~="740"]) & { @slot; } }
+@custom-variant h720 { :where(html[data-h~="720"]) & { @slot; } }
+@custom-variant h700 { :where(html[data-h~="700"]) & { @slot; } }
+@custom-variant h680 { :where(html[data-h~="680"]) & { @slot; } }
+@custom-variant h620 { :where(html[data-h~="620"]) & { @slot; } }
+@custom-variant h500 { :where(html[data-h~="500"]) & { @slot; } }
+
 /* a phone held sideways: wide but very short. The 480px floor keeps an upright phone with its keyboard open out of it */
 @custom-variant side {
   @media (min-width: 480px) and (max-width: 960px) and (max-height: 500px) { @slot; }
@@ -17,6 +34,7 @@
 /* the height of the top bar, lower on a phone held sideways (SmoothScroll reads it too) */
 @media (min-width: 480px) and (max-width: 960px) and (max-height: 500px) { html:root { --header-h: 60px; } }
 :root {
+  --svh: 1svh; /* until the script has run */
   --header-h: 78px;
   --pw-yellow: #F3E33F; --pw-pink: #FE4587; --pw-blue: #149EDA; --pw-orange: #FF561D;
   --pw-white: #FFFFFF; --pw-ink: #111111;

@@ -15,6 +15,7 @@ import { getContent, getPricing, rulesOf, siteVersion } from "@/server/site";
 import { fillTokens } from "@/content/text";
 import PreviewBanner from "@/components/preview/PreviewBanner";
 import VisualEditGate from "@/components/visual/VisualEditGate";
+import { screenHeightScript } from "@/lib/screen-height";
 import { siteCss } from "@/content/layout";
 import { INDEXABLE, SHARE_IMAGE, SITE_URL } from "@/lib/seo";
 
@@ -52,7 +53,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-IN" className={`${mada.variable} ${mulish.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: headScript }} />
+        <script dangerouslySetInnerHTML={{ __html: headScript + screenHeightScript }} />
         {/* only checked values (#colours, numbers, part names) reach this, see src/content/layout.ts */}
         <style id="pw-site-style" dangerouslySetInnerHTML={{ __html: style }} />
       </head>

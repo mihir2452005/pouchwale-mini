@@ -67,15 +67,15 @@ export default function Hero() {
 
   return (
     // one screen tall under the header, scaled with the screen height; it grows when its content needs more room
-    <section id="intro" ref={root} className="loud relative flex min-h-[calc(100svh-var(--header-h))] flex-col overflow-clip bg-blue text-ink">
+    <section id="intro" ref={root} className="loud relative flex min-h-[calc(calc(100*var(--svh))-var(--header-h))] flex-col overflow-clip bg-blue text-ink">
       <ul className="sr-only">{FACTS.map((f, k) => <li key={k}>{f}</li>)}</ul>
 
-      <div className="container-pw grid flex-1 content-center items-center gap-[min(12px,1.5svh)] py-[min(20px,2.5svh)] sm:gap-8 min-[961px]:gap-12 sm:py-[min(48px,4svh)] side:grid-cols-2 side:gap-4 side:py-3 min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
+      <div className="container-pw grid flex-1 content-center items-center gap-[min(12px,calc(1.5*var(--svh)))] py-[min(20px,calc(2.5*var(--svh)))] sm:gap-8 min-[961px]:gap-12 sm:py-[min(48px,calc(4*var(--svh)))] side:grid-cols-2 side:gap-4 side:py-3 min-[961px]:grid-cols-[1fr_1.1fr] lg:gap-16">
         <div className="min-w-0">
           {/* the small label is part of the headline, so search engines read "Custom printed pouches" in the H1;
               on short phones it is kept for them and screen readers but not shown */}
-          <h1 className="hero-title loud-display text-[clamp(30px,5.4svh,44px)] text-white sm:text-[clamp(40px,min(6.67vw,10svh),96px)] side:text-[34px] max-sm:!leading-[1.04]">
-            <span data-move="hero.kicker" data-edit="hero.kicker" className="hero-kicker loud-chip mb-[min(14px,1.8svh)] block bg-yellow [font-family:var(--font-mulish),system-ui,sans-serif] max-sm:[@media(max-height:740px)]:sr-only side:sr-only sm:mb-[min(20px,2svh)]">{fill(hero.kicker)}</span>
+          <h1 className="hero-title loud-display text-[clamp(30px,calc(5.4*var(--svh)),44px)] text-white sm:text-[clamp(40px,min(6.67vw,calc(10*var(--svh))),96px)] side:text-[34px] max-sm:!leading-[1.04]">
+            <span data-move="hero.kicker" data-edit="hero.kicker" className="hero-kicker loud-chip mb-[min(14px,calc(1.8*var(--svh)))] block bg-yellow [font-family:var(--font-mulish),system-ui,sans-serif] max-sm:h740:sr-only side:sr-only sm:mb-[min(20px,calc(2*var(--svh)))]">{fill(hero.kicker)}</span>
             <span data-move="hero.line1" data-edit="hero.line1" className="block">{hero.line1}</span>
             <span data-move="hero.line2" className="max-sm:inline sm:block"><span data-edit="hero.line2">{hero.line2}</span> </span>
             <span data-move="hero.line3" className="max-sm:inline sm:block">
@@ -83,10 +83,10 @@ export default function Hero() {
             </span>
           </h1>
           <div className="hero-copy">
-            <p data-move="hero.copy" data-edit="hero.copy" className="mt-[min(28px,3svh)] hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px] min-[961px]:[@media(max-height:680px)]:text-[18px] max-[1100px]:[@media(max-height:680px)]:hidden max-[960px]:[@media(max-height:760px)]:hidden">
+            <p data-move="hero.copy" data-edit="hero.copy" className="mt-[min(28px,calc(3*var(--svh)))] hidden max-w-[520px] text-[19px] font-bold leading-[1.45] text-white sm:block md:text-[20px] min-[961px]:h680:text-[18px] max-[1100px]:h680:hidden max-[960px]:h760:hidden">
               {fill(hero.copy)}
             </p>
-            <div className="mt-[min(16px,2svh)] grid gap-2.5 sm:mt-[min(32px,3.5svh)] side:mt-3 side:gap-y-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
+            <div className="mt-[min(16px,calc(2*var(--svh)))] grid gap-2.5 sm:mt-[min(32px,calc(3.5*var(--svh)))] side:mt-3 side:gap-y-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
               <a href="#order" onClick={glide("order")} data-move="hero.ctaPrimary" className="loud-btn loud-btn-pop side:!min-h-11 max-sm:justify-center"><span data-edit="hero.ctaPrimary">{hero.ctaPrimary}</span> <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
               <a href="#sample-kit" onClick={glide("sample-kit")} data-move="hero.ctaSecondary" className="loud-btn loud-btn-orange max-[319px]:!px-3 side:!min-h-11 max-sm:justify-center"><span data-edit="hero.ctaSecondary">{hero.ctaSecondary}</span> <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
             </div>
@@ -96,14 +96,14 @@ export default function Hero() {
         {/* on one-column screens the pouch and the guarantee sticker come first */}
         <div className="min-w-0 max-[960px]:order-first min-[961px]:self-start">
           {/* the pouch sits behind the guarantee seal, lifted towards the top-right corner; it grows with the screen height */}
-          <figure data-move="hero.pouch" className="relative h-[min(330px,38svh)] max-sm:[@media(max-height:500px)]:h-[30svh] sm:max-[960px]:h-[min(460px,39svh)] side:!h-[56svh] min-[961px]:h-[min(540px,58svh)] min-[961px]:-mt-6 min-[961px]:left-[6%] lg:h-[min(620px,66svh)]">
+          <figure data-move="hero.pouch" className="relative h-[min(330px,calc(38*var(--svh)))] max-sm:h500:h-[calc(30*var(--svh))] sm:max-[960px]:h-[min(460px,calc(39*var(--svh)))] side:!h-[calc(56*var(--svh))] min-[961px]:h-[min(540px,calc(58*var(--svh)))] min-[961px]:-mt-6 min-[961px]:left-[6%] lg:h-[min(620px,calc(66*var(--svh)))]">
             <div aria-hidden className="absolute left-1/2 top-1/2 aspect-[1.05] h-[92%] max-w-full -translate-x-1/2 -translate-y-1/2">
               <div data-move="hero.blob" className="hero-blob pw-blob h-full w-full bg-orange" />
             </div>
             <PouchAnchor actor="lead" zipper={product.zipper} finish={choice.finish} size={choice.size} fit={0.92} rotY={-0.32} turn={0}
               label={fill(hero.previewLabel, { product: product.name })} className="absolute inset-0" />
             {/* the guarantee seal is the star of the slide: large, in front of the pouch's top-left corner; it grows with the screen height */}
-            <div data-move="hero.seal" className="hero-seal absolute -left-[2%] -top-[4%] z-40 w-[46%] max-w-[min(200px,24svh)] sm:max-w-[min(280px,30svh)] min-[961px]:-left-[14%] min-[961px]:top-0 min-[961px]:w-[52%] min-[961px]:max-w-[min(330px,40svh)] lg:max-w-[min(360px,42svh)]">
+            <div data-move="hero.seal" className="hero-seal absolute -left-[2%] -top-[4%] z-40 w-[46%] max-w-[min(200px,calc(24*var(--svh)))] sm:max-w-[min(280px,calc(30*var(--svh)))] min-[961px]:-left-[14%] min-[961px]:top-0 min-[961px]:w-[52%] min-[961px]:max-w-[min(330px,calc(40*var(--svh)))] lg:max-w-[min(360px,calc(42*var(--svh)))]">
               <GuaranteeSeal className="block h-auto w-full" />
             </div>
           </figure>

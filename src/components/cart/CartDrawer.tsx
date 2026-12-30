@@ -100,10 +100,10 @@ export default function CartDrawer() {
             initial={still ? { opacity: 0 } : { x: "100%" }} animate={still ? { opacity: 1 } : { x: 0 }} exit={still ? { opacity: 0 } : { x: "100%" }}
             transition={{ duration: 0.45, ease: EASE }}
             className="absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col overflow-hidden border-l-[3px] border-ink bg-white sm:inset-y-3 sm:right-3 sm:rounded-[20px] sm:border-[3px] sm:shadow-[8px_8px_0_0_var(--pw-ink)]">
-            <header className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-[min(20px,2.4svh)]">
+            <header className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-ink bg-yellow px-6 py-[min(20px,calc(2.4*var(--svh)))]">
               <div>
                 <h2 className="pw-h3">{t.title}</h2>
-                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px] max-sm:[@media(max-height:620px)]:hidden">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
+                <p className="mt-0.5 text-[13px] font-semibold sm:text-[14px] max-sm:h620:hidden">{count ? fill(count === 1 ? t.countOne : t.countMany, { count }) : t.countNone}</p>
               </div>
               <button type="button" data-autofocus onClick={closeCart} aria-label={t.close}
                 className="loud-round hover:!bg-ink hover:text-white">
@@ -122,14 +122,14 @@ export default function CartDrawer() {
               <>
                 {/* the designs, with "Add another item" right under the last one; a long cart scrolls inside the list. On a short
                     screen everything above the total scrolls as one, so the list is never squeezed into a sliver */}
-                <div className="flex min-h-0 flex-1 flex-col [@media(max-height:740px)]:overflow-y-auto [@media(max-height:740px)]:overscroll-contain">
-                <div className="flex min-h-0 flex-1 flex-col [@media(max-height:740px)]:flex-none">
-                  <ul className="min-h-0 overflow-y-auto [@media(max-height:740px)]:overflow-visible overscroll-contain px-6 [scrollbar-width:thin]">
+                <div className="flex min-h-0 flex-1 flex-col h740:overflow-y-auto h740:overscroll-contain">
+                <div className="flex min-h-0 flex-1 flex-col h740:flex-none">
+                  <ul className="min-h-0 overflow-y-auto h740:overflow-visible overscroll-contain px-6 [scrollbar-width:thin]">
                     <AnimatePresence initial={false}>
                       {items.map((it, i) => (
                         <motion.li key={it.key} layout={!still} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden border-b-2 border-ink last:border-b-0">
-                          <div className="flex items-center gap-4 py-[min(16px,2svh)]">
+                          <div className="flex items-center gap-4 py-[min(16px,calc(2*var(--svh)))]">
                             <span aria-hidden className="grid h-[72px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-blue shadow-[3px_3px_0_0_var(--pw-ink)]">
                               <MiniPouch zipper={it.product === "standup-zipper"} finish={it.finish} size={it.size} className="h-[64px] w-auto" />
                             </span>
@@ -153,20 +153,20 @@ export default function CartDrawer() {
                       ))}
                     </AnimatePresence>
                   </ul>
-                  <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,2.4svh)] pt-[min(16px,2svh)]">
-                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,8svh,64px)] w-full !text-[17px] max-[319px]:!px-3 max-[319px]:!text-[14px]"><Plus size={24} strokeWidth={3} aria-hidden className="shrink-0" /> {t.another}</Link>
+                  <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,calc(2.4*var(--svh)))] pt-[min(16px,calc(2*var(--svh)))]">
+                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,calc(8*var(--svh)),64px)] w-full !text-[17px] max-[319px]:!px-3 max-[319px]:!text-[14px]"><Plus size={24} strokeWidth={3} aria-hidden className="shrink-0" /> {t.another}</Link>
                   </div>
                 </div>
 
-                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,1.6svh)] pt-[min(18px,2.2svh)]">
+                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,calc(1.6*var(--svh)))] pt-[min(18px,calc(2.2*var(--svh)))]">
                   <QuantityNote rule className="bg-white" />
                 </div>
                 </div>
 
-                <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,2.8svh),env(safe-area-inset-bottom))] pt-[min(12px,1.4svh)]">
+                <footer className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[max(min(22px,calc(2.8*var(--svh))),env(safe-area-inset-bottom))] pt-[min(12px,calc(1.4*var(--svh)))]">
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
                   {/* the amounts, the total and Checkout always stay in view, however short the screen; sideways the last two share a row */}
-                  <dl className="grid grid-cols-3 gap-3 text-[14px] mb-[min(12px,1.4svh)]">
+                  <dl className="grid grid-cols-3 gap-3 text-[14px] mb-[min(12px,calc(1.4*var(--svh)))]">
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "-"}</dd></div>
                     <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "-"}</dd></div>
@@ -176,9 +176,9 @@ export default function CartDrawer() {
                     <span className="text-[15px] font-extrabold uppercase tracking-[0.02em]">{t.total} {(!quote || quote.lines.some(l => l?.isSample)) && t.sampleNote && <span className="font-medium text-fg2">{t.sampleNote}</span>}
                       <span className="block text-[13px] font-bold normal-case tracking-normal tabular-nums">{fill(t.totalPieces, { total: items.reduce((a, i) => a + piecesOf(i), 0).toLocaleString("en-IN") })}</span>
                     </span>
-                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,4.4svh,36px)] side:text-[24px] tabular-nums" />
+                    <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,calc(4.4*var(--svh)),36px)] side:text-[24px] tabular-nums" />
                   </div>
-                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,1.8svh)] w-full side:mt-0 side:!min-h-11 side:w-auto side:shrink-0">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,calc(1.8*var(--svh)))] w-full side:mt-0 side:!min-h-11 side:w-auto side:shrink-0">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
                   </div>
                 </footer>
               </>

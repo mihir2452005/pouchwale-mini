@@ -13,13 +13,13 @@ export default function ReviewSpec({ item, name, heading, rows, children, drawin
   return (
     <div>
       <p className="text-[13px] font-extrabold uppercase leading-none tracking-[0.1em] text-pink-shade sm:text-[14px]">{item}</p>
-      <p className="mt-1 text-[clamp(18px,2.8svh,24px)] font-extrabold leading-[1.15]">{name}</p>
-      <div className="mt-[min(10px,1svh)] grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_170px] lg:gap-4 lg:grid-cols-[minmax(0,1fr)_140px] xl:grid-cols-[minmax(0,1fr)_170px]">
+      <p className="mt-1 text-[clamp(18px,calc(2.8*var(--svh)),24px)] font-extrabold leading-[1.15]">{name}</p>
+      <div className="mt-[min(10px,calc(1*var(--svh)))] grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_170px] lg:gap-4 lg:grid-cols-[minmax(0,1fr)_140px] xl:grid-cols-[minmax(0,1fr)_170px]">
         <div className="min-w-0">
           <p className="px-2 pb-1.5 text-[12px] font-extrabold uppercase tracking-[0.03em] text-fg2 sm:text-[13px]">{heading}</p>
           <dl className="border-t-[3px] border-ink">
             {rows.map(({ label, value, aside, note }) => (
-              <div key={label} className="grid grid-cols-[104px_minmax(0,1fr)] items-baseline gap-2 border-b border-ink/60 px-2 py-[clamp(2px,calc(1.7svh-10.5px),9px)] sm:grid-cols-[124px_minmax(0,1fr)]">
+              <div key={label} className="grid grid-cols-[104px_minmax(0,1fr)] items-baseline gap-2 border-b border-ink/60 px-2 py-[clamp(2px,calc(calc(1.7*var(--svh))-10.5px),9px)] sm:grid-cols-[124px_minmax(0,1fr)]">
                 <dt className="text-[13px] font-medium leading-[1.35] sm:text-[15px]">{label}</dt>
                 <dd className="min-w-0 break-words leading-[1.35]">
                   <span className="text-[14px] font-extrabold tabular-nums sm:text-[15px]">{value}</span>{aside && <span className="text-[13px] font-semibold text-fg2"> {aside}</span>}

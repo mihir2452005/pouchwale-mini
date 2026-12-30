@@ -69,7 +69,7 @@ export default function AskPouch({ orders, code, onOpen, onClose, onRead }: {
           <X size={18} strokeWidth={2.8} aria-hidden />
         </button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain p-4 max-sm:p-3 [&_[role=log]]:max-h-[34svh] max-sm:[&_[role=log]]:max-h-[24svh] max-sm:[&_[role=log]]:min-h-[84px] max-sm:[&_textarea]:!h-[60px] max-sm:[&_textarea]:!min-h-0">
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-4 max-sm:p-3 [&_[role=log]]:max-h-[calc(34*var(--svh))] max-sm:[&_[role=log]]:max-h-[calc(24*var(--svh))] max-sm:[&_[role=log]]:min-h-[84px] max-sm:[&_textarea]:!h-[60px] max-sm:[&_textarea]:!min-h-0">
         {orders.length > 1 && (
           <label className="mb-3 block"><span className="field-label max-sm:sr-only">{t.askChoose}</span>
             <select className="field" value={now.code} onChange={e => onOpen(e.target.value)}>

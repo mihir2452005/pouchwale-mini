@@ -25,7 +25,7 @@ import { scrollToId } from "@/components/layout/SmoothScroll";
  *  Artwork is uploaded after payment, so there is no artwork step. */
 const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Review"] as const;
 
-const STEPPER = "grid h-9 w-9 shrink-0 lg:h-11 lg:w-11 lg:[@media(max-height:700px)]:h-8 lg:[@media(max-height:700px)]:w-8 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
+const STEPPER = "grid h-9 w-9 shrink-0 lg:h-11 lg:w-11 lg:h700:h-8 lg:h700:w-8 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
 
 export default function Configurator() {
   const { order: t, designer: d, messages } = useContent();
@@ -114,11 +114,11 @@ export default function Configurator() {
   const captionRest = more.join(" ");
   return (
     // fills what is left of slide 3 and grows with the step: preview and price on the left, the steps on the right (stacked on phones and tablets, side by side again on a phone held sideways)
-    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr]" : "grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6"} gap-[min(14px,1.8svh)] pb-0 pt-[min(14px,1.8svh)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,3svh)] lg:pt-[min(28px,3svh)]`}>
+    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr]" : "grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6"} gap-[min(14px,calc(1.8*var(--svh)))] pb-0 pt-[min(14px,calc(1.8*var(--svh)))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,calc(3*var(--svh)))] lg:pt-[min(28px,calc(3*var(--svh)))]`}>
       {/* Preview + live price; the quantity and review steps hide the preview on phones and tablets so everything on them fits */}
       <div className={`flex min-w-0 flex-col ${step >= 3 ? "max-lg:hidden" : ""}`}>
         <figure className="flex flex-1 flex-col">
-          <div className="relative h-[clamp(170px,27svh,300px)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[clamp(200px,32svh,380px)] side:!h-[max(170px,calc(100svh-190px))] lg:h-auto lg:min-h-[240px] lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
+          <div className="relative h-[clamp(170px,calc(27*var(--svh)),300px)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[clamp(200px,calc(32*var(--svh)),380px)] side:!h-[max(170px,calc(calc(100*var(--svh))-190px))] lg:h-auto lg:min-h-[240px] lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
               key={config.finish}
               initial={{ clipPath: "circle(0% at 50% 50%)" }} animate={{ clipPath: "circle(75% at 50% 50%)" }}
@@ -135,10 +135,10 @@ export default function Configurator() {
           <figcaption className="meta mt-2 shrink-0 text-[13px] leading-[1.35] side:text-[12px] lg:mt-3 lg:line-clamp-2 lg:text-[13px]">{d.sizesInMm && <span className="sm:hidden side:!inline">{d.sizesInMm} </span>}{captionStart}{captionRest && <span> {captionRest}</span>}</figcaption>
         </figure>
 
-        <div className="stamp mt-[min(20px,2.2svh)] hidden shrink-0 items-end justify-between gap-4 px-5 py-[min(16px,1.8svh)] lg:flex">
+        <div className="stamp mt-[min(20px,calc(2.2*var(--svh)))] hidden shrink-0 items-end justify-between gap-4 px-5 py-[min(16px,calc(1.8*var(--svh)))] lg:flex">
           <div>
             <p className="eyebrow">{d.total} {pending && <span className="normal-case tracking-normal">{d.updating}</span>}</p>
-            <AnimatedPrice paise={quote?.total ?? null} className="h-display mt-1 block text-[clamp(32px,5svh,48px)] leading-none tabular-nums" />
+            <AnimatedPrice paise={quote?.total ?? null} className="h-display mt-1 block text-[clamp(32px,calc(5*var(--svh)),48px)] leading-none tabular-nums" />
           </div>
           <p className="meta text-right">
             {quote ? fill(d.perPouch, { price: inr(quote.perPiece) }) : " "}<br />{d.inclGst} · {quote && quote.shipping ? fill(d.paidShipping, { price: inr(quote.shipping) }) : d.freeShipping}
@@ -165,7 +165,7 @@ export default function Configurator() {
         </ol>
 
         {/* the step's options are sized to the screen height so a step fits one screen where it can; on a shorter screen the slide grows and the page scrolls */}
-        <div className="relative -mx-2 mt-[min(16px,2svh)] flex-1 overflow-x-clip px-2 pb-4 lg:[@media(max-height:700px)]:pb-2 lg:mt-[min(26px,2.8svh)]">
+        <div className="relative -mx-2 mt-[min(16px,calc(2*var(--svh)))] flex-1 overflow-x-clip px-2 pb-4 lg:h700:pb-2 lg:mt-[min(26px,calc(2.8*var(--svh)))]">
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
               key={step} custom={dir}
@@ -179,14 +179,14 @@ export default function Configurator() {
             >
               {step === 0 && (
                 <Step title={t.pouchTitle} sub={fill(t.pouchSub)}>
-                  <div className="grid grid-cols-2 gap-2 sm:gap-[min(16px,1.8svh)]">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-[min(16px,calc(1.8*var(--svh)))]">
                     {/* the only pouch we sell, so it is shown, not picked */}
-                    <div className="rounded-[20px] border-2 border-ink bg-yellow px-3 py-3 shadow-[4px_4px_0_0_var(--pw-ink)] sm:px-5 sm:py-[min(20px,2.2svh)] sm:shadow-[6px_6px_0_0_var(--pw-ink)]">
-                      <span className="h-display block text-[15px] sm:text-[clamp(18px,2.8svh,24px)]">{names.product(PRODUCTS[0].id).name}</span>
-                      <span className="mt-1 block text-[12px] font-bold sm:mt-[min(8px,1svh)] sm:text-[15px]">{names.product(PRODUCTS[0].id).tagline}</span>
+                    <div className="rounded-[20px] border-2 border-ink bg-yellow px-3 py-3 shadow-[4px_4px_0_0_var(--pw-ink)] sm:px-5 sm:py-[min(20px,calc(2.2*var(--svh)))] sm:shadow-[6px_6px_0_0_var(--pw-ink)]">
+                      <span className="h-display block text-[15px] sm:text-[clamp(18px,calc(2.8*var(--svh)),24px)]">{names.product(PRODUCTS[0].id).name}</span>
+                      <span className="mt-1 block text-[12px] font-bold sm:mt-[min(8px,calc(1*var(--svh)))] sm:text-[15px]">{names.product(PRODUCTS[0].id).tagline}</span>
                       <span className="meta mt-1.5 block text-[12px] leading-[1.35] sm:text-[13px]">{names.product(PRODUCTS[0].id).bestFor}</span>
                     </div>
-                    <label className="flex cursor-pointer items-center gap-2.5 rounded-[20px] border-2 border-ink bg-white px-3 py-3 shadow-pw-md sm:gap-4 sm:px-5 sm:py-[min(18px,2svh)] transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint">
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-[20px] border-2 border-ink bg-white px-3 py-3 shadow-pw-md sm:gap-4 sm:px-5 sm:py-[min(18px,calc(2*var(--svh)))] transition-colors has-[:checked]:bg-yellow hover:bg-yellow-tint">
                       <input type="checkbox" className="h-5 w-5 shrink-0 accent-pink sm:h-6 sm:w-6" checked={product.zipper}
                         onChange={e => set("product", e.target.checked ? "standup-zipper" : "standup")} />
                       <span>
@@ -199,7 +199,7 @@ export default function Configurator() {
               )}
               {step === 1 && (
                 <Step title={t.sizeTitle} sub={fill(t.sizeSub)}>
-                  <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,calc(1.8*var(--svh)))]">
                     {SIZES.map(s => (
                       <Choice key={s.id} on={config.size === s.id} onClick={() => set("size", s.id)} title={names.size(s.id)}
                         body={fill(d.sizeDims, dimsOf(s.id))} />
@@ -209,7 +209,7 @@ export default function Configurator() {
               )}
               {step === 2 && (
                 <Step title={t.finishTitle} sub={fill(t.finishSub)}>
-                  <div className="grid grid-cols-2 gap-2 sm:gap-[min(16px,1.8svh)]">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-[min(16px,calc(1.8*var(--svh)))]">
                     {FINISHES.map(f => (
                       <Choice key={f.id} on={config.finish === f.id} onClick={() => set("finish", f.id)} title={names.finish(f.id).name} body={names.finish(f.id).note} />
                     ))}
@@ -218,14 +218,14 @@ export default function Configurator() {
               )}
               {step === 3 && (
                 <Step title={t.qtyTitle}>
-                  <QuantityNote qty={qty} rule className="mb-[min(16px,1.8svh)] bg-yellow-tint lg:[@media(max-height:800px)]:mb-2.5 lg:[@media(max-height:800px)]:py-1.5" />
+                  <QuantityNote qty={qty} rule className="mb-[min(16px,calc(1.8*var(--svh)))] bg-yellow-tint lg:h800:mb-2.5 lg:h800:py-1.5" />
                   {/* one quantity, in one or more variants (designs); each variant is a full run of that quantity */}
-                  <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,1.8svh)]">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,calc(1.8*var(--svh)))]">
                     {quantities.map(q => <Choice key={q} on={qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />)}
                   </div>
                   <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
-                    className="mt-[min(10px,1.2svh)] overflow-hidden lg:mt-[min(16px,1.8svh)] lg:[@media(max-height:800px)]:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
-                    <div className="flex items-center justify-between gap-4 px-4 max-[319px]:gap-2 max-[319px]:px-2.5 py-[min(6px,0.8svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-1">
+                    className="mt-[min(10px,calc(1.2*var(--svh)))] overflow-hidden lg:mt-[min(16px,calc(1.8*var(--svh)))] lg:h800:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
+                    <div className="flex items-center justify-between gap-4 px-4 max-[319px]:gap-2 max-[319px]:px-2.5 py-[min(6px,calc(0.8*var(--svh)))] sm:px-5 lg:py-[min(12px,calc(1.4*var(--svh)))] lg:h800:py-1">
                       <span className="text-[15px] font-extrabold uppercase tracking-[0.02em] max-[319px]:text-[13px] sm:text-[17px]">{d.variantsLabel}</span>
                       <span className="flex items-center gap-3 max-[319px]:gap-1.5">
                         <button type="button" aria-label={d.fewerVariants} disabled={variants <= 1} onClick={() => setVariants(variants - 1)} className={STEPPER}>
@@ -237,12 +237,12 @@ export default function Configurator() {
                         </button>
                       </span>
                     </div>
-                    <p aria-live="polite" className="flex flex-wrap items-baseline justify-between gap-x-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,0.7svh)] sm:px-5 lg:py-[min(12px,1.4svh)] lg:[@media(max-height:800px)]:py-0.5">
+                    <p aria-live="polite" className="flex flex-wrap items-baseline justify-between gap-x-3 whitespace-nowrap border-t-2 border-ink bg-yellow-tint px-4 py-[min(5px,calc(0.7*var(--svh)))] sm:px-5 lg:py-[min(12px,calc(1.4*var(--svh)))] lg:h800:py-0.5">
                       <span className="text-[14px] font-extrabold uppercase tracking-[0.02em] sm:text-[17px]">{d.totalPieces}</span>
                       <span className="text-right text-[16px] font-extrabold tabular-nums sm:text-[20px]">{fill(d.totalPiecesValue, { total: piecesOf(line).toLocaleString("en-IN") })}</span>
                     </p>
                   </div>
-                  <p className="meta mt-[min(12px,1.4svh)] text-[13px] leading-[1.4] lg:[@media(max-height:820px)]:hidden">{fill(t.variantsHelp)}</p>
+                  <p className="meta mt-[min(12px,calc(1.4*var(--svh)))] text-[13px] leading-[1.4] lg:h820:hidden">{fill(t.variantsHelp)}</p>
                 </Step>
               )}
               {step === 4 && (
@@ -262,9 +262,9 @@ export default function Configurator() {
                     ]}
                     drawing={<SizeDrawing dims={dims} zipper={product.zipper} mm={d.mm} gusset={`${d.dimG} ${dims.g} ${d.mm}`} note={d.specDrawingNote}
                       shown={fill(d.specShown, { option: product.zipper ? d.withZipper : d.withoutZipper })} label={fill(d.sizeInWords, dims)} />}>
-                    <div className="flex items-center justify-between gap-4 border-b-[3px] border-ink bg-yellow px-2 py-[clamp(4px,calc(1.8svh-7px),12px)]">
+                    <div className="flex items-center justify-between gap-4 border-b-[3px] border-ink bg-yellow px-2 py-[clamp(4px,calc(calc(1.8*var(--svh))-7px),12px)]">
                       <dt className="text-[16px] font-extrabold sm:text-[17px]">{d.toPay}</dt>
-                      <dd className="h-display text-[clamp(22px,3.4svh,30px)] leading-none tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
+                      <dd className="h-display text-[clamp(22px,calc(3.4*var(--svh)),30px)] leading-none tabular-nums">{quote ? inr(quote.total) : "-"}</dd>
                     </div>
                   </ReviewSpec>
                 </Step>
@@ -274,7 +274,7 @@ export default function Configurator() {
         </div>
 
         {/* Back / Next at the foot of the slide; on phones and tablets it carries the live total and stays in view at the foot of the screen */}
-        <div className={`shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,1.6svh)] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 side:!pb-[max(6px,env(safe-area-inset-bottom))] side:!pt-1.5 ${step < 3 ? "side:!ml-0 side:!pl-0" : ""} lg:pb-0`}>
+        <div className={`shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,calc(1.6*var(--svh)))] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 side:!pb-[max(6px,env(safe-area-inset-bottom))] side:!pt-1.5 ${step < 3 ? "side:!ml-0 side:!pl-0" : ""} lg:pb-0`}>
           <div className="flex items-center justify-between gap-2 sm:gap-4">
             {/* the live total, on one row with Back and Next */}
             <p className="mr-auto min-w-0 lg:hidden">
@@ -305,9 +305,9 @@ export default function Configurator() {
 function Step({ title, sub, full = false, children }: { title: string; sub?: string; full?: boolean; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="pw-h2 !text-[clamp(22px,min(3vw,4.2svh),40px)]">{title}</h3>
-      {sub && <p className={`mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,1.2svh)] lg:text-[clamp(14px,2svh,16px)] ${full ? "lg:[@media(max-height:950px)]:hidden" : ""}`}>{sub}</p>}
-      <div className="mt-[min(16px,1.8svh)] lg:mt-[min(22px,2.4svh)]">{children}</div>
+      <h3 className="pw-h2 !text-[clamp(22px,min(3vw,calc(4.2*var(--svh))),40px)]">{title}</h3>
+      {sub && <p className={`mt-1.5 max-w-[52ch] text-[14px] font-medium leading-[1.45] text-fg2 sm:text-[15px] lg:mt-[min(10px,calc(1.2*var(--svh)))] lg:text-[clamp(14px,calc(2*var(--svh)),16px)] ${full ? "lg:h950:hidden" : ""}`}>{sub}</p>}
+      <div className="mt-[min(16px,calc(1.8*var(--svh)))] lg:mt-[min(22px,calc(2.4*var(--svh)))]">{children}</div>
     </div>
   );
 }
@@ -317,13 +317,13 @@ function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () =
     <motion.button
       type="button" onClick={onClick} aria-pressed={on} whileHover={{ y: -2 }} whileTap={{ y: 2 }}
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
-      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,2.2svh)] side:px-3 transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
+      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,calc(2.2*var(--svh)))] side:px-3 transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
     >
       <span aria-hidden className={`absolute right-1.5 top-1.5 max-[374px]:right-1 max-[374px]:top-1 grid h-[18px] w-[18px] max-[374px]:h-[14px] max-[374px]:w-[14px] max-[374px]:[&_svg]:size-2 sm:right-4 sm:top-4 sm:h-6 sm:w-6 lg:max-xl:right-2 lg:max-xl:top-2 lg:max-xl:h-5 lg:max-xl:w-5 side:right-1.5 side:top-1.5 side:h-[18px] side:w-[18px] place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
         {on && <Check size={14} strokeWidth={3.2} />}
       </span>
-      <span className="h-display block pr-5 text-[15px] max-[374px]:pr-0 max-[374px]:text-[13px] sm:pr-8 sm:text-[clamp(18px,2.8svh,24px)] side:pr-5 side:text-[15px]">{title}</span>
-      {body && <span className="mt-1 block text-[13px] font-bold leading-[1.35] sm:mt-[min(8px,1svh)] sm:text-[15px] side:text-[13px]">{body}</span>}
+      <span className="h-display block pr-5 text-[15px] max-[374px]:pr-0 max-[374px]:text-[13px] sm:pr-8 sm:text-[clamp(18px,calc(2.8*var(--svh)),24px)] side:pr-5 side:text-[15px]">{title}</span>
+      {body && <span className="mt-1 block text-[13px] font-bold leading-[1.35] sm:mt-[min(8px,calc(1*var(--svh)))] sm:text-[15px] side:text-[13px]">{body}</span>}
       {foot && <span className="meta mt-2 block">{foot}</span>}
     </motion.button>
   );

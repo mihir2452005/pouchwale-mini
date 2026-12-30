@@ -166,8 +166,8 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
           <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: Math.PI, polar: HOME.polar })}>{d.viewBack}</button>
         </div>
         <div className="pointer-events-auto flex flex-col gap-1 sm:gap-2">
-          <button type="button" className={`${tool} max-sm:[@media(max-height:620px)]:hidden side:hidden`} aria-label={d.zoomOut} onClick={() => rig.current?.zoom(1.25)}><Minus size={18} strokeWidth={2.6} aria-hidden /></button>
-          <button type="button" className={`${tool} max-sm:[@media(max-height:620px)]:hidden side:hidden`} aria-label={d.zoomIn} onClick={() => rig.current?.zoom(0.8)}><Plus size={18} strokeWidth={2.6} aria-hidden /></button>
+          <button type="button" className={`${tool} max-sm:h620:hidden side:hidden`} aria-label={d.zoomOut} onClick={() => rig.current?.zoom(1.25)}><Minus size={18} strokeWidth={2.6} aria-hidden /></button>
+          <button type="button" className={`${tool} max-sm:h620:hidden side:hidden`} aria-label={d.zoomIn} onClick={() => rig.current?.zoom(0.8)}><Plus size={18} strokeWidth={2.6} aria-hidden /></button>
           <button type="button" className={tool} aria-label={d.resetView} onClick={() => rig.current?.go(HOME)}><RotateCcw size={18} strokeWidth={2.6} aria-hidden /></button>
         </div>
       </div>
