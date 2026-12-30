@@ -360,7 +360,10 @@ async function approve(orderId: string, slot: number, version: number, admin: Ad
 
 export type JobView = Awaited<ReturnType<typeof viewsOf>>[number];
 
-/** Jobs with all a screen or the job bag sheet shows. No prices or phone number. */
+/** All the money went back: nobody works on it any more, and the office cancels it. */
+const refundedInFull = (order: Pick<Order, "total" | "refunded">) => order.total > 0 && order.refunded >= order.total;
+
+/** Jobs with all a screen or the job bag sheet shows. No prices; the address and phone number are only shown in Dispatch. */
 async function viewsOf(rows: { job: Job; order: Order }[]) {
   if (!rows.length) return [];
   const db = getDb(), ids = [...new Set(rows.map(r => r.order.id))];
@@ -379,7 +382,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
       id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
       code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: job.layers ?? [],
       label: d.label, dims: d.dims, pouches: d.pouches, finish: designsOf(order.items).find(x => x.slot === job.slot)!.finish,
-      order: { id: order.id, code: order.code, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, address: `${order.address}, ${order.city} ${order.pincode}` },
+      order: { id: order.id, code: order.code, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, address: `${order.address}, ${order.city} ${order.pincode}`, mobile: order.mobile, refunded: refundedInFull(order) },
       files: mine.filter(f => f.kind === "proof").map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size })),
       previews: mine.filter(f => f.kind === "preview").map(f => f.id),
       steps: steps.filter(x => x.jobId === job.id),
@@ -483,6 +486,13 @@ export async function listStage(stage: Stage, p: { tab: "todo" | "done"; q?: str
   return { ...list, counts: p.tab === "todo" ? { todo: list.total, done: n } : { todo: n, done: list.total } };
 }
 
+/** Jobs that were waiting at a stage when their order was cancelled in the last 7 days, so the team there stops making them. */
+export async function cancelledAtStage(stage: Stage) {
+  const e = schema.orderEvents;
+  const lately = exists(getDb().select({ id: e.id }).from(e).where(and(eq(e.orderId, o.id), eq(e.status, "cancelled"), sql`${e.createdAt} > now() - interval '7 days'`)));
+  return (await listJobs(and(eq(j.stage, stage), eq(o.status, "cancelled"), lately), [desc(o.updatedAt)], 50, 0)).jobs;
+}
+
 /** How many jobs wait at each stage, for the side menu. */
 export async function stageCounts(): Promise<Partial<Record<Stage, number>>> {
   const rows = await getDb().select({ stage: j.stage, n: sql<number>`count(*)::int` }).from(j).innerJoin(o, eq(o.id, j.orderId))
@@ -503,7 +513,7 @@ export async function finishStage(jobId: string, stage: Stage, v: { note: string
   return getDb().transaction(async tx => {
     const { order, jobs, job } = await lockJob(tx, jobId);
     if (job.stage !== stage) throw badRequest("Someone already moved this job. Reload the page.");
-    if (order.total > 0 && order.refunded >= order.total) throw badRequest("This order was refunded in full. Ask the office before you go on: they cancel it.");
+    if (refundedInFull(order)) throw badRequest("This order was refunded in full. Ask the office before you go on: they cancel it.");
     const now = new Date(), to = nextStage(stage), what = cap(which(order, job.slot));
     await tx.update(j).set({ stage: to, stageAt: now, updatedAt: now }).where(eq(j.id, job.id));
     const parcel = stage === "dispatch" ? [v.courier, v.awb].filter(Boolean).join(" ") : "";
@@ -519,6 +529,19 @@ export async function finishStage(jobId: string, stage: Stage, v: { note: string
     await addEvent(tx, order.id, move ? status : order.status, `${what}: ${STAGE_LABEL[stage]} done${v.note ? ` (${v.note})` : ""}${parcel ? `, ${parcel}` : ""}`, admin.id);
     await audit(admin, "production.done", order.code, { stage }, { variant: job.slot, po: poNumber(job), stage: to, note: v.note, courier: v.courier, awb: v.awb });
     return { orderId: order.id, event: move ? (status === "dispatched" ? "dispatched" as const : "inProduction" as const) : null, awb, courier, to };
+  });
+}
+
+/** The courier and AWB number of an order that left without one. */
+export async function addAwb(jobId: string, v: { courier: string; awb: string }, admin: Admin) {
+  return getDb().transaction(async tx => {
+    const { order } = await lockJob(tx, jobId);
+    if (order.status !== "dispatched") throw badRequest("Only an order that is dispatched can get its AWB number here. Reload the page.");
+    if (order.awb) throw badRequest("This order already has an AWB number. Ask the office to change it.");
+    await tx.update(o).set({ courier: v.courier, awb: v.awb, updatedAt: new Date() }).where(eq(o.id, order.id));
+    await addEvent(tx, order.id, order.status, `AWB number added: ${v.courier} ${v.awb}`, admin.id);
+    await audit(admin, "production.awb", order.code, { courier: order.courier, awb: order.awb }, v);
+    return { orderId: order.id };
   });
 }
 

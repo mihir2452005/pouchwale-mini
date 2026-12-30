@@ -64,7 +64,7 @@ export async function jobBagPdf(b: JobBag): Promise<Buffer> {
   if (total) { line(`${total} micron in all`, L, y + 11, W, "body", 9.5); y += 18; }
 
   // the sign-off table keeps its place at the foot; the design gets what is left
-  const ROW = 25, table = 806 - (b.stages.length + 1) * ROW, top = title("Approved design", y + 10), room = table - 30 - top;
+  const ROW = 25, table = 806 - (b.stages.length + 1) * ROW, top = title("Approved design", y + 10), room = table - 46 - top;
   if (b.pictures.length && room > 40) {
     const pw = (W - (b.pictures.length - 1) * 12) / b.pictures.length;
     b.pictures.forEach((p, i) => {

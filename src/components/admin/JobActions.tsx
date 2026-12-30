@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Download, Eye, Mail, Printer, TriangleAlert, Undo2 } from "lucide-react";
-import { finishJobStage, resendPo, savePoLayers, undoJobStage } from "@/app/admin/actions";
+import { addDispatchAwb, finishJobStage, resendPo, savePoLayers, undoJobStage } from "@/app/admin/actions";
 import { STAGE_LABEL, nextStage, type Layer, type Stage } from "@/lib/production";
 import { ArtworkPreview } from "./ArtworkPreview";
 import { LayerInputs } from "./LayerInputs";
@@ -42,7 +42,8 @@ export function StageDone({ jobId, stage, code, courier, awb }: { jobId: string;
   return (
     <form className="mt-5 grid gap-4 border-t-2 border-ink pt-5" onSubmit={e => {
       e.preventDefault();
-      if (last && !confirm(`Mark ${code} as dispatched? Once every variant of the order has left, the customer is told and this can’t be undone.`)) return;
+      const missing = [!v.courier.trim() && "courier", !v.awb.trim() && "AWB number"].filter(Boolean).join(" or ");
+      if (last && !confirm(`${missing ? `No ${missing} entered, so the customer can’t track the parcel.\n\n` : ""}Mark ${code} as dispatched? Once every variant of the order has left, the customer is told and this can’t be undone.`)) return;
       run(() => finishJobStage(jobId, stage, last ? v : { note: v.note }), "");
     }}>
       <div className="grid gap-4 md:grid-cols-3">
@@ -53,6 +54,23 @@ export function StageDone({ jobId, stage, code, courier, awb }: { jobId: string;
         <label className={last ? "" : "md:col-span-3"}><span className="field-label">Note for the team (optional)</span><input className="field" value={v.note} maxLength={300} onChange={e => setV({ ...v, note: e.target.value })} /></label>
       </div>
       <button className="btn btn-pink justify-self-start" disabled={pending}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Saving…" : last ? "Done: dispatched" : `Done: send to ${STAGE_LABEL[to]}`}</button>
+      <Notice />
+    </form>
+  );
+}
+
+/** In Dispatch: the AWB number of an order that left without one. */
+export function AddAwb({ jobId, courier }: { jobId: string; courier: string }) {
+  const [v, setV] = useState({ courier, awb: "" });
+  const { run, pending, Notice } = useSave();
+  return (
+    <form className="mt-5 grid gap-4 border-t-2 border-ink pt-5" onSubmit={e => { e.preventDefault(); run(() => addDispatchAwb(jobId, v), "Saved. The customer gets the number."); }}>
+      <p className="font-bold">This order left without an AWB number.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <label><span className="field-label">Courier</span><input className="field" value={v.courier} maxLength={300} required onChange={e => setV({ ...v, courier: e.target.value })} /></label>
+        <label><span className="field-label">AWB number</span><input className="field" value={v.awb} maxLength={300} required onChange={e => setV({ ...v, awb: e.target.value })} /></label>
+      </div>
+      <button className="btn btn-pink justify-self-start" disabled={pending}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Saving…" : "Save and tell the customer"}</button>
       <Notice />
     </form>
   );
