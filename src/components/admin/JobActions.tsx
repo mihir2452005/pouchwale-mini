@@ -104,12 +104,12 @@ export function StageUndo({ jobId, stage, code }: { jobId: string; stage: Stage;
 /** For the PO manager: email the PO again, and fill in or correct the values on its PDF. */
 export function PoTools(p: PoSheetProps) {
   const [open, setOpen] = useState(false);
-  const { run, pending, Notice } = useSave();
+  const save = useSave(), { run, pending, Notice } = save;
   return (
     <div className="mt-5 grid gap-4 border-t-2 border-ink pt-5">
-      {open ? <PoSheetForm {...p} onClose={() => setOpen(false)} /> : (
+      {open ? <PoSheetForm {...p} save={save} onClose={() => setOpen(false)} /> : (
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn btn-pink" onClick={() => setOpen(true)}><Pencil size={16} strokeWidth={2.4} aria-hidden /> Fill or correct the values</button>
+          <button type="button" className="btn btn-pink" onClick={() => { save.clear(); setOpen(true); }}><Pencil size={16} strokeWidth={2.4} aria-hidden /> Fill or correct the values</button>
           <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run(() => resendPo(p.jobId), "")}><Mail size={16} strokeWidth={2.4} aria-hidden /> Email the PO again</button>
         </div>
       )}

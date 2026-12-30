@@ -5,16 +5,15 @@ import { savePoSheet, takePoSetup } from "@/app/admin/actions";
 import { SHEET_FIELDS, SHEET_GROUPS, SHEET_KEYS, SHEET_TEXT_MAX, sheetValues, type SheetKey, type SheetText } from "@/lib/po-sheet";
 import type { Layer } from "@/lib/production";
 import { LayerInputs } from "./LayerInputs";
-import { useSave } from "./useSave";
+import type { useSave } from "./useSave";
 
 export type PoSheetProps = { jobId: string; layers: Layer[]; base: SheetText; typed: SheetText };
 
 /** Every box of one PO's PDF: filled in by itself where the system knows it, and any of them can be typed over. */
-export function PoSheetForm({ jobId, layers, base, typed, onClose }: PoSheetProps & { onClose: () => void }) {
+export function PoSheetForm({ jobId, layers, base, typed, onClose, save: { run, pending } }: PoSheetProps & { onClose: () => void; /** the caller shows its message, which stays when this form closes */ save: ReturnType<typeof useSave> }) {
   // what this form started from: what someone else changes meanwhile is kept
   const [was] = useState({ layers, typed });
   const [v, setV] = useState(was);
-  const { run, pending, Notice } = useSave();
   const { auto, value } = sheetValues(base, v.typed, v.layers);
   const set = (k: SheetKey, text?: string) => {
     const next = { ...v.typed };
@@ -56,7 +55,6 @@ export function PoSheetForm({ jobId, layers, base, typed, onClose }: PoSheetProp
         </fieldset>
       ))}
       <p className="meta">The PO number and the item code are given by the system and can’t be changed here.</p>
-      <Notice />
       <div className="flex flex-wrap gap-3">
         <button className="btn btn-pink" disabled={pending}>{pending ? "Saving…" : "Save values"}</button>
         <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
