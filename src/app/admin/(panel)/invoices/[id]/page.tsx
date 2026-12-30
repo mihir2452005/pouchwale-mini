@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Download, FileText } from "lucide-react";
 import { can, requireAdminPage } from "@/server/auth";
 import { invoiceView } from "@/server/invoices";
-import { KIND_LABEL, rupees, stateName, type Party } from "@/lib/invoice";
-import { CreditForm, SendAgain } from "@/components/admin/InvoiceActions";
+import { EWAY_ABOVE, KIND_LABEL, needsIrn, rupees, stateName, type Party } from "@/lib/invoice";
+import { CreditForm, EwayForm, IrnForm, SendAgain } from "@/components/admin/InvoiceActions";
 import { InvoiceEditor } from "@/components/admin/InvoiceEditor";
 import { InvoiceLines } from "@/components/admin/InvoiceLines";
 import { Card, PageHeader, fmtDateTime } from "@/components/admin/ui";
@@ -20,7 +20,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const admin = await requireAdminPage("invoices.view");
   const x = await invoiceView((await params).id);
   if (!x) notFound();
-  const { row, order, draft } = x, f = row.final, approver = can(admin, "invoices.approve");
+  const { row, order, draft } = x, f = row.final, approver = can(admin, "invoices.approve"), waits = needsIrn(row);
   const pdf = `/api/v1/admin/invoices/${row.id}`;
   const cancelled = order.status === "cancelled";
   // what the accountant should know before pressing Approve; the first ones stop it
@@ -63,12 +63,33 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </div>
             <InvoiceLines lines={f.lines} totals={f.totals} credit={row.kind === "credit_note"} />
           </Card>
+          {(waits || row.irn) && (
+            <Card>
+              <h2 className="pw-h4">E-invoice</h2>
+              {row.irn ? <><p className="mt-2 break-all font-bold">IRN {row.irn}</p>{row.irnAck && <p className="meta mt-1">Acknowledgement {row.irnAck}, {row.irnAckAt}</p>}</> : <>
+                <p role="alert" className="mt-3 rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold">This customer has a GSTIN, so {KIND_LABEL[row.kind].toLowerCase()} {row.number} is not valid until it has its e-invoice number (IRN). The customer doesn’t get it before that.</p>
+                <ol className="ml-5 mt-4 grid list-decimal gap-1 font-semibold">
+                  <li>Make the e-invoice on the government portal or in your accounting software. Use the same number, date, GSTINs and amounts as on this page.</li>
+                  <li>Download its JSON file, or scan its QR code and copy the text.</li>
+                  <li>Add it here. The site checks that it belongs to this {row.kind === "invoice" ? "invoice" : "credit note"}, prints the QR code on it and sends it to the customer.</li>
+                </ol>
+                {approver && <IrnForm id={row.id} version={row.version} />}
+              </>}
+            </Card>
+          )}
+          {row.kind === "invoice" && !row.closed && (
+            <Card>
+              <h2 className="pw-h4">E-way bill</h2>
+              <p className="mt-2 font-semibold">{row.ewayBill && !approver ? row.ewayBill : row.total > EWAY_ABOVE ? `Goods above ${rupees(EWAY_ABOVE)} usually need an e-way bill before they leave.` : `Usually not needed up to ${rupees(EWAY_ABOVE)}.`}</p>
+              {approver && <EwayForm key={row.version} id={row.id} version={row.version} value={row.ewayBill ?? ""} />}
+            </Card>
+          )}
           <Card>
             <h2 className="pw-h4">Customer email</h2>
-            <p className="mt-2 font-semibold">{row.emailedAt ? `Sent ${fmtDateTime(row.emailedAt)} to ${order.email}.` : order.email ? "Not sent yet." : "There is no email address on this order. Download the PDF and send it another way."}</p>
+            <p className="mt-2 font-semibold">{row.emailedAt ? `Sent ${fmtDateTime(row.emailedAt)} to ${order.email}.` : waits ? "It goes out once the e-invoice number is added." : order.email ? "Not sent yet." : "There is no email address on this order. Download the PDF and send it another way."}</p>
             {row.emailError && <p className="mt-1 text-[15px]">Last try: {row.emailError}</p>}
             <p className="meta mt-1">The customer can also download it in Your orders.</p>
-            {approver && order.email && <SendAgain id={row.id} sent={!!row.emailedAt} />}
+            {approver && order.email && !waits && <SendAgain id={row.id} sent={!!row.emailedAt} />}
           </Card>
           {row.kind === "invoice" && (
             <Card>
@@ -77,7 +98,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <li key={c.id} className="flex flex-wrap justify-between gap-3 rounded-xl border-2 border-ink px-4 py-3"><span><Link className="link-line font-extrabold" href={`/admin/invoices/${c.id}`}>{c.number}</Link><span className="meta block">{fmtDateTime(c.issuedAt)} · {c.final!.corrects!.reason}</span></span><b className="tabular-nums">{rupees(c.total)}</b></li>
               ))}</ul>}
               {row.closed ? <p className="mt-3 font-semibold">This invoice is credited in full. If the order still needs one, make a new invoice under “No invoice yet”.</p>
-                : approver ? <CreditForm key={row.version} id={row.id} version={row.version} lines={x.left!.lines} left={x.left!.total} /> : !x.credits.length && <p className="meta mt-2">None.</p>}
+                : approver ? <CreditForm key={row.version} id={row.id} version={row.version} lines={x.left!.lines} left={x.left!.total} irn={!!f.buyer.gstin} /> : !x.credits.length && <p className="meta mt-2">None.</p>}
             </Card>
           )}
         </>}

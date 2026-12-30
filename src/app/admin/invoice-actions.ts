@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Result } from "./actions";
 import { act } from "@/server/act";
 import {
-  CreditFields, DraftInput, InvoiceSetupInput, approve, makeCredit, makeDraft, redoDraft, saveDraft, saveInvoiceSetup, sendBack, sendToCustomer, tellAccountant, tellSentBack,
+  CreditFields, DraftInput, InvoiceSetupInput, approve, makeCredit, makeDraft, redoDraft, saveDraft, saveEwayBill, saveInvoiceSetup, saveIrn, sendBack, sendToCustomer, tellAccountant, tellSentBack,
 } from "@/server/invoices";
 
 /** Admin → Invoices. The server checks the permission in every action; the screens only hide what can't be used. */
@@ -22,7 +22,7 @@ export async function approveInvoice(id: string, version: unknown): Promise<Resu
   return act("invoices.approve", async admin => {
     const done = await approve(Id.parse(id), Version.parse(version), admin);
     const mail = await sendToCustomer(done.id, admin.id);
-    return { sent: mail.ok, message: mail.ok ? `Invoice ${done.number} is approved and sent to the customer.` : `Invoice ${done.number} is approved, but the email did not go out. ${mail.message}` };
+    return { sent: mail.ok, message: mail.ok ? `Invoice ${done.number} is approved and sent to the customer.` : mail.waits ? `Invoice ${done.number} is approved. ${mail.message}` : `Invoice ${done.number} is approved, but the email did not go out. ${mail.message}` };
   });
 }
 
@@ -59,11 +59,29 @@ export async function emailInvoice(id: string): Promise<Result<{ message: string
   });
 }
 
+/** The JSON file from the e-invoice portal, or the text of its QR code. Saved only when it belongs to this invoice; then the customer gets it. */
+export async function addIrn(id: string, version: unknown, text: unknown): Promise<Result<{ message: string }>> {
+  return act("invoices.approve", async admin => {
+    const raw = z.string().trim().min(1, "Choose the JSON file, or paste the text of the QR code.").max(800_000, "This file is too big. Download the JSON of this invoice only.").parse(text);
+    const { number } = await saveIrn(Id.parse(id), Version.parse(version), raw, admin);
+    const mail = await sendToCustomer(id, admin.id);
+    return { message: mail.ok ? `Saved. ${number} is sent to the customer.` : `Saved, but the email did not go out. ${mail.message}` };
+  });
+}
+
+export async function setEwayBill(id: string, version: unknown, no: unknown): Promise<Result> {
+  return act("invoices.approve", async admin => {
+    const ewayBill = z.string().transform(s => s.replace(/\s+/g, "")).refine(s => /^(\d{12})?$/.test(s), "An e-way bill number has 12 digits.").parse(no);
+    await saveEwayBill(Id.parse(id), Version.parse(version), ewayBill, admin);
+    return {};
+  });
+}
+
 export async function creditInvoice(id: string, data: unknown): Promise<Result<{ id: string; message: string }>> {
   return act("invoices.approve", async admin => {
     const made = await makeCredit(Id.parse(id), CreditFields.parse(data), admin);
     const mail = await sendToCustomer(made.id, admin.id);
-    return { id: made.id, message: mail.ok ? `Credit note ${made.number} is made and sent to the customer.` : `Credit note ${made.number} is made, but the email did not go out. ${mail.message}` };
+    return { id: made.id, message: mail.ok ? `Credit note ${made.number} is made and sent to the customer.` : mail.waits ? `Credit note ${made.number} is made. ${mail.message}` : `Credit note ${made.number} is made, but the email did not go out. ${mail.message}` };
   });
 }
 

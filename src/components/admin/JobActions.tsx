@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Download, Eye, Mail, Printer, TriangleAlert, Undo2 } from "lucide-react";
 import { addDispatchAwb, finishJobStage, resendPo, savePoLayers, undoJobStage } from "@/app/admin/actions";
+import { EWAY_ABOVE, rupees } from "@/lib/invoice";
 import { STAGE_LABEL, nextStage, type Layer, type Stage } from "@/lib/production";
 import { ArtworkPreview } from "./ArtworkPreview";
 import { LayerInputs } from "./LayerInputs";
@@ -23,13 +24,15 @@ export function ViewDesign({ file }: { file: { id: string; name: string; mime: s
 
 /** In Dispatch: the invoice that travels with the goods, or a clear warning that it is not approved yet. It never stops the dispatch. */
 export function DispatchInvoice({ inv, left }: { inv: InvoiceState | null; left: boolean }) {
-  if (inv?.status === "approved") return (
+  if (inv?.status === "approved" && !inv.waitsForIrn) return (
     <p className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-blue-tint px-4 py-3 text-[15px] font-bold">Invoice {inv.number} is approved.
-      <a className="btn btn-outline !px-3 !py-1.5 text-[13px]" href={`/api/v1/admin/invoices/${inv.id}?copies=3`} target="_blank" rel="noreferrer"><Printer size={15} strokeWidth={2.4} aria-hidden /> Print it for the parcel</a></p>
+      <a className="btn btn-outline !px-3 !py-1.5 text-[13px]" href={`/api/v1/admin/invoices/${inv.id}?copies=3`} target="_blank" rel="noreferrer"><Printer size={15} strokeWidth={2.4} aria-hidden /> Print it for the parcel</a>
+      {inv.total > EWAY_ABOVE && !inv.ewayBill && <span className="w-full">It is above {rupees(EWAY_ABOVE)} and has no e-way bill number yet. {left ? "Tell the accountant." : "Ask the accountant before you send the parcel."}</span>}</p>
   );
   return (
     <p role="alert" className="mt-5 flex items-start gap-2 rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px] font-bold"><TriangleAlert size={19} strokeWidth={2.4} className="mt-0.5 shrink-0" aria-hidden />
-      {left ? "This parcel left without an approved invoice." : `The invoice is not approved yet${inv?.status === "sent_back" ? ": the accountant sent it back" : ""}. Goods should travel with it, so ask the accountant before you send the parcel.`}</p>
+      {inv?.waitsForIrn ? left ? `This parcel left before invoice ${inv.number} had its e-invoice number.` : `Invoice ${inv.number} waits for its e-invoice number (IRN). Goods should travel with it, so ask the accountant before you send the parcel.`
+        : left ? "This parcel left without an approved invoice." : `The invoice is not approved yet${inv?.status === "sent_back" ? ": the accountant sent it back" : ""}. Goods should travel with it, so ask the accountant before you send the parcel.`}</p>
   );
 }
 

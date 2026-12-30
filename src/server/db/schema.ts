@@ -487,12 +487,19 @@ export const invoices = pgTable("invoices", {
   approvedByName: text("approved_by_name"),
   emailedAt: timestamp("emailed_at", { withTimezone: true }),
   emailError: text("email_error"),
+  /** the government's e-invoice number, its acknowledgement and the text of its signed QR code (e-invoice.ts) */
+  irn: text("irn"),
+  irnAck: text("irn_ack"),
+  irnAckAt: text("irn_ack_at"),
+  irnQr: text("irn_qr"),
+  ewayBill: text("eway_bill"),
   createdAt: created(),
   updatedAt: updated(),
 }, t => [
   uniqueIndex("invoices_order_open_uq").on(t.orderId).where(sql`${t.kind} = 'invoice' and not ${t.closed}`),
   uniqueIndex("invoices_seq_uq").on(t.kind, t.fy, t.seq),
   uniqueIndex("invoices_number_uq").on(t.number),
+  uniqueIndex("invoices_irn_uq").on(t.irn),
   index("invoices_order_idx").on(t.orderId),
   index("invoices_issued_idx").on(t.issuedAt),
 ]);

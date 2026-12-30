@@ -1,17 +1,23 @@
 import { KIND_LABEL, amountInWords, rupees, stateName, type FinalInvoice, type InvoiceKind, type Party } from "@/lib/invoice";
+import { encode } from "uqr";
 import { GREY, INK, WHITE, YELLOW, clean, pouchSheet } from "./pdf-pouch";
 
 /**
  * The tax invoice and the credit note: a plain A4 page that prints well on any printer. It only draws what it is given,
  * so an approved invoice always comes out with the same details (invoices.ts keeps them as they were that day).
  */
-export type InvoicePdf = FinalInvoice & { kind: InvoiceKind; number: string; date: string };
+export type InvoicePdf = FinalInvoice & {
+  kind: InvoiceKind; number: string; date: string;
+  /** the government's e-invoice number and signed QR code; must be on the invoice of a customer with a GSTIN */
+  e?: { irn: string; ack: string | null; ackAt: string | null; qr: string } | null;
+  ewayBill?: string | null;
+};
 export type Copy = "Original for recipient" | "Duplicate for transporter" | "Triplicate for supplier";
 
 const L = 36, R = 559, W = R - L, PAD = 7, END = 796;
 const HEAD = "#F6F6F1";
 
-export async function invoicePdf(b: InvoicePdf, copies: (Copy | null)[], draft = false): Promise<Buffer> {
+export async function invoicePdf(b: InvoicePdf, copies: (Copy | null)[], warning = ""): Promise<Buffer> {
   const { d, done, para, paraHeight, line } = await pouchSheet({ title: `${KIND_LABEL[b.kind]} ${b.number || "draft"}`, company: b.seller.name, logo: null, tag: "", colors: { background: WHITE, top: WHITE } });
   const cell = (x: number, y: number, w: number, h: number, fill = WHITE) => { d.rect(x, y, w, h).lineWidth(0.8).fillAndStroke(fill, INK); };
   const inState = b.totals.igst === 0;
@@ -27,7 +33,7 @@ export async function invoicePdf(b: InvoicePdf, copies: (Copy | null)[], draft =
 
   const page = (copy: Copy | null) => {
     const start = d.bufferedPageRange().count - 1;
-    if (draft) line("DRAFT: NOT A TAX INVOICE", L, 26, W, "bold", 10, "#C41C5C", "center");
+    if (warning) line(warning, L, 26, W, "bold", 10, "#C41C5C", "center");
     line(KIND_LABEL[b.kind], L, 48, 250, "head", 24);
     if (copy) line(copy, R - 220, 48, 220, "bold", 9, INK, "right");
     let y = 68;
@@ -39,6 +45,7 @@ export async function invoicePdf(b: InvoicePdf, copies: (Copy | null)[], draft =
       [b.kind === "invoice" ? "Invoice number" : "Credit note number", b.number || "Given on approval"], ["Date", b.date],
       ...(b.corrects ? [["Against invoice", `${b.corrects.number}, ${b.corrects.date}`] as [string, string]] : []),
       ["Order", `${b.order.code}, ${b.order.date}`], ["Place of supply", `${stateName(b.placeOfSupply)} (${b.placeOfSupply})`], ["Reverse charge", "No"],
+      ...(b.ewayBill ? [["E-way bill", b.ewayBill] as [string, string]] : []),
     ];
     const sellerName = paraHeight(b.seller.name || "Company name not set", inner, "black", 12);
     const top = Math.max(PAD * 2 + sellerName + paraHeight(seller, inner, "body", 9) + 18, facts.length * 16 + PAD * 2);
@@ -61,6 +68,19 @@ export async function invoicePdf(b: InvoicePdf, copies: (Copy | null)[], draft =
       if (g) line(g, x + PAD, ay + 8, inner, "bold", 9.5);
     });
     y += tall;
+
+    if (b.e) {
+      // about 4.4 cm: this code holds a lot of text, and has to be readable from paper
+      const size = 124, h = size + PAD * 2, wide = W - size - PAD * 4, { data } = encode(b.e.qr, { ecc: "L", border: 0 }), dot = size / data.length;
+      cell(L, y, W, h);
+      label("E-invoice number (IRN)", L + PAD, y + 14, wide);
+      line(b.e.irn, L + PAD, y + 28, wide, "bold", 9.5);
+      [["Acknowledgement number", b.e.ack], ["Acknowledgement date", b.e.ackAt]].filter(f => f[1]).forEach(([k, s], i) => { label(k!, L + PAD, y + 52 + i * 30, wide); line(s!, L + PAD, y + 65 + i * 30, wide, "bold", 9.5); });
+      // drawn as one shape, so no thin white lines show between the dots
+      data.forEach((r, i) => r.forEach((on, k) => { if (on) d.rect(R - PAD - size + k * dot, y + PAD + i * dot, dot, dot); }));
+      d.fill("#000000");
+      y += h;
+    }
 
     const nextPage = () => {
       d.addPage({ size: "A4", margin: 0 });

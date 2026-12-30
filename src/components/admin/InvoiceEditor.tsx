@@ -82,8 +82,8 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
           {dirty && <button className="btn btn-pink" disabled={pending}>{pending ? "Saving…" : "Save corrections"}</button>}
           {!dirty && status === "draft" && (
             <button type="button" className="btn btn-pink" disabled={pending || blocked} onClick={() => {
-              if (confirm(`Approve this invoice of ${rupees(totals.total)}? It gets its number${email ? ` and goes to ${email}` : ""}. It can’t be changed after that.`)) run(() => approveInvoice(id, version), "");
-            }}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Working…" : email ? "Approve and send" : "Approve"}</button>
+              if (confirm(`Approve this invoice of ${rupees(totals.total)}? It gets its number${v.buyer.gstin ? ", and then needs its e-invoice number (IRN) before it goes to the customer" : email ? ` and goes to ${email}` : ""}. It can’t be changed after that.`)) run(() => approveInvoice(id, version), "");
+            }}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Working…" : email && !v.buyer.gstin ? "Approve and send" : "Approve"}</button>
           )}
           {!dirty && status === "draft" && <button type="button" className="btn btn-outline" disabled={pending} onClick={() => setBack("")}><Undo2 size={16} strokeWidth={2.4} aria-hidden /> Send back</button>}
           <button type="button" className="btn btn-outline" disabled={pending} onClick={() => { if (confirm("Make the draft again from the order? Corrections made here are lost.")) run(() => redoInvoice(id), ""); }}><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Read the order again</button>

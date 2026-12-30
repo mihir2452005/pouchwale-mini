@@ -49,7 +49,7 @@ export function InvoiceSetupEditor({ initial }: { initial: View }) {
       </Card>
       <Card>
         <h2 className="pw-h4">Products and shipping</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">{input("hsn", "HSN code of the pouches", 8, "4, 6 or 8 digits. Ask your accountant.")}{input("unit", "Unit", 10, "The GST unit code, for example PCS.")}{input("shippingHsn", "HSN or SAC of shipping", 8, "Empty: the same as the pouches.")}</div>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">{input("hsn", "HSN code of the pouches", 8, "6 or 8 digits. Ask your accountant.")}{input("unit", "Unit", 10, "The GST unit code, for example PCS.")}{input("shippingHsn", "HSN or SAC of shipping", 8, "Empty: the same as the pouches.")}</div>
         <label className="mt-5 flex items-start gap-3 font-bold"><input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--pw-pink)]" checked={v.shippingTaxed} onChange={e => set("shippingTaxed", e.target.checked)} />The shipping price already has GST inside it</label>
         <p className="meta mt-2">On: the GST is taken out of the shipping price at the rate of the pouches. Off: shipping is invoiced without GST. The GST rate of the pouches is the one the order was charged, from Prices &amp; sizes. The codes are also filled in on waiting drafts that have none. Any other change here counts for new drafts, and for a draft after “Read the order again”.</p>
       </Card>
