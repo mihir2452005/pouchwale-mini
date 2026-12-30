@@ -158,11 +158,12 @@ export default function CartDrawer() {
                   </div>
                 </div>
 
-                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,1.6svh)] pt-[min(18px,2.2svh)]">
+                <div className="shrink-0 border-t-2 border-ink bg-yellow-tint px-6 pb-[min(14px,1.6svh)] pt-[min(18px,2.2svh)] [@media(max-height:620px)]:flex [@media(max-height:620px)]:flex-col">
                   {failed && !quote && <p role="alert" className="mb-3 text-[14px] font-semibold text-pink-shade">{t.priceError}</p>}
                   <QuantityNote rule className="mb-[min(14px,1.6svh)] bg-white" />
-                  {/* subtotal, GST and shipping side by side; the total and Checkout stay in view below */}
-                  <dl className="grid grid-cols-3 gap-3 text-[14px]">
+                  {/* subtotal, GST and shipping side by side; the total and Checkout stay in view below.
+                      On a very short screen they come before the note, so the amounts show without scrolling */}
+                  <dl className="grid grid-cols-3 gap-3 text-[14px] [@media(max-height:620px)]:-order-1 [@media(max-height:620px)]:mb-2.5">
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.subtotal}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.subtotal) : "-"}</dd></div>
                     <div><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.gst}</dt><dd className="font-bold tabular-nums">{quote ? inr(quote.gst) : "-"}</dd></div>
                     <div className="text-right"><dt className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-fg2">{t.shipping}</dt><dd className="font-bold tabular-nums">{quote ? (quote.shipping ? inr(quote.shipping) : t.free) : "-"}</dd></div>

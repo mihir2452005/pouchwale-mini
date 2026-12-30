@@ -161,7 +161,7 @@ export default function PouchViewer({ spin, className = "", ...model }: PouchVie
       </div>
 
       <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between gap-2 sm:inset-x-3 sm:bottom-3" role="group" aria-label={d.controlsLabel}>
-        <div className="pointer-events-auto flex flex-col gap-1 sm:gap-2 max-sm:[@media(max-height:620px)]:flex-row">
+        <div className="pointer-events-auto flex flex-col gap-1 sm:gap-2">
           <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: 0, polar: HOME.polar })}>{d.viewFront}</button>
           <button type="button" className={tool} onClick={() => rig.current?.go({ azimuth: Math.PI, polar: HOME.polar })}>{d.viewBack}</button>
         </div>
