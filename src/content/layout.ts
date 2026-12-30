@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * The visual editor's changes (Admin → Visual editor), applied to the shop as one small stylesheet:
  *  - colours: the brand colours every page uses (tints and shades follow automatically)
@@ -8,6 +6,7 @@ import { z } from "zod";
  * A part is named either by its data-move="…" mark (the main parts, with labels below), or by a path from the nearest
  * mark or page id down to it, e.g. "sampleKit.form/label:2/span:1" or "#checkout/div:1/h2:1" (tag : nth of its kind).
  * Pure functions only: the shop's server renders the stylesheet, and the editor redraws it live in its preview.
+ * Every visitor downloads this file, so the checks on what an admin saves (zod) are in validate.ts.
  */
 
 /**
@@ -25,7 +24,7 @@ export const DEVICES: Record<Device, { label: string; media: string }> = {
   m: { label: "Phone & tablet", media: `(max-width: ${DESKTOP_MIN - 0.02}px)` },
 };
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
+export const HEX = /^#[0-9a-fA-F]{6}$/;
 const NAMED = "[a-z][a-zA-Z0-9]*(?:\\.[a-zA-Z0-9-]+){1,3}";
 /** A page id the shop gives a whole area (letters and dashes only, so generated ids never qualify). */
 export const PAGE_ID = /^[a-z][a-z-]{1,30}$/;
@@ -38,29 +37,11 @@ export function selectorOf(id: string) {
 }
 
 /** A part's own translate, as the browser reports it: one or two lengths in px or %. */
-const OWN_OFFSET = /^-?\d{1,5}(\.\d{1,4})?(px|%)( -?\d{1,5}(\.\d{1,4})?(px|%))?$/;
+export const OWN_OFFSET = /^-?\d{1,5}(\.\d{1,4})?(px|%)( -?\d{1,5}(\.\d{1,4})?(px|%))?$/;
 /** The browser's translate for a part, if it is one the shop can keep under a move ("-50%", "-50% 0px"), else undefined. */
 export const ownOffset = (computed: string) => (computed !== "none" && OWN_OFFSET.test(computed.trim()) ? computed.trim() : undefined);
 /** Big areas (whole slides, the cart…): picked only on purpose, with "Pick the bigger part", never by a plain click. */
 export const AREAS = new Set(["header.bar", "footer.all", "order.designer", "cart.panel", "legal.panel", "account.page", "account.list"]);
-const AdjustSchema = z.object({
-  t: z.string().regex(OWN_OFFSET).optional(),
-  x: z.number().finite().min(-3000).max(3000).optional(),
-  y: z.number().finite().min(-3000).max(3000).optional(),
-  s: z.number().finite().min(0.1).max(5).optional(),
-  r: z.number().finite().min(-360).max(360).optional(),
-  c: z.string().regex(HEX).optional(),
-  b: z.string().regex(HEX).optional(),
-  h: z.boolean().optional(),
-  f: z.number().finite().min(6).max(400).optional(),
-  w: z.number().int().min(100).max(900).optional(),
-  o: z.number().finite().min(0).max(1).optional(),
-  k: z.number().finite().min(0).max(999).optional(),
-  n: z.number().int().min(-50).max(50).optional(),
-});
-export const LayoutSchema = z.record(z.string().regex(ELEMENT_ID).max(240), z.object({ d: AdjustSchema.optional(), m: AdjustSchema.optional() }))
-  .refine(m => Object.keys(m).length <= 300, "Too many parts.");
-export const ColorSchema = z.string().regex(HEX);
 
 /**
  * The parts of the shop the editor can move, by their data-move name. The shop marks each with data-move="name";

@@ -62,14 +62,17 @@ export function watchContext(canvas: HTMLCanvasElement) {
   }, 2500));
 }
 
-/** The 3D pouch's picture, for browsers that cannot draw 3D: same pouch, same place, same size. */
+/**
+ * The 3D pouch's picture, until the 3D is ready and for browsers that cannot draw it: same pouch, same place, same size.
+ * It is the largest thing on the first screen, so it is fetched before the page's code. Phones get a smaller file.
+ */
 export function PouchPicture({ label, fit, className = "" }: { label: string; fit: number; className?: string }) {
   const side = `${fit * 100}%`;
   return (
     <div className={`flex items-center justify-center ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/pouch-hero.webp" alt={label} draggable={false} style={{ width: side, height: side }}
-        className="object-contain" />
+      <img src="/brand/pouch-hero.webp" srcSet="/brand/pouch-hero-480.webp 480w, /brand/pouch-hero.webp 733w" sizes="(max-width: 640px) 200px, 400px"
+        fetchPriority="high" alt={label} draggable={false} style={{ width: side, height: side }} className="object-contain" />
     </div>
   );
 }

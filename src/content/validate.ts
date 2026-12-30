@@ -1,7 +1,27 @@
 import { z } from "zod";
 import type { Field, ItemSubField } from "./fields";
 import { CONTENT, defaultContent, type Content, type ContentKey } from "./registry";
-import { ColorSchema, LayoutSchema } from "./layout";
+import { ELEMENT_ID, HEX, OWN_OFFSET } from "./layout";
+
+/** The visual editor's changes (layout.ts), as an admin may save them. */
+const AdjustSchema = z.object({
+  t: z.string().regex(OWN_OFFSET).optional(),
+  x: z.number().finite().min(-3000).max(3000).optional(),
+  y: z.number().finite().min(-3000).max(3000).optional(),
+  s: z.number().finite().min(0.1).max(5).optional(),
+  r: z.number().finite().min(-360).max(360).optional(),
+  c: z.string().regex(HEX).optional(),
+  b: z.string().regex(HEX).optional(),
+  h: z.boolean().optional(),
+  f: z.number().finite().min(6).max(400).optional(),
+  w: z.number().int().min(100).max(900).optional(),
+  o: z.number().finite().min(0).max(1).optional(),
+  k: z.number().finite().min(0).max(999).optional(),
+  n: z.number().int().min(-50).max(50).optional(),
+});
+const LayoutSchema = z.record(z.string().regex(ELEMENT_ID).max(240), z.object({ d: AdjustSchema.optional(), m: AdjustSchema.optional() }))
+  .refine(m => Object.keys(m).length <= 300, "Too many parts.");
+const ColorSchema = z.string().regex(HEX);
 
 const MAX_TEXT = 5000;
 const subSchema = (f: ItemSubField) =>
