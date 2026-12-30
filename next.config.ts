@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   // one "page not found" for every unknown address (the shop and the admin have separate root layouts)
   experimental: { globalNotFound: true },
   partialPrefetching: true,
+  // The live shop's build asks the replica for the words and prices, and the replica may be asleep (free plan). Next.js
+  // stops such a wait at 90% of this many seconds: it must stay above BUILD_WAIT_MS in src/server/live.ts.
+  staticPageGenerationTimeout: 240,
   // server-only packages used by the backend (database, Excel downloads, order PDFs)
   serverExternalPackages: ["exceljs", "pg", "pdfkit"],
   // don't tell visitors which framework serves the site

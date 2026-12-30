@@ -136,6 +136,9 @@ const g = globalThis as unknown as {
   __pwmBehind?: boolean;
 };
 
+/** How long a build waits for a sleeping replica. Next.js must allow it: see staticPageGenerationTimeout in next.config.ts. */
+const BUILD_WAIT_MS = 150_000;
+
 /**
  * A copy of the snapshot saved with the build, so a live site that restarts while the replica is asleep still shows
  * the real prices and words (not the built-in samples) until the replica answers again.
@@ -157,7 +160,8 @@ function looksLikeSnapshot(v: unknown): v is LiveSnapshot {
 
 /**
  * The replica's snapshot, or the last good copy when the replica can't be reached.
- * null only when there has never been a good copy (the built-in wording and prices are used then).
+ * null only when there has never been a good copy (the built-in wording and prices are used then). A build without any
+ * copy stops instead: the live shop keeps its old version rather than going up with the sample prices.
  */
 export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
   const src = liveSource();
@@ -165,7 +169,7 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
   // while building, give a sleeping replica time to wake; at run time this happens in the background anyway
   const building = process.env.NEXT_PHASE === "phase-production-build";
   try {
-    const { status, body } = await sendSealed(src, "POST", "/api/v1/live-snapshot", {}, undefined, building ? 90_000 : 20_000);
+    const { status, body } = await sendSealed(src, "POST", "/api/v1/live-snapshot", {}, undefined, building ? BUILD_WAIT_MS : 20_000);
     if (status !== 200) throw new Error(`status ${status}`);
     if (!looksLikeSnapshot(body)) throw new Error("unexpected answer");
     const first = !g.__pwmLastSnapshot;
@@ -177,6 +181,7 @@ export async function fetchLiveSnapshot(): Promise<LiveSnapshot | null> {
     g.__pwmLastSnapshot ??= (await savedCopy()) ?? undefined;
     g.__pwmBehind = true;
     log("warn", "live snapshot: replica unreachable, keeping the last copy", { err: String(err), hasCopy: Boolean(g.__pwmLastSnapshot) });
+    if (building && !g.__pwmLastSnapshot) throw new Error("live snapshot: the replica did not answer, so this build has no prices or words to show. Open the replica, then deploy again", { cause: err });
     return g.__pwmLastSnapshot ?? null;
   }
 }
