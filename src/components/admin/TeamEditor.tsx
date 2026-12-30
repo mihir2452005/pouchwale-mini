@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { useId, useState } from "react";
+import { Copy, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { createAdminUser, deleteAdminUser, deleteRole, resetAdminPassword, resetAdminTwoFactor, saveRole, setTwoFactorNeeded, updateAdminUser } from "@/app/admin/actions";
 import { managedLogin } from "@/server/permissions";
 import { useSave } from "./useSave";
@@ -22,7 +22,7 @@ function OneTime({ value, who, managed }: { value: string; who: string; managed:
   return (
     <div role="status" className="rounded-xl border-2 border-ink bg-yellow p-4">
       <p className="font-extrabold">{managed ? "Password" : "One-time password"} for {who}</p>
-      <p className="meta">Share it privately. It is shown only now{managed ? ". They log in with it every time; to change it, press Reset password here." : ", and they must choose their own password the first time they log in."}</p>
+      <p className="meta">Share it privately. It is shown only now{managed ? ". They log in with it every time; to change it, press Change password here." : ", and they must choose their own password the first time they log in."}</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <code className="rounded-lg border-2 border-ink bg-white px-3 py-1.5 text-[16px] font-bold">{value}</code>
         <button type="button" className="btn btn-outline !py-2" onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}>
@@ -32,13 +32,33 @@ function OneTime({ value, who, managed }: { value: string; who: string; managed:
   );
 }
 
+const MIN_PASSWORD = 10;
+/** A password a superadmin chooses for someone, with a button to see what was typed. */
+function PasswordField({ label, hint, value, onChange, required }: { label: string; hint: string; value: string; onChange: (v: string) => void; required?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const id = useId();
+  return (
+    <div>
+      <label className="field-label" htmlFor={id}>{label}</label>
+      <div className="flex gap-2">
+        <input id={id} className="field min-w-0 flex-1" type={shown ? "text" : "password"} autoComplete="new-password" spellCheck={false} autoCapitalize="none"
+          required={required} minLength={MIN_PASSWORD} maxLength={200} aria-describedby={`${id}-hint`} value={value} onChange={e => onChange(e.target.value)} />
+        <button type="button" className="btn btn-outline !px-4 !py-2" aria-label={shown ? "Hide password" : "Show password"} onClick={() => setShown(s => !s)}>
+          {shown ? <EyeOff size={17} strokeWidth={2.4} aria-hidden /> : <Eye size={17} strokeWidth={2.4} aria-hidden />}</button>
+      </div>
+      <span id={`${id}-hint`} className="meta mt-1.5 block">{hint}</span>
+    </div>
+  );
+}
+
 export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper: boolean }) {
   const blank: { name: string; email: string; roleId: string | null; isSuperadmin: boolean } = { name: "", email: "", roleId: roles[0]?.id ?? null, isSuperadmin: false };
   const [v, setV] = useState(blank);
+  const [own, setOwn] = useState("");
   const [pw, setPw] = useState<{ value: string; who: string; managed: boolean } | null>(null);
   const { run, pending, Notice } = useSave();
   return (
-    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); setPw(null); run(() => createAdminUser(v), "Admin added.", r => { setPw({ value: r.password, who: v.email, managed: isManaged(v, roles) }); setV(blank); }); }}>
+    <form className="grid gap-4" onSubmit={e => { e.preventDefault(); setPw(null); run(() => createAdminUser(v, own), own ? "Admin added. They log in with the password you typed." : "Admin added.", r => { if (r.password) setPw({ value: r.password, who: v.email, managed: isManaged(v, roles) }); setV(blank); setOwn(""); }); }}>
       <div className="grid gap-4 md:grid-cols-2">
         <label><span className="field-label">Name</span><input className="field" required maxLength={120} value={v.name} onChange={e => setV(s => ({ ...s, name: e.target.value }))} /></label>
         <label><span className="field-label">Email</span><input className="field" type="email" required value={v.email} onChange={e => setV(s => ({ ...s, email: e.target.value }))} /></label>
@@ -46,6 +66,7 @@ export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper:
           <select className="field" value={v.roleId ?? ""} onChange={e => setV(s => ({ ...s, roleId: e.target.value || null }))}>
             <option value="">No role</option>{roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select></label>
+        {canMakeSuper && <PasswordField label="Password (optional)" value={own} onChange={setOwn} hint={`At least ${MIN_PASSWORD} characters. Leave it empty to get a one-time password instead.`} />}
         {canMakeSuper && (
           <label className="flex items-center gap-3 self-end pb-3 font-bold">
             <input type="checkbox" className="size-5 accent-[var(--pw-pink)]" checked={v.isSuperadmin} onChange={e => setV(s => ({ ...s, isSuperadmin: e.target.checked }))} />
@@ -62,6 +83,8 @@ export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper:
 export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: User; roles: Role[]; me: string; meSuper: boolean; siteRequires2fa: boolean }) {
   const [v, setV] = useState({ name: user.name, roleId: user.roleId, isSuperadmin: user.isSuperadmin, enabled: user.enabled });
   const [pw, setPw] = useState<string | null>(null);
+  // the new password being typed; null = the form is closed
+  const [own, setOwn] = useState<string | null>(null);
   const { run, pending, Notice } = useSave();
   // the site asks everyone for two-step login, and nobody removed it for this admin
   const managed = isManaged(user, roles);
@@ -88,8 +111,8 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
         <button type="button" className="btn btn-ink !py-2" disabled={!dirty || pending} onClick={() => run(() => updateAdminUser(user.id, v))}>Save</button>
         {user.id !== me && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
-            onClick={() => { if (confirm(`Reset the password for ${user.email}? They are logged out everywhere and get a new password${managed ? "" : ", which they must change when they next log in"}.`)) run(() => resetAdminPassword(user.id), "Password reset.", r => setPw(r.password)); }}>
-            Reset password</button>
+            aria-expanded={own !== null} onClick={() => { setPw(null); setOwn(o => (o === null ? "" : null)); }}>
+            Change password</button>
         )}
         {user.id !== me && user.twoFactor && needs2fa && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
@@ -113,6 +136,18 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
         )}
         <Notice />
       </div>
+      {own !== null && (
+        <form className="grid gap-3 rounded-xl border-2 border-ink p-4" onSubmit={e => { e.preventDefault(); run(() => resetAdminPassword(user.id, own), "Password changed. They were logged out everywhere: give them the new one privately.", () => setOwn(null)); }}>
+          <PasswordField label="New password" required value={own} onChange={setOwn} hint={`At least ${MIN_PASSWORD} characters. They are logged out everywhere and log in with it from then on.`} />
+          <div className="flex flex-wrap gap-3">
+            <button className="btn btn-pink !py-2" disabled={pending}>{pending ? "Saving…" : "Save password"}</button>
+            <button type="button" className="btn btn-outline !py-2" disabled={pending}
+              onClick={() => { if (confirm(`Make a one-time password for ${user.email}? They are logged out everywhere${managed ? "" : " and must choose their own password when they next log in"}.`)) run(() => resetAdminPassword(user.id), "Password changed.", r => { setPw(r.password); setOwn(null); }); }}>
+              Make a one-time password</button>
+            <button type="button" className="btn btn-outline !py-2" disabled={pending} onClick={() => setOwn(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
       {pw && <OneTime value={pw} who={user.email} managed={managed} />}
     </li>
   );
