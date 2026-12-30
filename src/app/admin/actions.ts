@@ -29,7 +29,7 @@ import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
 import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
 import {
-  ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
+  ProofStart, SetupInput, addAwb, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, saveSetup, sendToDesigner, setPoLayers, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -766,6 +766,16 @@ export async function finishJobStage(jobId: string, stage: unknown, data: unknow
     // the invoice travels with the goods, so its draft is made as soon as every variant is made
     if (stage === "pouching") after(() => draftWhenReady(r.orderId));
     return { message: r.to === "done" ? (r.event ? "Done. The order is dispatched, and the customer is told." : "Done. The customer is told once every variant has left.") : `Done. It is now in ${STAGE_LABEL[r.to]}.` };
+  });
+}
+
+/** The AWB number of an order that left without one: the customer is told again, now with the number. */
+export async function addDispatchAwb(jobId: string, data: unknown): Promise<Result> {
+  return act(stagePerm("dispatch"), async admin => {
+    const v = z.object({ courier: z.string().trim().min(1, "Enter the courier.").max(300), awb: z.string().trim().min(1, "Enter the AWB number.").max(300) }).parse(data);
+    const { orderId } = await addAwb(jobId, v, admin);
+    after(() => tellCustomer("dispatched", orderId, {}, { actorId: admin.id }));
+    return {};
   });
 }
 

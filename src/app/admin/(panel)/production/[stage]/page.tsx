@@ -3,10 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/server/auth";
 import { invoiceStates } from "@/server/invoices";
-import { listStage } from "@/server/production";
+import { cancelledAtStage, listStage } from "@/server/production";
 import { STAGES, STAGE_LABEL, isStage, nextStage, stagePerm } from "@/lib/production";
 import { JobCard } from "@/components/admin/JobCard";
-import { DispatchInvoice, StageDone, StageUndo } from "@/components/admin/JobActions";
+import { AddAwb, DispatchInvoice, StageDone, StageUndo } from "@/components/admin/JobActions";
 import { Empty, PageHeader, Pager, readParams } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Production" };
@@ -20,7 +20,7 @@ export default async function StagePage({ params, searchParams }: { params: Prom
   const { get, offset } = await readParams(searchParams);
   const tab = get("tab") === "done" ? "done" : "todo";
   const q = get("q")?.trim().slice(0, 100) || undefined;
-  const { jobs, counts } = await listStage(stage, { tab, q, limit: LIMIT, offset });
+  const [{ jobs, counts }, cancelled] = await Promise.all([listStage(stage, { tab, q, limit: LIMIT, offset }), tab === "todo" ? cancelledAtStage(stage) : []]);
   const invoices = stage === "dispatch" ? await invoiceStates(jobs.map(v => v.order.id)) : null;
   const base = (t: string) => { const p = new URLSearchParams({ tab: t }); if (q) p.set("q", q); return p; };
   const before = STAGES[STAGES.indexOf(stage) - 1];
@@ -40,13 +40,21 @@ export default async function StagePage({ params, searchParams }: { params: Prom
             className={`rounded-full border-2 border-ink px-4 py-1.5 ${t === tab ? "bg-ink text-white" : "bg-white hover:bg-yellow"}`}>{TABS[t]} ({counts[t]})</Link>
         ))}
       </nav>
+      {cancelled.length > 0 && (
+        <div role="alert" className="mb-6 rounded-xl border-2 border-ink bg-pink-tint px-4 py-3 text-[15px]">
+          <p className="font-extrabold">Cancelled: stop making {cancelled.length === 1 ? "this job" : "these jobs"}</p>
+          <ul className="mt-1 list-disc pl-6">{cancelled.map(v => <li key={v.id}>{v.code}, PO {v.po}, order {v.order.code}, {v.order.name}</li>)}</ul>
+          <p className="meta mt-1">Shown for 7 days after the order was cancelled.</p>
+        </div>
+      )}
       {jobs.length ? (
         <div className="grid gap-6">
           {jobs.map(v => (
             <JobCard key={v.id} job={v} address={stage === "dispatch"}>
               {invoices && <DispatchInvoice inv={invoices.get(v.order.id) ?? null} left={tab === "done"} />}
-              {tab === "todo" ? <StageDone jobId={v.id} stage={stage} code={v.code!} courier={v.order.courier ?? ""} awb={v.order.awb ?? ""} />
+              {tab === "todo" ? !v.order.refunded && <StageDone jobId={v.id} stage={stage} code={v.code!} courier={v.order.courier ?? ""} awb={v.order.awb ?? ""} />
                 : v.stage === nextStage(stage) && !["dispatched", "delivered"].includes(v.order.status) && <StageUndo jobId={v.id} stage={stage} code={v.code!} />}
+              {stage === "dispatch" && v.order.status === "dispatched" && !v.order.awb && <AddAwb jobId={v.id} courier={v.order.courier ?? ""} />}
             </JobCard>
           ))}
         </div>

@@ -13,7 +13,7 @@ export const PERMISSIONS = {
   "production.lamination": { module: "Production", label: "Lamination: see jobs done in Printing and mark them done" },
   "production.slitting": { module: "Production", label: "Slitting: see jobs done in Lamination and mark them done" },
   "production.pouching": { module: "Production", label: "Pouching: see jobs done in Slitting and mark them done" },
-  "production.dispatch": { module: "Production", label: "Dispatch: see jobs done in Pouching with the delivery address, enter courier and AWB, print the approved invoice, and mark them done" },
+  "production.dispatch": { module: "Production", label: "Dispatch: see jobs done in Pouching with the delivery address and phone number, enter courier and AWB, print the approved invoice, and mark them done" },
   "invoices.view": { module: "Invoices", label: "See invoices and credit notes, download them and the monthly GST Excel file" },
   "invoices.approve": { module: "Invoices", label: "Accountant: correct, approve and send invoices, send them back, and make credit notes" },
   "invoices.setup": { module: "Invoices", label: "Change what is printed on invoices: company GSTIN, HSN code, numbers, bank details and terms" },
@@ -88,7 +88,7 @@ export const PRODUCTION_ROLES: NewRole[] = [
   { name: "Lamination", description: "Sees jobs done in Printing and marks them done.", permissions: ["production.lamination"] },
   { name: "Slitting", description: "Sees jobs done in Lamination and marks them done.", permissions: ["production.slitting"] },
   { name: "Pouching", description: "Sees jobs done in Slitting and marks them done.", permissions: ["production.pouching"] },
-  { name: "Dispatch", description: "Sees jobs done in Pouching with the delivery address, and marks them done with courier and AWB number.", permissions: ["production.dispatch"] },
+  { name: "Dispatch", description: "Sees jobs done in Pouching with the delivery address and phone number, and marks them done with courier and AWB number.", permissions: ["production.dispatch"] },
 ];
 
 /** Sees only Invoices. Added once to sites that were already running (see migrate.ts). */
