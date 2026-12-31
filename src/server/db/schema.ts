@@ -247,6 +247,7 @@ export const orders = pgTable("orders", {
   index("orders_mobile_idx").on(t.mobile),
   index("orders_light_idx").on(t.id, t.status, t.paymentStatus, t.poNumber),
   uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
+  index("orders_payments_idx").on(sql`(coalesce(${t.paidAt}, ${t.placedAt}))`, t.code, t.id, t.paymentStatus, t.total, t.refunded, t.paidAt, t.placedAt).where(sql`${t.razorpayOrderId} is not null`),
   uniqueIndex("orders_po_number_uq").on(sql`lower(${t.poNumber})`),
 ]);
 

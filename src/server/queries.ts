@@ -73,20 +73,20 @@ export type PaymentRow = {
 
 /** One row per Razorpay payment. status "paid" = money received, "unpaid" = started and not finished; the date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
-  const all = sql`(
+  const sources = [sql`(
     select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
       o.razorpay_order_id, o.razorpay_payment_id, o.total as amount, o.refunded, o.payment_status = 'paid' as paid, coalesce(o.paid_at, o.placed_at) as at
     from orders o left join customers c on c.id = o.customer_id where o.razorpay_order_id is not null
       and not exists (select 1 from payment_requests f where f.order_id = o.id and f.for_order)
-    union all
-    select 'extra', r.code, o.code, coalesce(nullif(c.name, ''), o.contact_name), o.mobile, o.customer_id, nullif(o.gstin, ''),
-      r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.refunded, r.status = 'paid', coalesce(r.paid_at, r.created_at)
+  )`, sql`(
+    select 'extra' as kind, r.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
+      r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.refunded, r.status = 'paid' as paid, coalesce(r.paid_at, r.created_at) as at
     from payment_requests r join orders o on o.id = r.order_id left join customers c on c.id = o.customer_id where r.razorpay_order_id is not null
-    union all
-    select 'kit', l.ref, null, coalesce(nullif(c.name, ''), l.name), l.phone, l.customer_id, null,
-      l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0), l.refunded, coalesce(l.payment_status = 'paid', false), coalesce(l.paid_at, l.created_at)
+  )`, sql`(
+    select 'kit' as kind, l.ref, null::text as order_code, coalesce(nullif(c.name, ''), l.name) as name, l.phone as mobile, l.customer_id, null::text as gstin,
+      l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0) as amount, l.refunded, coalesce(l.payment_status = 'paid', false) as paid, coalesce(l.paid_at, l.created_at) as at
     from leads l left join customers c on c.id = l.customer_id where l.razorpay_order_id is not null
-  ) pay`;
+  )`];
   const where: SQL[] = [sql`true`];
   if (p.q) {
     const q = like(p.q);
@@ -97,11 +97,15 @@ export async function listPayments(p: ListParams = {}) {
   if (p.from) where.push(sql`at >= ${p.from.toISOString()}::timestamptz`);
   if (p.to) where.push(sql`at <= ${p.to.toISOString()}::timestamptz`);
   const cond = sql.join(where, sql` and `);
-  const db = getDb();
+  const db = getDb(), { limit, offset } = page(p);
+  // The newest of each source by its index first, so a page never sorts every payment there is. A search has to look at all of them anyway.
+  const top = p.q || offset > 10_000 ? sql`` : sql`order by at desc, ref desc limit ${limit + offset}`;
+  const newest = sql.join(sources.map(s => sql`(select * from ${s} pay where ${cond} ${top})`), sql` union all `);
+  const totals = sql.join(sources.map(s => sql`(select count(*) as total, count(*) filter (where paid) as n, sum(amount - refunded) filter (where paid) as s from ${s} pay where ${cond})`), sql` union all `);
   const [list, sums] = await Promise.all([
     db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", gstin, razorpay_order_id as "razorpayOrderId",
-      razorpay_payment_id as "razorpayPaymentId", amount, refunded, paid, at from ${all} where ${cond} order by at desc, ref desc limit ${page(p).limit} offset ${page(p).offset}`),
-    db.execute(sql`select count(*)::int as total, count(*) filter (where paid)::int as "paidCount", coalesce(sum(amount - refunded) filter (where paid), 0)::float8 as "paidSum" from ${all} where ${cond}`),
+      razorpay_payment_id as "razorpayPaymentId", amount, refunded, paid, at from (${newest}) pay order by at desc, ref desc limit ${limit} offset ${offset}`),
+    db.execute(sql`select sum(total)::int as total, sum(n)::int as "paidCount", coalesce(sum(s), 0)::float8 as "paidSum" from (${totals}) t`),
   ]);
   const rows = (list.rows as (Omit<PaymentRow, "at"> & { at: Date | string })[]).map(r => ({ ...r, at: new Date(r.at) }) as PaymentRow);
   return { rows, ...(sums.rows[0] as { total: number; paidCount: number; paidSum: number }) };

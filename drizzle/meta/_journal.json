@@ -232,6 +232,13 @@
       "when": 1799105000000,
       "tag": "0032_open_work",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1799110000000,
+      "tag": "0033_payments_list",
+      "breakpoints": true
     }
   ]
 }
