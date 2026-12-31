@@ -6,6 +6,7 @@ import { getDb } from "./db";
 import { AppError } from "./errors";
 import { inTurn } from "./in-turn";
 import { getCustomerEmails } from "./integrations";
+import { getClosed } from "./order-timer";
 import { rateLimit } from "./rate-limit";
 
 /**
@@ -66,7 +67,7 @@ export async function sendReminders(now = new Date()) {
   const { emails, enabled, ready } = await getCustomerEmails({ fresh: false });
   if (!enabled || !ready) return;
   const hour = (now.getTime() - indiaDay(now).getTime()) / HOUR;
-  const daytime = isWorkingDay(now) && hour >= FROM_HOUR && hour < TO_HOUR;
+  const daytime = isWorkingDay(now, await getClosed()) && hour >= FROM_HOUR && hour < TO_HOUR;
   for (const kind of Object.keys(WAITING) as Kind[]) {
     if (!emails[kind].on || (kind !== "paymentFailed" && !daytime)) continue;
     for (const r of await waitingOrders(kind)) {

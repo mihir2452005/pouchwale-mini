@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Barcode, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  Barcode, CalendarOff, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
 
 export const NAV = [
@@ -16,6 +16,7 @@ export const NAV = [
   { href: "/admin/production/slitting", label: "Slitting", icon: Scissors, perm: "production.slitting" },
   { href: "/admin/production/pouching", label: "Pouching", icon: ShoppingBag, perm: "production.pouching" },
   { href: "/admin/production/dispatch", label: "Dispatch", icon: Truck, perm: "production.dispatch" },
+  { href: "/admin/holidays", label: "Holidays", icon: CalendarOff, perm: "orders.update" },
   { href: "/admin/invoices", label: "Invoices", icon: FileCheck, perm: "invoices.view" },
   { href: "/admin/payments", label: "Payments", icon: IndianRupee, perm: "orders.view" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },

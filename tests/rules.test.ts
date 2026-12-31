@@ -7,7 +7,8 @@ import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
 import { flat, mergeFields, unflat } from "../src/lib/merge";
 import { sheetValues } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
-import { planAfterHold, planFrom, stepsDue, workingDayNumber } from "../src/lib/pipeline";
+import { moveDay, planAfterHold, planFrom, stepsDue, workingDayNumber, workingDaysBetween } from "../src/lib/pipeline";
+import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
 import { openToken, signToken } from "../src/server/secrets";
@@ -100,10 +101,29 @@ test("database updates: every file is listed, in order", () => {
 });
 
 test("the timer in Your orders: which working day it is", () => {
-  const sunday = india("2026-12-27", 15);
+  const due = dispatchPromise(india("2026-12-26", 9), india("2026-12-27", 15), { dispatchDays: 9, approvalDays: 5 }).dueAt;
+  assert.equal(indiaDate(due), "2027-01-06");
   // the day changes at midnight in India, not at the hour of the approval
   for (const [day, hour, n] of [["2026-12-27", 16, 1], ["2026-12-28", 9, 1], ["2026-12-28", 20, 1], ["2026-12-30", 9, 3], ["2026-12-30", 20, 3], ["2027-01-02", 12, 6], ["2027-01-03", 12, 6], ["2027-01-06", 23, 9], ["2027-01-20", 12, 9]] as const)
-    assert.equal(workingDayNumber(sunday, india(day, hour), 9), n, `${day} ${hour}:00`);
+    assert.equal(workingDayNumber(workingDaysBetween(india(day, hour), due), 9), n, `${day} ${hour}:00`);
+});
+
+test("holidays and a stopped timer: only working days count", () => {
+  const closed = new Set(["2027-01-14", "2027-01-15"]), none = new Set<string>(), rules = { dispatchDays: 9, approvalDays: 5 };
+  // approved on Friday 8 January: without the two days of Uttarayan it is Tuesday 19 January, with them Thursday 21
+  const approved = india("2027-01-08", 12), placed = india("2027-01-07", 12);
+  const plain = dispatchPromise(placed, approved, rules).dueAt, due = dispatchPromise(placed, approved, rules, closed).dueAt;
+  assert.deepEqual([indiaDate(plain), indiaDate(due)], ["2027-01-19", "2027-01-21"]);
+  // adding them while it runs gives the same date as knowing them from the start, and removing them brings the old one back
+  const now = india("2027-01-11", 10);
+  assert.deepEqual(moveDay(plain, now, none, now, closed), due);
+  assert.deepEqual(moveDay(due, now, closed, now, none), plain);
+  // stopped on Monday 11, started on Wednesday 13: two working days later; started the same day: nothing moves
+  assert.equal(indiaDate(moveDay(due, now, closed, india("2027-01-13", 17), closed)), "2027-01-23");
+  assert.deepEqual(moveDay(due, now, closed, india("2027-01-11", 18), closed), due);
+  // stopped over the holidays only: they were not counted anyway
+  assert.deepEqual(moveDay(due, india("2027-01-13", 20), closed, india("2027-01-15", 9), closed), due);
+  assert.equal(indiaDate(addWorkingDays(india("2027-01-13", 23), 1, closed)), "2027-01-16");
 });
 
 test("two people on one form: nobody's change is lost", () => {

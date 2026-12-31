@@ -3,6 +3,7 @@ import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, lt, ne, 
 import { z } from "zod";
 import { ADDRESS_CHANGED, DETAILS_CHANGED } from "@/lib/address";
 import { chatOpen } from "@/lib/chat";
+import { getClosed } from "./order-timer";
 import { PRODUCTS, SIZES, dispatchPromise, fmtDate, type FinishId, type SizeId } from "@/lib/catalog";
 import { SETUP_KEYS, SHEET_FIELDS, SHEET_KEYS, SHEET_TEXT_MAX, SIZE_KEYS, sheetValues, type SheetKey, type SheetSetup, type SheetText } from "@/lib/po-sheet";
 import {
@@ -378,8 +379,8 @@ async function approve(orderId: string, slot: number, version: number, admin: Ad
     const status = orderStatusOf(jobs, designsOf(order.items).length);
     const all = status !== "artwork_pending";
     if (all) {
-      const { dueAt, guaranteed } = dispatchPromise(order.placedAt, now, rules);
-      await tx.update(o).set({ status, artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, updatedAt: now }).where(eq(o.id, order.id));
+      const { dueAt, guaranteed } = dispatchPromise(order.placedAt, now, rules, await getClosed(tx));
+      await tx.update(o).set({ status, artworkFeedback: null, dispatchDueAt: dueAt, dispatchGuaranteed: guaranteed, timerStoppedAt: null, timerPausedDays: 0, dueEdited: false, updatedAt: now }).where(eq(o.id, order.id));
       await addEvent(tx, order.id, "artwork_approved", `Artwork approved. Dispatch by ${fmtDate(dueAt)} (${rules.dispatchDays} working days, ${guaranteed ? "guaranteed" : `not guaranteed: approved more than ${rules.approvalDays} days after the order`}).`, actor);
       // other variants may already be past printing
       if (status !== "artwork_approved") await addEvent(tx, order.id, status, "Other variants are already in production", null);
@@ -424,7 +425,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
       id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
       code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: fillLayers(job.layers ?? [], setup.layers[finish === "gloss" ? "gloss" : "matte"]),
       label: d.label, dims: d.dims, pouches: d.pouches, finish, product, size, mm: order.items[line]?.dims ?? null, sheet: job.sheet,
-      order: { id: order.id, code: order.code, placedAt: order.placedAt, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, 
+      order: { id: order.id, code: order.code, placedAt: order.placedAt, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, timerStopped: !!order.timerStoppedAt, courier: order.courier, awb: order.awb, 
         address: [order.address, `${order.city} ${order.pincode}`, stateOf.get(order.pincode)].filter(Boolean).join(", "), addressChangedAt: movedAt.get(order.id) ?? null, parcel: parcelOf(order), mobile: order.mobile, refunded: refundedInFull(order) },
       files: mine.filter(f => f.kind === "proof").map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size })),
       previews: mine.filter(f => f.kind === "preview").map(f => f.id),

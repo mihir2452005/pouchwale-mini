@@ -219,6 +219,11 @@ export const orders = pgTable("orders", {
    *  rules change later. Orders approved before these existed have none. */
   dispatchDueAt: timestamp("dispatch_due_at", { withTimezone: true }),
   dispatchGuaranteed: boolean("dispatch_guaranteed"),
+  /** The team's changes to the timer (src/server/order-timer.ts): stopped since, the working days it stood still so far,
+   *  and whether the dispatch date was picked by hand. */
+  timerStoppedAt: timestamp("timer_stopped_at", { withTimezone: true }),
+  timerPausedDays: integer("timer_paused_days").notNull().default(0),
+  dueEdited: boolean("due_edited").notNull().default(false),
   /** When the order moves on by itself (src/lib/pipeline.ts), set when the artwork is approved. None: moved by hand. */
   autoProductionAt: timestamp("auto_production_at", { withTimezone: true }),
   autoQualityAt: timestamp("auto_quality_at", { withTimezone: true }),

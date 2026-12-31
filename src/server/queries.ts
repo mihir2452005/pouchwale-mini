@@ -1,6 +1,6 @@
 import "server-only";
 import { cleanText } from "@/lib/params";
-import { and, desc, eq, gte, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, isNull, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { notFound } from "./errors";
 import { rankOf } from "@/lib/pipeline";
@@ -18,7 +18,7 @@ const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 /* ---------- Orders ---------- */
 
 /** Late: approved, not dispatched yet, and past the date promised to the customer. Asked for as status "late". */
-const isLate = () => and(inArray(schema.orders.status, ORDER_STATUSES.filter(s => rankOf(s) >= 1 && rankOf(s) <= 3)), lt(schema.orders.dispatchDueAt, new Date()))!;
+const isLate = () => and(inArray(schema.orders.status, ORDER_STATUSES.filter(s => rankOf(s) >= 1 && rankOf(s) <= 3)), lt(schema.orders.dispatchDueAt, new Date()), isNull(schema.orders.timerStoppedAt))!;
 export async function lateOrdersCount() {
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(isLate());
   return n;

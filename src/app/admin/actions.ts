@@ -32,6 +32,7 @@ import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production
 import {
   PoSheetInput, ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, refreshPoSetup, savePoSheet as savePoSheetHere, saveSetup, sendToDesigner, setAwb, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
+import { getClosed, saveHolidays as saveHolidaysHere, setDispatchDate as setDispatchDateHere, startTimer, stopTimer, type OrderMove } from "@/server/order-timer";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
 import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "@/server/merge";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -937,7 +938,8 @@ export async function holdOrder(id: string, hold: unknown): Promise<Result<{ mes
       const [before] = await tx.select().from(o).where(eq(o.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound("No such order.");
       if (!stepsLeft(before).length || !!before.autoHeldAt === on) throw badRequest("This order changed. Reload the page.");
-      const plan = on ? {} : planAfterHold(before, now);
+      if (before.timerStoppedAt) throw badRequest("The timer of this order is stopped. Press Start again in Dispatch timer.");
+      const plan = on ? {} : planAfterHold(before, now, await getClosed(tx));
       await tx.update(o).set({ ...plan, autoHeldAt: on ? now : null, updatedAt: now }).where(eq(o.id, before.id));
       const next = stepsLeft({ ...before, ...plan })[0];
       const message = on ? "On hold. The order stays where it is." : `The order moves by itself again. Next step: ${fmtDate(next.when)}.`;
@@ -946,6 +948,18 @@ export async function holdOrder(id: string, hold: unknown): Promise<Result<{ mes
       return { message };
     });
   });
+}
+
+/** Stops the dispatch timer of one order, or starts it again: the date moves by the working days it stood still. */
+export async function switchTimer(id: string, on: unknown, reason?: unknown): Promise<Result<{ message: string }>> {
+  return act("orders.update", admin => (z.boolean().parse(on) ? startTimer(admin, id) : stopTimer(admin, id, reason)));
+}
+export async function setDispatchDate(id: string, data: unknown): Promise<Result<{ message: string }>> {
+  return act("orders.update", admin => setDispatchDateHere(admin, id, data));
+}
+/** Without `sure` nothing is saved when orders would move: they are listed first. */
+export async function saveHolidays(data: unknown): Promise<Result<{ message: string; moves: OrderMove[]; saved: boolean }>> {
+  return act("orders.update", admin => saveHolidaysHere(admin, data));
 }
 
 /**

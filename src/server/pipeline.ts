@@ -12,6 +12,7 @@ import { retryIrns } from "./invoices";
 import { sendChatAlerts } from "./chat";
 import { mailsNeverSent, retryMails } from "./mail-retry";
 import { closeUnpaid, findMissedPayments } from "./missed-payments";
+import { getClosed } from "./order-timer";
 import { sendReminders } from "./reminders";
 import { adminLink, tellTeam } from "./team-mail";
 import { STATUS_EVENT } from "./whatsapp";
@@ -64,25 +65,27 @@ const DIGEST = "dispatch_digest", FROM_HOUR = 10;
 
 async function morningEmail(now: Date) {
   const today = indiaDay(now);
-  if (!isWorkingDay(now) || now.getTime() < today.getTime() + FROM_HOUR * 3600000) return;
+  if (now.getTime() < today.getTime() + FROM_HOUR * 3600000) return;
+  const closed = await getClosed();
+  if (!isWorkingDay(now, closed)) return;
   const db = getDb(), s = schema.settings, day = today.toISOString();
   // once a day, whichever server gets here first
   const [mine] = await db.insert(s).values({ key: DIGEST, value: day })
     .onConflictDoUpdate({ target: s.key, set: { value: day, updatedAt: new Date() }, setWhere: sql`${s.value} <> ${JSON.stringify(day)}::jsonb` }).returning({ key: s.key });
   if (!mine) return;
 
-  const next = indiaDay(addWorkingDays(now, 1)), after = new Date(next.getTime() + 24 * 3600000);
+  const next = indiaDay(addWorkingDays(now, 1, closed)), after = new Date(next.getTime() + 24 * 3600000);
   const rows = await db.select().from(o).where(or(
-    and(inArray(o.status, [...MOVING]), or(isNotNull(o.autoHeldAt), lte(o.dispatchDueAt, after), lte(o.autoDispatchAt, after))),
+    and(inArray(o.status, [...MOVING]), or(isNotNull(o.autoHeldAt), isNotNull(o.timerStoppedAt), lte(o.dispatchDueAt, after), lte(o.autoDispatchAt, after))),
     // sent by itself in the last two weeks, and the customer still waits for the number
     and(eq(o.status, "dispatched"), sql`coalesce(${o.awb}, '') = ''`, gte(o.autoDispatchAt, new Date(now.getTime() - 14 * 86400000))),
   )).orderBy(asc(o.dispatchDueAt));
 
   const lists: Record<"late" | "held" | "today" | "next" | "noAwb", string[]> = { late: [], held: [], today: [], next: [], noAwb: [] };
   for (const r of rows) {
-    const key = r.status === "dispatched" ? "noAwb" : r.dispatchDueAt && r.dispatchDueAt < now ? "late" : r.autoHeldAt ? "held"
+    const key = r.status === "dispatched" ? "noAwb" : r.timerStoppedAt ? "held" : r.dispatchDueAt && r.dispatchDueAt < now ? "late" : r.autoHeldAt ? "held"
       : (r.autoDispatchAt ?? r.dispatchDueAt ?? after) < next ? "today" : "next";
-    const by = r.dispatchDueAt ? `, promised by ${fmtDate(r.dispatchDueAt)}` : "";
+    const by = r.timerStoppedAt ? ", timer stopped" : r.dispatchDueAt ? `, promised by ${fmtDate(r.dispatchDueAt)}` : "";
     const hold = key === "late" && r.autoHeldAt ? ", on hold" : "";
     const awb = (key === "today" || key === "next") && !r.awb ? ", no AWB number yet" : "";
     const hand = (key === "today" || key === "next") && !r.autoDispatchAt ? ", press Done in Production when it leaves" : "";
@@ -93,7 +96,7 @@ async function morningEmail(now: Date) {
     ...part("LATE: past the promised date and not dispatched", lists.late),
     ...part("Due today", lists.today),
     ...part("Due on the next working day", lists.next),
-    ...part("On hold: these do not move until you press Continue", lists.held),
+    ...part("On hold: these wait until you press Continue, or Start the timer again", lists.held),
     ...part("Dispatched, but the customer has no AWB number yet", lists.noAwb),
   ];
   // customers' files are kept in the database, and new ones are refused once it is full
