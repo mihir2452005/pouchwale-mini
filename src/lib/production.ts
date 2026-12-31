@@ -38,6 +38,9 @@ export const DEFAULT_SETUP: ProductionSetup = {
   sheet: { all: DEFAULT_SHEET, size: { s: {}, m: {}, l: {} } },
 };
 
+/** A layer saved without a material shows the standard one of the finish: POs from before the layers were set have them too. */
+export const fillLayers = (saved: Layer[], standard: Layer[]) => saved.map((l, i) => (l.material.trim() ? l : standard[i] ?? l));
+
 /** The financial year of that moment in India, April to March: "26-27". */
 export function financialYear(at: Date) {
   const ist = new Date(at.getTime() + 330 * 60000);

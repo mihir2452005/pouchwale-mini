@@ -6,7 +6,8 @@ import { isValidGstin } from "../src/lib/gstin";
 import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
 import { flat, mergeFields, unflat } from "../src/lib/merge";
 import { sheetValues } from "../src/lib/po-sheet";
-import { planAfterHold, planFrom, stepsDue } from "../src/lib/pipeline";
+import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
+import { planAfterHold, planFrom, stepsDue, workingDayNumber } from "../src/lib/pipeline";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
 import { openToken, signToken } from "../src/server/secrets";
@@ -70,6 +71,15 @@ test("production order: boxes worked out from others match the company's own for
   assert.equal(sheetValues(base, {}, layers).value.kg1, ""); // no meters: nothing is made up
 });
 
+test("a PO made before the layers were set shows the standard ones of its finish; what was typed stays", () => {
+  const old = [12, 25, 75].map(micron => ({ material: "", micron })), { matte, gloss } = DEFAULT_SETUP.layers;
+  const text = (l: typeof matte) => l.map(x => `${x.micron} ${x.material}`);
+  assert.deepEqual(text(fillLayers(old, matte)), ["20 Matt BOPP", "23 White METPET", "50 Natural LowSIT LDPE"]);
+  assert.deepEqual(text(fillLayers(old, gloss)), ["12 PET", "23 White METPET", "50 Natural LowSIT LDPE"]);
+  assert.deepEqual(text(fillLayers([{ material: "Kraft", micron: 40 }, old[1], old[2]], matte)), ["40 Kraft", "23 White METPET", "50 Natural LowSIT LDPE"]);
+  assert.deepEqual(fillLayers([], matte), []); // not approved yet: no layers
+});
+
 test("sealed tokens: changed, expired or used for another purpose means refused", () => {
   process.env.SETTINGS_SECRET = "only-for-the-checks-".padEnd(48, "x");
   const token = signToken("artwork-pass", { c: "PWM-1" }, 60);
@@ -87,6 +97,13 @@ test("database updates: every file is listed, in order", () => {
   entries.forEach((e, i) => assert.ok(i === 0 || e.when > entries[i - 1].when, `${e.tag} is dated before the update above it`));
   for (const e of entries) assert.ok(existsSync(`drizzle/${e.tag}.sql`), `${e.tag}.sql is missing`);
   assert.deepEqual(readdirSync("drizzle").filter(f => f.endsWith(".sql")).sort(), entries.map(e => `${e.tag}.sql`).sort());
+});
+
+test("the timer in Your orders: which working day it is", () => {
+  const sunday = india("2026-12-27", 15);
+  // the day changes at midnight in India, not at the hour of the approval
+  for (const [day, hour, n] of [["2026-12-27", 16, 1], ["2026-12-28", 9, 1], ["2026-12-28", 20, 1], ["2026-12-30", 9, 3], ["2026-12-30", 20, 3], ["2027-01-02", 12, 6], ["2027-01-03", 12, 6], ["2027-01-06", 23, 9], ["2027-01-20", 12, 9]] as const)
+    assert.equal(workingDayNumber(sunday, india(day, hour), 9), n, `${day} ${hour}:00`);
 });
 
 test("two people on one form: nobody's change is lost", () => {

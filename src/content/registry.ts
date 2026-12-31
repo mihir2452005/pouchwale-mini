@@ -508,6 +508,7 @@ export const CONTENT = {
       overdue: text("Countdown: time is up", "Due now. Our team will update you shortly."),
       units: lines("Countdown: unit names", ["days", "hrs", "min", "sec"], "Exactly four: days, hours, minutes, seconds."),
       leftBadge: text("Order badge: time left", "{time} to dispatch", "{time} is the time left, e.g. 6d 4h."),
+      dueBadge: text("Order badge: time is up", "Due now"),
       clockStarts: text("Before approval: line above the clock (stands at 0)", "Your clock starts when the artwork is approved"),
       approveByNote: textarea("Before approval: deadline note", "When your artwork is approved within {approvalDays} days of ordering, dispatch within {days} working days of approval is guaranteed. Send your files early so our team has time to prepare the print design."),
       windowPassed: textarea("Before approval: deadline passed", "The {approvalDays}-day window has passed. We still dispatch within {days} working days of approval wherever we can."),

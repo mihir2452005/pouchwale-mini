@@ -3,10 +3,10 @@ import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, lt, ne, 
 import { z } from "zod";
 import { ADDRESS_CHANGED, DETAILS_CHANGED } from "@/lib/address";
 import { chatOpen } from "@/lib/chat";
-import { PRODUCTS, SIZES, dispatchPromise, fmtDate, type SizeId } from "@/lib/catalog";
+import { PRODUCTS, SIZES, dispatchPromise, fmtDate, type FinishId, type SizeId } from "@/lib/catalog";
 import { SETUP_KEYS, SHEET_FIELDS, SHEET_KEYS, SHEET_TEXT_MAX, SIZE_KEYS, sheetValues, type SheetKey, type SheetSetup, type SheetText } from "@/lib/po-sheet";
 import {
-  DEFAULT_SETUP, LAYER_COUNT, STAGES, STAGE_LABEL, financialYear, layerText, nextStage, orderStatusOf, poNumber,
+  DEFAULT_SETUP, LAYER_COUNT, STAGES, STAGE_LABEL, fillLayers, financialYear, layerText, nextStage, orderStatusOf, poNumber,
   type JobStage, type ProductionSetup, type Stage,
 } from "@/lib/production";
 import { announce, arrived, artworkToAttach, designsOf, hasRoom, jobsBySlot, mb, openArtworkFile, orderFor, PART_BYTES, storePart } from "./artwork";
@@ -54,7 +54,8 @@ export async function getSetup(db: Pick<Tx, "select"> = getDb()): Promise<Produc
     all: texts(SETUP_KEYS, { ...DEFAULT_SETUP.sheet.all, ...v.sheet?.all }),
     size: Object.fromEntries(SIZES.map(s => [s.id, texts(SIZE_KEYS, v.sheet?.size[s.id])])) as SheetSetup["size"],
   };
-  return { layers: { ...DEFAULT_SETUP.layers, ...v.layers }, phoneApproval: v.phoneApproval ?? DEFAULT_SETUP.phoneApproval, sheet };
+  const layers = Object.fromEntries(Object.entries(DEFAULT_SETUP.layers).map(([f, std]) => [f, fillLayers(v.layers?.[f as FinishId] ?? std, std)])) as ProductionSetup["layers"];
+  return { layers, phoneApproval: v.phoneApproval ?? DEFAULT_SETUP.phoneApproval, sheet };
 }
 /** What a new PO takes from the setup, for its size. */
 const setupFor = (setup: ProductionSetup, size: string): SheetText => ({ ...setup.sheet.all, ...setup.sheet.size[size as SizeId] });
@@ -402,7 +403,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
   if (!rows.length) return [];
   const db = getDb(), ids = [...new Set(rows.map(r => r.order.id))];
   const s = schema.jobSteps, a = schema.adminUsers, e = schema.orderEvents, p = schema.pincodes;
-  const [codes, files, steps, moves, states] = await Promise.all([
+  const [codes, files, steps, moves, states, setup] = await Promise.all([
     itemCodesByOrder(ids),
     db.select({ id: af.id, orderId: af.orderId, slot: af.slot, submission: af.submission, kind: af.kind, name: af.name, mime: af.mime, size: af.size }).from(af)
       .where(and(inArray(af.orderId, ids), inArray(af.kind, ["proof", "preview"]), eq(af.complete, true))).orderBy(asc(af.createdAt)),
@@ -412,6 +413,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
     db.select({ orderId: e.orderId, at: e.createdAt }).from(e)
       .where(and(inArray(e.orderId, ids), or(sql`starts_with(${e.note}, ${ADDRESS_CHANGED})`, sql`${e.note} ~ ${`^${DETAILS_CHANGED}:.*(address|city|pincode)`}`))).orderBy(asc(e.id)),
     db.select({ pincode: p.pincode, state: p.state }).from(p).where(inArray(p.pincode, [...new Set(rows.map(r => r.order.pincode))])),
+    getSetup(),
   ]);
   const movedAt = new Map(moves.map(m => [m.orderId, m.at])), stateOf = new Map(states.map(x => [x.pincode, x.state]));
   return rows.map(({ job, order }) => {
@@ -420,7 +422,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
     const mine = files.filter(f => f.orderId === order.id && f.slot === job.slot && f.submission === job.proof);
     return {
       id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
-      code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: job.layers ?? [],
+      code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: fillLayers(job.layers ?? [], setup.layers[finish === "gloss" ? "gloss" : "matte"]),
       label: d.label, dims: d.dims, pouches: d.pouches, finish, product, size, mm: order.items[line]?.dims ?? null, sheet: job.sheet,
       order: { id: order.id, code: order.code, placedAt: order.placedAt, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, 
         address: [order.address, `${order.city} ${order.pincode}`, stateOf.get(order.pincode)].filter(Boolean).join(", "), addressChangedAt: movedAt.get(order.id) ?? null, parcel: parcelOf(order), mobile: order.mobile, refunded: refundedInFull(order) },
@@ -448,7 +450,7 @@ export async function sheetBase(v: JobView): Promise<SheetText> {
   return {
     ...setup,
     dueDate: day(v.order.dueAt, "numeric"), days: String(rules.dispatchDays),
-    client: `${v.order.name} + ${v.label}`, salesNo: v.order.code, salesDate: day(v.order.placedAt), artDate: day(v.approvedAt, "numeric"), poDate: day(v.poDate),
+    client: `${v.order.name} + ${v.label}`, salesDate: day(v.order.placedAt), artDate: day(v.approvedAt, "numeric"), poDate: day(v.poDate),
     designer: designer?.name ?? "", quantity: v.pouches.toFixed(2), tolerance: v.pouches ? String(Math.round(rules.tolerance / v.pouches * 1000) / 10) : "",
     itemRemarks: v.files.length ? `Artwork: ${v.files.map(f => f.name).join(", ")}` : "", salesRemarks: `Based on website order ${v.order.code}.`,
     height: v.mm ? String(v.mm.h) : "", closeWidth: v.mm ? String(v.mm.w) : "", gusset: v.mm ? String(v.mm.g / 2) : "",
@@ -494,12 +496,13 @@ export async function savePoSheet(jobId: string, input: z.infer<typeof PoSheetIn
   const flat = ({ layers, typed }: z.infer<typeof PoSheetInput>): Record<string, unknown> => ({ ...typed, layers });
   const old = PoSheetInput.parse(was);
   return getDb().transaction(async tx => {
-    const { job, size } = await lockPo(tx, jobId);
-    const before = { layers: job.layers ?? [], typed: job.sheet?.typed ?? {} };
+    const { job, size, finish } = await lockPo(tx, jobId), setupNow = await getSetup(tx);
+    // the layers as the form showed them (viewsOf)
+    const before = { layers: fillLayers(job.layers ?? [], setupNow.layers[finish === "gloss" ? "gloss" : "matte"]), typed: job.sheet?.typed ?? {} };
     const m = keepOthers(flat(input), flat(old), flat(before), k => (k === "layers" ? "the layers" : SHEET_FIELDS[k as SheetKey].label));
     const { layers, ...rest } = m.value, next = PoSheetInput.parse({ layers, typed: rest });
     // a PO from before the setup had these boxes keeps today's from now on
-    const setup = job.sheet?.setup ?? setupFor(await getSetup(tx), size);
+    const setup = job.sheet?.setup ?? setupFor(setupNow, size);
     await tx.update(j).set({ layers: next.layers, sheet: { setup, typed: next.typed }, updatedAt: new Date() }).where(eq(j.id, job.id));
     await audit(admin, "po.sheet", poNumber(job)!, before, next);
     return m.others ? { note: OTHERS_KEPT } : {};

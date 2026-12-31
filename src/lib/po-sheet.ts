@@ -19,7 +19,7 @@ export const SHEET_GROUPS = {
     docNo: f("Doc No", "setup"), dueDate: f("Due date", "order"), days: f("Days committed", "order"),
   },
   "General information": {
-    client: f("Client name", "order", true), salesNo: f("Sales order no", "order"), salesDate: f("Sales order date", "order"),
+    client: f("Client name", "order", true), salesNo: f("Sales order no", "hand"), salesDate: f("Sales order date", "order"),
     piNo: f("PI no", "hand"), piDate: f("PI date", "hand"), artDate: f("A/W app date", "order"), poDate: f("Pro. order date", "order"),
     designer: f("Designer", "order"), coordinator: f("Co-ordinator", "setup"), marketing: f("Marketing", "setup"),
     quantity: f("Quantity", "order"), tolerance: f("Quantity tolerance (%)", "order"), orderType: f("Order type", "setup"),
