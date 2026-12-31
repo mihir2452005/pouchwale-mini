@@ -7,6 +7,8 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
+import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "./merge";
+import type { Tx } from "./store";
 import { FAST2SMS_METHODS, checkFast2sms, fast2smsMissing, sendFast2sms, type Fast2smsSettings } from "./fast2sms";
 import { checkMsg91, sendMsg91 } from "./msg91";
 import { checkTwofactor, sendTwofactor } from "./twofactor";
@@ -129,8 +131,8 @@ const hint = (sealed: string | null) => {
 export const keyMode = (keyId: string): "live" | "test" | null => (keyId.startsWith("rzp_live_") ? "live" : keyId.startsWith("rzp_test_") ? "test" : null);
 
 /** What the admin screen shows: switches and key ids, secrets only as "••••abcd". */
-export async function getIntegrationsView() {
-  const s = await readStored({ fresh: true }); // the admin screen always shows what is saved
+export const getIntegrationsView = async () => viewOf(await readStored({ fresh: true })); // the admin screen always shows what is saved
+function viewOf(s: Stored) {
   return {
     secretReady: hasSettingsSecret(),
     otp: {
@@ -206,12 +208,19 @@ export const IntegrationsInput = z.object({
   }),
 });
 
+const SECRET_FIELDS = [
+  "otp.apiKey", "otp.fast2sms.apiKey", "otp.msg91.authKey", "otp.twofactor.apiKey", "payments.keySecret", "payments.webhookSecret",
+  "email.apiKey", "email.appPassword", "email.smtpPassword",
+] as const;
+const PART: Record<string, string> = { otp: "the phone OTP settings", payments: "the Razorpay settings", email: "the sending mailbox" };
+
 /**
- * Applies the admin's changes: a blank secret keeps the saved one. Returns the stored value and an audit-safe
- * summary (which secrets changed, never the secrets themselves).
+ * Applies the admin's changes over what someone else may have saved since the form was opened (`was`): a blank secret
+ * keeps the saved one. Returns the stored value and an audit-safe summary (which secrets changed, never the secrets).
  */
-export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>) {
+export async function buildIntegrations(typed: z.infer<typeof IntegrationsInput>, was: unknown) {
   const before = await readStored({ fresh: true });
+  const { value: input, others } = mergeForm(typed, was, viewOf(before), k => PART[k.split(".")[0]], SECRET_FIELDS);
   const seal = (fresh: string | undefined, old: string | null) => (fresh ? encryptSecret(fresh) : old);
   const next: Stored = {
     otp: {
@@ -280,6 +289,7 @@ export async function buildIntegrations(input: z.infer<typeof IntegrationsInput>
     },
   });
   return {
+    others,
     value: { ...next, otp: { ...next.otp, customerKey: sealStored(next.otp.customerKey) } },
     auditBefore: summary(before),
     auditAfter: summary(next, { otpKey: !!input.otp.apiKey, fast2smsKey: !!input.otp.fast2sms.apiKey, msg91Key: !!input.otp.msg91.authKey, twofactorKey: !!input.otp.twofactor.apiKey, keySecret: !!input.payments.keySecret, webhook: !!input.payments.webhookSecret, emailKey: !!input.email.apiKey, appPassword: !!input.email.appPassword, smtpPassword: !!input.email.smtpPassword }),
@@ -326,24 +336,41 @@ export const TeamEmailsInput = z.object({
   wording: z.object({ orders: WordingInput, artwork: WordingInput, design: WordingInput, po: WordingInput, payments: WordingInput }),
 });
 
-export async function saveTeamEmails(input: z.infer<typeof TeamEmailsInput>, adminId: string) {
-  const { people, wording } = input;
-  const twice = people.find((p, i) => people.findIndex(x => x.email === p.email) !== i);
-  if (twice) throw badRequest(`${twice.email} is in the list twice. Keep one and tick everything they should get.`);
+/** One field per person (by address) and per wording, so two admins can each add someone. */
+const teamFields = (people: TeamPerson[], wording: Record<string, Wording>) => ({
+  ...Object.fromEntries(people.map(p => [`person ${p.email.trim().toLowerCase()}`, { name: p.name.trim(), gets: TEAM_EVENTS.filter(k => p.gets.includes(k)) }])),
+  ...Object.fromEntries(WORDED.map(k => [k, wording[k]])),
+});
+const TeamWas = z.object({
+  people: z.array(z.object({ name: z.string(), email: z.string(), gets: z.array(z.string()) })), wording: z.record(z.string(), z.object({ subject: z.string(), text: z.string() })),
+});
+
+export const saveTeamEmails = (typed: z.infer<typeof TeamEmailsInput>, was: unknown, adminId: string) => oneAtATime("integrations", async tx => {
+  const double = typed.people.find((p, i) => typed.people.findIndex(x => x.email === p.email) !== i);
+  if (double) throw badRequest(`${double.email} is in the list twice. Keep one and tick everything they should get.`);
+  const { email: e } = await readStored({ fresh: true });
+  const old = TeamWas.parse(Was.parse(was)) as { people: TeamPerson[]; wording: Record<string, Wording> };
+  const m = keepOthers(teamFields(typed.people, typed.wording), teamFields(old.people, old.wording), teamFields(peopleOf(e), wordingOf(e)),
+    k => (k in TEAM_EMAILS ? `“${TEAM_EMAILS[k as Worded].label}”` : k.replace("person ", "")));
+  // in the order of the form; people someone else added meanwhile come last
+  const at = (email: string) => { const i = typed.people.findIndex(p => p.email === email); return i < 0 ? Infinity : i; };
+  const { people, wording } = TeamEmailsInput.parse({
+    people: Object.entries(m.value).filter(([k]) => k.startsWith("person ")).map(([k, p]) => ({ ...(p as object), email: k.slice(7) })).sort((a, b) => (at(a.email) === at(b.email) ? 0 : at(a.email) - at(b.email))),
+    wording: Object.fromEntries(WORDED.map(k => [k, m.value[k]])),
+  });
   for (const k of WORDED) {
     const problem = wordingProblem(k, wording[k]);
     if (problem) throw badRequest(`${TEAM_EMAILS[k].label}: ${problem}`);
   }
-  const { email: e } = await readStored({ fresh: true });
   const who = (k: TeamEvent) => people.filter(p => p.gets.includes(k)).map(p => p.email);
   const changes = {
     people, wording, to: people.map(p => p.email).join(", "),
     routes: Object.fromEntries(TEAM_EVENTS.map(k => [k, who(k).join(", ")])),
     notify: { ...e.notify, ...Object.fromEntries(TEAM_EVENTS.map(k => [k, who(k).length > 0])) },
   };
-  await saveEmailFields(changes, adminId);
-  return { before: { people: peopleOf(e), wording: wordingOf(e) }, after: { people, wording } };
-}
+  await saveEmailFields(tx, changes, adminId);
+  return { before: { people: peopleOf(e), wording: wordingOf(e) }, after: { people, wording }, ...(m.others && { note: OTHERS_KEPT }) };
+}).finally(forgetIntegrations);
 
 /* ---------- Admin → Customer emails: ticks and wording ---------- */
 
@@ -363,27 +390,28 @@ export const CustomerEmailsInput = z.object({
   emails: z.object(Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, CustomerEmailInput]))) as unknown as z.ZodType<Record<CustomerEmailKey, CustomerEmail>>,
 });
 
-export async function saveCustomerEmails({ emails, confirmation, kit }: z.infer<typeof CustomerEmailsInput>, adminId: string) {
+export const saveCustomerEmails = (typed: z.infer<typeof CustomerEmailsInput>, was: unknown, adminId: string) => oneAtATime("integrations", async tx => {
+  const { email: e } = await readStored({ fresh: true });
+  const { value: { emails, confirmation, kit }, others } = mergeForm(typed, was, { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit },
+    k => (k === "confirmation" ? "“Order confirmed”" : k === "kit" ? "“Sample kit request received”" : `“${CUSTOMER_EMAILS[k.split(".")[1] as CustomerEmailKey].label}”`));
   for (const k of CUSTOMER_EMAIL_KEYS) {
     const problem = customerWordingProblem(k, emails[k]);
     if (problem) throw badRequest(`${CUSTOMER_EMAILS[k].label}: ${problem}`);
   }
-  const { email: e } = await readStored({ fresh: true });
-  await saveEmailFields({ customer: emails, notify: { ...e.notify, customerOrder: confirmation, customerKit: kit } }, adminId);
+  await saveEmailFields(tx, { customer: emails, notify: { ...e.notify, customerOrder: confirmation, customerKit: kit } }, adminId);
   return {
     before: { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit },
-    after: { emails, confirmation, kit },
+    after: { emails, confirmation, kit }, ...(others && { note: OTHERS_KEPT }),
   };
-}
+}).finally(forgetIntegrations);
 
 /** Changes only these email fields; the keys and passwords beside them are not touched. */
-async function saveEmailFields(changes: Partial<Stored["email"]>, adminId: string) {
-  await getDb().insert(schema.settings).values({ key: "integrations", value: { email: changes }, updatedBy: adminId })
+async function saveEmailFields(tx: Tx, changes: Partial<Stored["email"]>, adminId: string) {
+  await tx.insert(schema.settings).values({ key: "integrations", value: { email: changes }, updatedBy: adminId })
     .onConflictDoUpdate({ target: schema.settings.key, set: {
       value: sql`${schema.settings.value} || jsonb_build_object('email', coalesce(${schema.settings.value} -> 'email', '{}'::jsonb) || ${JSON.stringify(changes)}::jsonb)`,
       updatedBy: adminId, updatedAt: new Date(),
     } });
-  forgetIntegrations();
 }
 
 /* ---------- Provider clients (used by the admin tests now, and by the shop's OTP and checkout next) ---------- */

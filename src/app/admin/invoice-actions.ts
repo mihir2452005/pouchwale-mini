@@ -106,16 +106,16 @@ export async function creditInvoice(id: string, data: unknown): Promise<Result<{
   });
 }
 
-export async function saveInvoicing(data: unknown): Promise<Result> {
-  return act("invoices.setup", async admin => { await saveInvoiceSetup(InvoiceSetupInput.parse(data), admin); return {}; });
+export async function saveInvoicing(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
+  return act("invoices.setup", admin => saveInvoiceSetup(InvoiceSetupInput.parse(data), was, admin));
 }
 
 /** The login for registering invoices with the government. Switched on only when it works. */
-export async function saveGstPortal(data: unknown): Promise<Result<{ message: string }>> {
+export async function saveGstPortal(data: unknown, was: unknown): Promise<Result<{ message: string; note?: string }>> {
   return act("invoices.setup", async admin => {
     const input = PortalInput.parse(data), setup = await getInvoiceSetup();
     if (input.on && (!setup.gstin || !setup.city || !setup.pincode)) throw badRequest("Save the company GSTIN, city and pincode above first.");
-    await savePortal(input, setup.gstin, admin);
-    return { message: input.on ? "The login works. Invoices are now registered automatically." : "Saved. Automatic registration is off." };
+    const { on, ...kept } = await savePortal(input, was, setup.gstin, admin);
+    return { ...kept, message: on ? "The login works. Invoices are now registered automatically." : "Saved. Automatic registration is off." };
   });
 }

@@ -4,6 +4,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
+import { OTHERS_KEPT, mergeForm, oneAtATime } from "./merge";
 import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 import { inr, fmtDate } from "@/lib/catalog";
 
@@ -135,8 +136,8 @@ const hint = (sealed: string | null) => {
 };
 
 /** What the admin screen shows; secrets only as "••••abcd". */
-export async function getWhatsAppView() {
-  const s = await readStored({ fresh: true });
+export const getWhatsAppView = async () => viewOf(await readStored({ fresh: true }));
+function viewOf(s: Stored) {
   return {
     secretReady: hasSettingsSecret(),
     enabled: s.enabled, phoneNumberId: s.phoneNumberId, businessAccountId: s.businessAccountId, apiVersion: s.apiVersion,
@@ -167,9 +168,14 @@ export const WhatsAppInput = z.object({
   events: z.object(Object.fromEntries(UPDATE_EVENT_KEYS.map(k => [k, EventInput]))) as unknown as z.ZodType<Record<UpdateEvent, EventSetting>>,
 });
 
-/** Applies the admin's changes (a blank secret keeps the saved one) and saves them; returns an audit-safe before/after. */
-export async function saveWhatsApp(input: z.infer<typeof WhatsAppInput>, adminId: string) {
+/**
+ * Applies the admin's changes over what someone else may have saved since the form was opened (`was`), and saves them.
+ * A blank secret keeps the saved one. Returns an audit-safe before/after.
+ */
+export const saveWhatsApp = (typed: z.infer<typeof WhatsAppInput>, was: unknown, adminId: string) => oneAtATime("whatsapp", async tx => {
   const before = await readStored({ fresh: true });
+  const { value: input, others } = mergeForm(typed, was, viewOf(before),
+    k => (k.startsWith("events.") ? `“${before.events[k.split(".")[1] as UpdateEvent].label}”` : "the WhatsApp connection"), ["accessToken", "appSecret"]);
   const seal = (fresh: string | undefined, old: string | null) => (fresh ? encryptSecret(fresh) : old);
   const next: Stored = {
     ...input,
@@ -181,17 +187,16 @@ export async function saveWhatsApp(input: z.infer<typeof WhatsAppInput>, adminId
     if (next.events[k].on && !next.events[k].template) throw badRequest(`“${next.events[k].label}” is on: add its template name.`);
   }
   const stored = { ...next, verifyToken: sealStored(next.verifyToken) };
-  await getDb().insert(schema.settings).values({ key: "whatsapp", value: stored, updatedBy: adminId })
+  await tx.insert(schema.settings).values({ key: "whatsapp", value: stored, updatedBy: adminId })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value: stored, updatedBy: adminId, updatedAt: new Date() } });
-  g.__pwmWhatsApp = undefined;
   const summary = (s: Stored, changed?: { token: boolean; secret: boolean }) => ({
     ...s,
     verifyToken: lastFour(s.verifyToken),
     accessToken: s.accessToken ? (changed?.token ? "changed" : "saved") : "none",
     appSecret: s.appSecret ? (changed?.secret ? "changed" : "saved") : "none",
   });
-  return { before: summary(before), after: summary(next, { token: !!input.accessToken, secret: !!input.appSecret }) };
-}
+  return { before: summary(before), after: summary(next, { token: !!input.accessToken, secret: !!input.appSecret }), ...(others && { note: OTHERS_KEPT }) };
+}).finally(() => { g.__pwmWhatsApp = undefined; });
 
 /* ---------- Sending ---------- */
 

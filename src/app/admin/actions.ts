@@ -23,7 +23,7 @@ import { audit } from "@/server/audit";
 import { draftWhenReady, tellCreditNeeded } from "@/server/invoices";
 import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
-import { ALL_SCOPES, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
+import { ALL_PERMISSIONS, ALL_SCOPES, API_KEY_DAYS, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { DETAILS_CHANGED } from "@/lib/address";
 import { fmtDate, inr } from "@/lib/catalog";
@@ -33,7 +33,7 @@ import {
   PoSheetInput, ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, refreshPoSetup, savePoSheet as savePoSheetHere, saveSetup, sendToDesigner, setAwb, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
-import { OTHERS_KEPT, Was, keepOthers } from "@/server/merge";
+import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "@/server/merge";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
 import { TEXT_KEY, setTextAt, textEntries } from "@/content/textKeys";
@@ -588,14 +588,16 @@ export async function discardPricingDraft(): Promise<Result> {
 
 /* ---------- Payments & OTP keys ---------- */
 
-export async function saveIntegrations(data: unknown): Promise<Result> {
+export async function saveIntegrations(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("integrations.manage", async admin => {
-    const { value, auditBefore, auditAfter } = await buildIntegrations(IntegrationsInput.parse(data));
-    await getDb().insert(schema.settings).values({ key: "integrations", value, updatedBy: admin.id })
-      .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
-    forgetIntegrations();
+    const { auditBefore, auditAfter, others } = await oneAtATime("integrations", async tx => {
+      const built = await buildIntegrations(IntegrationsInput.parse(data), was), { value } = built;
+      await tx.insert(schema.settings).values({ key: "integrations", value, updatedBy: admin.id })
+        .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
+      return built;
+    }).finally(forgetIntegrations);
     await audit(admin, "integrations.update", "integrations", auditBefore, auditAfter); // secrets only as "changed"/"saved"
-    return {};
+    return others ? { note: OTHERS_KEPT } : {};
   });
 }
 
@@ -660,11 +662,11 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
 
 /* ---------- Who in the team gets which email (Admin → Team emails) ---------- */
 
-export async function saveTeamEmailSettings(data: unknown): Promise<Result> {
+export async function saveTeamEmailSettings(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("integrations.manage", async admin => {
-    const { before, after } = await saveTeamEmails(TeamEmailsInput.parse(data), admin.id);
+    const { before, after, ...kept } = await saveTeamEmails(TeamEmailsInput.parse(data), was, admin.id);
     await audit(admin, "team_emails.update", "integrations", before, after);
-    return {};
+    return kept;
   });
 }
 
@@ -684,11 +686,11 @@ export async function testTeamEmail(kind: unknown): Promise<Result<{ message: st
 
 /* ---------- What customers are emailed (Admin → Customer emails) ---------- */
 
-export async function saveCustomerEmailSettings(data: unknown): Promise<Result> {
+export async function saveCustomerEmailSettings(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("integrations.manage", async admin => {
-    const { before, after: saved } = await saveCustomerEmails(CustomerEmailsInput.parse(data), admin.id);
+    const { before, after: saved, ...kept } = await saveCustomerEmails(CustomerEmailsInput.parse(data), was, admin.id);
     await audit(admin, "customer_emails.update", "integrations", before, saved);
-    return {};
+    return kept;
   });
 }
 
@@ -705,12 +707,12 @@ export async function testCustomerEmail(kind: unknown): Promise<Result<{ message
 
 /* ---------- Customer updates on WhatsApp (Admin → Customer updates) ---------- */
 
-export async function saveWhatsAppSettings(data: unknown): Promise<Result> {
+export async function saveWhatsAppSettings(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("updates.manage", async admin => {
     const v = WhatsAppInput.parse(data);
-    const { before, after: next } = await saveWhatsApp(v, admin.id);
+    const { before, after: next, ...kept } = await saveWhatsApp(v, was, admin.id);
     await audit(admin, "whatsapp.update", "whatsapp", before, next);
-    return {};
+    return kept;
   });
 }
 
@@ -1031,12 +1033,12 @@ export async function giveItemCodes(orderId: string): Promise<Result> {
 }
 
 /** Admin → Item codes: the format of new codes and the next number. Codes already given stay as they are. */
-export async function saveItemCodes(data: unknown): Promise<Result> {
+export async function saveItemCodes(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("catalog.edit", async admin => {
     const v = z.object({ format: z.string().trim(), digits: z.number(), next: z.number() }).parse(data);
-    const before = await saveItemCodeFormat(v, admin.id);
-    await audit(admin, "item_codes.update", "item_codes", before, v);
-    return {};
+    const { before, after: saved, ...kept } = await saveItemCodeFormat(v, was, admin.id);
+    await audit(admin, "item_codes.update", "item_codes", before, saved);
+    return kept;
   });
 }
 
@@ -1244,28 +1246,35 @@ export async function createAdminUser(data: unknown, typed?: unknown): Promise<R
   });
 }
 
-export async function updateAdminUser(id: string, data: unknown): Promise<Result> {
+const USER_LABEL: Record<string, string> = { name: "the name", roleId: "the role", isSuperadmin: "“Superadmin”", enabled: "“Can log in”" };
+
+/** `was`: what the row showed when the page was opened, so an old page can't switch a disabled login back on. */
+export async function updateAdminUser(id: string, data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("users.manage", async admin => {
-    const v = z.object({ name: Name, roleId: z.uuid().nullable(), isSuperadmin: z.boolean(), enabled: z.boolean() }).parse(data);
-    const [before] = await getDb().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id)));
-    if (!before) throw notFound();
-    if (isOwner(before.email) && ((before.isSuperadmin && !v.isSuperadmin) || (before.enabled && !v.enabled))) {
-      throw badRequest("This is the main login. It can't be disabled or lose superadmin.");
-    }
-    if ((v.isSuperadmin !== before.isSuperadmin) && !admin.isSuperadmin) throw forbidden("Only a superadmin can grant or remove superadmin.");
-    if (before.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can change a superadmin's account.");
-    if (id === admin.id && v.roleId !== before.roleId && !admin.isSuperadmin) throw forbidden("You can't change your own role. Ask a superadmin.");
-    if (v.roleId !== before.roleId) await assertCanGiveRole(admin, v.roleId);
-    if (id !== admin.id) await assertCanGiveRole(admin, before.roleId); // no changing an admin who can do more than you
-    if (before.isSuperadmin && (!v.isSuperadmin || !v.enabled) && (await superadminCount(id)) === 0) {
-      throw badRequest("This is the last active superadmin. Make someone else a superadmin first.");
-    }
-    if (id === admin.id && !v.enabled) throw badRequest("You can't disable your own account.");
-    await getDb().update(schema.adminUsers).set({ ...v, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
-    if (!v.enabled) await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+    const { before, v, others } = await oneAtATime("team", async tx => {
+      const typed = z.object({ name: Name, roleId: z.uuid().nullable(), isSuperadmin: z.boolean(), enabled: z.boolean() }).parse(data);
+      const [before] = await tx.select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id))).for("update");
+      if (!before) throw notFound();
+      const { value: v, others } = mergeForm(typed, was, before, k => USER_LABEL[k] ?? k);
+      if (isOwner(before.email) && ((before.isSuperadmin && !v.isSuperadmin) || (before.enabled && !v.enabled))) {
+        throw badRequest("This is the main login. It can't be disabled or lose superadmin.");
+      }
+      if ((v.isSuperadmin !== before.isSuperadmin) && !admin.isSuperadmin) throw forbidden("Only a superadmin can grant or remove superadmin.");
+      if (before.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can change a superadmin's account.");
+      if (id === admin.id && v.roleId !== before.roleId && !admin.isSuperadmin) throw forbidden("You can't change your own role. Ask a superadmin.");
+      if (v.roleId !== before.roleId) await assertCanGiveRole(admin, v.roleId);
+      if (id !== admin.id) await assertCanGiveRole(admin, before.roleId); // no changing an admin who can do more than you
+      if (before.isSuperadmin && (!v.isSuperadmin || !v.enabled) && (await superadminCount(id)) === 0) {
+        throw badRequest("This is the last active superadmin. Make someone else a superadmin first.");
+      }
+      if (id === admin.id && !v.enabled) throw badRequest("You can't disable your own account.");
+      await tx.update(schema.adminUsers).set({ ...v, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
+      if (!v.enabled) await tx.delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+      return { before, v, others };
+    });
     await audit(admin, "admin.update", before.email,
       { name: before.name, roleId: before.roleId, isSuperadmin: before.isSuperadmin, enabled: before.enabled }, v);
-    return {};
+    return others ? { note: OTHERS_KEPT } : {};
   });
 }
 
@@ -1312,27 +1321,40 @@ export async function deleteAdminUser(id: unknown): Promise<Result> {
   });
 }
 
-export async function saveRole(id: string | null, data: unknown): Promise<Result> {
+/** One field per permission, so two superadmins can each change one. */
+const roleFields = (r: { name: string; description: string; permissions: string[] }) =>
+  ({ name: r.name, description: r.description, ...Object.fromEntries(r.permissions.filter(isPermission).map(p => [`can ${p}`, true])) });
+const RoleWas = z.object({ name: z.string(), description: z.string(), permissions: z.array(z.string()) });
+
+/** `was`: what the role showed when the page was opened, so an old page can't give a removed permission back. */
+export async function saveRole(id: string | null, data: unknown, was?: unknown): Promise<Result<{ note?: string }>> {
   return act("users.manage", async admin => {
     // roles decide what every admin can do, so only a superadmin may create or change them
     if (!admin.isSuperadmin) throw forbidden("Only a superadmin can create or change roles.");
     const v = z.object({ name: Name, description: z.string().trim().max(300), permissions: Perms }).parse(data);
-    const db = getDb();
+    let others = false;
     try {
       if (id) {
-        const [before] = await db.select().from(schema.roles).where(eq(schema.roles.id, z.uuid().parse(id)));
-        if (!before) throw notFound();
-        await db.update(schema.roles).set({ ...v, updatedAt: new Date() }).where(eq(schema.roles.id, id));
-        await audit(admin, "role.update", v.name, before, v);
+        const old = roleFields(RoleWas.parse(Was.parse(was)));
+        const { before, saved } = await getDb().transaction(async tx => {
+          const [before] = await tx.select().from(schema.roles).where(eq(schema.roles.id, z.uuid().parse(id))).for("update");
+          if (!before) throw notFound();
+          const m = keepOthers(roleFields(v), old, roleFields(before), k => `the ${k}`);
+          others = m.others;
+          const saved = { name: m.value.name as string, description: m.value.description as string, permissions: ALL_PERMISSIONS.filter(p => m.value[`can ${p}`]) };
+          await tx.update(schema.roles).set({ ...saved, updatedAt: new Date() }).where(eq(schema.roles.id, id));
+          return { before, saved };
+        });
+        await audit(admin, "role.update", saved.name, { name: before.name, description: before.description, permissions: before.permissions }, saved);
       } else {
-        await db.insert(schema.roles).values(v);
+        await getDb().insert(schema.roles).values(v);
         await audit(admin, "role.create", v.name, undefined, v);
       }
     } catch (e) {
       if (brokenRule(e) === "roles_name_unique") throw conflict("A role with that name already exists.");
       throw e;
     }
-    return {};
+    return others ? { note: OTHERS_KEPT } : {};
   });
 }
 
@@ -1349,9 +1371,6 @@ export async function deleteRole(id: string): Promise<Result> {
 }
 
 /* ---------- API keys (read-only) ---------- */
-
-/** A key works this long; then a new one is made (and anyone who left the team loses access by then at the latest). */
-const API_KEY_DAYS = 90;
 
 export async function createApiKey(data: unknown): Promise<Result<{ key: string }>> {
   return act("apikeys.manage", async admin => {

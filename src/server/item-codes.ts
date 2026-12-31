@@ -6,6 +6,7 @@ import { DEFAULT_ITEM_CODE, itemCodeProblem, makeItemCode, type ItemCodeFormat }
 import { designsOf } from "./artwork";
 import { getDb, schema } from "./db";
 import { badRequest } from "./errors";
+import { OTHERS_KEPT, mergeForm } from "./merge";
 import type { Tx } from "./store";
 
 /**
@@ -103,15 +104,19 @@ export async function getItemCodeView() {
   };
 }
 
-export async function saveItemCodeFormat(input: ItemCodeFormat, adminId: string) {
-  const problem = itemCodeProblem(input);
-  if (problem) throw badRequest(problem);
+const FORMAT_LABEL: Record<string, string> = { format: "the format", digits: "the digits", next: "the next number" };
+
+/** `was`: what the form showed when it was opened. A part someone else saved meanwhile is kept. */
+export async function saveItemCodeFormat(typed: ItemCodeFormat, was: unknown, adminId: string) {
   return getDb().transaction(async tx => {
     const before = await lockFormat(tx);
+    const { value: input, others } = mergeForm(typed, was, before, k => FORMAT_LABEL[k] ?? k);
+    const problem = itemCodeProblem(input);
+    if (problem) throw badRequest(problem);
     const [{ last }] = await tx.select({ last: sql<number>`coalesce(max(${schema.itemCodes.number}), 0)::int` }).from(schema.itemCodes);
     if (input.next <= last) throw badRequest(`Number ${last} is already used, so the next one must be ${last + 1} or higher. Reload the page if an order just came in.`);
     await tx.update(schema.settings).set({ value: input, updatedBy: adminId, updatedAt: new Date() }).where(eq(schema.settings.key, KEY));
-    return before;
+    return { before, after: input, ...(others && { note: OTHERS_KEPT }) };
   });
 }
 

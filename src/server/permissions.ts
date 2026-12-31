@@ -57,6 +57,9 @@ export const API_SCOPES = {
   "analytics:read": "Dashboard figures",
 } as const;
 export type ApiScope = keyof typeof API_SCOPES;
+/** A key works this long; then a new one is made (and anyone who left the team loses access by then at the latest). */
+export const API_KEY_DAYS = 90;
+
 export const ALL_SCOPES = Object.keys(API_SCOPES) as ApiScope[];
 /** What an admin must be able to see to give a key this scope (catalog is public anyway). */
 export const SCOPE_NEEDS: Record<ApiScope, Permission | null> = {
