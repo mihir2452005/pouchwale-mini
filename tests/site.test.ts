@@ -197,12 +197,15 @@ test("only Dispatch gets the customer's phone number and address, also in the pa
   const { result: placed } = await order(mobile, { address: street });
   assert.equal(placed.ok, true, placed.error);
   const { rows: [{ id }] } = await pool.query("select id from orders where code = $1", [placed.id]);
-  await pool.query("insert into production_jobs (order_id, slot, art, approved_at, po_year, po_seq, po_date, proof) values ($1, 1, 'approved', now(), '26-27', 1, now(), 1)", [id]);
+  const { rows: [{ id: jobId }] } = await pool.query("insert into production_jobs (order_id, slot, art, approved_at, po_year, po_seq, po_date, proof) values ($1, 1, 'approved', now(), '26-27', 1, now(), 1) returning id", [id]);
   for (const stage of ["printing", "lamination", "slitting", "pouching", "dispatch"]) {
     await pool.query("update production_jobs set stage = $1, stage_at = now() where order_id = $2", [stage, id]);
     const token = secret(), email = `${stage}@example.com`;
     await pool.query("insert into admin_users (email, name, password_hash, role_id) select $1, $1, 'none', id from roles where permissions = $2", [email, [`production.${stage}`]]);
     await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) select $1, id, now() + interval '1 hour' from admin_users where email = $2", [createHash("sha256").update(token).digest("hex"), email]);
+    const pdf = await fetch(`${V1}/api/v1/admin/job-bag/${jobId}`, { headers: { cookie: `pwm_admin=${token}` } });
+    assert.equal(pdf.headers.get("content-type"), "application/pdf", `${stage} cannot print the production order`);
+    assert.ok(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).equals(Buffer.from("%PDF-")));
     const page = await (await fetch(`${V1}/admin/production/${stage}`, { headers: { cookie: `pwm_admin=${token}` } })).text();
     assert.ok(page.includes(placed.id), `${stage} does not see the job`);
     for (const [what, text] of [["phone number", mobile], ["address", "Hidden Lane"]]) {
@@ -239,4 +242,13 @@ test("odd search text, dates and page numbers in an address never break a list",
   const { rows: [{ code }] } = await pool.query("select code from orders limit 1");
   const found = await (await get(`/api/v1/orders?q=%00${code}`)).json();
   assert.deepEqual(found.data.map((o: { code: string }) => o.code), [code]);
+});
+
+test("the invoice setup page opens, with the government login in it", async () => {
+  const token = randomBytes(32).toString("base64url");
+  const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('invoices@example.com', 'Invoices', 'none', true) returning id");
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin.id]);
+  const page = await fetch(`${V1}/admin/invoice-setup`, { headers: { cookie: `pwm_admin=${token}` } });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Government e-invoice portal/);
 });

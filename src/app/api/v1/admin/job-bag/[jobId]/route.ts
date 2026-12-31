@@ -4,7 +4,7 @@ import { blockedFor2fa, can, getAdmin } from "@/server/auth";
 import { STAGE_PERMS } from "@/server/permissions";
 import { jobBag, jobBagName, jobView } from "@/server/production";
 
-/** GET /api/v1/admin/job-bag/:jobId — the job bag sheet of one PO as a PDF, to print. */
+/** GET /api/v1/admin/job-bag/:jobId — the production order of one PO as a PDF, to print. */
 export const GET = route<{ params: Promise<{ jobId: string }> }>(async (_req, { params }) => {
   const admin = await getAdmin();
   if (!admin || blockedFor2fa(admin)) throw unauthorized();

@@ -3,10 +3,11 @@ import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, lt, ne, 
 import { z } from "zod";
 import { ADDRESS_CHANGED, DETAILS_CHANGED } from "@/lib/address";
 import { chatOpen } from "@/lib/chat";
-import { dispatchPromise, finishOf, fmtDate } from "@/lib/catalog";
+import { PRODUCTS, SIZES, dispatchPromise, fmtDate, type SizeId } from "@/lib/catalog";
+import { SETUP_KEYS, SHEET_FIELDS, SHEET_KEYS, SHEET_TEXT_MAX, SIZE_KEYS, sheetValues, type SheetKey, type SheetSetup, type SheetText } from "@/lib/po-sheet";
 import {
   DEFAULT_SETUP, LAYER_COUNT, STAGES, STAGE_LABEL, financialYear, layerText, nextStage, orderStatusOf, poNumber,
-  type JobStage, type Layer, type ProductionSetup, type Stage,
+  type JobStage, type ProductionSetup, type Stage,
 } from "@/lib/production";
 import { announce, arrived, artworkToAttach, designsOf, hasRoom, jobsBySlot, mb, openArtworkFile, orderFor, PART_BYTES, storePart } from "./artwork";
 import { audit } from "./audit";
@@ -16,11 +17,11 @@ import { getDb, schema } from "./db";
 import { AppError, badRequest, log, notFound } from "./errors";
 import { ATTACH_MAX_BYTES } from "./integrations";
 import { assignItemCodes, codedItems, indiaToday, itemCodesByOrder } from "./item-codes";
-import { jobBagPdf } from "./job-bag-pdf";
+import { productionOrderPdf } from "./po-pdf";
 import { assignDesigner, designerOf, mustWorkOn } from "./designers";
 import { OTHERS_KEPT, Was, keepOthers } from "./merge";
 import { ShopError } from "./messages";
-import { getContent, getPricing } from "./site";
+import { getPricing } from "./site";
 import type { Tx } from "./store";
 import { adminLink, tellTeam, wordedMail } from "./team-mail";
 
@@ -47,8 +48,16 @@ type PoCounter = { year: string; next: number };
 export async function getSetup(db: Pick<Tx, "select"> = getDb()): Promise<ProductionSetup> {
   const [row] = await db.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, SETUP)).limit(1);
   const v = (row?.value ?? {}) as Partial<ProductionSetup>;
-  return { layers: { ...DEFAULT_SETUP.layers, ...v.layers }, phoneApproval: v.phoneApproval ?? DEFAULT_SETUP.phoneApproval };
+  // every box is there, empty or not: a form always sends the same ones
+  const texts = (keys: SheetKey[], saved: SheetText = {}) => Object.fromEntries(keys.map(k => [k, saved[k] ?? ""])) as SheetText;
+  const sheet: SheetSetup = {
+    all: texts(SETUP_KEYS, { ...DEFAULT_SETUP.sheet.all, ...v.sheet?.all }),
+    size: Object.fromEntries(SIZES.map(s => [s.id, texts(SIZE_KEYS, v.sheet?.size[s.id])])) as SheetSetup["size"],
+  };
+  return { layers: { ...DEFAULT_SETUP.layers, ...v.layers }, phoneApproval: v.phoneApproval ?? DEFAULT_SETUP.phoneApproval, sheet };
 }
+/** What a new PO takes from the setup, for its size. */
+const setupFor = (setup: ProductionSetup, size: string): SheetText => ({ ...setup.sheet.all, ...setup.sheet.size[size as SizeId] });
 
 /** The counter, locked until the transaction ends. A new financial year starts again at 1. */
 async function lockPoCounter(tx: Tx): Promise<PoCounter> {
@@ -72,23 +81,34 @@ export async function getSetupView() {
 }
 
 const LayerInput = z.object({ material: z.string().trim().max(80), micron: z.number().positive("Microns must be more than 0.").max(2000).nullable() });
+const SheetValue = z.string().trim().max(SHEET_TEXT_MAX, `Keep each box under ${SHEET_TEXT_MAX} letters.`);
 export const SetupInput = z.object({
   layers: z.object({ matte: z.array(LayerInput).length(LAYER_COUNT), gloss: z.array(LayerInput).length(LAYER_COUNT) }),
   phoneApproval: z.boolean(),
+  sheet: z.object({ all: z.record(z.enum(SETUP_KEYS), SheetValue), size: z.record(z.enum(SIZES.map(s => s.id)), z.record(z.enum(SIZE_KEYS), SheetValue)) }),
   nextPo: z.number().int().min(1, "The next PO number must be 1 or higher.").max(9_999_999),
 });
+
+/** One PO: its layers, and the boxes typed over by hand. */
+export const PoSheetInput = z.object({ layers: SetupInput.shape.layers.shape.matte, typed: z.partialRecord(z.enum(SHEET_KEYS), SheetValue) });
 
 const SETUP_LABEL: Record<string, string> = { matte: "the matte layers", gloss: "the gloss layers", phoneApproval: "the approval by phone", nextPo: "the next PO number" };
 
 /** `was`: the setup the form was opened with, so what a colleague saved since then is kept (see merge.ts). */
 export async function saveSetup(typed: z.infer<typeof SetupInput>, was: unknown, admin: Admin): Promise<{ note?: string }> {
-  const flat = ({ layers, phoneApproval, nextPo }: Pick<z.infer<typeof SetupInput>, "layers" | "phoneApproval" | "nextPo">) => ({ ...layers, phoneApproval, nextPo });
+  const flat = ({ layers, phoneApproval, sheet, nextPo }: ProductionSetup & { nextPo: number }): Record<string, unknown> => ({
+    ...layers, phoneApproval, nextPo, ...Object.fromEntries([["all", sheet.all], ...Object.entries(sheet.size)].flatMap(([part, v]) => Object.entries(v).map(([k, text]) => [`${part}.${k}`, text]))),
+  });
   const old = flat(Was.pipe(SetupInput).parse(was));
   return getDb().transaction(async tx => {
     // the lock first: a save that waited here must see what the one before it saved
     const counter = await lockPoCounter(tx), before = await getSetup(tx), last = await lastPo(tx, counter.year);
-    const m = keepOthers(flat(typed), old, flat({ ...before, nextPo: Math.max(counter.next, last + 1) }), k => SETUP_LABEL[k] ?? k);
-    const { nextPo, ...setup } = SetupInput.parse({ layers: { matte: m.value.matte, gloss: m.value.gloss }, phoneApproval: m.value.phoneApproval, nextPo: m.value.nextPo });
+    const m = keepOthers(flat(typed), old, flat({ ...before, nextPo: Math.max(counter.next, last + 1) }), k => SETUP_LABEL[k] ?? SHEET_FIELDS[k.split(".")[1] as SheetKey].label);
+    const part = (name: string, keys: SheetKey[]) => Object.fromEntries(keys.map(k => [k, m.value[`${name}.${k}`]]));
+    const { nextPo, ...setup } = SetupInput.parse({
+      layers: { matte: m.value.matte, gloss: m.value.gloss }, phoneApproval: m.value.phoneApproval, nextPo: m.value.nextPo,
+      sheet: { all: part("all", SETUP_KEYS), size: Object.fromEntries(SIZES.map(s => [s.id, part(s.id, SIZE_KEYS)])) },
+    });
     if (nextPo <= last) throw badRequest(`PO ${counter.year}/${last} is already used, so the next one must be ${last + 1} or higher.`);
     const now = new Date();
     await tx.insert(schema.settings).values({ key: SETUP, value: setup, updatedBy: admin.id })
@@ -343,11 +363,11 @@ async function approve(orderId: string, slot: number, version: number, admin: Ad
     const counter = await lockPoCounter(tx);
     const poSeq = Math.max(counter.next, (await lastPo(tx, counter.year)) + 1);
     await tx.update(schema.settings).set({ value: { year: counter.year, next: poSeq + 1 }, updatedAt: now }).where(eq(schema.settings.key, PO_NUMBERS));
-    const { layers } = await getSetup(tx);
+    const setup = await getSetup(tx), { layers } = setup;
     const design = designsOf(order.items).find(d => d.slot === slot)!;
     await tx.update(j).set({
       art: "approved", approvedAt: now, approvedBy: actor, customerNote: null, poYear: counter.year, poSeq, poDate: indiaToday(),
-      layers: design.finish === "gloss" ? layers.gloss : layers.matte, stage: "printing", stageAt: now, updatedAt: now,
+      layers: design.finish === "gloss" ? layers.gloss : layers.matte, sheet: { setup: setupFor(setup, design.size), typed: {} }, stage: "printing", stageAt: now, updatedAt: now,
     }).where(eq(j.id, job.id));
     const po = `${counter.year}/${poSeq}`;
     await addEvent(tx, order.id, order.status, `${cap(which(order, slot))} approved by the customer${admin ? ` (recorded by the team: ${how})` : ""}. Item code ${itemCode}, PO ${po}`, actor);
@@ -377,7 +397,7 @@ const refundedInFull = (order: Pick<Order, "total" | "refunded">) => order.total
 /** Where the parcel goes and what is written on it so far: Done in Dispatch is refused when it changed after the page was opened. */
 const parcelOf = (x: Order) => [x.contactName, x.address, x.city, x.pincode, x.mobile, x.courier ?? "", x.awb ?? ""].join("\n");
 
-/** Jobs with all a screen or the job bag sheet shows. No prices; the address and phone number are only shown in Dispatch. */
+/** Jobs with all a screen or the production order PDF shows. No prices; the address and phone number are only shown in Dispatch. */
 async function viewsOf(rows: { job: Job; order: Order }[]) {
   if (!rows.length) return [];
   const db = getDb(), ids = [...new Set(rows.map(r => r.order.id))];
@@ -396,12 +416,13 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
   const movedAt = new Map(moves.map(m => [m.orderId, m.at])), stateOf = new Map(states.map(x => [x.pincode, x.state]));
   return rows.map(({ job, order }) => {
     const d = codedItems(order.items, codes.get(order.id)).find(x => x.slot === job.slot)!;
+    const { product, size, finish, line } = designsOf(order.items).find(x => x.slot === job.slot)!;
     const mine = files.filter(f => f.orderId === order.id && f.slot === job.slot && f.submission === job.proof);
     return {
       id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
       code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: job.layers ?? [],
-      label: d.label, dims: d.dims, pouches: d.pouches, finish: designsOf(order.items).find(x => x.slot === job.slot)!.finish,
-      order: { id: order.id, code: order.code, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, 
+      label: d.label, dims: d.dims, pouches: d.pouches, finish, product, size, mm: order.items[line]?.dims ?? null, sheet: job.sheet,
+      order: { id: order.id, code: order.code, placedAt: order.placedAt, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, 
         address: [order.address, `${order.city} ${order.pincode}`, stateOf.get(order.pincode)].filter(Boolean).join(", "), addressChangedAt: movedAt.get(order.id) ?? null, parcel: parcelOf(order), mobile: order.mobile, refunded: refundedInFull(order) },
       files: mine.filter(f => f.kind === "proof").map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size })),
       previews: mine.filter(f => f.kind === "preview").map(f => f.id),
@@ -419,20 +440,29 @@ export async function jobsOfOrder(orderId: string) {
   return viewsOf(rows);
 }
 
-/** The A4 job bag sheet of one production order. */
-export async function jobBag(v: JobView) {
-  const content = await getContent();
-  const pictures = await Promise.all(v.previews.slice(0, 2).map(readFile));
-  const day = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-  return jobBagPdf({
-    company: content.brand.legal, po: v.po ?? "", code: v.code ?? "",
-    facts: [["PO date", v.poDate ? day(v.poDate) : ""], ["Order", v.order.code], ["Customer", v.order.name], ["Dispatch by", v.order.dueAt ? fmtDate(v.order.dueAt) : "After all variants are approved"]],
-    spec: [["Pouch", v.label], ["Size", v.dims ?? ""], ["Finish", finishOf(v.finish as never)?.name ?? v.finish], ["Pouches", v.pouches.toLocaleString("en-IN")], ["Artwork file", v.files.map(f => f.name).join(", ")]],
-    layers: v.layers, stages: STAGES.map(s => STAGE_LABEL[s]), pictures: pictures.filter(p => !!p),
-  });
+/** The boxes of a PO's PDF as the order and the setup fill them, before anything typed by hand. */
+export async function sheetBase(v: JobView): Promise<SheetText> {
+  const [rules, designer, setup] = await Promise.all([getPricing(), designerOf(v.order.id), v.sheet?.setup ?? getSetup().then(s => setupFor(s, v.size))]);
+  const day = (d: Date | string | null, year: "numeric" | "2-digit" = "2-digit") => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year, timeZone: "Asia/Kolkata" }) : "");
+  const zipper = PRODUCTS.find(p => p.id === v.product)?.zipper;
+  return {
+    ...setup,
+    dueDate: day(v.order.dueAt, "numeric"), days: String(rules.dispatchDays),
+    client: `${v.order.name} + ${v.label}`, salesNo: v.order.code, salesDate: day(v.order.placedAt), artDate: day(v.approvedAt, "numeric"), poDate: day(v.poDate),
+    designer: designer?.name ?? "", quantity: v.pouches.toFixed(2), tolerance: v.pouches ? String(Math.round(rules.tolerance / v.pouches * 1000) / 10) : "",
+    itemRemarks: v.files.length ? `Artwork: ${v.files.map(f => f.name).join(", ")}` : "", salesRemarks: `Based on website order ${v.order.code}.`,
+    height: v.mm ? String(v.mm.h) : "", closeWidth: v.mm ? String(v.mm.w) : "", gusset: v.mm ? String(v.mm.g / 2) : "",
+    style: zipper ? "Standy + Zipper" : "Standy", zipper: zipper ? "Yes" : "No",
+  };
 }
 
-/** Emails a new production order, with its job bag sheet, to whoever gets the New PO email (Admin → Team emails). */
+/** The production order PDF of one PO. */
+export async function jobBag(v: JobView) {
+  const { value } = sheetValues(await sheetBase(v), v.sheet?.typed ?? {}, v.layers);
+  return productionOrderPdf({ po: v.po ?? "", item: v.code ?? "", printedAt: new Date(), layers: v.layers, value });
+}
+
+/** Emails a new production order, with its PDF, to whoever gets the New PO email (Admin → Team emails). */
 export async function tellNewPo(jobId: string, link: string | null) {
   const v = await jobView(jobId);
   if (!v?.po) return { ok: false, message: "This variant has no PO yet." };
@@ -459,17 +489,39 @@ export async function tellDesignerApproved(jobId: string) {
 }
 export const jobBagName = (v: Pick<JobView, "po" | "code">) => `PO-${v.po}-${v.code}.pdf`.replace(/[^\w.-]+/g, "-");
 
-/** The layers of one PO, set by hand (`layers`) or taken again from Production setup. */
-export async function setPoLayers(jobId: string, layers: Layer[] | null, admin: Admin) {
+/** Saves what was typed on one PO: its layers, and the boxes of its PDF. `was`: what the form was opened with (see merge.ts). */
+export async function savePoSheet(jobId: string, input: z.infer<typeof PoSheetInput>, was: unknown, admin: Admin): Promise<{ note?: string }> {
+  const flat = ({ layers, typed }: z.infer<typeof PoSheetInput>): Record<string, unknown> => ({ ...typed, layers });
+  const old = PoSheetInput.parse(was);
   return getDb().transaction(async tx => {
-    const [job] = await tx.select().from(j).where(eq(j.id, jobId)).for("update");
-    if (!job?.poSeq) throw notFound("No such PO.");
-    const [order] = await tx.select().from(o).where(eq(o.id, job.orderId)).limit(1);
-    const setup = (await getSetup(tx)).layers;
-    const next = layers ?? (designsOf(order.items).find(d => d.slot === job.slot)!.finish === "gloss" ? setup.gloss : setup.matte);
-    await tx.update(j).set({ layers: next, updatedAt: new Date() }).where(eq(j.id, job.id));
-    await audit(admin, "po.layers", poNumber(job)!, { layers: job.layers }, { layers: next });
+    const { job, size } = await lockPo(tx, jobId);
+    const before = { layers: job.layers ?? [], typed: job.sheet?.typed ?? {} };
+    const m = keepOthers(flat(input), flat(old), flat(before), k => (k === "layers" ? "the layers" : SHEET_FIELDS[k as SheetKey].label));
+    const { layers, ...rest } = m.value, next = PoSheetInput.parse({ layers, typed: rest });
+    // a PO from before the setup had these boxes keeps today's from now on
+    const setup = job.sheet?.setup ?? setupFor(await getSetup(tx), size);
+    await tx.update(j).set({ layers: next.layers, sheet: { setup, typed: next.typed }, updatedAt: new Date() }).where(eq(j.id, job.id));
+    await audit(admin, "po.sheet", poNumber(job)!, before, next);
+    return m.others ? { note: OTHERS_KEPT } : {};
   });
+}
+
+/** Takes the layers and the fixed boxes of one PO again from Production setup. What was typed over by hand stays. */
+export async function refreshPoSetup(jobId: string, admin: Admin) {
+  return getDb().transaction(async tx => {
+    const { job, size, finish } = await lockPo(tx, jobId);
+    const setup = await getSetup(tx), layers = finish === "gloss" ? setup.layers.gloss : setup.layers.matte;
+    const sheet = { setup: setupFor(setup, size), typed: job.sheet?.typed ?? {} };
+    await tx.update(j).set({ layers, sheet, updatedAt: new Date() }).where(eq(j.id, job.id));
+    await audit(admin, "po.setup", poNumber(job)!, { layers: job.layers, setup: job.sheet?.setup }, { layers, setup: sheet.setup });
+  });
+}
+
+async function lockPo(tx: Tx, jobId: string) {
+  const [job] = await tx.select().from(j).where(eq(j.id, jobId)).for("update");
+  if (!job?.poSeq) throw notFound("No such PO.");
+  const [order] = await tx.select({ items: o.items }).from(o).where(eq(o.id, job.orderId)).limit(1);
+  return { job, ...designsOf(order.items).find(d => d.slot === job.slot)! };
 }
 
 const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;

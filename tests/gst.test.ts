@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, beforeEach, test } from "node:test";
+import EmbeddedPostgres from "embedded-postgres";
+import { eq } from "drizzle-orm";
+import { isValidGstin } from "../src/lib/gstin";
+
+/**
+ * From the accountant's approval to the government and the customer's inbox, on an empty database. The government's
+ * system and the email service are stand-ins that answer the way their documentation says; nothing leaves this computer.
+ */
+
+// the parts of Next.js that only work inside a running site
+const need = createRequire(path.join(process.cwd(), "package.json"));
+const noVisitor = async () => { throw new Error("no visitor here"); };
+for (const [name, exports] of Object.entries({
+  "next/navigation": { redirect: () => { throw new Error("redirect"); } },
+  "next/headers": { headers: noVisitor, cookies: noVisitor, draftMode: async () => ({ isEnabled: false }) },
+  "next/cache": { cacheLife: () => {}, cacheTag: () => {} },
+  "next/server": { after: (f: () => unknown) => f() },
+})) need.cache[need.resolve(name)] = { exports, loaded: true } as NodeJS.Module;
+
+const PORT = 55472, dir = mkdtempSync(path.join(tmpdir(), "pwm-gst-"));
+process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/gst`;
+process.env.SETTINGS_SECRET = randomBytes(48).toString("base64url");
+const pg = new EmbeddedPostgres({ databaseDir: dir, user: "postgres", password: "postgres", port: PORT, persistent: true,
+  initdbFlags: ["--encoding=UTF8", "--locale=C"], onLog: () => {}, onError: () => {} });
+
+const gstin = (start: string) => start + [..."0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"].find(c => isValidGstin(start + c));
+const SELLER = gstin("24AAPFU0939F1Z"), BUYER = "27AAPFU0939F1ZV";
+
+/* ---------- the stand-ins ---------- */
+
+type Body = { DocDtls: { Typ: string; No: string; Dt: string }; SellerDtls: Record<string, unknown>; BuyerDtls: Record<string, unknown>; ShipDtls?: unknown; ItemList: Record<string, unknown>[]; ValDtls: Record<string, number>; RefDtls?: unknown };
+const books = new Map<string, unknown>();
+let sent: Body[] = [], mails: { to: string[]; subject: string; attachments: { filename: string }[] }[] = [], logins = 0;
+/** what the government does with the next documents: takes them in, refuses, says nothing, or takes them in and says nothing */
+let mood: "ok" | "refuse" | "down" | "lost" | "expired" = "ok";
+
+const refuse = (code: string, text: string) => ({ code: 200, data: { Data: null, ErrorDetails: [{ ErrorCode: code, ErrorMessage: text }], InfoDtls: null, Status: 0 } });
+const reply = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input)), h = new Headers(init?.headers), body = init?.body ? JSON.parse(String(init.body)) : null;
+  if (url.host === "api.resend.com") { mails.push(body); return reply({ id: "1" }); }
+  assert.equal(url.origin, "https://api.sandbox.co.in", `nothing else may be called: ${url}`);
+  assert.equal(h.get("x-api-key"), "key_live_check");
+  if (url.pathname === "/authenticate") return h.get("x-api-secret") === "secret_live_check" ? reply({ code: 200, data: { access_token: "api-token" } }) : reply({ code: 401, message: "Invalid credentials" }, 401);
+  if (url.pathname.endsWith("/gstin/search")) return reply({ code: 200, data: { status_cd: "1", data: { lgnm: "CHECK FOODS PRIVATE LIMITED", sts: "Active", pradr: { addr: { flno: "2nd floor", bno: "12", bnm: "", st: "Test Road", loc: "Mumbai", pncd: "400001" } } } } });
+  if (url.pathname.endsWith("/tax-payer/authenticate")) {
+    logins++;
+    assert.equal(h.get("authorization"), "api-token");
+    return reply(body.password === "right" ? { code: 200, data: { Status: 1, access_token: `irp-${logins}`, expiry: Date.now() + 6 * 3600_000 } } : refuse("1019", "Incorrect Password"));
+  }
+  assert.ok(url.pathname.endsWith("/tax-payer/invoice"));
+  if (init?.method === "GET") return reply(books.get(url.searchParams.get("document_number")!) ?? refuse("2154", "IRN details are not found"));
+  if (mood === "expired") { mood = "ok"; return reply(refuse("1005", "Invalid Token")); }
+  if (mood === "down") throw new TypeError("fetch failed");
+  if (mood === "refuse") return reply(refuse("3029", "GSTIN is inactive or cancelled"));
+  const b = body as Body;
+  if (books.has(b.DocDtls.No)) return reply(refuse("2150", "Duplicate IRN"));
+  sent.push(b);
+  const irn = randomBytes(32).toString("hex");
+  const inside = { data: JSON.stringify({ SellerGstin: b.SellerDtls.Gstin, BuyerGstin: b.BuyerDtls.Gstin, DocNo: b.DocDtls.No, DocTyp: b.DocDtls.Typ, DocDt: b.DocDtls.Dt, TotInvVal: b.ValDtls.TotInvVal, Irn: irn }) };
+  const qr = ["e30", Buffer.from(JSON.stringify(inside)).toString("base64url"), "c2ln"].join(".");
+  const yes = { code: 200, data: { Data: { AckNo: 112410188590033, AckDt: "2026-12-30 17:44:00", Irn: irn, SignedInvoice: "x", SignedQRCode: qr, Status: "ACT" }, ErrorDetails: null, Status: 1 } };
+  books.set(b.DocDtls.No, yes);
+  if (mood === "lost") throw new DOMException("timed out", "TimeoutError");
+  return reply(yes);
+};
+
+/* ---------- an order to invoice ---------- */
+
+type Invoices = typeof import("../src/server/invoices");
+type Admin = import("../src/server/auth").Admin;
+let inv: Invoices, portal: typeof import("../src/server/gst-portal"), db: ReturnType<typeof import("../src/server/db").getDb>, schema: typeof import("../src/server/db").schema, admin: Admin, n = 0;
+const read = async (id: string) => (await db.select().from(schema.invoices).where(eq(schema.invoices.id, id)))[0];
+
+/** A paid order of 1,000 pouches with its draft, corrected by the accountant so it can be approved. */
+async function draft(buyer = BUYER) {
+  n++;
+  const [customer] = await db.insert(schema.customers).values({ name: "Asha Test", mobile: `98765432${10 + n}` }).returning();
+  const [order] = await db.insert(schema.orders).values({ code: `PWM-90000${n}`, customerId: customer.id, paymentStatus: "paid", items: [{ product: "p", finish: "f", size: "s", qty: 1000, description: "Stand-up pouch \"Matt\" · 1,000 pouches", perPiece: 12, subtotal: 1_234_500, gst: 222_200, shipping: 0, total: 1_456_700 }],
+    itemCount: 1, pieces: 1000, subtotal: 1_234_500, gst: 222_200, shipping: 0, total: 1_456_700, contactName: "Asha Test", mobile: customer.mobile, address: "12 Test Road", city: "Mumbai", pincode: "400001", gstin: buyer || null, email: "asha@example.com", acks: [], phoneVerified: true }).returning();
+  const id = await inv.makeDraft(order.id, admin), row = await read(id), place = { name: "Check Foods", address: "12 Test Road", city: "Mumbai", pincode: "400001", state: "27" };
+  await inv.saveDraft(id, { version: row.version, buyer: { ...place, gstin: buyer }, ship: place, placeOfSupply: "27", lines: row.draft!.lines.map(({ description, hsn, unit, qty }) => ({ description, hsn, unit, qty })) }, admin);
+  return { id, version: row.version + 1 };
+}
+const login = { on: true, apiKey: "key_live_check", apiSecret: "secret_live_check", username: "check_api", password: "right" };
+
+before(async () => {
+  await pg.initialise(); await pg.start(); await pg.createDatabase("gst");
+  await (await import("../src/server/db/migrate")).migrateAndSeed();
+  const d = await import("../src/server/db");
+  ({ schema } = d); db = d.getDb();
+  inv = await import("../src/server/invoices"); portal = await import("../src/server/gst-portal");
+  const [a] = await db.insert(schema.adminUsers).values({ email: "accounts@example.com", name: "Accounts", passwordHash: "x" }).returning();
+  admin = { id: a.id, email: a.email, name: a.name } as Admin;
+  const { encryptSecret } = await import("../src/server/secrets");
+  await db.insert(schema.settings).values({ key: "integrations", value: { email: { enabled: true, provider: "resend", apiKey: encryptSecret("re_check"), from: "shop@example.com", to: "team@example.com", notify: { invoices: true }, routes: { invoices: "accounts@example.com" } } } });
+  await inv.saveInvoiceSetup(inv.InvoiceSetupInput.parse({ name: "Check Pouches", address: "1 Factory Road\nAhmedabad", extra: "", bank: "", terms: "", signatory: "", gstin: SELLER, city: "Ahmedabad", pincode: "380001", hsn: "392321", shippingHsn: "", unit: "PCS", shippingTaxed: true, invoiceFormat: "INV/{fy}/{number}", creditFormat: "CN/{fy}/{number}", nextInvoice: 1, nextCredit: 1 }), admin);
+}, { timeout: 120_000 });
+
+after(async () => {
+  await (await import("../src/server/db")).getPool().end();
+  if (process.platform === "win32") execFileSync("node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe", ["stop", "-D", dir, "-m", "fast", "-w"], { stdio: "ignore" });
+  else await pg.stop();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+});
+beforeEach(() => { mood = "ok"; sent = []; mails = []; });
+
+test("switched off: approved as before, and it waits for the number", async () => {
+  const d = await draft();
+  await inv.approve(d.id, d.version, admin);
+  const r = await inv.sendToCustomer(d.id, admin.id);
+  assert.deepEqual([r.ok, r.waits, sent.length, mails.length], [false, true, 0, 0]);
+});
+
+test("the login: checked before it is switched on, and kept encrypted", async () => {
+  await assert.rejects(portal.savePortal({ ...login, password: "wrong" }, SELLER, admin), /Incorrect Password \(1019\)/);
+  await assert.rejects(portal.savePortal({ ...login, apiSecret: "wrong" }, SELLER, admin), /Invalid credentials/);
+  await assert.rejects(portal.savePortal({ ...login, apiKey: "key_test_1" }, SELLER, admin), /test key/);
+  assert.equal(await portal.portalOn(), false);
+  await portal.savePortal(login, SELLER, admin);
+  assert.equal(await portal.portalOn(), true);
+  const saved = JSON.stringify(await db.select().from(schema.settings).where(eq(schema.settings.key, "gst_portal")));
+  for (const s of ["key_live_check", "secret_live_check", "right"]) assert.ok(!saved.includes(s), "a key is readable in the database");
+  assert.ok(!JSON.stringify(await portal.portalView()).includes("live_check"));
+});
+
+test("approve: registered with the government, then emailed to the customer", async () => {
+  const d = await draft(), before = logins;
+  const { number } = await inv.approve(d.id, d.version, admin);
+  const row = await read(d.id);
+  assert.match(row.irn ?? "", /^[0-9a-f]{64}$/);
+  assert.deepEqual([row.irnAck, row.irnError, logins - before], ["112410188590033", null, 0]); // the login is used again
+  const b = sent[0];
+  assert.deepEqual([b.DocDtls.Typ, b.DocDtls.No, b.SellerDtls.Gstin, b.SellerDtls.Pin, b.SellerDtls.Stcd, b.BuyerDtls.Gstin, b.BuyerDtls.Pos, b.BuyerDtls.Pin], ["INV", number, SELLER, 380001, "24", BUYER, "27", 400001]);
+  assert.deepEqual(b.ValDtls, { AssVal: 12345, CgstVal: 0, SgstVal: 0, IgstVal: 2222.1, RndOffAmt: -0.1, TotInvVal: 14567 });
+  assert.equal(b.ShipDtls, undefined);
+  assert.ok(!/["\\\n]/.test(String(b.ItemList[0].PrdDesc)));
+  assert.equal(b.SellerDtls.Addr1, "1 Factory Road, Ahmedabad");
+  assert.equal((await inv.sendToCustomer(d.id, admin.id)).ok, true);
+  assert.deepEqual(mails[0].to, ["asha@example.com"]);
+  assert.ok(mails[0].attachments.some(a => a.filename.endsWith(".pdf")));
+});
+
+test("refused: nothing is approved, and the number is used for the next one", async () => {
+  mood = "refuse";
+  const d = await draft();
+  await assert.rejects(inv.approve(d.id, d.version, admin), /inactive or cancelled \(3029\)/);
+  const row = await read(d.id);
+  assert.deepEqual([row.status, row.number], ["draft", null]);
+  const last = (await inv.getInvoiceSetupView()).lastInvoice;
+  mood = "ok";
+  await inv.approve(d.id, d.version, admin);
+  assert.equal((await read(d.id)).seq, last + 1);
+});
+
+test("an answer that got lost: found again by itself, registered once, then emailed", async () => {
+  mood = "lost";
+  const d = await draft();
+  const { number } = await inv.approve(d.id, d.version, admin);
+  let row = await read(d.id);
+  assert.deepEqual([row.status, row.irn], ["approved", null]);
+  assert.equal((await inv.sendToCustomer(d.id, admin.id)).waits, true);
+  mood = "ok";
+  await inv.retryIrns(new Date(Date.now() + 5 * 60_000));
+  row = await read(d.id);
+  assert.match(row.irn ?? "", /^[0-9a-f]{64}$/);
+  assert.equal(sent.filter(b => b.DocDtls.No === number).length, 1);
+  assert.deepEqual([mails.length, mails[0].to[0]], [1, "asha@example.com"]);
+});
+
+test("refused at a later try: the accountant is told once, and it is not asked again by itself", async () => {
+  mood = "down";
+  const d = await draft();
+  await inv.approve(d.id, d.version, admin);
+  mood = "refuse";
+  for (const m of [5, 10]) await inv.retryIrns(new Date(Date.now() + m * 60_000));
+  assert.deepEqual([mails.length, mails[0].to[0]], [1, "accounts@example.com"]);
+  assert.match((await read(d.id)).irnError ?? "", /3029/);
+  mood = "ok";
+  assert.equal((await inv.registerSaved(d.id, admin)).ok, true); // the button on its page
+});
+
+test("a login that ran out is renewed; a credit note names its invoice", async () => {
+  const d = await draft();
+  await inv.approve(d.id, d.version, admin);
+  mood = "expired";
+  const row = await read(d.id);
+  const c = await inv.makeCredit(d.id, { version: row.version, reason: "Price reduction", input: { how: "amount", amount: 100_000 } }, admin);
+  assert.ok((await read(c.id)).irn);
+  const b = sent.at(-1)!;
+  assert.equal(b.DocDtls.Typ, "CRN");
+  assert.deepEqual(b.RefDtls, { PrecDocDtls: [{ InvNo: row.number, InvDt: row.issuedAt!.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }) }] });
+});
+
+test("a customer without a GSTIN: not registered, emailed at once", async () => {
+  mood = "down";
+  const d = await draft("");
+  await inv.approve(d.id, d.version, admin);
+  assert.equal((await inv.sendToCustomer(d.id, admin.id)).ok, true);
+  assert.equal(sent.length, 0);
+});
+
+test("a number used elsewhere is not taken over", async () => {
+  const d = await draft(), next = (await inv.getInvoiceSetupView()).nextInvoice, fy = (await inv.getInvoiceSetupView()).fy;
+  books.set(`INV/${fy}/${String(next).padStart(4, "0")}`, [...books.values()][0]);
+  await assert.rejects(inv.approve(d.id, d.version, admin), /already registered with the government, with other details/);
+  assert.equal((await read(d.id)).status, "draft");
+});
+
+test("the registered name and address are read from the GST records", async () => {
+  assert.deepEqual(await inv.businessOf(BUYER), { status: "Active", party: { name: "CHECK FOODS PRIVATE LIMITED", address: "2nd floor, 12, Test Road", city: "Mumbai", pincode: "400001", state: "27" } });
+});

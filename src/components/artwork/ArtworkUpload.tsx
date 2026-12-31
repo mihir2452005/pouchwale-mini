@@ -179,7 +179,7 @@ export default function ArtworkUpload({ code, pass, initial, look }: { code: str
             <li key={f.id} className="flex items-center gap-3 max-sm:flex-wrap rounded-xl border-2 border-ink bg-white px-4 py-3">
               <FileUp size={18} strokeWidth={2.4} aria-hidden className="shrink-0" />
               {d.files.length === 2 && <span className="chip shrink-0 !px-2 !py-0.5 text-[11px]">{i === 0 ? t.front : t.back}</span>}
-              <span className="min-w-0 flex-1 font-bold max-sm:order-first max-sm:basis-full max-sm:break-all sm:truncate">{f.name}</span>
+              <span className="min-w-0 flex-1 font-bold max-sm:order-first max-sm:basis-full break-all">{f.name}</span>
               <span className="meta shrink-0 tabular-nums">{fmtSize(f.size)}</span>
             </li>
           ))}
@@ -352,7 +352,7 @@ function Picker({ code, pass, maxMb, slot, look, onDone, onCancel, onBusy }: {
                       : <FileUp size={16} strokeWidth={2.4} aria-hidden className={a ? "" : "animate-pulse"} />}
                   </span>
                   <span className="min-w-0 flex-1 max-sm:basis-[calc(100%-7rem)]">
-                    <span className="block text-[14px] font-bold leading-[1.3] max-sm:line-clamp-2 max-sm:break-all sm:truncate">{p.file.name}</span>
+                    <span className="block text-[14px] font-bold leading-[1.3] break-all">{p.file.name}</span>
                     <span className="block text-[12px] font-semibold leading-[1.3] text-fg2">{!a ? t.reading : a.exact ? fill(t.onPouch, { kind: a.kind }) : t.teamOpens}</span>
                   </span>
                   {side && <span className="chip shrink-0 max-sm:order-last !px-2 !py-0.5 text-[11px]">{side}</span>}

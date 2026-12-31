@@ -306,7 +306,8 @@ Admin → **Invoices** and **Invoice setup** (`src/server/invoices.ts`; the arit
 - Deliveries in the state of the company GSTIN get CGST + SGST, others IGST. The place of supply starts as the state of the delivery pincode.
 - Nothing can be approved until the company name, address, GSTIN and HSN code are filled in. Dispatch is warned about a missing invoice, never blocked.
 - The monthly Excel file (B2B, B2C, credit notes, HSN totals, numbers used) is for the GST return.
-- Not included: government e-invoicing (IRN and QR code). Credit notes move no money: refunds are made in the Razorpay dashboard.
+- Government e-invoices (IRN and QR code): with the login saved in Invoice setup (`src/server/gst-portal.ts`, through Sandbox.co.in), an invoice or credit note for a customer with a GSTIN is registered while it is approved, then emailed. Refused: it is not approved and the number is not used. No answer: it is approved, and asked again every few minutes for 3 days. Without the login the accountant adds the number by hand. Invoices to customers without a GSTIN are not registered; they are in the monthly Excel file for GSTR-1.
+- Credit notes move no money: refunds are made in the Razorpay dashboard.
 
 ## API v1
 

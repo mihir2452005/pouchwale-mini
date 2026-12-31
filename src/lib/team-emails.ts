@@ -52,21 +52,21 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
     },
   },
   po: {
-    label: "New PO email", when: "Sent each time a customer approves a variant, with the job bag sheet attached as a PDF. It shows no prices, phone number or address.",
+    label: "New PO email", when: "Sent each time a customer approves a variant, with the production order attached as a PDF. It shows no prices, phone number or address.",
     details: {
       po: { label: "PO number", sample: "26-27/1" },
       codes: { label: "Item code", sample: "DG 1001" },
       order: ORDER.order, name: ORDER.name,
       variant: { label: "What to make", sample: "Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
       dims: { label: "Size in mm", sample: "H 240 × W 160 mm, gusset 90 mm" },
-      layers: { label: "Layers", sample: "Layer 1: 12 micron\nLayer 2: 25 micron\nLayer 3: 75 micron" },
+      layers: { label: "Layers", sample: "Layer 1: Matt BOPP, 20 micron\nLayer 2: White METPET, 23 micron\nLayer 3: Natural LowSIT LDPE, 50 micron" },
       pouches: { label: "Pouches", sample: "1,000" },
       itemcodes: { label: "Item code with what to make", sample: "DG 1001: Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
       link: { label: "Link to the PO", sample: "https://example.com/admin/purchase-orders/PWM-123456" },
     },
     wording: {
       subject: "PO {po}: {codes}, order {order}",
-      text: "PO {po} is ready for printing. The job bag sheet is attached.\n\nItem code: {codes}\nOrder: {order}, {name}\nMake: {variant}\nSize: {dims}\nPouches: {pouches}\n\n{layers}\n\nOpen the PO: {link}",
+      text: "PO {po} is ready for printing. The production order is attached.\n\nItem code: {codes}\nOrder: {order}, {name}\nMake: {variant}\nSize: {dims}\nPouches: {pouches}\n\n{layers}\n\nOpen the PO: {link}",
     },
   },
   design: {

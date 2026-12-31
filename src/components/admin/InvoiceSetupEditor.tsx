@@ -17,7 +17,7 @@ export function InvoiceSetupEditor({ initial }: { initial: View }) {
   if (seen !== revision) { setSeen(revision); setV({ ...initial.setup, nextInvoice: initial.nextInvoice, nextCredit: initial.nextCredit }); }
   const { run, pending, Notice } = useSave();
   const set = <K extends keyof typeof v>(k: K, x: (typeof v)[K]) => setV(s => ({ ...s, [k]: x }));
-  const input = (k: "name" | "gstin" | "hsn" | "shippingHsn" | "unit" | "signatory", label: string, max: number, hint?: string) => (
+  const input = (k: "name" | "city" | "pincode" | "gstin" | "hsn" | "shippingHsn" | "unit" | "signatory", label: string, max: number, hint?: string) => (
     <label><span className="field-label">{label}</span><input className="field" maxLength={max} value={v[k]} onChange={e => set(k, k === "gstin" || k === "unit" ? e.target.value.toUpperCase() : e.target.value)} />{hint && <span className="meta mt-1 block">{hint}</span>}</label>
   );
   const area = (k: "address" | "extra" | "bank" | "terms", label: string, max: number, hint?: string) => (
@@ -42,6 +42,7 @@ export function InvoiceSetupEditor({ initial }: { initial: View }) {
         <div className="mt-4 grid gap-4">
           {input("name", "Company name", 160)}
           {area("address", "Address", 600)}
+          <div className="grid gap-4 md:grid-cols-2">{input("city", "City", 50, "City and pincode go to the government with each e-invoice.")}{input("pincode", "Pincode", 6)}</div>
           {input("gstin", "Company GSTIN", 15, "Its first two digits are your state. Deliveries in the same state get CGST + SGST, others IGST.")}
           {area("extra", "More lines under the address (optional)", 400, "For example CIN, phone and email.")}
           {input("signatory", "Text under the signature space", 80)}
