@@ -45,6 +45,9 @@ export function workingDaysBetween(from: Date, to: Date) {
   return n;
 }
 
+/** Which working day after the approval it is, from 1 to the `days` promised. The approval day itself still counts as 1. */
+export const workingDayNumber = (approvedAt: Date, now: Date, days: number) => Math.min(Math.max(workingDaysBetween(approvedAt, now), 1), days);
+
 /**
  * The plan after a hold: the steps still to come move later by the working days the order stood still, and by one more
  * day when the next one would otherwise already be over (so Continue never dispatches an order on the spot).

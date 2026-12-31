@@ -6,6 +6,7 @@ import { Check, ChevronDown, RotateCcw, Timer } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
 import { openCart } from "@/store/ui";
 import { addWorkingDays, approvalDeadline, endOfDayIndia, fmtDate, inr } from "@/lib/catalog";
+import { workingDayNumber } from "@/lib/pipeline";
 import Countdown, { shortLeft, useNow } from "./Countdown";
 import { useContent, useFill, useNames, useRules } from "@/content/SiteProvider";
 import { trackOrder } from "@/app/actions";
@@ -16,13 +17,6 @@ export type Tracking = NonNullable<Awaited<ReturnType<typeof trackOrder>>>;
 const STAGE_OF: Record<string, number> = {
   placed: 0, artwork_pending: 0, artwork_approved: 1, in_production: 2, quality_check: 3, dispatched: 4, delivered: 4,
 };
-
-/** Working days (Mon–Sat) that have fully passed since a date, capped at the promise. */
-function workingDaysSince(from: Date, now: number, days: number) {
-  let n = 0;
-  for (let d = addWorkingDays(from, 1); d.getTime() <= now && n < days; d = addWorkingDays(d, 1)) n++;
-  return n;
-}
 
 /** One order: what was bought, reorder, and its tracking, opened in place instead of on another page. */
 export default function OrderCard({ order, defaultOpen = false, tracking: given, placedLine, badge, stageLabel, hideCancelled = false, children }: {
@@ -80,7 +74,9 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
   // before approval: the last day to approve for the guaranteed dispatch time
   const deadline = approvalDeadline(placedAt, approvalDays);
   const counting = !!dueBy && !cancelled && !shipped;
-  const used = approved ? workingDaysSince(approved, now, DISPATCH_WORKING_DAYS) : 0;
+  const overdue = counting && tick >= dueBy!.getTime();
+  const today = approved ? workingDayNumber(approved, new Date(tick || now), DISPATCH_WORKING_DAYS) : 1;
+  const used = overdue ? DISPATCH_WORKING_DAYS : today - 1;
 
   if (hideCancelled && cancelled) return null;
 
@@ -96,7 +92,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
             {badge}
             {counting && tick > 0 && (
               <span className={`chip gap-1.5 ${guaranteed === false ? "!bg-white" : "!bg-pink text-white"}`}>
-                <Timer size={14} strokeWidth={2.6} aria-hidden />{fill(tracking.leftBadge, { time: shortLeft(dueBy!.getTime(), tick) })}
+                <Timer size={14} strokeWidth={2.6} aria-hidden />{overdue ? tracking.dueBadge : fill(tracking.leftBadge, { time: shortLeft(dueBy!.getTime(), tick) })}
               </span>
             )}
           </p>
@@ -167,13 +163,13 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                     <p className="eyebrow mt-5">{tracking.countdown}</p>
                     <div className="mt-2"><Countdown to={dueBy} units={tracking.units} overText={tracking.overdue} label={tracking.countdown} /></div>
                     {guaranteed === false && <p className="meta mt-3">{fill(tracking.lateApproval)}</p>}
-                    <div className="mt-6 flex gap-1" role="img" aria-label={fill(tracking.workingDay, { n: Math.min(used + 1, DISPATCH_WORKING_DAYS) })}>
+                    <div className="mt-6 flex gap-1" role="img" aria-label={fill(tracking.workingDay, { n: today })}>
                       {Array.from({ length: DISPATCH_WORKING_DAYS }, (_, i) => (
                         <motion.span key={i} className={`h-3 flex-1 rounded-full border-2 border-ink ${i < used ? "bg-ink" : i === used ? "bg-pink" : "bg-white"}`}
                           initial={{ scaleY: 0.3, opacity: 0 }} animate={{ scaleY: 1, opacity: 1 }} transition={{ duration: 0.3, delay: 0.3 + i * 0.04, ease: EASE }} />
                       ))}
                     </div>
-                    <p className="mt-2 text-[14px] font-semibold tabular-nums">{fill(tracking.workingDay, { n: Math.min(used + 1, DISPATCH_WORKING_DAYS) })}</p>
+                    <p className="mt-2 text-[14px] font-semibold tabular-nums">{fill(tracking.workingDay, { n: today })}</p>
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
                       {fill(tracking.clockNote, { date: fmtDate(approved) })}
                     </p>

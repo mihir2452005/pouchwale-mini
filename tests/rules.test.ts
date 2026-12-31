@@ -7,7 +7,7 @@ import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
 import { mergeFields } from "../src/lib/merge";
 import { sheetValues } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
-import { planAfterHold, planFrom, stepsDue } from "../src/lib/pipeline";
+import { planAfterHold, planFrom, stepsDue, workingDayNumber } from "../src/lib/pipeline";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
 import { openToken, signToken } from "../src/server/secrets";
@@ -97,6 +97,13 @@ test("database updates: every file is listed, in order", () => {
   entries.forEach((e, i) => assert.ok(i === 0 || e.when > entries[i - 1].when, `${e.tag} is dated before the update above it`));
   for (const e of entries) assert.ok(existsSync(`drizzle/${e.tag}.sql`), `${e.tag}.sql is missing`);
   assert.deepEqual(readdirSync("drizzle").filter(f => f.endsWith(".sql")).sort(), entries.map(e => `${e.tag}.sql`).sort());
+});
+
+test("the timer in Your orders: which working day it is", () => {
+  const sunday = india("2026-12-27", 15);
+  // the day changes at midnight in India, not at the hour of the approval
+  for (const [day, hour, n] of [["2026-12-27", 16, 1], ["2026-12-28", 9, 1], ["2026-12-28", 20, 1], ["2026-12-30", 9, 3], ["2026-12-30", 20, 3], ["2027-01-02", 12, 6], ["2027-01-03", 12, 6], ["2027-01-06", 23, 9], ["2027-01-20", 12, 9]] as const)
+    assert.equal(workingDayNumber(sunday, india(day, hour), 9), n, `${day} ${hour}:00`);
 });
 
 test("two people on one form: nobody's change is lost", () => {
