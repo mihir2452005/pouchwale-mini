@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { checkTestOtp, saveIntegrations, sendTestOtp, testEmail, testRazorpay } from "@/app/admin/actions";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type Fast2sms = { method: "quick" | "otp" | "dlt"; otpId: string; senderId: string; messageId: string; variables: string };
@@ -34,12 +35,16 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
+/** The secret boxes start empty, and are emptied again after a save. */
+const noOtpKeys = (o: View["otp"]) => ({ ...o, apiKey: "", fast2sms: { ...o.fast2sms, apiKey: "" }, msg91: { ...o.msg91, authKey: "" }, twofactor: { ...o.twofactor, apiKey: "" } });
+const NO_PAY_KEYS = { keySecret: "", webhookSecret: "" }, NO_MAIL_KEYS = { apiKey: "", appPassword: "", smtpPassword: "" };
+
 export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webhookUrl: string }) {
-  const [otp, setOtp] = useState({ ...initial.otp, apiKey: "", fast2sms: { ...initial.otp.fast2sms, apiKey: "" }, msg91: { ...initial.otp.msg91, authKey: "" }, twofactor: { ...initial.otp.twofactor, apiKey: "" } });
+  const otpForm = useForm(noOtpKeys(initial.otp)), { v: otp, setV: setOtp } = otpForm;
   const f2s = otp.fast2sms;
   const setF2s = (v: Partial<typeof f2s>) => setOtp(o => ({ ...o, fast2sms: { ...o.fast2sms, ...v } }));
-  const [pay, setPay] = useState({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, keySecret: "", webhookSecret: "" });
-  const [mail, setMail] = useState({ ...initial.email, apiKey: "", appPassword: "", smtpPassword: "" });
+  const payForm = useForm({ enabled: initial.payments.enabled, keyId: initial.payments.keyId, ...NO_PAY_KEYS }), { v: pay, setV: setPay } = payForm;
+  const mailForm = useForm({ ...initial.email, ...NO_MAIL_KEYS }), { v: mail, setV: setMail } = mailForm;
   const save = useSave();
   const rzp = useSave();
   const mailTest = useSave();
@@ -49,10 +54,17 @@ export function IntegrationsForm({ initial, webhookUrl }: { initial: View; webho
   const [code, setCode] = useState("");
   const mode = pay.keyId.startsWith("rzp_live_") ? "live" : pay.keyId.startsWith("rzp_test_") ? "test" : null;
 
-  const submit = () => save.run(() => saveIntegrations({ otp, payments: pay, email: mail }), "Saved. Secrets are stored encrypted.", () => {
-    setOtp(o => ({ ...o, apiKey: "", fast2sms: { ...o.fast2sms, apiKey: "" }, msg91: { ...o.msg91, authKey: "" }, twofactor: { ...o.twofactor, apiKey: "" } }));
-    setPay(p => ({ ...p, keySecret: "", webhookSecret: "" }));
-    setMail(m => ({ ...m, apiKey: "", appPassword: "", smtpPassword: "" }));
+  // what the form started from, with each secret as it is shown now
+  const { otp: o, payments: p, email: m } = initial;
+  const was = {
+    otp: { ...otpForm.was, apiKey: o.apiKey, fast2sms: { ...otpForm.was.fast2sms, apiKey: o.fast2sms.apiKey }, msg91: { ...otpForm.was.msg91, authKey: o.msg91.authKey }, twofactor: { ...otpForm.was.twofactor, apiKey: o.twofactor.apiKey } },
+    payments: { ...payForm.was, keySecret: p.keySecret, webhookSecret: p.webhookSecret },
+    email: { ...mailForm.was, apiKey: m.apiKey, appPassword: m.appPassword, smtpPassword: m.smtpPassword },
+  };
+  const submit = () => save.run(() => saveIntegrations({ otp, payments: pay, email: mail }, was), "Saved. Secrets are stored encrypted.", () => {
+    setOtp(noOtpKeys); otpForm.saved(noOtpKeys(otp));
+    setPay(v => ({ ...v, ...NO_PAY_KEYS })); payForm.saved({ ...pay, ...NO_PAY_KEYS });
+    setMail(v => ({ ...v, ...NO_MAIL_KEYS })); mailForm.saved({ ...mail, ...NO_MAIL_KEYS });
   });
 
   return (

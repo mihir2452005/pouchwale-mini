@@ -90,12 +90,12 @@ export default function Configurator() {
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
   const setVariants = (n: number) => set("variants", Math.max(1, Math.min(MAX_VARIANTS, n)));
   const summary = names.describe(line);
-  const steps = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const go = (n: number) => {
     setDir(n > step ? 1 : -1);
     setStep(Math.max(0, Math.min(STEPS.length - 1, n)));
     // each step starts at its own top: on a short screen the page may have been scrolled down to the last options
-    if (steps.current && steps.current.getBoundingClientRect().top < 78) scrollToId("order");
+    if (top.current && top.current.getBoundingClientRect().top < 78) scrollToId("order");
   };
 
   const addToCart = () => {
@@ -114,9 +114,9 @@ export default function Configurator() {
   const included = `${d.inclGst} · ${quote && quote.shipping ? fill(d.paidShipping, { price: inr(quote.shipping) }) : d.freeShipping}`;
   return (
     // fills what is left of slide 3 and grows with the step: preview and price on the left, the steps on the right (stacked on phones and tablets, side by side again on a phone held sideways)
-    <div data-move="order.designer" data-kept className={`container-pw grid flex-1 grid-cols-[minmax(0,1fr)] ${step >= 3 ? "grid-rows-[1fr_auto]" : "grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6"} gap-[min(14px,calc(1.8*var(--svh)))] pb-0 pt-[min(14px,calc(1.8*var(--svh)))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,calc(3*var(--svh)))] lg:pt-[min(28px,calc(3*var(--svh)))]`}>
-      {/* Preview + live price; on phones and tablets the quantity and review steps come first and the preview follows below them */}
-      <div className={`flex min-w-0 flex-col ${step >= 3 ? "max-lg:order-last max-lg:pb-6" : ""}`}>
+    <div data-move="order.designer" data-kept className="container-pw grid flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] side:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] side:grid-rows-[1fr] side:gap-x-6 gap-[min(14px,calc(1.8*var(--svh)))] pb-0 pt-[min(14px,calc(1.8*var(--svh)))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[1fr] lg:gap-14 lg:pb-[min(28px,calc(3*var(--svh)))] lg:pt-[min(28px,calc(3*var(--svh)))]">
+      {/* Preview + live price: in the same place on every step */}
+      <div ref={top} className="flex min-w-0 flex-col">
         <figure className="flex flex-1 flex-col">
           <div className="relative h-[clamp(170px,calc(27*var(--svh)),300px)] overflow-hidden rounded-[20px] border-[3px] border-ink bg-blue shadow-[6px_6px_0_0_var(--pw-ink)] sm:h-[clamp(200px,calc(32*var(--svh)),380px)] side:!h-[max(170px,calc(calc(100*var(--svh))-190px))] lg:h-auto lg:min-h-[240px] lg:flex-1 lg:shadow-[8px_8px_0_0_var(--pw-ink)]">
             <motion.div
@@ -145,7 +145,7 @@ export default function Configurator() {
       </div>
 
       {/* Steps */}
-      <div ref={steps} className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <p className="chip shrink-0 !bg-yellow">{fill(d.stepOf, { n: step + 1, total: STEPS.length })}</p>
           <p className="meta min-w-0 text-[13px] max-sm:basis-full sm:flex-1 sm:text-right sm:text-[14px]">{summary}</p>
@@ -271,22 +271,22 @@ export default function Configurator() {
         </div>
 
         {/* Back / Next at the foot of the slide; on phones and tablets it carries the live total and stays in view at the foot of the screen */}
-        <div className={`shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,calc(1.6*var(--svh)))] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 side:!pb-[max(6px,env(safe-area-inset-bottom))] side:!pt-1.5 ${step < 3 ? "side:!ml-0 side:!pl-0" : ""} lg:pb-0`}>
+        <div className="shrink-0 border-t-2 border-ink bg-white max-lg:sticky max-lg:bottom-0 max-lg:z-20 pb-[max(10px,env(safe-area-inset-bottom))] pt-[min(12px,calc(1.6*var(--svh)))] max-lg:-mx-5 max-lg:px-5 md:max-lg:-mx-8 md:max-lg:px-8 side:!pb-[max(6px,env(safe-area-inset-bottom))] side:!pt-1.5 side:!ml-0 side:!pl-0 lg:pb-0">
           <div className="flex items-center justify-between gap-x-2 gap-y-1 max-lg:flex-wrap sm:gap-x-4 side:gap-x-2">
             {/* what the price includes on one line, then the live total on one row with Back and Next */}
             <p className="meta basis-full text-[12px] leading-[1.3] side:text-[11px] lg:hidden">{perPouch} · {included}</p>
             <p className="mr-auto shrink-0 lg:hidden">
               <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
-              <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums max-[374px]:text-[19px] max-[319px]:text-[16px] sm:text-[28px] side:text-[22px] side:max-sm:text-[19px]" />
+              <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums max-[429px]:text-[21px] max-[374px]:text-[19px] max-[339px]:text-[16px] sm:text-[28px] side:text-[22px] side:max-sm:text-[19px]" />
             </p>
             <button className="link-action side:min-h-11 side:min-w-9 side:justify-center max-sm:min-h-11 max-sm:min-w-9 max-[319px]:!min-w-6 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> {d.back}</button>
             {step < STEPS.length - 1 ? (
-              <button className="btn btn-yellow side:!min-h-11 side:!px-4 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[319px]:!px-2.5 max-[319px]:!text-[11px] max-[374px]:[&_svg]:hidden" onClick={() => go(step + 1)}>
+              <button className="btn btn-yellow side:!min-h-11 side:!px-4 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[339px]:!px-2.5 max-[339px]:!text-[11px] max-[429px]:[&_svg]:hidden" onClick={() => go(step + 1)}>
                 {fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
               </button>
             ) : (
               /* on the review step, Add to cart takes Next's place so the summary fits the screen */
-              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[374px]:[&_svg]:hidden">
+              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[429px]:[&_svg]:hidden">
                 {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
               </motion.button>
             )}

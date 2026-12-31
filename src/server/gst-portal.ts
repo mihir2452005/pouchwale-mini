@@ -8,6 +8,7 @@ import { sha256 } from "./crypto";
 import { getDb, schema } from "./db";
 import { readEInvoice, type EInvoice } from "./e-invoice";
 import { AppError, badRequest, log } from "./errors";
+import { OTHERS_KEPT, mergeForm } from "./merge";
 import { decryptSecret, encryptSecret, lastFour } from "./secrets";
 
 /**
@@ -53,9 +54,14 @@ export async function portalView() {
 const typed = z.string().trim().max(300);
 export const PortalInput = z.object({ on: z.boolean(), apiKey: typed, apiSecret: typed, username: typed, password: typed });
 
-/** Blank keeps the saved value. It is switched on only after both logins worked with exactly these values. */
-export async function savePortal(input: z.infer<typeof PortalInput>, gstin: string, admin: Admin) {
+/**
+ * Blank keeps the saved value. It is switched on only after both logins worked with exactly these values.
+ * `seen`: what the form showed when it was opened. The switch or user name someone else saved meanwhile is kept.
+ */
+export async function savePortal(typed: z.infer<typeof PortalInput>, seen: unknown, gstin: string, admin: Admin): Promise<{ on: boolean; note?: string }> {
   const was = await stored();
+  const { value: { on, username }, others } = mergeForm({ on: typed.on, username: typed.username }, seen, was, k => (k === "on" ? "the switch" : "the user name"));
+  const input = { ...typed, on, username };
   const next: Stored = { ...was, on: input.on, username: input.username };
   for (const k of ["apiKey", "apiSecret", "password"] as const) if (input[k]) next[k] = encryptSecret(input[k]);
   if (next.on) {
@@ -68,6 +74,7 @@ export async function savePortal(input: z.infer<typeof PortalInput>, gstin: stri
   await getDb().insert(schema.settings).values({ key: KEY, value: next, updatedBy: admin.id })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value: next, updatedBy: admin.id, updatedAt: new Date() } });
   await audit(admin, "invoice.portal", undefined, { on: was.on, username: was.username }, { on: next.on, username: next.username, changed: (["apiKey", "apiSecret", "password"] as const).filter(k => input[k]) });
+  return { on, ...(others && { note: OTHERS_KEPT }) };
 }
 
 export const noAnswerAs = (err: unknown, message: string) => (err instanceof NoAnswer ? new AppError(503, "gst_no_answer", message) : err);

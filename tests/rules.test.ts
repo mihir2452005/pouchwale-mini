@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { artworkMime, isArtwork } from "../src/lib/artwork-types";
 import { isValidGstin } from "../src/lib/gstin";
 import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
-import { mergeFields } from "../src/lib/merge";
+import { flat, mergeFields, unflat } from "../src/lib/merge";
 import { sheetValues } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
 import { planAfterHold, planFrom, stepsDue, workingDayNumber } from "../src/lib/pipeline";
@@ -116,6 +116,12 @@ test("two people on one form: nobody's change is lost", () => {
   // the same change twice is no clash; a removed price goes away, one added by the other stays
   assert.deepEqual(mergeFields({ gst: 0.12, shipping: 0, sizes: was.sizes }, was, { ...was, gst: 0.12, "s|900": 300 }),
     { value: { gst: 0.12, shipping: 0, sizes: was.sizes, "s|900": 300 }, clash: [], others: true });
+});
+
+test("a form with groups: field by field, and back to the same shape", () => {
+  const form = { otp: { enabled: true, msg91: { widgetId: "w" } }, sizes: [1, 2], note: null };
+  assert.deepEqual(flat(form), { "otp.enabled": true, "otp.msg91.widgetId": "w", sizes: [1, 2], note: null });
+  assert.deepEqual(unflat(flat(form)), form);
 });
 
 test("the shop's words: no notes from before the launch, also when they were saved in Admin", () => {

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "./db";
 
 /** Reads for the admin-only screens: team, roles, API keys and the audit log. */
@@ -21,13 +21,16 @@ export async function listApiKeys() {
   return getDb().select({
     id: schema.apiKeys.id, name: schema.apiKeys.name, prefix: schema.apiKeys.prefix, scopes: schema.apiKeys.scopes,
     lastUsedAt: schema.apiKeys.lastUsedAt, revokedAt: schema.apiKeys.revokedAt, createdAt: schema.apiKeys.createdAt,
-  }).from(schema.apiKeys).orderBy(sql`${schema.apiKeys.revokedAt} is not null`, desc(schema.apiKeys.createdAt));
+    expiresAt: schema.apiKeys.expiresAt, daysLeft: sql<number | null>`ceil(extract(epoch from ${schema.apiKeys.expiresAt} - now()) / 86400)::int`,
+  }).from(schema.apiKeys).orderBy(sql`${schema.apiKeys.revokedAt} is not null or coalesce(${schema.apiKeys.expiresAt} <= now(), false)`, desc(schema.apiKeys.createdAt));
 }
 
-export async function listAudit(p: { q?: string; limit: number; offset: number }) {
+export async function listAudit(p: { q?: string; from?: Date; to?: Date; limit: number; offset: number }) {
   const a = schema.auditLog;
   const where: SQL[] = [];
   if (p.q) { const like = `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%`; where.push(or(ilike(a.action, like), ilike(a.target, like), ilike(a.actorEmail, like))!); }
+  if (p.from) where.push(gte(a.createdAt, p.from));
+  if (p.to) where.push(lte(a.createdAt, p.to));
   const cond = where.length ? and(...where) : undefined;
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([

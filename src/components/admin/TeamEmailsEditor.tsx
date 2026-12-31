@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { saveTeamEmailSettings, testTeamEmail } from "@/app/admin/actions";
 import {
   TEAM_EMAILS, TEAM_EVENTS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor, wordingProblem,
   type TeamEvent, type TeamPerson, type Worded, type Wording,
 } from "@/lib/team-emails";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type View = { people: TeamPerson[]; wording: Record<Worded, Wording>; enabled: boolean; ready: boolean };
@@ -28,15 +29,17 @@ const keyOf = (people: TeamPerson[], wording: View["wording"]) => JSON.stringify
 
 /** Admin → Team emails: one list of people with a tick for each kind of email, and the wording below it. */
 export function TeamEmailsForm({ initial }: { initial: View }) {
-  const [people, setPeople] = useState(initial.people);
-  const [wording, setWording] = useState(initial.wording);
+  const { v, setV, was, saved } = useForm({ people: initial.people, wording: initial.wording });
+  const { people, wording } = v;
+  const setPeople = (f: (all: TeamPerson[]) => TeamPerson[]) => setV(o => ({ ...o, people: f(o.people) }));
+  const setWording = (f: (all: View["wording"]) => View["wording"]) => setV(o => ({ ...o, wording: f(o.wording) }));
   const save = useSave();
   const changed = keyOf(people, wording) !== keyOf(initial.people, initial.wording);
   const setPerson = (i: number, patch: Partial<TeamPerson>) => setPeople(all => all.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const tick = (i: number, k: TeamEvent, on: boolean) => setPerson(i, { gets: on ? [...people[i].gets, k] : people[i].gets.filter(x => x !== k) });
 
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); save.run(() => saveTeamEmailSettings({ people, wording })); }}>
+    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); save.run(() => saveTeamEmailSettings(v, was), "Saved.", () => saved(v)); }}>
       {!(initial.enabled && initial.ready) && (
         <p role="alert" className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px] font-bold">
           {initial.ready ? "Team emails are switched off, so nobody gets anything yet. Switch them on in " : "The sending mailbox isn’t set up yet, so nobody gets anything. Set it up in "}

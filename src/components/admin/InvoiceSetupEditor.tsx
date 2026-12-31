@@ -1,20 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import { saveInvoicing } from "@/app/admin/invoice-actions";
 import { formatProblem, numberFrom, type InvoiceSetup } from "@/lib/invoice";
 import { Card } from "./ui";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type View = { setup: InvoiceSetup; missing: string[]; fy: string; lastInvoice: number; lastCredit: number; nextInvoice: number; nextCredit: number };
 
 /** Admin → Invoice setup. Nothing is made up here: what isn't known yet stays empty and stops approvals. */
 export function InvoiceSetupEditor({ initial }: { initial: View }) {
-  const [v, setV] = useState({ ...initial.setup, nextInvoice: initial.nextInvoice, nextCredit: initial.nextCredit });
-  // an invoice approved meanwhile moved the number on: start again from what is saved
-  const revision = JSON.stringify(initial);
-  const [seen, setSeen] = useState(revision);
-  if (seen !== revision) { setSeen(revision); setV({ ...initial.setup, nextInvoice: initial.nextInvoice, nextCredit: initial.nextCredit }); }
+  const { v, setV, was, saved } = useForm({ ...initial.setup, nextInvoice: initial.nextInvoice, nextCredit: initial.nextCredit });
   const { run, pending, Notice } = useSave();
   const set = <K extends keyof typeof v>(k: K, x: (typeof v)[K]) => setV(s => ({ ...s, [k]: x }));
   const input = (k: "name" | "city" | "pincode" | "gstin" | "hsn" | "shippingHsn" | "unit" | "signatory", label: string, max: number, hint?: string) => (
@@ -35,7 +31,7 @@ export function InvoiceSetupEditor({ initial }: { initial: View }) {
     );
   };
   return (
-    <form className="grid max-w-[900px] gap-6" onSubmit={e => { e.preventDefault(); run(() => saveInvoicing(v), "Saved."); }}>
+    <form className="grid max-w-[900px] gap-6" onSubmit={e => { e.preventDefault(); run(() => saveInvoicing(v, was), "Saved.", () => saved(v)); }}>
       {initial.missing.length > 0 && <p role="alert" className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px] font-bold">Still needed before an invoice can be approved: {initial.missing.join(", ")}. Check everything with your accountant, then press Save.</p>}
       <Card>
         <h2 className="pw-h4">Company</h2>

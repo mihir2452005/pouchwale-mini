@@ -19,6 +19,7 @@ import { AppError, badRequest, log, notFound } from "./errors";
 import { NoAnswer, getPortal, lookupBusiness, noAnswerAs, openPortal, portalOn, register, type Portal } from "./gst-portal";
 import { invoicePdf, type Copy } from "./invoice-pdf";
 import { codedItems, itemCodesByOrder } from "./item-codes";
+import { OTHERS_KEPT, mergeForm } from "./merge";
 import { findPincode } from "./pincodes";
 import { getContent } from "./site";
 import type { Tx } from "./store";
@@ -67,6 +68,9 @@ async function lockNumbers(tx: Tx, fy: string) {
 const saveNumbers = (tx: Tx, fy: string, n: Record<InvoiceKind, number>, adminId: string) =>
   tx.update(schema.settings).set({ value: { invoice: { fy, next: n.invoice }, credit_note: { fy, next: n.credit_note } } satisfies Counters, updatedBy: adminId, updatedAt: new Date() }).where(eq(schema.settings.key, NUMBERS));
 
+/** The name and address of the website are filled in to start with; nothing counts until it is saved. */
+const filledIn = (setup: InvoiceSetup, { brand }: Awaited<ReturnType<typeof getContent>>) => ({ ...setup, name: setup.name || brand.legal, address: setup.address || brand.address });
+
 export async function getInvoiceSetupView() {
   const db = getDb(), fy = financialYear(new Date());
   const [setup, [row], lastInvoice, lastCredit, content] = await Promise.all([
@@ -75,8 +79,7 @@ export async function getInvoiceSetupView() {
   const saved = (row?.value ?? {}) as Counters;
   const next = (kind: InvoiceKind, last: number) => Math.max(saved[kind]?.fy === fy ? saved[kind].next : 1, last + 1);
   return {
-    // the name and address of the website are filled in to start with; nothing counts until it is saved
-    setup: { ...setup, name: setup.name || content.brand.legal, address: setup.address || content.brand.address },
+    setup: filledIn(setup, content),
     missing: setupMissing(setup), fy, lastInvoice, lastCredit, nextInvoice: next("invoice", lastInvoice), nextCredit: next("credit_note", lastCredit),
   };
 }
@@ -94,12 +97,22 @@ export const InvoiceSetupInput = z.object({
   shippingTaxed: z.boolean(), invoiceFormat: text(30), creditFormat: text(30), nextInvoice: seqInput, nextCredit: seqInput,
 });
 
-export async function saveInvoiceSetup({ nextInvoice, nextCredit, ...setup }: z.infer<typeof InvoiceSetupInput>, admin: Admin) {
-  for (const f of [setup.invoiceFormat, setup.creditFormat]) { const problem = formatProblem(f); if (problem) throw badRequest(problem); }
-  if (setup.invoiceFormat === setup.creditFormat) throw badRequest("Invoices and credit notes need different number formats.");
-  const fy = financialYear(new Date());
-  await getDb().transaction(async tx => {
-    const before = await getInvoiceSetup(tx), was = await lockNumbers(tx, fy);
+const SETUP_LABEL: Record<string, string> = {
+  name: "the company name", address: "the address", city: "the city", pincode: "the pincode", gstin: "the GSTIN", extra: "the lines under the address", signatory: "the text under the signature",
+  hsn: "the HSN code", shippingHsn: "the shipping code", unit: "the unit", shippingTaxed: "the GST in the shipping price", bank: "the bank details", terms: "the terms",
+  invoiceFormat: "the invoice format", creditFormat: "the credit note format", nextInvoice: "the next invoice number", nextCredit: "the next credit note number",
+};
+
+/** `was`: what the form showed when it was opened. A field someone else saved meanwhile is kept. */
+export async function saveInvoiceSetup(typed: z.infer<typeof InvoiceSetupInput>, was: unknown, admin: Admin): Promise<{ note?: string }> {
+  const fy = financialYear(new Date()), content = await getContent();
+  return getDb().transaction(async tx => {
+    // the lock first: a save that waited here must see what the one before it saved
+    const next = await lockNumbers(tx, fy), before = await getInvoiceSetup(tx);
+    const m = mergeForm(typed, was, { ...filledIn(before, content), nextInvoice: next.invoice, nextCredit: next.credit_note }, k => SETUP_LABEL[k] ?? k);
+    const { nextInvoice, nextCredit, ...setup } = m.value;
+    for (const f of [setup.invoiceFormat, setup.creditFormat]) { const problem = formatProblem(f); if (problem) throw badRequest(problem); }
+    if (setup.invoiceFormat === setup.creditFormat) throw badRequest("Invoices and credit notes need different number formats.");
     const [lastInvoice, lastCredit] = [await lastSeq(tx, "invoice", fy), await lastSeq(tx, "credit_note", fy)];
     if (nextInvoice <= lastInvoice) throw badRequest(`Invoice ${lastInvoice} of ${fy} is already used, so the next one must be ${lastInvoice + 1} or higher.`);
     if (nextCredit <= lastCredit) throw badRequest(`Credit note ${lastCredit} of ${fy} is already used, so the next one must be ${lastCredit + 1} or higher.`);
@@ -113,7 +126,8 @@ export async function saveInvoiceSetup({ nextInvoice, nextCredit, ...setup }: z.
       const lines = draft.lines.map(l => ({ ...l, hsn: isHsn(l.hsn) ? l.hsn : (l.kind === "shipping" && setup.shippingHsn) || setup.hsn }));
       await tx.update(v).set({ draft: { ...draft, lines }, version: version + 1 }).where(eq(v.id, id));
     }
-    await audit(admin, "invoice.setup", undefined, { ...before, next: was }, { ...setup, nextInvoice, nextCredit });
+    await audit(admin, "invoice.setup", undefined, { ...before, nextInvoice: next.invoice, nextCredit: next.credit_note }, { ...setup, nextInvoice, nextCredit });
+    return m.others ? { note: OTHERS_KEPT } : {};
   });
 }
 

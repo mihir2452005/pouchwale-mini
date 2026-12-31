@@ -5,7 +5,7 @@ import { Copy, KeyRound } from "lucide-react";
 import { createApiKey, revokeApiKey } from "@/app/admin/actions";
 import { useSave } from "./useSave";
 
-export function NewKey({ scopes }: { scopes: Record<string, string> }) {
+export function NewKey({ scopes, days }: { scopes: Record<string, string>; days: number }) {
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [key, setKey] = useState<string | null>(null);
@@ -24,6 +24,7 @@ export function NewKey({ scopes }: { scopes: Record<string, string> }) {
           ))}
         </div>
       </fieldset>
+      <p className="meta">A key works for {days} days. After that the app using it gets no data until it has a new key.</p>
       <Notice />
       {key && (
         <div role="status" className="rounded-xl border-2 border-ink bg-yellow p-4">
