@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
 import { parseEnv } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
+import ExcelJS from "exceljs";
 import { Pool } from "pg";
 import { sealRequest } from "../src/server/bridge";
 
@@ -24,6 +25,8 @@ const secret = () => randomBytes(48).toString("base64url");
 const BRIDGE_SECRET = process.env.BRIDGE_SECRET = secret();
 
 const dir = mkdtempSync(path.join(tmpdir(), "pwm-checks-"));
+/** where v1 writes an Excel file before sending it */
+const files = mkdtempSync(path.join(tmpdir(), "pwm-checks-files-"));
 const pg = new EmbeddedPostgres({ databaseDir: dir, user: "postgres", password: "postgres", port: DB, persistent: true,
   initdbFlags: ["--encoding=UTF8", "--locale=C"], onLog: () => {}, onError: () => {} });
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -57,7 +60,7 @@ before(async () => {
   await pg.initialise();
   await pg.start();
   await pg.createDatabase("checks");
-  start(4311, { DATABASE_URL, SETTINGS_SECRET: secret(), LIVE_SITE_URL: SHOP, OTP_DEMO: "true", ALLOW_DEMO_ORDERS: "true", ARTWORK_DB_LIMIT_MB: String(LIMIT_MB) });
+  start(4311, { TEMP: files, TMPDIR: files, DATABASE_URL, SETTINGS_SECRET: secret(), LIVE_SITE_URL: SHOP, OTP_DEMO: "true", ALLOW_DEMO_ORDERS: "true", ARTWORK_DB_LIMIT_MB: String(LIMIT_MB) });
   assert.equal((await ready(V1)).database, "up");
   start(4312, { LIVE_SOURCE_URL: V1 });
   assert.equal((await ready(SHOP)).mode, "live site");
@@ -69,7 +72,7 @@ after(async () => {
   // embedded-postgres kills Postgres on Windows, which can leave a part of it running: ask it to stop properly there
   if (process.platform === "win32") execFileSync("node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe", ["stop", "-D", dir, "-m", "fast", "-w"], { stdio: "ignore" });
   else await pg.stop();
-  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); // Windows holds the files a moment longer
+  for (const d of [dir, files]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); // Windows holds the files a moment longer
 });
 
 // what the servers said, when something failed
@@ -242,6 +245,34 @@ test("odd search text, dates and page numbers in an address never break a list",
   const { rows: [{ code }] } = await pool.query("select code from orders limit 1");
   const found = await (await get(`/api/v1/orders?q=%00${code}`)).json();
   assert.deepEqual(found.data.map((o: { code: string }) => o.code), [code]);
+});
+
+test("the Excel files open, with the same rows as the lists, and nothing of them stays on the server", async () => {
+  const token = secret();
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) select $1, id, now() + interval '1 hour' from admin_users where email = 'checks@example.com'", [createHash("sha256").update(token).digest("hex")]);
+  const open = async (name: string) => {
+    const res = await fetch(`${V1}/api/v1/admin/export/${name}`, { headers: { cookie: `pwm_admin=${token}` } });
+    assert.equal(res.status, 200, name);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await res.arrayBuffer());
+    return wb;
+  };
+  const { rows: orders } = await pool.query("select code, contact_name, total, items from orders order by placed_at desc, id desc");
+  assert.ok(orders.length > 0);
+  const wb = await open("orders.xlsx");
+  assert.deepEqual(wb.worksheets.map(w => w.name), ["Orders", "Order lines"]);
+  const [ws, lines] = wb.worksheets, at = (h: string) => (ws.getRow(1).values as string[]).indexOf(h);
+  assert.equal(ws.getRow(1).font?.bold, true);
+  assert.deepEqual(orders.map((_, i) => [at("Order"), at("Customer"), at("Total")].map(c => ws.getRow(i + 2).getCell(c).value)), orders.map(o => [o.code, o.contact_name, o.total / 100]));
+  assert.equal(ws.rowCount, orders.length + 1);
+  assert.equal(lines.rowCount, orders.reduce((n, o) => n + o.items.length, 1));
+  assert.equal((await open(`orders.xlsx?q=${orders[0].code}`)).worksheets[0].rowCount, 2);
+  const { rows: [{ n }] } = await pool.query("select count(*)::int n from customers");
+  assert.equal((await open("customers.xlsx")).worksheets[0].rowCount, n + 1);
+  const pay = (await open("payments.xlsx")).worksheets[0];
+  assert.deepEqual([pay.lastRow!.getCell(1).value, pay.lastRow!.font?.bold], ["Total received, less refunds", true]);
+  for (let i = 0; i < 20 && readdirSync(files).some(f => f.startsWith("pwm-export-")); i++) await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(readdirSync(files).filter(f => f.startsWith("pwm-export-")), []);
 });
 
 test("the invoice setup page opens, with the government login in it", async () => {

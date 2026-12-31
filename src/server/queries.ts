@@ -11,7 +11,7 @@ import { ORDER_STATUSES, type LeadStatus, type OrderStatus } from "./db/schema";
  * Every list is paginated (limit ≤ 100 for screens; exports page through everything).
  */
 
-export type ListParams = { q?: string; status?: string; from?: Date; to?: Date; limit?: number; offset?: number };
+export type ListParams = { q?: string; status?: string; from?: Date; to?: Date; limit?: number; offset?: number; /** the Excel files: these rows, chosen by matchingIds(), and no counting */ ids?: string[] };
 const page = (p: ListParams) => ({ limit: Math.min(p.limit ?? 25, 5000), offset: p.offset ?? 0 });
 const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 
@@ -24,7 +24,7 @@ export async function lateOrdersCount() {
   return n;
 }
 
-export async function listOrders(p: ListParams = {}) {
+function ordersWhere(p: ListParams) {
   const o = schema.orders;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.email, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
@@ -33,11 +33,15 @@ export async function listOrders(p: ListParams = {}) {
   if (p.status) where.push(p.status === "late" ? isLate() : eq(o.status, p.status as OrderStatus));
   if (p.from) where.push(gte(o.placedAt, p.from));
   if (p.to) where.push(lte(o.placedAt, p.to));
-  const cond = where.length ? and(...where) : undefined;
+  return and(...where);
+}
+
+export async function listOrders(p: ListParams = {}) {
+  const o = schema.orders, cond = p.ids ? inArray(o.id, p.ids) : ordersWhere(p);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select().from(o).where(cond).orderBy(desc(o.placedAt), desc(o.id)).limit(page(p).limit).offset(page(p).offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(o).where(cond),
+    p.ids ? [{ total: 0 }] : db.select({ total: sql<number>`count(*)::int` }).from(o).where(cond),
   ]);
   return { rows, total };
 }
@@ -114,7 +118,7 @@ const customerStats = {
   otpsSent: sql<number>`(select count(*)::int from customer_otps where customer_otps.mobile = customers.mobile and customer_otps.result = 'sent')`,
 };
 
-export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" | "orders" } = {}) {
+function customersWhere(p: ListParams) {
   const c = schema.customers;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(c.name, like(p.q)), ilike(c.mobile, like(p.q)), ilike(c.email, like(p.q)), sql`${customerNoSql(sql`${c.id}`)} ilike ${like(p.q)}`)!);
@@ -122,12 +126,16 @@ export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" 
   if (p.status === "enquiry_only") where.push(sql`not exists (select 1 from orders where orders.customer_id = ${c.id})`);
   if (p.from) where.push(gte(c.createdAt, p.from));
   if (p.to) where.push(lte(c.createdAt, p.to));
-  const cond = where.length ? and(...where) : undefined;
+  return and(...where);
+}
+
+export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" | "orders" } = {}) {
+  const c = schema.customers, cond = p.ids ? inArray(c.id, p.ids) : customersWhere(p);
   const order = p.sort === "spent" ? desc(customerStats.spent) : p.sort === "orders" ? desc(customerStats.orders) : desc(c.lastActivityAt);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select({ customer: c, ...customerStats }).from(c).where(cond).orderBy(order, desc(c.id)).limit(page(p).limit).offset(page(p).offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(c).where(cond),
+    p.ids ? [{ total: 0 }] : db.select({ total: sql<number>`count(*)::int` }).from(c).where(cond),
   ]);
   return { rows, total };
 }
@@ -146,20 +154,33 @@ export async function getCustomer(id: string) {
 
 /* ---------- Enquiries ---------- */
 
-export async function listLeads(p: ListParams = {}) {
+function leadsWhere(p: ListParams) {
   const l = schema.leads;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(l.name, like(p.q)), ilike(l.phone, like(p.q)), ilike(l.ref, like(p.q)), ilike(l.message, like(p.q)), ilike(l.pincode, like(p.q)), ilike(l.product, like(p.q)), ilike(l.email, like(p.q)), ilike(l.address, like(p.q)), ilike(l.awb, like(p.q)))!);
   if (p.status) where.push(eq(l.status, p.status as LeadStatus));
   if (p.from) where.push(gte(l.createdAt, p.from));
   if (p.to) where.push(lte(l.createdAt, p.to));
-  const cond = where.length ? and(...where) : undefined;
+  return and(...where);
+}
+
+export async function listLeads(p: ListParams = {}) {
+  const l = schema.leads, cond = p.ids ? inArray(l.id, p.ids) : leadsWhere(p);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select().from(l).where(cond).orderBy(desc(l.createdAt), desc(l.id)).limit(page(p).limit).offset(page(p).offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(l).where(cond),
+    p.ids ? [{ total: 0 }] : db.select({ total: sql<number>`count(*)::int` }).from(l).where(cond),
   ]);
   return { rows, total };
+}
+
+/** Which rows an Excel file has, in the order of the list. The rows are then read a few at a time by id, so a long list is walked only once. */
+export async function matchingIds(kind: "orders" | "customers" | "leads", p: ListParams, max: number) {
+  const db = getDb(), { orders: o, customers: c, leads: l } = schema;
+  const rows = kind === "orders" ? await db.select({ id: o.id }).from(o).where(ordersWhere(p)).orderBy(desc(o.placedAt), desc(o.id)).limit(max)
+    : kind === "customers" ? await db.select({ id: c.id }).from(c).where(customersWhere(p)).orderBy(desc(c.lastActivityAt), desc(c.id)).limit(max)
+      : await db.select({ id: l.id }).from(l).where(leadsWhere(p)).orderBy(desc(l.createdAt), desc(l.id)).limit(max);
+  return rows.map(r => r.id);
 }
 
 /** Requests nobody has answered yet. A kit whose shipping is not paid is not waiting for the team. */

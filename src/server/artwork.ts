@@ -442,7 +442,8 @@ export const designLabels = (items: Order["items"]) => designsOf(items).map(d =>
 
 export const ARTWORK_TABS = ["check", "designer", "customer", "waiting", "approved"] as const;
 export type ArtworkTab = (typeof ARTWORK_TABS)[number];
-const artIs = (...steps: ArtStep[]) => sql`exists (select 1 from production_jobs j where j.order_id = orders.id and j.art in (${sql.join(steps.map(s => sql`${s}`), sql`, `)}))`;
+// the few open jobs first and then their orders, so finished orders cost nothing
+const artIs = (...steps: ArtStep[]) => sql`orders.id in (select j.order_id from production_jobs j where j.art in (${sql.join(steps.map(s => sql`${s}`), sql`, `)}))`;
 /** An order can be under two of these at once: one variant with the designer, another waiting for the customer. */
 const inTab: Record<ArtworkTab, () => SQL> = {
   check: () => and(eq(schema.orders.status, "artwork_pending"), sql`(not exists (select 1 from production_jobs j where j.order_id = orders.id) or ${artIs("new_file")})`)!,
@@ -462,24 +463,24 @@ export async function listArtworkOrders(p: { tab: ArtworkTab; designerId?: strin
   const db = getDb();
   const like = p.q ? `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
   const found = and(p.designerId ? givenTo(p.designerId) : undefined, like ? or(ilike(o.code, like), ilike(o.contactName, like)) : undefined);
-  const count = (t: ArtworkTab) => sql<number>`count(*) filter (where ${inTab[t]()})::int`;
-  const [rows, [counts]] = await Promise.all([
+  const count = async (t: ArtworkTab) => [t, (await db.select({ n: sql<number>`count(*)::int` }).from(o).where(and(inTab[t](), found)))[0].n] as const;
+  const [rows, ...counts] = await Promise.all([
     db.select({
       code: o.code, name: o.contactName, items: o.items, status: o.status, feedback: o.artworkFeedback, placedAt: o.placedAt,
       dispatchDueAt: o.dispatchDueAt, sentAt: sql<string | null>`(select max(f.created_at) from artwork_files f where f.order_id = orders.id and f.complete and f.kind = 'customer')`,
       sent: sql<number>`(select count(distinct f.slot)::int from artwork_files f where f.order_id = orders.id and f.complete and f.kind = 'customer')`,
       designer: sql<string | null>`(select d.name from order_chats oc join admin_users d on d.id = oc.designer_id where oc.order_id = orders.id)`, unread: unreadByDesigner,
     }).from(o).where(and(inTab[p.tab](), found)).orderBy(p.tab === "check" || p.tab === "designer" ? asc(o.placedAt) : desc(o.placedAt), desc(o.id)).limit(p.limit).offset(p.offset),
-    db.select({ check: count("check"), designer: count("designer"), customer: count("customer"), waiting: count("waiting"), approved: count("approved") }).from(o).where(found),
+    ...ARTWORK_TABS.map(count),
   ]);
-  return { rows, counts };
+  return { rows, counts: Object.fromEntries(counts) as Record<ArtworkTab, number> };
 }
 
 /** Orders with messages from the customer their designer has not read, the longest waiting first. */
 export async function unreadChats(designerId?: string) {
   const o = schema.orders;
   return getDb().select({ code: o.code, name: o.contactName, unread: unreadByDesigner }).from(o)
-    .where(and(sql`${unreadByDesigner} > 0`, designerId ? givenTo(designerId) : undefined))
+    .where(and(sql`orders.id in (select rc.order_id from order_chats rc join order_messages m on m.order_id = rc.order_id and m.id > rc.designer_read where m.from_customer)`, designerId ? givenTo(designerId) : undefined))
     .orderBy(sql`(select min(m.created_at) from order_messages m join order_chats oc on oc.order_id = m.order_id where m.order_id = orders.id and m.from_customer and m.id > oc.designer_read)`).limit(50);
 }
 

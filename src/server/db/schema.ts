@@ -245,6 +245,7 @@ export const orders = pgTable("orders", {
   index("orders_placed_idx").on(t.placedAt),
   index("orders_pincode_idx").on(t.pincode),
   index("orders_mobile_idx").on(t.mobile),
+  index("orders_light_idx").on(t.id, t.status, t.paymentStatus, t.poNumber),
   uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
   uniqueIndex("orders_po_number_uq").on(sql`lower(${t.poNumber})`),
 ]);
@@ -508,6 +509,9 @@ export const invoices = pgTable("invoices", {
   uniqueIndex("invoices_irn_uq").on(t.irn),
   index("invoices_order_idx").on(t.orderId),
   index("invoices_issued_idx").on(t.issuedAt),
+  index("invoices_status_idx").on(t.status),
+  index("invoices_irn_wait_idx").on(t.orderId).where(sql`${t.status} = 'approved' and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> ''`),
+  index("invoices_sent_idx").on(t.kind, sql`coalesce(${t.issuedAt}, ${t.updatedAt})`).where(sql`${t.status} = 'approved' and not (${t.status} = 'approved' and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> '')`),
 ]);
 
 export const LEAD_STATUSES = ["new", "contacted", "sent", "closed"] as const;

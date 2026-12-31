@@ -624,10 +624,15 @@ export async function listInvoices(p: { tab: InvoiceTab; q?: string; month?: str
   const byOrder = like ? or(ilike(o.code, like), ilike(o.contactName, like), ilike(o.gstin, like)) : undefined;
   const found = like ? or(byOrder, ilike(v.number, like), sql`coalesce(${v.final}, ${v.draft}) -> 'buyer' ->> 'name' ilike ${like}`) : undefined;
   const issued = p.month && (p.tab === "sent" || p.tab === "credits") ? and(gte(v.issuedAt, monthRange(p.month)[0]), lt(v.issuedAt, monthRange(p.month)[1])) : undefined;
-  const count = (w: SQL | undefined) => db.select({ n: sql<number>`count(*)::int` }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(w).then(x => x[0].n);
+  const count = async (t: Exclude<InvoiceTab, "none">, w?: SQL) => {
+    const all = db.select({ n: sql<number>`count(*)::int` }).from(v).$dynamic();
+    // every invoice has its order: only a search, and the tabs that leave out cancelled orders, need to look at it
+    if (found || t === "todo" || t === "back") all.innerJoin(o, eq(o.id, v.orderId));
+    return (await all.where(and(TAB[t], found, w)))[0].n;
+  };
   const none = and(notInvoiced(), byOrder);
   const [todo, irn, sent, back, credits, [{ n }]] = await Promise.all([
-    count(and(TAB.todo, found)), count(and(TAB.irn, found)), count(and(TAB.sent, found, issued)), count(and(TAB.back, found)), count(and(TAB.credits, found, issued)),
+    count("todo"), count("irn"), count("sent", issued), count("back"), count("credits", issued),
     db.select({ n: sql<number>`count(*)::int` }).from(o).where(none),
   ]);
   const counts: Record<InvoiceTab, number> = { todo, irn, sent, back, credits, none: n };
@@ -641,7 +646,11 @@ export async function listInvoices(p: { tab: InvoiceTab; q?: string; month?: str
 }
 
 /** What waits for the accountant: drafts to approve, and approved ones without their e-invoice number. */
-export const invoicesWaiting = async () => (await getDb().select({ n: sql<number>`count(*)::int` }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(or(TAB.todo, TAB.irn)))[0].n;
+export async function invoicesWaiting() {
+  const n = sql<number>`count(*)::int`;
+  const [[todo], [irn]] = await Promise.all([getDb().select({ n }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(TAB.todo), getDb().select({ n }).from(v).where(TAB.irn)]);
+  return todo.n + irn.n;
+}
 
 export type InvoiceState = { id: string; status: "draft" | "sent_back" | "approved"; number: string | null; backNote: string | null; waitsForIrn: boolean; total: number; ewayBill: string | null; issuedAt: Date | null };
 /** The invoice each order stands on now, for Dispatch and the order page. An order without one is not in the map. */

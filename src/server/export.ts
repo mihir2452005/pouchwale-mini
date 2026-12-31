@@ -1,26 +1,35 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import ExcelJS from "exceljs";
 import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
-import { listCustomers, listLeads, listOrders, listPayments, PAID_FOR, type ListParams } from "./queries";
+import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, type ListParams } from "./queries";
 import { linePieces } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
 
 /**
  * Excel downloads from the admin panel. Each export applies the same filters as the screen it was started from,
  * pages through every matching row, and writes rupees (not paise) with Indian date formats.
+ * Rows go to a temporary file as they are read: a whole year of orders kept in memory would stop a small server.
  */
 export const EXPORT_KINDS = ["customers", "orders", "leads", "payments"] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 export const rupees = (paise: number) => Math.round(paise) / 100;
-const PAGE = 1000;
+const PAGE = 500;
+/** payments come from three tables together, which is slow to page through: fewer, bigger pages of short rows */
+const PAYMENTS_PAGE = 5000;
 const MAX_ROWS = 100_000;
 
 export type Col = { header: string; key: string; width: number; style?: Partial<ExcelJS.Style> };
 export const money: Partial<ExcelJS.Style> = { numFmt: '"₹"#,##,##0.00' };
 export const date: Partial<ExcelJS.Style> = { numFmt: "dd-mmm-yyyy hh:mm" };
 
-export function sheet(wb: ExcelJS.Workbook, name: string, cols: Col[]) {
+type Writer = ExcelJS.stream.xlsx.WorkbookWriter;
+
+export function sheet(wb: ExcelJS.Workbook | Writer, name: string, cols: Col[]) {
   const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
   ws.columns = cols;
   const head = ws.getRow(1);
@@ -31,22 +40,30 @@ export function sheet(wb: ExcelJS.Workbook, name: string, cols: Col[]) {
   return ws;
 }
 
-async function* pages<T>(fetch: (offset: number) => Promise<{ rows: T[] }>) {
-  for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
-    const { rows } = await fetch(offset);
-    yield* rows;
-    if (rows.length < PAGE) return;
-  }
+/** Reads the chosen rows a few at a time, in their order. */
+async function* rowsOf<T>(ids: string[], fetch: (p: ListParams) => Promise<{ rows: T[] }>) {
+  for (let i = 0; i < ids.length; i += PAGE) yield* (await fetch({ ids: ids.slice(i, i + PAGE), limit: PAGE })).rows;
 }
 
 /** IST wall-clock time, so Excel shows the time the team saw it happen. */
 export const ist = (d: Date | null) => (d ? new Date(d.getTime() + 5.5 * 3600e3) : null);
 
+/** Writes the Excel file and returns where it is; the caller deletes it once it is sent. */
 export async function buildExport(kind: ExportKind, params: ListParams) {
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "Pouchwale Mini admin";
-  wb.created = new Date();
+  const file = path.join(tmpdir(), `pwm-export-${randomUUID()}.xlsx`);
+  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: file, useStyles: true, creator: "Pouchwale Mini admin", created: new Date() } as ConstructorParameters<typeof ExcelJS.stream.xlsx.WorkbookWriter>[0]);
+  try {
+    await writeRows(wb, kind, params);
+    await wb.commit();
+    return file;
+  } catch (err) {
+    await rm(file, { force: true }).catch(() => {}); // Windows may still hold it
+    throw err;
+  }
+}
 
+async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
+  const ids = kind === "payments" ? [] : await matchingIds(kind, params, MAX_ROWS);
   if (kind === "customers") {
     const ws = sheet(wb, "Customers", [
       { header: "Name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 }, { header: "Mobile", key: "mobile", width: 14 }, { header: "Email", key: "email", width: 26 },
@@ -55,12 +72,12 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Call-backs", key: "enquiries", width: 10 }, { header: "Times signed in", key: "signIns", width: 15 }, { header: "OTPs sent", key: "otpsSent", width: 11 }, { header: "First seen", key: "createdAt", width: 18, style: date },
       { header: "Last activity", key: "lastActivityAt", width: 18, style: date }, { header: "Notes", key: "notes", width: 40 },
     ]);
-    for await (const r of pages(offset => listCustomers({ ...params, limit: PAGE, offset }))) {
+    for await (const r of rowsOf(ids, listCustomers)) {
       ws.addRow({
         name: r.customer.name ?? "", id: customerNo(r.customer.id), mobile: r.customer.mobile, email: r.customer.email ?? "", source: r.customer.source,
         orders: r.orders, spent: rupees(r.spent), lastOrderAt: ist(r.lastOrderAt ? new Date(r.lastOrderAt) : null),
         enquiries: r.enquiries, signIns: r.signIns, otpsSent: r.otpsSent, createdAt: ist(r.customer.createdAt), lastActivityAt: ist(r.customer.lastActivityAt), notes: r.customer.notes,
-      });
+      }).commit();
     }
   }
 
@@ -75,25 +92,29 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Shipping", key: "shipping", width: 11, style: money }, { header: "Total", key: "total", width: 14, style: money },
       { header: "Courier", key: "courier", width: 14 }, { header: "AWB", key: "awb", width: 16 }, { header: "Notes", key: "notes", width: 36 },
     ]);
-    const lines = sheet(wb, "Order lines", [
-      { header: "Order", key: "code", width: 13 }, { header: "Item", key: "description", width: 46 }, { header: "Item codes", key: "codes", width: 24 },
-      { header: "Artwork file", key: "artwork", width: 24 }, { header: "Pouches", key: "qty", width: 9 },
-      { header: "Per pouch", key: "perPiece", width: 11, style: money }, { header: "Line total", key: "total", width: 14, style: money },
-    ]);
-    const withCodes = async (offset: number) => {
-      const { rows } = await listOrders({ ...params, limit: PAGE, offset });
+    const withCodes = async (p: ListParams) => {
+      const { rows } = await listOrders(p);
       const ids = rows.map(o => o.id), [codes, pos] = await Promise.all([itemCodesByOrder(ids), posByOrder(ids)]);
       return { rows: rows.map(o => ({ ...o, pos: pos.get(o.id) ?? [], coded: codedItems(o.items, codes.get(o.id)).filter(d => d.code) })) };
     };
-    for await (const o of pages(withCodes)) {
+    for await (const o of rowsOf(ids, withCodes)) {
       ws.addRow({
         code: o.code, placedAt: ist(o.placedAt), status: o.status, payment: o.paymentStatus, name: o.contactName, mobile: o.mobile,
         address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "", items: o.items.map(i => i.description).join("; "), codes: o.coded.map(d => d.code).join(", "), po: o.poNumber ?? o.pos.map(p => p.number).join(", "), poDate: o.poDate ?? [...new Set(o.pos.map(p => p.date))].join(", "), pieces: o.pieces,
         subtotal: rupees(o.subtotal), gst: rupees(o.gst), shipping: rupees(o.shipping), total: rupees(o.total),
         courier: o.courier ?? "", awb: o.awb ?? "", notes: o.internalNotes,
-      });
+      }).commit();
+    }
+    // one sheet after the other: a second one started now would wait in memory until the first is finished
+    ws.commit();
+    const lines = sheet(wb, "Order lines", [
+      { header: "Order", key: "code", width: 13 }, { header: "Item", key: "description", width: 46 }, { header: "Item codes", key: "codes", width: 24 },
+      { header: "Artwork file", key: "artwork", width: 24 }, { header: "Pouches", key: "qty", width: 9 },
+      { header: "Per pouch", key: "perPiece", width: 11, style: money }, { header: "Line total", key: "total", width: 14, style: money },
+    ]);
+    for await (const o of rowsOf(ids, withCodes)) {
       for (const [line, i] of o.items.entries()) {
-        lines.addRow({ code: o.code, description: i.description, codes: o.coded.filter(d => d.line === line).map(d => d.code).join(", "), artwork: i.artworkName ?? "", qty: linePieces(i), perPiece: rupees(i.perPiece), total: rupees(i.total) });
+        lines.addRow({ code: o.code, description: i.description, codes: o.coded.filter(d => d.line === line).map(d => d.code).join(", "), artwork: i.artworkName ?? "", qty: linePieces(i), perPiece: rupees(i.perPiece), total: rupees(i.total) }).commit();
       }
     }
   }
@@ -108,14 +129,14 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Will pack", key: "product", width: 28 }, { header: "Sent on", key: "sentAt", width: 18, style: date }, { header: "Courier", key: "courier", width: 16 }, { header: "AWB number", key: "awb", width: 20 },
       { header: "Message", key: "message", width: 50 }, { header: "Notes", key: "notes", width: 36 },
     ]);
-    for await (const l of pages(offset => listLeads({ ...params, limit: PAGE, offset }))) {
+    for await (const l of rowsOf(ids, listLeads)) {
       ws.addRow({
         ref: l.ref, createdAt: ist(l.createdAt), status: l.status, name: l.name, phone: l.phone, verified: l.phoneVerified ? "Yes" : "No",
         email: l.email ?? "", topic: l.topic ?? "", address: l.address ?? "", pincode: l.pincode ?? "", product: l.product ?? "",
         message: l.message ?? "", notes: l.internalNotes,
         amount: l.amount ? rupees(l.amount) : "", paid: l.amount ? (l.paymentStatus === "paid" ? "Paid" : "Not paid") : "", paymentId: l.razorpayPaymentId ?? "",
         sentAt: l.sentAt ? ist(l.sentAt) : "", courier: l.courier ?? "", awb: l.awb ?? "",
-      });
+      }).commit();
     }
   }
 
@@ -128,18 +149,22 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
       { header: "Order / reference", key: "ref", width: 18 }, { header: "Mobile", key: "mobile", width: 14 },
     ]);
     let sum = 0;
-    for await (const r of pages(offset => listPayments({ ...params, limit: PAGE, offset }))) {
-      if (r.paid) sum += r.amount - r.refunded;
-      ws.addRow({
-        name: r.name, id: r.customerId ? customerNo(r.customerId) : "", gstin: r.gstin ?? "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
-        amount: rupees(r.amount), refunded: r.refunded ? rupees(r.refunded) : "", paid: r.paid ? "Paid" : "Not paid", at: ist(r.at), kind: PAID_FOR[r.kind],
-        ref: r.orderCode && r.orderCode !== r.ref ? `${r.orderCode} / ${r.ref}` : r.ref, mobile: r.mobile,
-      });
+    for (let offset = 0; offset < MAX_ROWS; offset += PAYMENTS_PAGE) {
+      const { rows } = await listPayments({ ...params, limit: PAYMENTS_PAGE, offset });
+      for (const r of rows) {
+        if (r.paid) sum += r.amount - r.refunded;
+        ws.addRow({
+          name: r.name, id: r.customerId ? customerNo(r.customerId) : "", gstin: r.gstin ?? "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
+          amount: rupees(r.amount), refunded: r.refunded ? rupees(r.refunded) : "", paid: r.paid ? "Paid" : "Not paid", at: ist(r.at), kind: PAID_FOR[r.kind],
+          ref: r.orderCode && r.orderCode !== r.ref ? `${r.orderCode} / ${r.ref}` : r.ref, mobile: r.mobile,
+        }).commit();
+      }
+      if (rows.length < PAYMENTS_PAGE) break;
     }
     // after an empty row, so sorting or filtering the list in Excel leaves the total alone
-    ws.addRow({});
-    ws.addRow({ name: "Total received, less refunds", amount: rupees(sum) }).font = { bold: true };
+    ws.addRow({}).commit();
+    const total = ws.addRow({ name: "Total received, less refunds", amount: rupees(sum) });
+    total.font = { bold: true };
+    total.commit();
   }
-
-  return Buffer.from(await wb.xlsx.writeBuffer());
 }

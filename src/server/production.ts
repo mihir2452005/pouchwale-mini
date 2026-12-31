@@ -571,7 +571,7 @@ export async function cancelledAtStage(stage: Stage) {
 /** How many jobs wait at each stage, for the side menu. */
 export async function stageCounts(): Promise<Partial<Record<Stage, number>>> {
   const rows = await getDb().select({ stage: j.stage, n: sql<number>`count(*)::int` }).from(j).innerJoin(o, eq(o.id, j.orderId))
-    .where(and(isNotNull(j.stage), ne(j.stage, "done"), ne(o.status, "cancelled"))).groupBy(j.stage);
+    .where(and(inArray(j.stage, [...STAGES]), ne(o.status, "cancelled"))).groupBy(j.stage);
   return Object.fromEntries(rows.map(r => [r.stage, r.n]));
 }
 
