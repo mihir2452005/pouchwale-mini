@@ -6,6 +6,7 @@ import { isValidGstin } from "../src/lib/gstin";
 import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
 import { mergeFields } from "../src/lib/merge";
 import { sheetValues } from "../src/lib/po-sheet";
+import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
 import { planAfterHold, planFrom, stepsDue } from "../src/lib/pipeline";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
@@ -68,6 +69,15 @@ test("production order: boxes worked out from others match the company's own for
   const typed = sheetValues(base, { m1: "665", kg1: "4", kg3: "", m2: "700" }, layers).value;
   assert.deepEqual([typed.kg1, typed.kg3, typed.m2, typed.m3], ["4", "", "700", "665"]);
   assert.equal(sheetValues(base, {}, layers).value.kg1, ""); // no meters: nothing is made up
+});
+
+test("a PO made before the layers were set shows the standard ones of its finish; what was typed stays", () => {
+  const old = [12, 25, 75].map(micron => ({ material: "", micron })), { matte, gloss } = DEFAULT_SETUP.layers;
+  const text = (l: typeof matte) => l.map(x => `${x.micron} ${x.material}`);
+  assert.deepEqual(text(fillLayers(old, matte)), ["20 Matt BOPP", "23 White METPET", "50 Natural LowSIT LDPE"]);
+  assert.deepEqual(text(fillLayers(old, gloss)), ["12 PET", "23 White METPET", "50 Natural LowSIT LDPE"]);
+  assert.deepEqual(text(fillLayers([{ material: "Kraft", micron: 40 }, old[1], old[2]], matte)), ["40 Kraft", "23 White METPET", "50 Natural LowSIT LDPE"]);
+  assert.deepEqual(fillLayers([], matte), []); // not approved yet: no layers
 });
 
 test("sealed tokens: changed, expired or used for another purpose means refused", () => {
