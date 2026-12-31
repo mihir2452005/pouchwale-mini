@@ -111,16 +111,19 @@ export const inr = (paise: number) => {
 };
 
 /** Adds working days, counted on the India calendar whatever the server's time zone (Render runs in UTC).
- *  ASSUMPTION until the working-days rule and holiday list are confirmed (Phase 6): Mon–Sat. */
-export function addWorkingDays(from: Date, days: number) {
+ *  Monday to Saturday, without the holidays in `closed` (Admin → Holidays, as 2027-01-14). */
+export function addWorkingDays(from: Date, days: number, closed: ReadonlySet<string> = new Set()) {
   const d = new Date(from.getTime() + 330 * 60000); // India time, read with the UTC getters
   let left = days;
   while (left > 0) {
     d.setUTCDate(d.getUTCDate() + 1);
-    if (d.getUTCDay() !== 0) left--;
+    if (d.getUTCDay() !== 0 && !closed.has(d.toISOString().slice(0, 10))) left--;
   }
   return new Date(d.getTime() - 330 * 60000);
 }
+
+/** The date in India, as 2027-01-14. */
+export const indiaDate = (d: Date) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 
 /** The last moment of that day in India (23:59:59 IST), so a "dispatch by" date counts the whole day. */
 export function endOfDayIndia(d: Date) {
@@ -133,9 +136,9 @@ export const approvalDeadline = (placedAt: Date, approvalDays: number) => endOfD
 
 /** What approving the artwork now promises: dispatch by the end of the `dispatchDays`-th working day, guaranteed when
  *  approved by the deadline above. */
-export function dispatchPromise(placedAt: Date, approvedAt: Date, r: Pick<ShopRules, "dispatchDays" | "approvalDays">) {
+export function dispatchPromise(placedAt: Date, approvedAt: Date, r: Pick<ShopRules, "dispatchDays" | "approvalDays">, closed?: ReadonlySet<string>) {
   return {
-    dueAt: endOfDayIndia(addWorkingDays(approvedAt, r.dispatchDays)),
+    dueAt: endOfDayIndia(addWorkingDays(approvedAt, r.dispatchDays, closed)),
     guaranteed: approvedAt.getTime() <= approvalDeadline(placedAt, r.approvalDays).getTime(),
   };
 }

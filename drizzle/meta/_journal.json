@@ -236,8 +236,15 @@
     {
       "idx": 33,
       "version": "7",
-      "when": 1799110000000,
-      "tag": "0033_payments_list",
+      "when": 1799200000000,
+      "tag": "0033_order_timer",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1799205000000,
+      "tag": "0034_payments_list",
       "breakpoints": true
     }
   ]
