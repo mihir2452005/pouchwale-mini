@@ -15,6 +15,8 @@ import { closeUnpaid, findMissedPayments } from "./missed-payments";
 import { getClosed } from "./order-timer";
 import { sendReminders } from "./reminders";
 import { adminLink, tellTeam } from "./team-mail";
+import { factoryToday, remindTeam } from "./team-reminders";
+import { tellSales } from "./team-steps";
 import { STATUS_EVENT } from "./whatsapp";
 import { isCustomerEmail } from "@/lib/customer-emails";
 
@@ -52,6 +54,7 @@ async function moveOrders(now: Date) {
       // no AWB number yet: say so, instead of leaving a gap. Entering it later sends the message again (updateOrder)
       const extra: Record<string, string> = done.status === "dispatched" && !done.order.awb ? { awb: SOON, ...(!done.order.courier && { courier: SOON }) } : {};
       if (isCustomerEmail(event)) await inTurn(() => tellCustomer(event, id, extra));
+      if (done.status === "dispatched") await inTurn(() => tellSales(id, "dispatched"));
     } catch (err) {
       log("error", "an order could not be moved by itself", { id, err: String(err) });
     }
@@ -99,12 +102,17 @@ async function morningEmail(now: Date) {
     ...part("On hold: these wait until you press Continue, or Start the timer again", lists.held),
     ...part("Dispatched, but the customer has no AWB number yet", lists.noAwb),
   ];
+  // the people who have to act get their own list too; a fault here never costs the team its morning list
+  const still = await remindTeam(now, closed).catch(err => { log("warn", "looking for orders that stand still failed", { err: String(err) }); return null; });
+  const factory = await factoryToday(now).catch(err => { log("warn", "the morning lists of the factory failed", { err: String(err) }); return null; });
+  if (factory) parts.push(...factory.parts);
+  if (still) parts.push(...still.parts);
   // customers' files are kept in the database, and new ones are refused once it is full
   const { rows: [{ mb }] } = await db.execute<{ mb: number }>(sql`select (pg_database_size(current_database()) / 1048576)::int as mb`);
   if (mb > DB_CEILING_MB * 0.8) parts.push(`STORAGE IS NEARLY FULL: ${mb} of ${DB_CEILING_MB} MB used. When it is full, customers can’t upload artwork. Move the database to a bigger plan on Render.`);
   if (!parts.length) return;
   const link = await adminLink("/admin/orders");
-  const count = [lists.late.length && `${lists.late.length} late`, lists.today.length && `${lists.today.length} going out today`, lists.held.length && `${lists.held.length} on hold`].filter(Boolean).join(", ");
+  const count = [lists.late.length && `${lists.late.length} late`, lists.today.length && `${lists.today.length} going out today`, lists.held.length && `${lists.held.length} on hold`, still?.count && `${still.count} waiting`, factory?.count && `${factory.count} in the factory`].filter(Boolean).join(", ");
   await tellTeam("dispatch", { subject: `Orders to check today${count ? `: ${count}` : ""}`, text: [...parts, link ? `Open the orders: ${link}` : "Open them in the admin panel under Orders."].join("\n\n") });
 }
 

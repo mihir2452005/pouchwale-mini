@@ -24,6 +24,8 @@ import { customerPdf } from "@/server/invoices";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { mailAddressChanged } from "@/server/customer-mail";
 import { addressMail, adminLink, tellTeam } from "@/server/team-mail";
+import { tickedFor } from "@/server/team-people";
+import { tellDispatchAddress } from "@/server/team-steps";
 
 /**
  * Server Functions behind "Your orders" (the person button). Sign-in is by mobile number and OTP only; every other
@@ -197,11 +199,11 @@ async function changeDeliveryAddressHere(input: unknown): Promise<{ ok: true } |
     await rateLimit(`address:${mobile}`, limit("ADDRESS_PER_MOBILE"), 3600);
     const done = await setDeliveryAddress(code, mobile, to);
     if (!done) return { ok: false, error: await message("addressClosed"), closed: true };
-    const { order, from } = done;
+    const { order, before, from } = done;
     // the team hears only about orders it was told of: not a checkout still waiting for its payment
     if (from && (order.paymentStatus === "paid" || order.paymentStatus === "demo_unpaid")) {
       const link = await adminLink(`/admin/orders/${order.code}`);
-      after(() => Promise.all([tellTeam("orders", addressMail(order, from, link), order.id), mailAddressChanged(order, from)]));
+      after(() => Promise.all([tellTeam("orders", addressMail(order, from, link), order.id), mailAddressChanged(order, from), tickedFor("orders").then(told => tellDispatchAddress(order, before, order, told))]));
     }
     revalidatePath("/account");
     return { ok: true };

@@ -1,8 +1,11 @@
 import "server-only";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { headers } from "next/headers";
 import { inr } from "@/lib/catalog";
 import { TEAM_CHANNEL, getEmailConfig, keepMail, sendEmail, teamWording, type MailEvent } from "./integrations";
 import { fillWording, type Worded } from "@/lib/team-emails";
+import { teamEmailHtml, teamEmailKind } from "@/lib/team-email-html";
 import { log } from "./errors";
 import { codedItemsOf } from "./item-codes";
 import { shortCodes } from "@/lib/item-code";
@@ -13,7 +16,10 @@ import { getDb, schema } from "./db";
  * says who gets which, and what the order and artwork ones say). Sent after the customer's answer, and never fails what the customer did.
  */
 
-type Mail = { subject: string; text: string; replyTo?: string; attachments?: { filename: string; content: Buffer }[] };
+type Mail = { subject: string; text: string; replyTo?: string; attachments?: { filename: string; content: Buffer; cid?: string }[] };
+
+type People = string | undefined | (string | undefined)[];
+const listOf = (p: People) => [p].flat().filter((a): a is string => !!a);
 
 /** A full link into the admin panel on this server (v1, where the admin lives), or null outside a request. */
 export async function adminLink(path: string) {
@@ -32,31 +38,45 @@ export async function adminLink(path: string) {
   }
 }
 
+/** The email with the team's look around its words. When that can't be made, the words go out without it. `base`: where the links in it go. */
+export async function teamLook<M extends Mail>(mail: M, event: MailEvent | "login", base?: string): Promise<M & { html?: string }> {
+  try {
+    const [logo, admin] = await Promise.all([readFile(join(process.cwd(), "public/brand/logo-email.png")), base ?? adminLink("/admin")]);
+    return { ...mail, html: teamEmailHtml(mail, teamEmailKind(event), "cid:logo", admin), attachments: [{ filename: "logo.png", content: logo, cid: "logo" }, ...(mail.attachments ?? [])] };
+  } catch (err) {
+    log("warn", "team email sent as plain text", { subject: mail.subject, err: String(err) });
+    return mail;
+  }
+}
+
 /**
  * `mail` can be a function, so heavy work (reading artwork files) only happens when this kind of email is on. With
  * `plain`, an email whose attachments were refused is sent again as that one, without them.
- * `people`: one person besides those chosen for this kind of email, or only that person. They get it even when nobody is chosen.
+ * `people`: others besides those chosen for this kind of email, or only them. They get it even when nobody is chosen.
+ * `not`: who is left out, e.g. because another email told them.
  */
-export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null, people: { only?: string; also?: string } = {}): Promise<{ ok: boolean; message: string }> {
+export async function tellTeam(event: MailEvent, mail: Mail | (() => Promise<{ mail: Mail; plain?: Mail }>), orderId: string | null = null, people: { only?: People; also?: People; not?: People } = {}): Promise<{ ok: boolean; message: string }> {
   try {
     const chosen = people.only ? null : await getEmailConfig({ event });
-    const extra = people.only ?? people.also;
-    const found = chosen ?? (extra ? await getEmailConfig() : null);
-    const to = chosen?.to ?? [];
-    const cfg = found && { ...found, to: extra && !to.some(a => a.toLowerCase() === extra.toLowerCase()) ? [...to, extra] : to };
-    if (!cfg) return { ok: false, message: "Nobody gets this email yet, or emails are switched off (Admin → Team emails)." };
+    const extra = listOf(people.only ?? people.also);
+    const found = chosen ?? (extra.length ? await getEmailConfig() : null);
+    const seen = new Set(listOf(people.not).map(a => a.toLowerCase()));
+    const to = [...(chosen?.to ?? []), ...extra].filter(a => !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()));
+    const cfg = found && { ...found, to };
+    if (!cfg || !to.length) return { ok: false, message: "Nobody gets this email yet, or emails are switched off (Admin → Team emails)." };
     const made = typeof mail === "function" ? await mail() : { mail };
-    mail = made.mail;
+    mail = await teamLook(made.mail, event);
+    const plain = made.plain && await teamLook(made.plain, event);
     let r = await sendEmail(cfg, mail);
-    if (!r.ok && made.plain && mail.attachments?.length) {
+    if (!r.ok && plain && made.mail.attachments?.length) {
       log("warn", "team email refused with its attachments, sending it without", { event, httpStatus: r.httpStatus, message: r.message });
-      r = await sendEmail(cfg, made.plain);
+      r = await sendEmail(cfg, plain);
     }
     // listed on the order and in Admin → Team emails, so an email that doesn't go out is seen
     const [line] = await getDb().insert(schema.customerMessages).values({
       orderId, channel: TEAM_CHANNEL, event, to: cfg.to.join(", "), template: mail.subject.slice(0, 300), status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
     }).returning({ id: schema.customerMessages.id });
-    if (!r.ok) await keepMail(line.id, cfg.to, made.plain ?? mail);
+    if (!r.ok) await keepMail(line.id, cfg.to, plain ?? mail);
     if (!r.ok) log("warn", "team email not sent", { event, subject: mail.subject, httpStatus: r.httpStatus, message: r.message });
     return r.ok ? { ok: true, message: `Sent to ${cfg.to.join(", ")}.` } : { ok: false, message: `Not sent yet, it is tried again in a few minutes. ${r.message}` };
   } catch (err) {
@@ -165,7 +185,7 @@ export function leadMail(l: Lead, link: string | null): Mail {
       ...(l.product ? [`Interested in: ${l.product}`] : []),
       ...(l.amount ? [`Shipping: ${inr(l.amount)}, ${(PAYMENT[l.paymentStatus ?? ""] ?? "not paid").toLowerCase()}${l.razorpayPaymentId ? ` (Razorpay ${l.razorpayPaymentId})` : ""}`] : []),
       ...(!kit && l.topic ? [`Topic:    ${l.topic}`] : []),
-      ...(l.message ? ["", "Message:", l.message] : []),
+      ...(l.message ? ["", "Message:", l.message.replace(/\n\s*\n/g, "\n")] : []),
       "",
       `Reference: ${l.ref}`,
       link ? `Open the enquiries: ${link}` : "Open it in the admin panel under Enquiries.",

@@ -3,9 +3,9 @@
  * writes them in plain words with details in curly braces, e.g. "New order {order}". Shared by the screen and the server.
  */
 
-export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "design", "po", "dispatch", "invoices"] as const;
+export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "design", "po", "production", "dispatch", "invoices"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
-export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", design: "Artwork to design", po: "New PO", dispatch: "Dispatch reminder", invoices: "Invoices" };
+export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", design: "Artwork to design", po: "New PO", production: "Production steps", dispatch: "Morning list", invoices: "Invoices" };
 
 export type TeamPerson = { name: string; email: string; gets: TeamEvent[] };
 
@@ -45,7 +45,7 @@ export const OLD_WORDINGS: Partial<Record<Worded, { subjects: string[]; texts: s
 
 export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details: Record<string, Detail>; wording: Wording }> = {
   orders: {
-    label: "New order email", when: "Sent when an order is placed (online payments: once it is paid). The same people get a short fixed email when an order is cancelled, an extra payment comes in, or a customer changes the address.", details: ORDER,
+    label: "New order email", when: "Sent when an order is placed (online payments: once it is paid). The same people get a short fixed email when an order is approved, dispatched, delivered or cancelled, an extra payment comes in, or a customer changes the address.", details: ORDER,
     wording: {
       subject: "New order {order}: {total}, {name} ({paid})",
       text: "New order {order} on the website.\n\nCustomer: {name}\nMobile: {mobile}\nAddress: {address}\nGSTIN: {gstin}\n\nDesigns:\n{designs}\n\n{amounts}\nPayment: {payment}\n\nOpen the order: {link}",

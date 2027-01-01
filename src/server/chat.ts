@@ -163,7 +163,7 @@ export async function sendChatAlerts() {
     // nobody to answer (the login was removed or switched off): whoever gets the design emails chooses another designer
     await tellTeam("design", {
       subject: `New message from the customer: order ${order.code}`,
-      text: [`${from} wrote about order ${order.code}:`, text, ...(designer?.active ? [] : ["This order has no designer yet, or one who can no longer log in. Answer it yourself, or choose a designer on the order's artwork page."]),
+      text: [`${from} wrote about order ${order.code}.`, `Message:\n${text.replace(/\n\s*\n/g, "\n")}`, ...(designer?.active ? [] : ["This order has no designer yet, or one who can no longer log in. Answer it yourself, or choose a designer on the order's artwork page."]),
         link ? `Read and answer: ${link}` : "Read and answer it in the admin panel under Artwork."].join("\n\n"),
     }, orderId, designer?.active ? { only: designer.email } : {});
   }

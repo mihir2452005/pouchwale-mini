@@ -15,6 +15,7 @@ import { adminLink, tellTeam, wordedMail } from "@/server/team-mail";
 import { tellCustomer } from "@/server/customer-mail";
 import { afterInTurn } from "@/server/in-turn";
 import { approveProof, askProofChange, proofPage, tellDesigner, tellDesignerApproved, tellNewPo } from "@/server/production";
+import { tellApproved } from "@/server/team-steps";
 
 /**
  * Server Functions behind the artwork box (thank-you screen and Your orders). The pieces of each file go to
@@ -117,6 +118,7 @@ async function approveDesignHere(input: unknown) {
     const link = await adminLink(`/admin/purchase-orders/${done.order.code}`);
     afterInTurn(() => tellNewPo(done.jobId, link));
     afterInTurn(() => tellDesignerApproved(done.jobId));
+    afterInTurn(() => tellApproved(done));
     if (done.all) afterInTurn(() => tellCustomer("artworkApproved", done.order.id, { note: "" }));
     revalidatePath("/account");
     return { ok: true as const, state: await artworkStateFor(v.code, v.pass) };
