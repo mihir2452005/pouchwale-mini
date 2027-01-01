@@ -45,6 +45,20 @@ export const STAGE_PERMS: readonly Permission[] = ["production.printing", "produ
  */
 export const managedLogin = (a: { isSuperadmin: boolean; permissions: readonly string[] }) =>
   !a.isSuperadmin && a.permissions.length > 0 && a.permissions.every(p => p === "artwork.manage");
+/** A change that is made on a screen someone must also be able to see: ticking the key ticks the other one too. */
+const NEEDS_TOO: Partial<Record<string, Permission>> = {
+  "orders.update": "orders.view", "customers.update": "customers.view", "leads.update": "leads.view", "invoices.approve": "invoices.view",
+};
+/** The ticks after some are switched on or off, in the order of the list above. */
+export function withTicks(now: readonly string[], keys: readonly string[], on: boolean): Permission[] {
+  const next = new Set(now);
+  for (const k of keys) { if (on) next.add(k); else next.delete(k); }
+  for (const [k, need] of Object.entries(NEEDS_TOO)) if (need && keys.includes(on ? k : need) && next.has(k) && !next.has(need)) { if (on) next.add(need); else next.delete(k); }
+  return ALL_PERMISSIONS.filter(p => next.has(p));
+}
+/** What a login may do: everything for a superadmin, else the person's own access if they have one, else their role's. */
+export const accessOf = (u: { isSuperadmin: boolean; permissions: string[] | null }, role: { permissions: string[] } | null | undefined): Permission[] =>
+  u.isSuperadmin ? ALL_PERMISSIONS : (u.permissions ?? role?.permissions ?? []).filter(isPermission);
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 export const isPermission = (p: string): p is Permission => p in PERMISSIONS;
 

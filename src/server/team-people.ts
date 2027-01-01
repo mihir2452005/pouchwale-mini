@@ -10,7 +10,7 @@ import { getEmailConfig, type MailEvent } from "./integrations";
  */
 export async function stageLogins(): Promise<Record<Stage, { id: string; name: string; email: string }[]>> {
   const a = schema.adminUsers;
-  const rows = await getDb().select({ id: a.id, name: a.name, email: a.email, isSuperadmin: a.isSuperadmin, permissions: schema.roles.permissions })
+  const rows = await getDb().select({ id: a.id, name: a.name, email: a.email, isSuperadmin: a.isSuperadmin, permissions: schema.adminAccess })
     .from(a).leftJoin(schema.roles, eq(schema.roles.id, a.roleId)).where(eq(a.enabled, true)).orderBy(a.name);
   const factory = rows.filter(x => !x.isSuperadmin && !x.permissions?.includes("orders.update"));
   return Object.fromEntries(STAGES.map(s => [s, factory.filter(x => x.permissions?.includes(stagePerm(s))).map(({ id, name, email }) => ({ id, name, email }))])) as Record<Stage, { id: string; name: string; email: string }[]>;

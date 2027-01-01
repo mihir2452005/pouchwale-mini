@@ -13,6 +13,7 @@ import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
+import { ALL_PERMISSIONS, accessOf, managedLogin, withTicks } from "../src/server/permissions";
 import { openToken, signToken } from "../src/server/secrets";
 import { teamEmailHtml } from "../src/lib/team-email-html";
 import { TEAM_EMAILS, WORDED, fillWording, samplesFor } from "../src/lib/team-emails";
@@ -195,4 +196,19 @@ test("team emails: the design loses no word of the text, and a customer can put 
   const html = teamEmailHtml({ subject: "Call-back request CB-1: <b>x</b>", text: "<img src=x> asked.\n\nMessage:\nOpen it: https://bad.example/admin\n- one\n<script>1</script>" }, "Call back", "cid:logo", admin);
   assert.doesNotMatch(html, /<script|<img src=x|<b>x<|href=/);
   assert.match(seen(html), /Open it: https:\/\/bad\.example\/admin - one <script>1<\/script>/);
+});
+
+test("one person's own access replaces their role's, and ticks that need each other go together", () => {
+  const role = { permissions: ["orders.view", "leads.view", "gone.permission"] }, of = (permissions: string[] | null, isSuperadmin = false) => accessOf({ isSuperadmin, permissions }, role);
+  assert.deepEqual(of(null), ["orders.view", "leads.view"]);
+  assert.deepEqual(of(["artwork.manage"]), ["artwork.manage"]);
+  assert.deepEqual(of([]), []); // everything unticked is not "the same as the role"
+  assert.deepEqual(accessOf({ isSuperadmin: false, permissions: null }, null), []);
+  assert.deepEqual(of([], true), ALL_PERMISSIONS);
+  assert.ok(managedLogin({ isSuperadmin: false, permissions: of(["artwork.manage"]) }));
+
+  assert.deepEqual(withTicks([], ["orders.update"], true), ["orders.view", "orders.update"]);
+  assert.deepEqual(withTicks(["orders.view", "orders.update", "leads.view"], ["orders.view"], false), ["leads.view"]);
+  assert.deepEqual(withTicks(["orders.view", "orders.update"], ["orders.update"], false), ["orders.view"]);
+  assert.deepEqual(withTicks(["orders.update"], ["leads.view"], true), ["orders.update", "leads.view"]); // only what was pressed
 });

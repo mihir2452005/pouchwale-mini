@@ -246,6 +246,13 @@
       "when": 1799205000000,
       "tag": "0034_payments_list",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1799290000000,
+      "tag": "0035_own_access",
+      "breakpoints": true
     }
   ]
 }

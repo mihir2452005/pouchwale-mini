@@ -35,6 +35,8 @@ export const adminUsers = pgTable("admin_users", {
   isSuperadmin: boolean("is_superadmin").notNull().default(false),
   enabled: boolean("enabled").notNull().default(true),
   roleId: uuid("role_id").references(() => roles.id, { onDelete: "set null" }),
+  /** This person's own access, ticked by a superadmin; it replaces what the role allows. Null = the same as the role. */
+  permissions: text("permissions").array(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   /** Two-step login: the authenticator app's secret, encrypted with SETTINGS_SECRET (set while setting it up). */
   totpSecret: text("totp_secret"),
@@ -49,6 +51,9 @@ export const adminUsers = pgTable("admin_users", {
   createdAt: created(),
   updatedAt: updated(),
 }, t => [uniqueIndex("admin_users_email_uq").on(sql`lower(${t.email})`), index("admin_users_role_idx").on(t.roleId)]);
+
+/** What a login may do, in a query that joins its role. Superadmins may do everything whatever this says. */
+export const adminAccess = sql<string[] | null>`coalesce(${adminUsers.permissions}, ${roles.permissions})`;
 
 export const adminSessions = pgTable("admin_sessions", {
   tokenHash: text("token_hash").primaryKey(),
