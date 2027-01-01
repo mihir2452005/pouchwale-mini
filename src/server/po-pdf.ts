@@ -30,7 +30,7 @@ const INFO_ROWS: { label: string; key: SheetKey | "item" | "po"; span?: 2 }[][] 
 const BIG: { label: string; key: SheetKey; w: number; labelW: number; size: number }[] = [
   { label: "Quantity", key: "quantity", w: W / 3, labelW: 92, size: 20 },
   { label: "Size", key: "size", w: W * 2 / 3 - 124, labelW: 62, size: 15 },
-  { label: "Zipper", key: "zipper", w: 124, labelW: 62, size: 10.5 },
+  { label: "Zipper", key: "zipper", w: 124, labelW: 62, size: 15 },
 ];
 const PLACE = W / 3, LABEL_W = 92;
 /** Stores: heading and width */
@@ -127,11 +127,10 @@ export async function productionOrderPdf(b: ProductionOrder): Promise<Buffer> {
   lines.push([X, bigY, END, bigY]);
   let bigX = X;
   for (const { label, key, w, labelW, size } of BIG) {
-    const bold = key !== "zipper";
     if (bigX > X) lines.push([bigX, bigY, bigX, bigY + BIG_ROW]);
     lines.push([bigX + labelW, bigY, bigX + labelW, bigY + BIG_ROW]);
-    line(label, bigX + 7, bigY + BIG_ROW / 2, labelW - 11, { bold: true, size: bold ? 12.5 : 10 });
-    note(v[key], [bigX + labelW + 7, bigY + 4, w - labelW - 14, BIG_ROW - 8], { bold, size });
+    line(label, bigX + 7, bigY + BIG_ROW / 2, labelW - 11, { bold: true, size: 12.5 });
+    note(v[key], [bigX + labelW + 7, bigY + 4, w - labelW - 14, BIG_ROW - 8], { bold: true, size });
     bigX += w;
   }
 
