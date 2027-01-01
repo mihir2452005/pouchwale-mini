@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, like, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
@@ -147,6 +147,7 @@ export const saveWhatsApp = (typed: z.infer<typeof WhatsAppInput>, was: unknown,
   const before = await readStored({ fresh: true });
   const { value: input, others } = mergeForm(typed, was, viewOf(before),
     k => (k.startsWith("events.") ? `“${before.events[k.split(".")[1] as UpdateEvent].label}”` : "the WhatsApp connection"), ["botKey"]);
+  if (before.botKey && !input.botKey && input.botUrl !== before.botUrl) throw badRequest("Enter the key again: the saved one goes only to the address it was saved with.");
   const next: Stored = { ...input, botKey: input.botKey ? encryptSecret(input.botKey) : before.botKey };
   if (next.enabled && (!next.botUrl || !next.botKey)) throw badRequest("Add the bot address and the key before switching WhatsApp updates on.");
   for (const k of UPDATE_EVENT_KEYS) {
@@ -184,20 +185,29 @@ const KEEP_TRYING_MS = 24 * 3600_000;
 const UNSURE = "may have been sent";
 const RANK: Record<string, number> = { queued: 0, sent: 1, delivered: 2, read: 3 };
 
-const loginOf = (s: Stored): BotLogin | null => (s.botUrl && s.botKey ? { url: s.botUrl, key: decryptSecret(s.botKey) } : null);
+/** null: not set up, or the saved key can no longer be read (Admin says so beside it) */
+function loginOf(s: Stored): BotLogin | null {
+  if (!s.botUrl || !s.botKey) return null;
+  try { return { url: s.botUrl, key: decryptSecret(s.botKey) }; } catch { return null; }
+}
+
+/** While the bot is away, automatic messages are only saved: each try takes up to 15 seconds, and the timer comes back. */
+let awayUntil = 0;
 
 /** Hands one message to the bot and writes down the answer. The caller holds the row: its `nextAt` is a while away. */
 async function hand(login: BotLogin, row: Row, keepTrying = true): Promise<Row> {
   const r = await handToBot(login, row.botBody!);
+  awayUntil = !r.ok && r.error === UNREACHED ? Date.now() + 60_000 : 0;
   const wait = WAIT[row.tries];
   const done = { botBody: null, nextAt: null };
   const [now] = await getDb().update(m).set({
     updatedAt: new Date(), tries: row.tries + 1,
     ...(r.ok ? { ...done, error: null, providerId: row.id }
       : r.retry && keepTrying && wait ? { error: r.error, nextAt: new Date(Date.now() + wait * 60_000) }
-      : { ...done, status: "failed" as const, error: r.retry && keepTrying ? `${r.error} Tried ${row.tries + 1} times.` : r.error }),
+      : { ...done, status: "failed" as const, error: !r.retry ? r.error : keepTrying ? `${r.error} Tried ${row.tries + 1} times.`
+        : `${r.error} If it was just waking up, this test may still arrive. Otherwise try again in a minute.` }),
   }).where(eq(m.id, row.id)).returning();
-  return r.ok ? apply(now, { id: row.id, state: r.body.state, error: null }) : now;
+  return r.ok ? apply(now, { id: row.id, state: r.body.state, error: r.body.error ?? null }) : now;
 }
 
 /** Writes down what the bot says about a message, never moving it backwards (read → delivered). */
@@ -205,7 +215,7 @@ async function apply(row: Row, r: BotReport): Promise<Row> {
   const unsure = row.status === "failed" && row.error?.includes(UNSURE);
   const at = unsure ? 0 : RANK[row.status];
   const end = r.state === "failed" || r.state === "skipped";
-  if (at === undefined || (end ? unsure || at > 1 : !((RANK[r.state] ?? 0) > at))) return row;
+  if (at === undefined || (end ? at > 1 || (unsure && r.error === row.error) : !((RANK[r.state] ?? 0) > at))) return row;
   const [now] = await getDb().update(m).set({ status: r.state as Row["status"], error: end ? (r.error ?? "The bot could not send it.").slice(0, 500) : null, updatedAt: new Date() })
     .where(and(eq(m.id, row.id), eq(m.status, row.status))).returning();
   return now ?? row;
@@ -215,10 +225,10 @@ async function apply(row: Row, r: BotReport): Promise<Row> {
 async function send(s: Stored, mobile: string, ev: EventSetting, vars: UpdateVars, about: { orderId: string | null; event: UpdateEvent; actorId: string | null }, { keepTrying = true, watch = false } = {}): Promise<Row> {
   const params = templateParams(ev.body, vars), id = randomUUID(), now = Date.now();
   const botBody: BotMessage = { id, phone: `91${mobile}`, template: ev.template, language: ev.language, params, expires_at: new Date(now + KEEP_TRYING_MS).toISOString() };
-  const login = loginOf(s);
+  const login = loginOf(s), later = !watch && keepTrying && now < awayUntil;
   const [row] = await getDb().insert(m).values({ ...about, id, to: mobile, template: ev.template, params: Object.values(params),
-    ...(login ? { status: "queued", botBody, nextAt: new Date(now + 10 * 60_000) } : { status: "failed", error: "WhatsApp isn't set up: add the bot address and the key." }) }).returning();
-  if (!login) return row;
+    ...(login ? { status: "queued", botBody, nextAt: new Date(later ? now : now + 10 * 60_000) } : { status: "failed", error: "WhatsApp isn't set up: check the bot address and the key in Admin → Customer updates." }) }).returning();
+  if (!login || later) return row;
   let at = await hand(login, row, keepTrying);
   for (const until = now + 12_000; watch && at.status === "queued" && !at.nextAt && Date.now() < until;) {
     await new Promise(r => setTimeout(r, 1000));
@@ -233,6 +243,9 @@ export async function sendWaiting() {
   const db = getDb();
   await db.update(m).set({ status: "failed", error: "Too late to send.", botBody: null, nextAt: null, updatedAt: new Date() })
     .where(and(isNotNull(m.nextAt), lte(m.createdAt, new Date(Date.now() - KEEP_TRYING_MS))));
+  // nobody asks about these any more (readBotReports)
+  await db.update(m).set({ status: "failed", error: "No result came from the bot.", updatedAt: new Date() })
+    .where(and(eq(m.status, "queued"), isNull(m.nextAt), sql`${m.createdAt} < now() - interval '7 days'`));
   const s = await readStored(), login = s.enabled ? loginOf(s) : null;
   if (!login) return; // switched off: they wait, and get too old
   const due = await db.select({ id: m.id }).from(m).where(lte(m.nextAt, new Date())).orderBy(asc(m.nextAt)).limit(10);
@@ -269,6 +282,7 @@ export async function checkBot() {
   if (!login) throw badRequest("Add the bot address and the key, press Save, then check.");
   const r = await pingBot(login);
   if (!r.ok) throw badRequest(r.error);
+  awayUntil = 0;
   if (!r.body.wati) return "Connected, but the bot is not connected to WATI, so no message really goes out.";
   return r.body.audience === "everyone" ? "Connected. Sending to all customers." : "Connected. Sending to test numbers only.";
 }
@@ -355,6 +369,7 @@ export async function sendTestUpdate(event: UpdateEvent, mobile: string) {
 
 /** The messages for one order (newest first), or the latest ones overall. */
 export async function listCustomerMessages({ orderId, limit = 50 }: { orderId?: string; limit?: number } = {}) {
-  const q = getDb().select().from(m);
+  const { botBody: _, ...shown } = getTableColumns(m);
+  const q = getDb().select(shown).from(m);
   return (orderId ? q.where(eq(m.orderId, orderId)) : q).orderBy(desc(m.createdAt)).limit(limit);
 }

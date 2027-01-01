@@ -36,13 +36,14 @@ const pg = new EmbeddedPostgres({ databaseDir: dir, user: "postgres", password: 
 const KEY = randomBytes(32).toString("base64url");
 type Sent = { id: string; phone: string; template: string; language: string; params: Record<string, string>; expires_at: string };
 const got = new Map<string, Sent & { state: string; error: string | null }>();
-let asked: string[] = [];
+let asked: string[] = [], calls = 0;
 /** "lost": takes the message, but the shop never hears so */
 let mood: "ok" | "down" | "lost" | "refuse" = "ok", first = "queued";
 const bot = createServer((req, res) => {
   let raw = "";
   req.on("data", d => { raw += d; }).on("end", () => {
     const say = (code: number, x: unknown) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(x)); };
+    calls++;
     if (mood === "down") return say(502, {});
     if (req.headers.authorization !== `Bearer ${KEY}`) return say(401, { detail: "That key is not right." });
     if (req.url === "/api/shop/ping") return say(200, { ok: true, audience: "test", wati: true });
@@ -55,7 +56,7 @@ const bot = createServer((req, res) => {
     const known = got.get(b.id);
     if (!known) got.set(b.id, { ...b, state: first, error: null });
     if (mood === "lost") return req.socket.destroy();
-    say(known ? 200 : 202, { id: b.id, state: got.get(b.id)!.state });
+    say(known ? 200 : 202, { id: b.id, state: got.get(b.id)!.state, ...(known && { error: known.error }) });
   });
 });
 
@@ -98,7 +99,7 @@ after(async () => {
   else await pg.stop();
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
-beforeEach(() => { mood = "ok"; first = "queued"; got.clear(); asked = []; });
+beforeEach(async () => { mood = "ok"; first = "queued"; got.clear(); asked = []; await wa.checkBot().catch(() => {}); });
 
 test("switched on only with an address and a key; the key is kept encrypted", async () => {
   await assert.rejects(settings({ botUrl: "" }), /bot address and the key/);
@@ -157,7 +158,7 @@ test("given up after the last try, and refused messages are not tried again", as
   const { id } = await last(o.id);
   for (let i = 0; i < 5; i++) { assert.equal((await last(o.id)).status, "queued"); await due(id); await wa.sendWaiting(); }
   assert.deepEqual([(await last(o.id)).status, (await last(o.id)).botBody], ["failed", null]);
-  mood = "refuse";
+  mood = "refuse"; await wa.checkBot(); // it is back
   assert.equal((await wa.notifyCustomer("orderConfirmed", o.id)).ok, false);
   assert.match((await last(o.id)).error!, /No approved template/);
 });
@@ -217,6 +218,57 @@ test("“may have been sent” is corrected by a later report; no answer for a d
   got.clear(); await age(second.id, 30);
   await wa.readBotReports();
   assert.match((await db.select().from(schema.customerMessages).where(eq(schema.customerMessages.id, second.id)))[0].error!, /No result/);
+});
+
+test("the answer got lost and it failed meanwhile: the bot's reason is kept, and a sure answer replaces an unsure one", async () => {
+  const o = await order();
+  mood = "lost"; await wa.notifyCustomer("delivered", o.id); mood = "ok";
+  const { id } = await last(o.id), b = got.get(id)!;
+  b.state = "failed"; b.error = "WATI gave no clear answer. The message may have been sent.";
+  await due(id); await wa.sendWaiting();
+  assert.match((await last(o.id)).error!, /may have been sent/);
+  b.error = "Message undeliverable (131026)";
+  await wa.readBotReports();
+  assert.equal((await last(o.id)).error, "Message undeliverable (131026)");
+});
+
+test("while the bot is away, a row of automatic messages waits for it once, not one by one", async () => {
+  const all = [await order(), await order(), await order()];
+  mood = "down"; calls = 0;
+  for (const o of all) await wa.notifyCustomer("delivered", o.id);
+  assert.equal(calls, 1);
+  mood = "ok";
+  for (const o of all) await due((await last(o.id)).id);
+  await wa.sendWaiting();
+  assert.equal(got.size, 3);
+});
+
+test("the saved key is not sent to another address, and the screen's list leaves the number for the bot out", async () => {
+  await assert.rejects(settings({ botUrl: "https://elsewhere.example.com" }), /Enter the key again/);
+  const o = await order();
+  mood = "down"; await wa.notifyCustomer("delivered", o.id);
+  assert.ok((await last(o.id)).botBody && !("botBody" in (await wa.listCustomerMessages({ orderId: o.id }))[0]));
+});
+
+test("a saved key that can no longer be read: the order shows it, nothing breaks", async () => {
+  const [{ value }] = await db.select().from(schema.settings).where(eq(schema.settings.key, "whatsapp"));
+  await db.execute(sql`update settings set value = jsonb_set(value, '{botKey}', '"v1:broken"') where key = 'whatsapp'`);
+  await wa.getWhatsAppView();
+  (globalThis as unknown as { __pwmWhatsApp?: unknown }).__pwmWhatsApp = undefined;
+  const o = await order();
+  assert.equal((await wa.notifyCustomer("delivered", o.id)).ok, false);
+  assert.match((await last(o.id)).error!, /set up/);
+  await db.update(schema.settings).set({ value }).where(eq(schema.settings.key, "whatsapp"));
+  (globalThis as unknown as { __pwmWhatsApp?: unknown }).__pwmWhatsApp = undefined;
+});
+
+test("a message the bot never spoke of for a week is not left waiting", async () => {
+  const o = await order();
+  await wa.notifyCustomer("delivered", o.id);
+  const { id } = await last(o.id);
+  await db.execute(sql`update customer_messages set status = 'queued', next_at = null, created_at = now() - interval '8 days' where id = ${id}`);
+  await wa.sendWaiting();
+  assert.equal((await last(o.id)).status, "failed");
 });
 
 test("a test message works while updates are switched off, and is not tried later", async () => {

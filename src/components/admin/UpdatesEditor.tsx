@@ -106,7 +106,7 @@ export function UpdatesForm({ initial, moments, variables, ordersUrl }: {
         </div>
         <p className="meta">
           Messages go out through our own WhatsApp bot and its WATI account, from the bot&rsquo;s WhatsApp number. If the bot is away for a while,
-          messages wait here and are tried again for up to 24 hours.
+          messages wait here and are tried again for about 16 hours.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid content-start gap-1"><span className="field-label">Bot address</span>

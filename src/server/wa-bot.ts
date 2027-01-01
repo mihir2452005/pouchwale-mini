@@ -31,6 +31,6 @@ async function call<T>({ url, key }: BotLogin, path: string, data?: object, ms =
   return { ok: false, retry: false, error: why || `The bot refused the message (${res.status}).` };
 }
 
-export const handToBot = (login: BotLogin, m: BotMessage) => call<{ state: string }>(login, "messages", m);
+export const handToBot = (login: BotLogin, m: BotMessage) => call<{ state: string; error?: string | null }>(login, "messages", m);
 export const askBot = (login: BotLogin, ids: string[]) => call<{ messages: BotReport[] }>(login, "messages/status", { ids });
 export const pingBot = (login: BotLogin) => call<{ audience: string; wati: boolean }>(login, "ping");
