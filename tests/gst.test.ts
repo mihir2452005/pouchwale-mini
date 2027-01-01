@@ -38,7 +38,7 @@ const SELLER = gstin("24AAPFU0939F1Z"), BUYER = "27AAPFU0939F1ZV";
 
 type Body = { DocDtls: { Typ: string; No: string; Dt: string }; SellerDtls: Record<string, unknown>; BuyerDtls: Record<string, unknown>; ShipDtls?: unknown; ItemList: Record<string, unknown>[]; ValDtls: Record<string, number>; RefDtls?: unknown };
 const books = new Map<string, unknown>();
-let sent: Body[] = [], mails: { to: string[]; subject: string; attachments: { filename: string }[] }[] = [], logins = 0;
+let sent: Body[] = [], mails: { to: string[]; subject: string; attachments: { filename: string; content: string }[] }[] = [], logins = 0;
 /** what the government does with the next documents: takes them in, refuses, says nothing, or takes them in and says nothing */
 let mood: "ok" | "refuse" | "down" | "lost" | "expired" = "ok";
 
@@ -115,11 +115,55 @@ after(async () => {
 });
 beforeEach(() => { mood = "ok"; sent = []; mails = []; });
 
-test("switched off: approved as before, and it waits for the number", async () => {
-  const d = await draft();
+const PDF = Buffer.from("%PDF-1.7 the invoice from the accounts"), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+test("switched off: the accountant uploads the company's own invoice, and the customer gets that PDF", async () => {
+  const d = await draft(), own = { version: d.version, number: "SAP/26-27/0452", date: today() };
+  const before = (await inv.getInvoiceSetupView()).nextInvoice;
+  await assert.rejects(inv.approve(d.id, d.version, admin), /upload its PDF/);
+  await assert.rejects(inv.approveOwn(d.id, own, Buffer.from("PK a spreadsheet"), admin), /not a PDF/);
+  await assert.rejects(inv.approveOwn(d.id, { ...own, date: "2099-01-01" }, PDF, admin), /in the future/);
+  await assert.rejects(inv.approveOwn(d.id, { ...own, date: "2020-01-01" }, PDF, admin), /can’t be before/);
+  await assert.rejects(inv.approveOwn(d.id, { ...own, number: "INV/26-27/0007" }, PDF, admin), /letter of their own/);
+  assert.equal((await read(d.id)).status, "draft");
+
+  await inv.approveOwn(d.id, own, PDF, admin);
+  let row = await read(d.id);
+  assert.deepEqual([row.status, row.own, row.number, row.seq, row.total], ["approved", true, own.number, null, 1_456_700]);
+  assert.equal((await inv.sendToCustomer(d.id, admin.id)).ok, true);
+  const attached = mails[0].attachments.find(a => a.filename.endsWith(".pdf"));
+  assert.ok(mails[0].to[0] === "asha@example.com" && attached?.filename === "Invoice-SAP-26-27-0452.pdf" && attached.content === PDF.toString("base64"));
+  const [{ mobile }] = await db.select({ mobile: schema.orders.mobile }).from(schema.orders).where(eq(schema.orders.id, row.orderId));
+  assert.deepEqual((await inv.customerPdf(d.id, mobile))?.pdf, PDF);
+  assert.equal(await inv.customerPdf(d.id, "9000000000"), null);
+  assert.equal((await inv.getInvoiceSetupView()).nextInvoice, before); // the website's own numbers go on as if nothing happened
+
+  // the same number twice; the wrong PDF and number, put right; its credit note
+  const other = await draft();
+  await assert.rejects(inv.approveOwn(other.id, { ...own, version: other.version }, PDF, admin), /already used/);
+  const right = Buffer.from("%PDF-1.7 the right one");
+  await inv.correctOwn(d.id, { version: row.version, number: "SAP/26-27/0453", date: today() }, right, admin);
+  row = await read(d.id);
+  assert.deepEqual([row.number, (await inv.adminPdf(d.id))?.pdf], ["SAP/26-27/0453", right]);
+  const credit = { version: row.version, reason: "Price reduction", input: { how: "amount" as const, amount: 100_000 } };
+  await assert.rejects(inv.makeCredit(d.id, credit, admin), /upload its credit note too/);
+  const c = await inv.makeCredit(d.id, credit, admin, { number: "SAPCN/26-27/0009", date: today(), pdf: PDF });
+  const note = await read(c.id);
+  assert.deepEqual([note.own, note.seq, note.number, note.total], [true, null, "SAPCN/26-27/0009", 100_000]);
+  assert.equal((await inv.listInvoices({ tab: "irn", limit: 10, offset: 0 })).counts.irn, 0);
+  assert.equal(sent.length, 0);
+  await assert.rejects(db.update(schema.invoices).set({ total: 1 }).where(eq(schema.invoices.id, d.id))); // still frozen
+});
+
+test("switched off: a customer without a GSTIN still gets the website's invoice, and can't be given an uploaded one", async () => {
+  const d = await draft("");
+  await assert.rejects(inv.approveOwn(d.id, { version: d.version, number: "SAP/26-27/0460", date: today() }, PDF, admin), /no GSTIN/);
   await inv.approve(d.id, d.version, admin);
-  const r = await inv.sendToCustomer(d.id, admin.id);
-  assert.deepEqual([r.ok, r.waits, sent.length, mails.length], [false, true, 0, 0]);
+  const row = await read(d.id);
+  assert.deepEqual([row.own, (await inv.sendToCustomer(d.id, admin.id)).ok], [false, true]);
+  await assert.rejects(db.update(schema.invoices).set({ number: "X" }).where(eq(schema.invoices.id, d.id)));
+  const file = await (await import("../src/server/invoice-excel")).gstFile(today().slice(0, 7));
+  assert.ok(file.length > 1000);
 });
 
 test("the login: checked before it is switched on, and kept encrypted", async () => {

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { artworkMime, isArtwork } from "../src/lib/artwork-types";
 import { isValidGstin } from "../src/lib/gstin";
-import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
+import { computeInvoice, fitsFormat, type InvoiceDraft } from "../src/lib/invoice";
 import { flat, mergeFields, unflat } from "../src/lib/merge";
 import { knownBoxes, sheetValues, type SheetText } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
@@ -50,6 +50,11 @@ test("order steps: working days skip Sunday, and hold stops them", () => {
   // after a hold every step still to come is in the future: Continue never dispatches on the spot
   const now = india("2026-10-20", 9);
   for (const at of Object.values(planAfterHold(held, now))) assert.ok(at > now);
+});
+
+test("invoices: a number that could be the website's own is noticed", () => {
+  const fits = (n: string, f = "INV/{fy}/{number}") => fitsFormat(n, f);
+  assert.deepEqual([fits("INV/26-27/0452"), fits("inv/26-27/12"), fits("INV/26-27/W0452"), fits("SAP/26-27/0452"), fits("INV/26-27/0452", "INV/{fy}/W{number}")], [true, true, false, false, false]);
 });
 
 test("invoices: tax is right, and the total is what the customer paid", () => {
