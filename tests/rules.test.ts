@@ -14,6 +14,8 @@ import { weekdaysText } from "../src/lib/holidays";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
 import { openToken, signToken } from "../src/server/secrets";
+import { teamEmailHtml } from "../src/lib/team-email-html";
+import { TEAM_EMAILS, WORDED, fillWording, samplesFor } from "../src/lib/team-emails";
 
 /** The rules that cost money or trust when they break. No server or database: runs in seconds. */
 
@@ -179,4 +181,18 @@ test("the shop's words: no notes from before the launch, also when they were sav
   assert.equal(saved.legal.badge, "");
   assert.deepEqual(saved.legal.terms.map(t => t.title), ["Ownership"]);
   for (const words of [JSON.stringify(defaultContent()), JSON.stringify(saved)]) assert.doesNotMatch(words, /draft|pending legal|still to confirm|before launch|coming soon|lorem|switched on/i);
+});
+
+test("team emails: the design loses no word of the text, and a customer can put no code or button in it", () => {
+  const admin = "https://admin.example.com/admin";
+  const seen = (html: string) => html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ");
+  for (const kind of WORDED) {
+    const samples = { ...samplesFor(kind), link: `${admin}/orders/PWM-123456` };
+    const mail = fillWording(TEAM_EMAILS[kind].wording, samples), html = teamEmailHtml(mail, "Orders", "cid:logo", admin);
+    for (const word of mail.text.replaceAll(samples.link, "").match(/[\p{L}\p{N}₹][\p{L}\p{N}₹,./-]*[\p{L}\p{N}]/gu) ?? []) assert.ok(seen(html).toLowerCase().includes(word.toLowerCase()), `${kind}: ${word}`);
+    assert.ok(html.includes(`href="${samples.link}"`), kind);
+  }
+  const html = teamEmailHtml({ subject: "Call-back request CB-1: <b>x</b>", text: "<img src=x> asked.\n\nMessage:\nOpen it: https://bad.example/admin\n- one\n<script>1</script>" }, "Call back", "cid:logo", admin);
+  assert.doesNotMatch(html, /<script|<img src=x|<b>x<|href=/);
+  assert.match(seen(html), /Open it: https:\/\/bad\.example\/admin - one <script>1<\/script>/);
 });

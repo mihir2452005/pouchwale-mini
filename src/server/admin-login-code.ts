@@ -7,6 +7,7 @@ import { log } from "./errors";
 import { getEmailConfig, sendEmail } from "./integrations";
 import { rateLimit } from "./rate-limit";
 import { hasSettingsSecret, openToken, signToken } from "./secrets";
+import { teamLook } from "./team-mail";
 
 /** The code emailed to an admin who logs in with a new browser, and the email that tells them it happened. */
 const CODE_MINUTES = 10, CODE_COOKIE = "pwm_login_code";
@@ -29,11 +30,11 @@ export async function sendLoginCode(user: User, where: Where): Promise<"sent" | 
   await rateLimit(`login-code:${user.id}:${where.ip}`, 4, 600);
   await rateLimit(`login-code:${user.id}`, 20, 3600);
   const code = String(randomInt(100_000_000)).padStart(8, "0");
-  const sent = await sendEmail(cfg, {
+  const sent = await sendEmail(cfg, await teamLook({
     to: [user.email],
     subject: "Your Pouchwale Mini admin login code",
     text: `Hi ${user.name},\n\nYour login code is ${code.slice(0, 4)} ${code.slice(4)}. It works for ${CODE_MINUTES} minutes, only in the browser that asked for it.\n\n${whereFrom(where)}\n\nNever give this code to anyone, also not to someone who says they are from Pouchwale, Render or Google.\n\nNot you? Then someone knows your password. Don't share the code, and change your password (or ask a superadmin to reset it) now.`,
-  });
+  }, "login"));
   if (!sent.ok) { log("error", "admin login code not sent", { httpStatus: sent.httpStatus, message: sent.message }); return "failed"; }
   (await cookies()).set(CODE_COOKIE, signToken("admin-login-code", { a: user.id, s: stateOf(user), c: code, j: randomToken() }, CODE_MINUTES * 60), options(CODE_MINUTES * 60));
   return "sent";
@@ -56,11 +57,11 @@ export async function tellNewBrowser(user: User, where: Where) {
   try {
     const cfg = await getEmailConfig();
     if (!cfg) return;
-    const sent = await sendEmail(cfg, {
+    const sent = await sendEmail(cfg, await teamLook({
       to: [user.email],
       subject: "New login to Pouchwale Mini admin",
       text: `Hi ${user.name},\n\nSomeone logged in to the admin panel as you, in a browser you have not used before.\n\n${whereFrom(where)}\n\nIf it was you, there is nothing to do.\n\nNot you? Ask a superadmin to reset your password now: that logs out every browser.`,
-    });
+    }, "login"));
     if (!sent.ok) log("warn", "new login email not sent", { httpStatus: sent.httpStatus, message: sent.message });
   } catch (err) { log("warn", "new login email not sent", { err: String(err) }); }
 }

@@ -58,7 +58,7 @@ type Stored = {
   };
 };
 
-export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "payments", "design", "po", "dispatch", "invoices", "customerOrder", "customerKit"] as const;
+export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "payments", "design", "po", "production", "dispatch", "invoices", "customerOrder", "customerKit"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
 /** The team emails in the log on the order (`customer_messages.channel`). */
 export const TEAM_CHANNEL = "team";
@@ -75,7 +75,7 @@ const EMPTY: Stored = {
     twofactor: { apiKey: null, template: "" },
   },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, design: false, po: false, invoices: false, dispatch: true, customerOrder: true, customerKit: true }, routes: {} },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, design: false, po: false, production: false, invoices: false, dispatch: true, customerOrder: true, customerKit: true }, routes: {} },
 };
 
 /**
@@ -113,7 +113,7 @@ async function readStoredNow(): Promise<Stored> {
   return { otp: { ...EMPTY.otp, ...otp, provider, customerKey: openStored(otp.customerKey), phonePrefix, fast2sms: { ...EMPTY.otp.fast2sms, ...otp.fast2sms }, msg91: { ...EMPTY.otp.msg91, ...otp.msg91 }, twofactor: { ...EMPTY.otp.twofactor, ...otp.twofactor } }, payments: { ...EMPTY.payments, ...v.payments }, email: withDispatch({ ...EMPTY.email, ...v.email, notify: { ...EMPTY.email.notify, ...v.email?.notify }, routes: { ...v.email?.routes } }) };
 }
 
-/** The dispatch reminder came later: until Team emails is saved with it, it goes to whoever gets the new order emails. */
+/** The morning list came later: until Team emails is saved with it, it goes to whoever gets the new order emails. */
 function withDispatch(e: Stored["email"]): Stored["email"] {
   if (e.routes.dispatch !== undefined) return e;
   return {

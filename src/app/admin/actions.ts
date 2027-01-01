@@ -33,7 +33,8 @@ import {
   PoSheetInput, ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, refreshPoSetup, savePoSheet as savePoSheetHere, saveSetup, sendToDesigner, setAwb, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { getClosed, saveHolidays as saveHolidaysHere, setDispatchDate as setDispatchDateHere, startTimer, stopTimer, type OrderMove } from "@/server/order-timer";
-import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
+import { adminLink, cancelledMail, teamLook, tellTeam } from "@/server/team-mail";
+import { tellApproved, tellDispatchAddress, tellNotReady, tellSales, tellStage, tellWorkers } from "@/server/team-steps";
 import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "@/server/merge";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
@@ -679,7 +680,7 @@ export async function testTeamEmail(kind: unknown): Promise<Result<{ message: st
     const cfg = await getEmailConfig({ requireEnabled: false, event: k });
     if (!cfg) throw badRequest(`Set up the sending mailbox in Payments, OTP & email, and tick “${TEAM_EVENT_LABEL[k]}” for someone first.`);
     const mail = fillWording((await getTeamEmails()).wording[k], samplesFor(k));
-    const r = await sendEmail(cfg, { subject: `Sample: ${mail.subject}`, text: `This is a sample of the ${TEAM_EMAILS[k].label.replace(/^./, c => (k === "payments" ? c : c.toLowerCase()))}, not a real one.\n\n${mail.text}` });
+    const r = await sendEmail(cfg, await teamLook({ subject: `Sample: ${mail.subject}`, text: `This is a sample of the ${TEAM_EMAILS[k].label.replace(/^./, c => (k === "payments" ? c : c.toLowerCase()))}, not a real one.\n\n${mail.text}` }, k, "https://example.com/"));
     if (!r.ok) throw badRequest(`Not sent. ${r.message}`);
     return { message: `Sent to ${cfg.to.join(", ")}. Check the inbox (and spam).` };
   });
@@ -811,6 +812,7 @@ export async function recordCustomerApproval(orderId: string, data: unknown): Pr
     const link = await adminLink(`/admin/purchase-orders/${done.order.code}`);
     after(() => tellNewPo(done.jobId, link));
     after(() => tellDesignerApproved(done.jobId));
+    after(() => tellApproved(done, admin.email));
     if (done.all) after(() => tellCustomer("artworkApproved", done.order.id, { note: "" }, { actorId: admin.id }));
     return { message: `Approval recorded. Item code ${done.itemCode}, PO ${done.po}.` };
   });
@@ -827,6 +829,8 @@ export async function finishJobStage(jobId: string, stage: unknown, data: unknow
     // no AWB number yet: say so, instead of leaving a gap. Entering it later sends the message again (updateOrder)
     const extra: Record<string, string> = r.event === "dispatched" && !r.awb ? { awb: soon, ...(!r.courier && { courier: soon }) } : {};
     if (r.event) { const event = r.event; after(() => tellCustomer(event, r.orderId, extra, { actorId: admin.id })); }
+    if (r.to !== "done") { const next = r.to; after(() => tellStage(r.jobId, next, { note: v.note, by: admin.email })); }
+    if (r.event === "dispatched") after(() => tellSales(r.orderId, "dispatched", admin.email));
     // the invoice travels with the goods, so its draft is made as soon as every variant is made
     if (stage === "pouching") after(() => draftWhenReady(r.orderId));
     return { message: r.to === "done" ? (r.event ? "Done. The order is dispatched, and the customer is told." : "Done. The customer is told once every variant has left.") : `Done. It is now in ${STAGE_LABEL[r.to]}.` };
@@ -845,7 +849,7 @@ export async function setDispatchAwb(jobId: string, data: unknown): Promise<Resu
 
 export async function undoJobStage(jobId: string, stage: unknown): Promise<Result> {
   if (!isStage(stage)) return { ok: false, error: "No such stage." };
-  return act(stagePerm(stage), async admin => { await undoStage(jobId, stage, admin); return {}; });
+  return act(stagePerm(stage), async admin => { await undoStage(jobId, stage, admin); after(() => tellNotReady(jobId, stage, admin.email)); return {}; });
 }
 
 export async function saveProductionSetup(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
@@ -932,6 +936,8 @@ export async function updateOrder(id: string, data: unknown): Promise<Result> {
       const parcel = awb && (awb !== (before.awb ?? "") || courier !== (before.courier ?? ""));
       const event = before.status !== status || (status === "dispatched" && parcel) ? STATUS_EVENT[status] : undefined;
       if (isCustomerEmail(event)) after(() => tellCustomer(event, id, { note: v.note ?? "" }, { actorId: admin.id }));
+      if (before.status === "cancelled" && status !== "cancelled") after(() => tellWorkers(before, { open: true }, admin));
+      else if (before.status !== status && (status === "dispatched" || status === "delivered")) after(() => tellSales(id, status, admin.email));
     });
     return {};
   });
@@ -994,6 +1000,7 @@ export async function cancelOrder(id: string, data: unknown): Promise<Result> {
       // the team hears only about orders it was told of: not a checkout that was never paid
       if (before.paymentStatus === "paid" || before.paymentStatus === "demo_unpaid") {
         after(() => tellTeam("orders", cancelledMail(before, v.reason, admin.name || admin.email, orders && `${orders}/${before.code}`), id));
+        after(() => tellWorkers(before, { cancelled: v.reason }, admin));
       }
     });
     return {};
@@ -1098,6 +1105,7 @@ export async function updateOrderDetails(id: string, data: unknown): Promise<Res
     });
     const from = addressLine(before);
     if (from !== addressLine(v)) after(() => mailAddressChanged(before, from, { actorId: admin.id }));
+    after(() => tellDispatchAddress(before, before, v, [admin.email]));
     return {};
   });
 }
