@@ -217,3 +217,12 @@ test("one person's own access replaces their role's, and ticks that need each ot
   assert.deepEqual(withTicks(["orders.view", "orders.update"], ["orders.update"], false), ["orders.view"]);
   assert.deepEqual(withTicks(["orders.update"], ["leads.view"], true), ["orders.update", "leads.view"]); // only what was pressed
 });
+
+test("the FAQ: its files exist, and an FAQ changed in Admin is kept", () => {
+  const faq = mergeContent({}).faq, files = faq.questions.flatMap(q => [...q.answer.matchAll(/\]\((\/[^)]+)\)/g)].map(m => m[1]));
+  assert.equal(files.length, 4);
+  for (const f of files) assert.equal(readFileSync(`public${f}`).subarray(0, 4).toString(), "%PDF");
+  assert.deepEqual(mergeContent({ faq: { title: "Questions, answered." } }).faq, faq);
+  const own = [{ question: "Mine?", answer: "Yes." }];
+  assert.deepEqual(mergeContent({ faq: { questions: own } }).faq.questions, own);
+});
