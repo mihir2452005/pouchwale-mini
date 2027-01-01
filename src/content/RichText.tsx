@@ -8,7 +8,7 @@ import { useFill } from "./SiteProvider";
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 const LEGAL_DOCS = ["privacy", "cookies", "terms"] as const;
 
-/** Text with [words](link): ?legal=… opens a policy panel, /… is a page link, mailto:/tel:/https: are plain links. */
+/** Text with [words](link): ?legal=… opens a policy panel, /… is a page link, /….pdf opens a file, mailto:/tel:/https: are plain links. */
 function inline(text: string, linkClass: string): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
@@ -18,6 +18,8 @@ function inline(text: string, linkClass: string): ReactNode[] {
     const legal = href.match(/^\?legal=(\w+)$/)?.[1] as (typeof LEGAL_DOCS)[number] | undefined;
     const key = `${m.index}`;
     if (legal && LEGAL_DOCS.includes(legal)) out.push(<LegalLink key={key} doc={legal} className={linkClass}>{label}</LegalLink>);
+    // a file (a PDF) opens in a tab of its own
+    else if (/^\/.*\.\w+$/.test(href)) out.push(<a key={key} href={href} target="_blank" rel="noopener" className={linkClass}>{label}</a>);
     else if (href.startsWith("/")) out.push(<Link key={key} href={href} className={linkClass}>{label}</Link>);
     else if (/^(https?:|mailto:|tel:)/.test(href)) out.push(<a key={key} href={href} className={linkClass} rel="noopener noreferrer">{label}</a>);
     else out.push(label);
