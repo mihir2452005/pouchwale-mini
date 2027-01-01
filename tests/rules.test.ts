@@ -185,3 +185,12 @@ test("the shop's words: no notes from before the launch, also when they were sav
   assert.deepEqual(saved.legal.terms.map(t => t.title), ["Ownership"]);
   for (const words of [JSON.stringify(defaultContent()), JSON.stringify(saved)]) assert.doesNotMatch(words, /draft|pending legal|still to confirm|before launch|coming soon|lorem|switched on/i);
 });
+
+test("the FAQ: its files exist, and an FAQ changed in Admin is kept", () => {
+  const faq = mergeContent({}).faq, files = faq.questions.flatMap(q => [...q.answer.matchAll(/\]\((\/[^)]+)\)/g)].map(m => m[1]));
+  assert.equal(files.length, 4);
+  for (const f of files) assert.equal(readFileSync(`public${f}`).subarray(0, 4).toString(), "%PDF");
+  assert.deepEqual(mergeContent({ faq: { title: "Questions, answered." } }).faq, faq);
+  const own = [{ question: "Mine?", answer: "Yes." }];
+  assert.deepEqual(mergeContent({ faq: { questions: own } }).faq.questions, own);
+});
