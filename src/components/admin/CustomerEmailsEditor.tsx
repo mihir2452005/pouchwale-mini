@@ -7,6 +7,7 @@ import {
   CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerSamples, customerWordingProblem, renderCustomerEmail,
   type CustomerEmail, type CustomerEmailKey, type EmailFrame,
 } from "@/lib/customer-emails";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type View = { emails: Record<CustomerEmailKey, CustomerEmail>; confirmation: boolean; kit: boolean; enabled: boolean; ready: boolean };
@@ -20,7 +21,7 @@ const TICK = "size-5 shrink-0 accent-[var(--pw-pink)]";
 
 /** Admin → Customer emails: a tick for each email a customer can get, with its wording and the real email beside it. */
 export function CustomerEmailsForm({ initial, frame, me }: { initial: View; frame: EmailFrame; me: string }) {
-  const [v, setV] = useState({ emails: initial.emails, confirmation: initial.confirmation, kit: initial.kit });
+  const { v, setV, was, saved } = useForm({ emails: initial.emails, confirmation: initial.confirmation, kit: initial.kit });
   const save = useSave();
   const changed = keyOf(v) !== keyOf(initial);
   const setEmail = (k: CustomerEmailKey, patch: Partial<CustomerEmail>) => setV(o => ({ ...o, emails: { ...o.emails, [k]: { ...o.emails[k], ...patch } } }));
@@ -34,7 +35,7 @@ export function CustomerEmailsForm({ initial, frame, me }: { initial: View; fram
   );
 
   return (
-    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); save.run(() => saveCustomerEmailSettings(v)); }}>
+    <form className="grid gap-6" onSubmit={e => { e.preventDefault(); save.run(() => saveCustomerEmailSettings(v, was), "Saved.", () => saved(v)); }}>
       {!(initial.enabled && initial.ready) && (
         <p role="alert" className="rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px] font-bold">
           {initial.ready ? "Emails are switched off, so customers get nothing yet. Switch them on in " : "The sending mailbox isn’t set up yet, so customers get nothing. Set it up in "}

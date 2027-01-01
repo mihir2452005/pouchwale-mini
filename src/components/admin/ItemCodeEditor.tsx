@@ -1,21 +1,17 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { saveItemCodes } from "@/app/admin/actions";
 import { CODE_DETAILS, DEFAULT_ITEM_CODE, MAX_DIGITS, SAMPLE_DESIGN, itemCodeProblem, makeItemCode, type ItemCodeFormat } from "@/lib/item-code";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 /** Admin → Item codes: the format, with the next codes shown while typing. */
 export function ItemCodeEditor({ initial, now }: { initial: ItemCodeFormat; now: string }) {
-  const [v, setV] = useState(initial);
-  // an order that came in meanwhile moved the next number on: start again from what is saved
-  const revision = JSON.stringify(initial);
-  const [seen, setSeen] = useState(revision);
-  if (seen !== revision) { setSeen(revision); setV(initial); }
+  const { v, setV, was, saved, dirty: changed } = useForm(initial);
   const box = useRef<HTMLInputElement>(null);
   const { run, pending, Notice } = useSave();
   const problem = itemCodeProblem(v);
-  const changed = JSON.stringify(v) !== revision;
 
   /** Puts {detail} where the cursor is. */
   const insert = (key: string) => {
@@ -26,7 +22,7 @@ export function ItemCodeEditor({ initial, now }: { initial: ItemCodeFormat; now:
   };
 
   return (
-    <form className="grid gap-5" onSubmit={e => { e.preventDefault(); run(() => saveItemCodes(v), "Saved. New codes use this format."); }}>
+    <form className="grid gap-5" onSubmit={e => { e.preventDefault(); run(() => saveItemCodes(v, was), "Saved. New codes use this format.", () => saved(v)); }}>
       <label className="grid gap-1"><span className="field-label">Format</span>
         <input ref={box} className="field font-bold" value={v.format} maxLength={60} spellCheck={false} autoComplete="off" onChange={e => setV({ ...v, format: e.target.value })} /></label>
       <div>

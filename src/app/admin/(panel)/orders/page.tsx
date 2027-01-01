@@ -33,7 +33,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(o.total)}</td>
               <td className="whitespace-nowrap text-[14px] font-bold">{o.paymentStatus === "demo_unpaid" ? "demo" : o.paymentStatus}</td>
               <td><Status value={o.status} />
-                {rankOf(o.status) >= 1 && rankOf(o.status) <= 3 && <span className="mt-1 block text-[13px] font-extrabold">{[o.dispatchDueAt && hasPassed(o.dispatchDueAt) && "Late", o.autoHeldAt && "On hold"].filter(Boolean).join(", ")}</span>}</td>
+                {rankOf(o.status) >= 1 && rankOf(o.status) <= 3 && <span className="mt-1 block text-[13px] font-extrabold">{[o.timerStoppedAt ? "Timer stopped" : o.dispatchDueAt && hasPassed(o.dispatchDueAt) && "Late", !o.timerStoppedAt && o.autoHeldAt && "On hold"].filter(Boolean).join(", ")}</span>}</td>
             </tr>
           ))}
         </Table>

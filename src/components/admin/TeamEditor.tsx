@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Copy, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { createAdminUser, deleteAdminUser, deleteRole, resetAdminPassword, resetAdminTwoFactor, saveRole, setTwoFactorNeeded, updateAdminUser } from "@/app/admin/actions";
 import { managedLogin } from "@/server/permissions";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type Role = { id: string; name: string; description: string; permissions: string[] };
@@ -81,7 +82,7 @@ export function AddAdmin({ roles, canMakeSuper }: { roles: Role[]; canMakeSuper:
 }
 
 export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: User; roles: Role[]; me: string; meSuper: boolean; siteRequires2fa: boolean }) {
-  const [v, setV] = useState({ name: user.name, roleId: user.roleId, isSuperadmin: user.isSuperadmin, enabled: user.enabled });
+  const { v, setV, was, saved, dirty } = useForm({ name: user.name, roleId: user.roleId, isSuperadmin: user.isSuperadmin, enabled: user.enabled });
   const [pw, setPw] = useState<string | null>(null);
   // the new password being typed; null = the form is closed
   const [own, setOwn] = useState<string | null>(null);
@@ -89,7 +90,6 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
   // the site asks everyone for two-step login, and nobody removed it for this admin
   const managed = isManaged(user, roles);
   const needs2fa = siteRequires2fa && !user.twoFactorExempt && !managed;
-  const dirty = v.name !== user.name || v.roleId !== user.roleId || v.isSuperadmin !== user.isSuperadmin || v.enabled !== user.enabled;
   return (
     <li className="stamp grid gap-3 p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -108,7 +108,7 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
         <label className="flex items-center gap-2 pb-2 font-bold"><input type="checkbox" className="size-5 accent-[var(--pw-pink)]" disabled={user.id === me || (user.owner && user.enabled)} checked={v.enabled} onChange={e => setV(s => ({ ...s, enabled: e.target.checked }))} />Can log in</label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn btn-ink !py-2" disabled={!dirty || pending} onClick={() => run(() => updateAdminUser(user.id, v))}>Save</button>
+        <button type="button" className="btn btn-ink !py-2" disabled={!dirty || pending} onClick={() => run(() => updateAdminUser(user.id, v, was), "Saved.", () => saved(v))}>Save</button>
         {user.id !== me && meSuper && (
           <button type="button" className="btn btn-outline !py-2" disabled={pending}
             aria-expanded={own !== null} onClick={() => { setPw(null); setOwn(o => (o === null ? "" : null)); }}>
@@ -155,14 +155,14 @@ export function AdminRow({ user, roles, me, meSuper, siteRequires2fa }: { user: 
 
 /** One role with its permission checkboxes, grouped by module. `role` null = a new role. */
 export function RoleEditor({ role, catalog, users }: { role: Role | null; catalog: PermCatalog; users: number }) {
-  const [v, setV] = useState({ name: role?.name ?? "", description: role?.description ?? "", permissions: role?.permissions ?? [] });
+  const { v, setV, was, saved } = useForm({ name: role?.name ?? "", description: role?.description ?? "", permissions: role?.permissions ?? [] });
   const { run, pending, Notice } = useSave();
   const modules = [...new Set(Object.values(catalog).map(p => p.module))];
   const toggle = (k: string, on: boolean) => setV(s => ({ ...s, permissions: on ? [...s.permissions, k] : s.permissions.filter(p => p !== k) }));
   const keysOf = (m: string) => Object.entries(catalog).filter(([, p]) => p.module === m).map(([k]) => k);
 
   return (
-    <form className="stamp grid gap-4 p-5 md:p-6" onSubmit={e => { e.preventDefault(); run(() => saveRole(role?.id ?? null, v), role ? "Role saved. It applies on their next click." : "Role created.", () => { if (!role) setV({ name: "", description: "", permissions: [] }); }); }}>
+    <form className="stamp grid gap-4 p-5 md:p-6" onSubmit={e => { e.preventDefault(); run(() => saveRole(role?.id ?? null, v, was), role ? "Role saved. It applies on their next click." : "Role created.", () => { if (role) saved(v); else setV({ name: "", description: "", permissions: [] }); }); }}>
       <div className="grid gap-4 md:grid-cols-[1fr_2fr]">
         <label><span className="field-label">{role ? "Role name" : "New role name"}</span><input className="field" required maxLength={120} value={v.name} onChange={e => setV(s => ({ ...s, name: e.target.value }))} /></label>
         <label><span className="field-label">What it is for</span><input className="field" maxLength={300} value={v.description} onChange={e => setV(s => ({ ...s, description: e.target.value }))} /></label>

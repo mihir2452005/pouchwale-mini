@@ -8,7 +8,9 @@ import { countsVisitorsHere, countVisit } from "./visits";
 import { log } from "./errors";
 import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
+import type { OrderTimer } from "@/lib/holidays";
 import { namesFrom } from "@/content/text";
+import { getCalendar, timerOf } from "./order-timer";
 import { getContent, pricingForOrder } from "./site";
 import { ShopError } from "./messages";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
@@ -182,8 +184,7 @@ export async function getOrderTracking(code: string, mobile: string) {
   if (!hasDatabase()) return null; // the live site keeps no orders: the tracker shows what the browser saved
   const db = getDb();
   const o = schema.orders;
-  const [order] = await db.select({ id: o.id, status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, placedAt: o.placedAt, dueAt: o.dispatchDueAt, guaranteed: o.dispatchGuaranteed, qualityAt: o.autoQualityAt })
-    .from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
+  const [order] = await db.select().from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
   if (!order) return null;
   const e = schema.orderEvents;
   const [approved] = await db.select({ at: e.createdAt }).from(e)
@@ -192,8 +193,9 @@ export async function getOrderTracking(code: string, mobile: string) {
     status: order.status, paymentStatus: order.paymentStatus as string, courier: order.courier, awb: order.awb,
     approvedAt: (approved?.at.toISOString() ?? null) as string | null,
     // the dispatch date promised at approval and whether it is guaranteed (none on orders approved before these were saved)
-    placedAt: order.placedAt.toISOString() as string | null, dispatchDueAt: (order.dueAt?.toISOString() ?? null) as string | null, guaranteed: order.guaranteed as boolean | null,
-    quality: (!!order.qualityAt || order.status === "quality_check") as boolean | undefined,
+    placedAt: order.placedAt.toISOString() as string | null, dispatchDueAt: (order.dispatchDueAt?.toISOString() ?? null) as string | null, guaranteed: order.dispatchGuaranteed as boolean | null,
+    timer: timerOf(order, approved?.at, await getCalendar()) as OrderTimer | null | undefined,
+    quality: (!!order.autoQualityAt || order.status === "quality_check") as boolean | undefined,
   };
 }
 

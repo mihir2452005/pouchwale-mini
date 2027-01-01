@@ -1,6 +1,6 @@
 import "server-only";
 import { cleanText } from "@/lib/params";
-import { and, desc, eq, gte, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, isNull, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { notFound } from "./errors";
 import { rankOf } from "@/lib/pipeline";
@@ -11,20 +11,20 @@ import { ORDER_STATUSES, type LeadStatus, type OrderStatus } from "./db/schema";
  * Every list is paginated (limit ≤ 100 for screens; exports page through everything).
  */
 
-export type ListParams = { q?: string; status?: string; from?: Date; to?: Date; limit?: number; offset?: number };
+export type ListParams = { q?: string; status?: string; from?: Date; to?: Date; limit?: number; offset?: number; /** the Excel files: these rows, chosen by matchingIds(), and no counting */ ids?: string[] };
 const page = (p: ListParams) => ({ limit: Math.min(p.limit ?? 25, 5000), offset: p.offset ?? 0 });
 const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 
 /* ---------- Orders ---------- */
 
 /** Late: approved, not dispatched yet, and past the date promised to the customer. Asked for as status "late". */
-const isLate = () => and(inArray(schema.orders.status, ORDER_STATUSES.filter(s => rankOf(s) >= 1 && rankOf(s) <= 3)), lt(schema.orders.dispatchDueAt, new Date()))!;
+const isLate = () => and(inArray(schema.orders.status, ORDER_STATUSES.filter(s => rankOf(s) >= 1 && rankOf(s) <= 3)), lt(schema.orders.dispatchDueAt, new Date()), isNull(schema.orders.timerStoppedAt))!;
 export async function lateOrdersCount() {
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.orders).where(isLate());
   return n;
 }
 
-export async function listOrders(p: ListParams = {}) {
+function ordersWhere(p: ListParams) {
   const o = schema.orders;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.email, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
@@ -33,11 +33,15 @@ export async function listOrders(p: ListParams = {}) {
   if (p.status) where.push(p.status === "late" ? isLate() : eq(o.status, p.status as OrderStatus));
   if (p.from) where.push(gte(o.placedAt, p.from));
   if (p.to) where.push(lte(o.placedAt, p.to));
-  const cond = where.length ? and(...where) : undefined;
+  return and(...where);
+}
+
+export async function listOrders(p: ListParams = {}) {
+  const o = schema.orders, cond = p.ids ? inArray(o.id, p.ids) : ordersWhere(p);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select().from(o).where(cond).orderBy(desc(o.placedAt), desc(o.id)).limit(page(p).limit).offset(page(p).offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(o).where(cond),
+    p.ids ? [{ total: 0 }] : db.select({ total: sql<number>`count(*)::int` }).from(o).where(cond),
   ]);
   return { rows, total };
 }
@@ -69,20 +73,20 @@ export type PaymentRow = {
 
 /** One row per Razorpay payment. status "paid" = money received, "unpaid" = started and not finished; the date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
-  const all = sql`(
+  const sources = [sql`(
     select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
       o.razorpay_order_id, o.razorpay_payment_id, o.total as amount, o.refunded, o.payment_status = 'paid' as paid, coalesce(o.paid_at, o.placed_at) as at
     from orders o left join customers c on c.id = o.customer_id where o.razorpay_order_id is not null
       and not exists (select 1 from payment_requests f where f.order_id = o.id and f.for_order)
-    union all
-    select 'extra', r.code, o.code, coalesce(nullif(c.name, ''), o.contact_name), o.mobile, o.customer_id, nullif(o.gstin, ''),
-      r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.refunded, r.status = 'paid', coalesce(r.paid_at, r.created_at)
+  )`, sql`(
+    select 'extra' as kind, r.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
+      r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.refunded, r.status = 'paid' as paid, coalesce(r.paid_at, r.created_at) as at
     from payment_requests r join orders o on o.id = r.order_id left join customers c on c.id = o.customer_id where r.razorpay_order_id is not null
-    union all
-    select 'kit', l.ref, null, coalesce(nullif(c.name, ''), l.name), l.phone, l.customer_id, null,
-      l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0), l.refunded, coalesce(l.payment_status = 'paid', false), coalesce(l.paid_at, l.created_at)
+  )`, sql`(
+    select 'kit' as kind, l.ref, null::text as order_code, coalesce(nullif(c.name, ''), l.name) as name, l.phone as mobile, l.customer_id, null::text as gstin,
+      l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0) as amount, l.refunded, coalesce(l.payment_status = 'paid', false) as paid, coalesce(l.paid_at, l.created_at) as at
     from leads l left join customers c on c.id = l.customer_id where l.razorpay_order_id is not null
-  ) pay`;
+  )`];
   const where: SQL[] = [sql`true`];
   if (p.q) {
     const q = like(p.q);
@@ -93,11 +97,15 @@ export async function listPayments(p: ListParams = {}) {
   if (p.from) where.push(sql`at >= ${p.from.toISOString()}::timestamptz`);
   if (p.to) where.push(sql`at <= ${p.to.toISOString()}::timestamptz`);
   const cond = sql.join(where, sql` and `);
-  const db = getDb();
+  const db = getDb(), { limit, offset } = page(p);
+  // The newest of each source by its index first, so a page never sorts every payment there is. A search has to look at all of them anyway.
+  const top = p.q || offset > 10_000 ? sql`` : sql`order by at desc, ref desc limit ${limit + offset}`;
+  const newest = sql.join(sources.map(s => sql`(select * from ${s} pay where ${cond} ${top})`), sql` union all `);
+  const totals = sql.join(sources.map(s => sql`(select count(*) as total, count(*) filter (where paid) as n, sum(amount - refunded) filter (where paid) as s from ${s} pay where ${cond})`), sql` union all `);
   const [list, sums] = await Promise.all([
     db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", gstin, razorpay_order_id as "razorpayOrderId",
-      razorpay_payment_id as "razorpayPaymentId", amount, refunded, paid, at from ${all} where ${cond} order by at desc, ref desc limit ${page(p).limit} offset ${page(p).offset}`),
-    db.execute(sql`select count(*)::int as total, count(*) filter (where paid)::int as "paidCount", coalesce(sum(amount - refunded) filter (where paid), 0)::float8 as "paidSum" from ${all} where ${cond}`),
+      razorpay_payment_id as "razorpayPaymentId", amount, refunded, paid, at from (${newest}) pay order by at desc, ref desc limit ${limit} offset ${offset}`),
+    db.execute(sql`select sum(total)::int as total, sum(n)::int as "paidCount", coalesce(sum(s), 0)::float8 as "paidSum" from (${totals}) t`),
   ]);
   const rows = (list.rows as (Omit<PaymentRow, "at"> & { at: Date | string })[]).map(r => ({ ...r, at: new Date(r.at) }) as PaymentRow);
   return { rows, ...(sums.rows[0] as { total: number; paidCount: number; paidSum: number }) };
@@ -114,7 +122,7 @@ const customerStats = {
   otpsSent: sql<number>`(select count(*)::int from customer_otps where customer_otps.mobile = customers.mobile and customer_otps.result = 'sent')`,
 };
 
-export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" | "orders" } = {}) {
+function customersWhere(p: ListParams) {
   const c = schema.customers;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(c.name, like(p.q)), ilike(c.mobile, like(p.q)), ilike(c.email, like(p.q)), sql`${customerNoSql(sql`${c.id}`)} ilike ${like(p.q)}`)!);
@@ -122,12 +130,16 @@ export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" 
   if (p.status === "enquiry_only") where.push(sql`not exists (select 1 from orders where orders.customer_id = ${c.id})`);
   if (p.from) where.push(gte(c.createdAt, p.from));
   if (p.to) where.push(lte(c.createdAt, p.to));
-  const cond = where.length ? and(...where) : undefined;
+  return and(...where);
+}
+
+export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" | "orders" } = {}) {
+  const c = schema.customers, cond = p.ids ? inArray(c.id, p.ids) : customersWhere(p);
   const order = p.sort === "spent" ? desc(customerStats.spent) : p.sort === "orders" ? desc(customerStats.orders) : desc(c.lastActivityAt);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select({ customer: c, ...customerStats }).from(c).where(cond).orderBy(order, desc(c.id)).limit(page(p).limit).offset(page(p).offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(c).where(cond),
+    p.ids ? [{ total: 0 }] : db.select({ total: sql<number>`count(*)::int` }).from(c).where(cond),
   ]);
   return { rows, total };
 }
@@ -146,20 +158,33 @@ export async function getCustomer(id: string) {
 
 /* ---------- Enquiries ---------- */
 
-export async function listLeads(p: ListParams = {}) {
+function leadsWhere(p: ListParams) {
   const l = schema.leads;
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(l.name, like(p.q)), ilike(l.phone, like(p.q)), ilike(l.ref, like(p.q)), ilike(l.message, like(p.q)), ilike(l.pincode, like(p.q)), ilike(l.product, like(p.q)), ilike(l.email, like(p.q)), ilike(l.address, like(p.q)), ilike(l.awb, like(p.q)))!);
   if (p.status) where.push(eq(l.status, p.status as LeadStatus));
   if (p.from) where.push(gte(l.createdAt, p.from));
   if (p.to) where.push(lte(l.createdAt, p.to));
-  const cond = where.length ? and(...where) : undefined;
+  return and(...where);
+}
+
+export async function listLeads(p: ListParams = {}) {
+  const l = schema.leads, cond = p.ids ? inArray(l.id, p.ids) : leadsWhere(p);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select().from(l).where(cond).orderBy(desc(l.createdAt), desc(l.id)).limit(page(p).limit).offset(page(p).offset),
-    db.select({ total: sql<number>`count(*)::int` }).from(l).where(cond),
+    p.ids ? [{ total: 0 }] : db.select({ total: sql<number>`count(*)::int` }).from(l).where(cond),
   ]);
   return { rows, total };
+}
+
+/** Which rows an Excel file has, in the order of the list. The rows are then read a few at a time by id, so a long list is walked only once. */
+export async function matchingIds(kind: "orders" | "customers" | "leads", p: ListParams, max: number) {
+  const db = getDb(), { orders: o, customers: c, leads: l } = schema;
+  const rows = kind === "orders" ? await db.select({ id: o.id }).from(o).where(ordersWhere(p)).orderBy(desc(o.placedAt), desc(o.id)).limit(max)
+    : kind === "customers" ? await db.select({ id: c.id }).from(c).where(customersWhere(p)).orderBy(desc(c.lastActivityAt), desc(c.id)).limit(max)
+      : await db.select({ id: l.id }).from(l).where(leadsWhere(p)).orderBy(desc(l.createdAt), desc(l.id)).limit(max);
+  return rows.map(r => r.id);
 }
 
 /** Requests nobody has answered yet. A kit whose shipping is not paid is not waiting for the team. */

@@ -10,6 +10,9 @@ import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime, statusLabel } from "@/components/admin/ui";
 import { AutoSteps } from "@/components/admin/AutoSteps";
 import { AUTO_STEPS, rankOf } from "@/lib/pipeline";
+import { TimerCard } from "@/components/admin/TimerCard";
+import { closedOn, dueIfStarted, getCalendar, nextWorkingDay, timerOf } from "@/server/order-timer";
+import { holidayDay } from "@/lib/holidays";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
 import { OrderChatCard } from "@/components/admin/OrderChatCard";
@@ -21,7 +24,7 @@ import { InvoiceAgain, MakeInvoice } from "@/components/admin/InvoiceActions";
 import { jobsOfOrder } from "@/server/production";
 import { ART_LABEL, STAGE_LABEL, orderStatusOf } from "@/lib/production";
 import { getPricingForAdmin } from "@/server/site";
-import { linePieces, variantsOf } from "@/lib/catalog";
+import { fmtDate, indiaDate, linePieces, variantsOf } from "@/lib/catalog";
 import { ADDRESS_CHANGED } from "@/lib/address";
 import { codedItemsOf, indiaToday, poOf } from "@/server/item-codes";
 import { GiveItemCodes, PurchaseOrderForm } from "@/components/admin/PurchaseOrder";
@@ -49,7 +52,9 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   if (!can(me, "orders.view") && can(me, "invoices.view")) redirect(`/admin/invoices?q=${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load(code);
-  const [invoices, coded, po, jobs, { live: rules }, messages, wa, mail] = await Promise.all([invoicesOfOrder(o.id), codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails()]);
+  const [invoices, coded, po, jobs, { live: rules }, messages, wa, mail, calendar] = await Promise.all([invoicesOfOrder(o.id), codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails(), getCalendar()]);
+  const closed = closedOn(calendar), restart = dueIfStarted(o, closed);
+  const timer = timerOf(o, events.findLast(e => e.status === "artwork_approved")?.createdAt ?? o.placedAt, calendar);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;
@@ -114,6 +119,15 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           </Card>
         </div>
         <div className="grid content-start gap-6">
+          {arrived && (timer || ["placed", "artwork_pending"].includes(o.status)) && (
+            <Card>
+              <h2 className="pw-h4 mb-4">Dispatch timer</h2>
+              {timer ? <TimerCard id={o.id} canEdit={can(admin, "orders.update")} due={o.dispatchDueAt!.toISOString()} dueText={fmtDate(o.dispatchDueAt!)} dueDate={indiaDate(o.dispatchDueAt!)}
+                left={timer.left} edited={timer.edited} pausedDays={timer.pausedDays} stopped={o.timerStoppedAt ? { at: o.timerStoppedAt.toISOString(), text: fmtDateTime(o.timerStoppedAt), restart: fmtDate(restart!) } : null}
+                holidays={timer.holidays.map(h => `${fmtDate(holidayDay(h.date))}: ${h.name}`)} next={nextWorkingDay(closed)} today={indiaDate(new Date())} />
+                : <p className="text-[15px] font-semibold">It starts when the customer approves the artwork of every variant.</p>}
+            </Card>
+          )}
           {arrived && jobs.length > 0 && (
             <Card>
               <h2 className="pw-h4 mb-4">Production</h2>
@@ -171,7 +185,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           {o.autoDispatchAt && rankOf(o.status) >= 1 && (
             <Card>
               <h2 className="pw-h4 mb-4">Automatic steps</h2>
-              <AutoSteps id={o.id} canEdit={can(admin, "orders.update")} held={o.autoHeldAt && rankOf(o.status) <= 3 ? fmtDateTime(o.autoHeldAt) : null}
+              <AutoSteps id={o.id} canEdit={can(admin, "orders.update") && !o.timerStoppedAt} held={o.autoHeldAt && rankOf(o.status) <= 3 ? fmtDateTime(o.autoHeldAt) : null}
                 steps={AUTO_STEPS.map(s => ({ label: statusLabel(s.status).replace(/^./, c => c.toUpperCase()), when: fmtDateTime(o[s.at]!), done: rankOf(o.status) >= rankOf(s.status) }))} />
             </Card>
           )}

@@ -1,3 +1,6 @@
+import { createReadStream } from "node:fs";
+import { rm, stat } from "node:fs/promises";
+import { Readable } from "node:stream";
 import { cleanText } from "@/lib/params";
 import { buildExport, EXPORT_KINDS, type ExportKind } from "@/server/export";
 import { listParamsFrom } from "@/server/queries";
@@ -24,12 +27,16 @@ export const GET = route<{ params: Promise<{ kind: string }> }>(async (req, { pa
 
   const url = new URL(req.url);
   const filters = listParamsFrom(k => url.searchParams.get(k));
-  const file = await buildExport(kind, filters);
   await audit(admin, `export.${kind}`, undefined, undefined, { filters: Object.fromEntries([...url.searchParams].map(([k, v]) => [cleanText(k), cleanText(v)])) });
+  const file = await buildExport(kind, filters);
 
   const stamp = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, "");
-  return new Response(new Uint8Array(file), {
+  const { size } = await stat(file);
+  const body = createReadStream(file);
+  body.once("close", () => void rm(file, { force: true }).catch(() => {})); // sent, or the download was stopped
+  return new Response(Readable.toWeb(body) as ReadableStream, {
     headers: {
+      "content-length": String(size),
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "content-disposition": `attachment; filename="pouchwale-mini-${kind}-${stamp}.xlsx"`,
       "cache-control": "no-store",

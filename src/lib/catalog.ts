@@ -110,17 +110,23 @@ export const inr = (paise: number) => {
   return "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
 };
 
+/** Monday to Saturday: how it is until the team picks other days. */
+export const SUNDAY_OFF: ReadonlySet<string> = new Set(["0"]);
+
 /** Adds working days, counted on the India calendar whatever the server's time zone (Render runs in UTC).
- *  ASSUMPTION until the working-days rule and holiday list are confirmed (Phase 6): Mon–Sat. */
-export function addWorkingDays(from: Date, days: number) {
+ *  `closed` holds the days that don't count (Admin → Holidays): weekdays as "0" (Sunday) to "6", and dates as 2027-01-14. */
+export function addWorkingDays(from: Date, days: number, closed: ReadonlySet<string> = SUNDAY_OFF) {
   const d = new Date(from.getTime() + 330 * 60000); // India time, read with the UTC getters
   let left = days;
   while (left > 0) {
     d.setUTCDate(d.getUTCDate() + 1);
-    if (d.getUTCDay() !== 0) left--;
+    if (!closed.has(String(d.getUTCDay())) && !closed.has(d.toISOString().slice(0, 10))) left--;
   }
   return new Date(d.getTime() - 330 * 60000);
 }
+
+/** The date in India, as 2027-01-14. */
+export const indiaDate = (d: Date) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 
 /** The last moment of that day in India (23:59:59 IST), so a "dispatch by" date counts the whole day. */
 export function endOfDayIndia(d: Date) {
@@ -133,9 +139,9 @@ export const approvalDeadline = (placedAt: Date, approvalDays: number) => endOfD
 
 /** What approving the artwork now promises: dispatch by the end of the `dispatchDays`-th working day, guaranteed when
  *  approved by the deadline above. */
-export function dispatchPromise(placedAt: Date, approvedAt: Date, r: Pick<ShopRules, "dispatchDays" | "approvalDays">) {
+export function dispatchPromise(placedAt: Date, approvedAt: Date, r: Pick<ShopRules, "dispatchDays" | "approvalDays">, closed?: ReadonlySet<string>) {
   return {
-    dueAt: endOfDayIndia(addWorkingDays(approvedAt, r.dispatchDays)),
+    dueAt: endOfDayIndia(addWorkingDays(approvedAt, r.dispatchDays, closed)),
     guaranteed: approvedAt.getTime() <= approvalDeadline(placedAt, r.approvalDays).getTime(),
   };
 }

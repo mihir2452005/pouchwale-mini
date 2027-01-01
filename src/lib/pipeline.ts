@@ -1,4 +1,4 @@
-import { addWorkingDays, type ShopRules } from "./catalog";
+import { SUNDAY_OFF, addWorkingDays, indiaDate, type ShopRules } from "./catalog";
 
 /**
  * The steps an order takes by itself after its artwork is approved (src/server/pipeline.ts moves it; Admin → Orders
@@ -17,7 +17,7 @@ export type AutoOrder = { status: string; autoHeldAt: Date | null } & { [K in St
 const IST = 330 * 60000, HOUR = 3600000;
 /** Midnight at the start of that day in India. */
 export const indiaDay = (d: Date) => new Date(Math.floor((d.getTime() + IST) / (24 * HOUR)) * 24 * HOUR - IST);
-export const isWorkingDay = (d: Date) => new Date(d.getTime() + IST).getUTCDay() !== 0;
+export const isWorkingDay = (d: Date, closed: ReadonlySet<string> = SUNDAY_OFF) => !closed.has(String(new Date(d.getTime() + IST).getUTCDay())) && !closed.has(indiaDate(d));
 
 /** How far along an order is. Steps only ever move it forward; 0 = the steps don't touch it. */
 const RANK: Record<string, number> = { artwork_approved: 1, in_production: 2, quality_check: 3, dispatched: 4, delivered: 5 };
@@ -39,21 +39,30 @@ export function stepsLeft(o: AutoOrder) {
 export const stepsDue = (o: AutoOrder, now: Date) => (o.autoHeldAt ? [] : stepsLeft(o).filter(s => s.when <= now));
 
 /** Working days that began between two moments. */
-export function workingDaysBetween(from: Date, to: Date) {
+export function workingDaysBetween(from: Date, to: Date, closed?: ReadonlySet<string>) {
   let n = 0;
-  for (let d = addWorkingDays(from, 1); indiaDay(d) <= to; d = addWorkingDays(d, 1)) n++;
+  for (let d = addWorkingDays(from, 1, closed); indiaDay(d) <= to; d = addWorkingDays(d, 1, closed)) n++;
   return n;
+}
+
+/** Which of the `days` working days promised it is, when `left` are still to come after today. The approval day itself still counts as 1. */
+export const workingDayNumber = (left: number, days: number) => Math.min(Math.max(days - left, 1), days);
+
+/** Moves a planned moment: as many working days after `newFrom` as it was after `from`, at the same time of day. */
+export function moveDay(at: Date, from: Date, closed: ReadonlySet<string>, newFrom: Date, newClosed: ReadonlySet<string>) {
+  const day = indiaDay(addWorkingDays(newFrom, workingDaysBetween(from, at, closed), newClosed));
+  return new Date(day.getTime() + at.getTime() - indiaDay(at).getTime());
 }
 
 /**
  * The plan after a hold: the steps still to come move later by the working days the order stood still, and by one more
  * day when the next one would otherwise already be over (so Continue never dispatches an order on the spot).
  */
-export function planAfterHold(o: AutoOrder, now: Date): Partial<AutoPlan> {
+export function planAfterHold(o: AutoOrder, now: Date, closed?: ReadonlySet<string>): Partial<AutoPlan> {
   const left = stepsLeft(o);
   if (!o.autoHeldAt || !left.length) return {};
-  const later = (d: Date, days: number) => (days ? addWorkingDays(d, days) : d);
-  let days = workingDaysBetween(o.autoHeldAt, now);
+  const later = (d: Date, days: number) => (days ? addWorkingDays(d, days, closed) : d);
+  let days = workingDaysBetween(o.autoHeldAt, now, closed);
   while (later(left[0].when, days) <= now) days++;
   return Object.fromEntries(left.map(s => [s.at, later(s.when, days)]));
 }

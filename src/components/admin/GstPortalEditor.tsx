@@ -1,21 +1,20 @@
 "use client";
 
-import { useState } from "react";
 import { saveGstPortal } from "@/app/admin/invoice-actions";
 import { Secret, Switch } from "./IntegrationsEditor";
 import { Card } from "./ui";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type View = { on: boolean; username: string; apiKey: string | null; apiSecret: string | null; password: string | null };
 
 /** Admin → Invoice setup: the login the site uses to register invoices with the government. */
 export function GstPortalEditor({ initial }: { initial: View }) {
-  const EMPTY = { on: initial.on, username: initial.username, apiKey: "", apiSecret: "", password: "" };
-  const [v, setV] = useState(EMPTY);
+  const { v, setV, was, saved } = useForm({ on: initial.on, username: initial.username, apiKey: "", apiSecret: "", password: "" });
   const { run, pending, Notice } = useSave();
   const set = (patch: Partial<typeof v>) => setV(s => ({ ...s, ...patch }));
   return (
-    <form className="mt-6 max-w-[900px]" onSubmit={e => { e.preventDefault(); run(() => saveGstPortal(v), "", () => set({ apiKey: "", apiSecret: "", password: "" })); }}>
+    <form className="mt-6 max-w-[900px]" onSubmit={e => { e.preventDefault(); run(() => saveGstPortal(v, was), "", () => { const blank = { apiKey: "", apiSecret: "", password: "" }; set(blank); saved({ ...v, ...blank }); }); }}>
       <Card>
         <h2 className="pw-h4">Government e-invoice portal</h2>
         <p className="mt-2 font-semibold">{initial.on ? "On. Invoices and credit notes for customers with a GSTIN are registered the moment they are approved, and then emailed to the customer." : "Off. The accountant registers invoices for customers with a GSTIN by hand and adds the number here."}</p>

@@ -102,7 +102,9 @@ before(async () => {
   admin = { id: a.id, email: a.email, name: a.name } as Admin;
   const { encryptSecret } = await import("../src/server/secrets");
   await db.insert(schema.settings).values({ key: "integrations", value: { email: { enabled: true, provider: "resend", apiKey: encryptSecret("re_check"), from: "shop@example.com", to: "team@example.com", notify: { invoices: true }, routes: { invoices: "accounts@example.com" } } } });
-  await inv.saveInvoiceSetup(inv.InvoiceSetupInput.parse({ name: "Check Pouches", address: "1 Factory Road\nAhmedabad", extra: "", bank: "", terms: "", signatory: "", gstin: SELLER, city: "Ahmedabad", pincode: "380001", hsn: "392321", shippingHsn: "", unit: "PCS", shippingTaxed: true, invoiceFormat: "INV/{fy}/{number}", creditFormat: "CN/{fy}/{number}", nextInvoice: 1, nextCredit: 1 }), admin);
+  // what the form shows when it is opened
+  const shown = async () => { const { setup, nextInvoice, nextCredit } = await inv.getInvoiceSetupView(); return { ...setup, nextInvoice, nextCredit }; };
+  await inv.saveInvoiceSetup(inv.InvoiceSetupInput.parse({ name: "Check Pouches", address: "1 Factory Road\nAhmedabad", extra: "", bank: "", terms: "", signatory: "", gstin: SELLER, city: "Ahmedabad", pincode: "380001", hsn: "392321", shippingHsn: "", unit: "PCS", shippingTaxed: true, invoiceFormat: "INV/{fy}/{number}", creditFormat: "CN/{fy}/{number}", nextInvoice: 1, nextCredit: 1 }), await shown(), admin);
 }, { timeout: 120_000 });
 
 after(async () => {
@@ -121,11 +123,11 @@ test("switched off: approved as before, and it waits for the number", async () =
 });
 
 test("the login: checked before it is switched on, and kept encrypted", async () => {
-  await assert.rejects(portal.savePortal({ ...login, password: "wrong" }, SELLER, admin), /Incorrect Password \(1019\)/);
-  await assert.rejects(portal.savePortal({ ...login, apiSecret: "wrong" }, SELLER, admin), /Invalid credentials/);
-  await assert.rejects(portal.savePortal({ ...login, apiKey: "key_test_1" }, SELLER, admin), /test key/);
+  await assert.rejects(portal.savePortal({ ...login, password: "wrong" }, await portal.portalView(), SELLER, admin), /Incorrect Password \(1019\)/);
+  await assert.rejects(portal.savePortal({ ...login, apiSecret: "wrong" }, await portal.portalView(), SELLER, admin), /Invalid credentials/);
+  await assert.rejects(portal.savePortal({ ...login, apiKey: "key_test_1" }, await portal.portalView(), SELLER, admin), /test key/);
   assert.equal(await portal.portalOn(), false);
-  await portal.savePortal(login, SELLER, admin);
+  await portal.savePortal(login, await portal.portalView(), SELLER, admin);
   assert.equal(await portal.portalOn(), true);
   const saved = JSON.stringify(await db.select().from(schema.settings).where(eq(schema.settings.key, "gst_portal")));
   for (const s of ["key_live_check", "secret_live_check", "right"]) assert.ok(!saved.includes(s), "a key is readable in the database");

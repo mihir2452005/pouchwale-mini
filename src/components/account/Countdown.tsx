@@ -32,12 +32,12 @@ export function shortLeft(to: number, now: number) {
 /**
  * A big ticking countdown to `to`: days, hours, minutes, seconds in four boxes. `units` are their names
  * (Admin → Website content → Order tracking). Once the time is up it shows `overText` instead.
- * With `to` null the clock has not started: it stands still at 0.
+ * With `to` null the clock has not started: it stands still at 0. With `stoppedAt` it stands still at what was left then.
  */
-export default function Countdown({ to, units, overText, label }: { to: Date | null; units: string[]; overText: string; label: string }) {
+export default function Countdown({ to, units, overText, label, stoppedAt }: { to: Date | null; units: string[]; overText: string; label: string; stoppedAt?: Date }) {
   const now = useNow();
   if (!now) return <div className="h-[76px]" aria-hidden />;
-  const p = partsLeft(to?.getTime() ?? 0, now);
+  const p = partsLeft(to?.getTime() ?? 0, stoppedAt?.getTime() ?? now);
   if (to && p.over) return <p className="text-[16px] font-extrabold">{overText}</p>;
   const cells: [number, string][] = [[p.d, units[0] ?? "days"], [p.h, units[1] ?? "hrs"], [p.m, units[2] ?? "min"], [p.s, units[3] ?? "sec"]];
   return (

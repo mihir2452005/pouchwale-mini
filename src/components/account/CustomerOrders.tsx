@@ -82,7 +82,7 @@ export default function CustomerOrders({ mobile, name, orders, payOn }: { mobile
               return (
                 <OrderCard key={o.code} defaultOpen={(i === 0 && orders.length === 1) || needsArt || toApprove || !!o.chat?.unread}
                   order={{ id: o.code, total: o.total, placedAt: o.placedAt, mobile, items: o.items.map((it, k) => ({ ...it, key: `${o.code}-${k}`, artworkName: it.artworkName ?? undefined })) as never }}
-                  tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt ?? null, guaranteed: o.guaranteed ?? null, quality: o.quality }}
+                  tracking={{ status: o.status, paymentStatus: o.paymentStatus, courier: o.courier, awb: o.awb, approvedAt: o.approvedAt, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt ?? null, guaranteed: o.guaranteed ?? null, timer: o.timer, quality: o.quality }}
                   placedLine={fill(t.placedLine, { date: fmtDay(o.placedAt), total: inr(o.total), payment: PAYMENT[o.paymentStatus] ?? o.paymentStatus })}
                   stageLabel={o.status === "placed" && o.paymentStatus !== "paid" ? PAYMENT[o.paymentStatus] : undefined}
                   badge={<>

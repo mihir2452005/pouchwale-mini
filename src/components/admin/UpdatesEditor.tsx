@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { saveWhatsAppSettings, testWhatsApp } from "@/app/admin/actions";
 import type { UpdateEvent, WhatsAppView } from "@/server/whatsapp";
+import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
 type Moment = { key: UpdateEvent; label: string; when: string };
@@ -33,19 +34,20 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 export function UpdatesForm({ initial, moments, variables, webhookUrl }: {
   initial: WhatsAppView; moments: Moment[]; variables: [string, string][]; webhookUrl: string;
 }) {
-  const [s, setS] = useState({
+  const { v: s, setV: setS, was, saved } = useForm({
     enabled: initial.enabled, phoneNumberId: initial.phoneNumberId, businessAccountId: initial.businessAccountId, apiVersion: initial.apiVersion,
-    accessToken: "", appSecret: "", verifyToken: initial.verifyToken,
+    accessToken: "", appSecret: "", verifyToken: initial.verifyToken, events: initial.events,
   });
-  const [events, setEvents] = useState(initial.events);
+  const { events } = s;
   const [open, setOpen] = useState<UpdateEvent | null>(null);
   const [testMobile, setTestMobile] = useState("");
   const save = useSave();
   const test = useSave();
-  const setEv = (k: UpdateEvent, patch: Partial<WhatsAppView["events"][UpdateEvent]>) => setEvents(e => ({ ...e, [k]: { ...e[k], ...patch } }));
+  const setEv = (k: UpdateEvent, patch: Partial<WhatsAppView["events"][UpdateEvent]>) => setS(o => ({ ...o, events: { ...o.events, [k]: { ...o.events[k], ...patch } } }));
 
-  const submit = () => save.run(() => saveWhatsAppSettings({ ...s, events }), "Saved. The access token and app secret are stored encrypted.",
-    () => setS(v => ({ ...v, accessToken: "", appSecret: "" })));
+  const submit = () => save.run(() => saveWhatsAppSettings(s, { ...was, accessToken: initial.accessToken, appSecret: initial.appSecret }),
+    "Saved. The access token and app secret are stored encrypted.",
+    () => { const blank = { accessToken: "", appSecret: "" }; setS(v => ({ ...v, ...blank })); saved({ ...s, ...blank }); });
   const newToken = () => setS(v => ({ ...v, verifyToken: Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, "0")).join("") }));
 
   return (

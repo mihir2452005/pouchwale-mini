@@ -219,6 +219,11 @@ export const orders = pgTable("orders", {
    *  rules change later. Orders approved before these existed have none. */
   dispatchDueAt: timestamp("dispatch_due_at", { withTimezone: true }),
   dispatchGuaranteed: boolean("dispatch_guaranteed"),
+  /** The team's changes to the timer (src/server/order-timer.ts): stopped since, the working days it stood still so far,
+   *  and whether the dispatch date was picked by hand. */
+  timerStoppedAt: timestamp("timer_stopped_at", { withTimezone: true }),
+  timerPausedDays: integer("timer_paused_days").notNull().default(0),
+  dueEdited: boolean("due_edited").notNull().default(false),
   /** When the order moves on by itself (src/lib/pipeline.ts), set when the artwork is approved. None: moved by hand. */
   autoProductionAt: timestamp("auto_production_at", { withTimezone: true }),
   autoQualityAt: timestamp("auto_quality_at", { withTimezone: true }),
@@ -245,7 +250,9 @@ export const orders = pgTable("orders", {
   index("orders_placed_idx").on(t.placedAt),
   index("orders_pincode_idx").on(t.pincode),
   index("orders_mobile_idx").on(t.mobile),
+  index("orders_light_idx").on(t.id, t.status, t.paymentStatus, t.poNumber),
   uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
+  index("orders_payments_idx").on(sql`(coalesce(${t.paidAt}, ${t.placedAt}))`, t.code, t.id, t.paymentStatus, t.total, t.refunded, t.paidAt, t.placedAt).where(sql`${t.razorpayOrderId} is not null`),
   uniqueIndex("orders_po_number_uq").on(sql`lower(${t.poNumber})`),
 ]);
 
@@ -508,6 +515,9 @@ export const invoices = pgTable("invoices", {
   uniqueIndex("invoices_irn_uq").on(t.irn),
   index("invoices_order_idx").on(t.orderId),
   index("invoices_issued_idx").on(t.issuedAt),
+  index("invoices_status_idx").on(t.status),
+  index("invoices_irn_wait_idx").on(t.orderId).where(sql`${t.status} = 'approved' and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> ''`),
+  index("invoices_sent_idx").on(t.kind, sql`coalesce(${t.issuedAt}, ${t.updatedAt})`).where(sql`${t.status} = 'approved' and not (${t.status} = 'approved' and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> '')`),
 ]);
 
 export const LEAD_STATUSES = ["new", "contacted", "sent", "closed"] as const;
