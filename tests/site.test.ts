@@ -275,6 +275,17 @@ test("the Excel files open, with the same rows as the lists, and nothing of them
   assert.deepEqual(readdirSync(files).filter(f => f.startsWith("pwm-export-")), []);
 });
 
+test("Customer updates: the bot's fields are there, the old WhatsApp address is gone", async () => {
+  const token = randomBytes(32).toString("base64url");
+  const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('updates@example.com', 'Updates', 'none', true) returning id");
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin.id]);
+  const page = await fetch(`${V1}/admin/updates`, { headers: { cookie: `pwm_admin=${token}` } }), html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /Bot address/); assert.match(html, /Check connection/); assert.match(html, /mini_order_confirmed/);
+  assert.ok(!/Phone number ID|Verify token|Access token/.test(html));
+  assert.equal((await fetch(`${V1}/api/v1/whatsapp/webhook`)).status, 404);
+});
+
 test("the invoice setup page opens, with the government login in it", async () => {
   const token = randomBytes(32).toString("base64url");
   const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('invoices@example.com', 'Invoices', 'none', true) returning id");

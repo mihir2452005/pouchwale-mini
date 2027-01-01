@@ -331,7 +331,7 @@ export const CONTENT = {
       payName: text("Payment window: shop name", "Pouchwale Mini"),
       payDescription: text("Payment window: description", "Custom printed pouches"),
       whatsappOptIn: text("WhatsApp updates tick box", "Send me updates about this order on WhatsApp",
-        "Ticked to start with; the customer can untick it. Leave empty to hide the box (every order then gets the WhatsApp updates set in Admin → Customer updates)."),
+        "Empty to start with; only customers who tick it get WhatsApp updates. Leave empty to hide the box (every order then gets the WhatsApp updates set in Admin → Customer updates)."),
       ticksLegend: text("Tick boxes (screen readers)", "Tick each box to confirm"),
       ticksDone: text("All four ticked", "Thank you - you can now pay."),
       ticksNeeded: text("Not all ticked", "Required: tick all four boxes to pay."),
