@@ -422,7 +422,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
     const { product, size, finish } = designsOf(order.items).find(x => x.slot === job.slot)!;
     const mine = files.filter(f => f.orderId === order.id && f.slot === job.slot && f.submission === job.proof);
     return {
-      id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
+      id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, stageAt: job.stageAt, approvedAt: job.approvedAt, version: job.proof,
       code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: fillLayers(job.layers ?? [], setup.layers[finish === "gloss" ? "gloss" : "matte"]),
       label: d.label, dims: d.dims, pouches: d.pouches, finish, product, size, sheet: job.sheet,
       order: { id: order.id, code: order.code, placedAt: order.placedAt, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, timerStopped: !!order.timerStoppedAt, courier: order.courier, awb: order.awb, 
@@ -566,6 +566,12 @@ export async function cancelledAtStage(stage: Stage) {
   return (await listJobs(and(eq(j.stage, stage), eq(o.status, "cancelled"), lately), [desc(o.updatedAt)], 50, 0)).jobs;
 }
 
+/** Every job waiting at a stage, the one to dispatch first on top: for the morning emails. */
+export async function jobsInFactory() {
+  return viewsOf(await getDb().select({ job: j, order: o }).from(j).innerJoin(o, eq(o.id, j.orderId))
+    .where(and(inArray(j.stage, [...STAGES]), ne(o.status, "cancelled"))).orderBy(sql`${o.dispatchDueAt} asc nulls last`, asc(j.stageAt)).limit(1000));
+}
+
 /** How many jobs wait at each stage, for the side menu. */
 export async function stageCounts(): Promise<Partial<Record<Stage, number>>> {
   const rows = await getDb().select({ stage: j.stage, n: sql<number>`count(*)::int` }).from(j).innerJoin(o, eq(o.id, j.orderId))
@@ -602,7 +608,7 @@ export async function finishStage(jobId: string, stage: Stage, v: { note: string
     await tx.update(o).set({ ...(move && { status }), ...(courier && { courier }), ...(awb && { awb }), updatedAt: now }).where(eq(o.id, order.id));
     await addEvent(tx, order.id, move ? status : order.status, `${what}: ${STAGE_LABEL[stage]} done${v.note ? ` (${v.note})` : ""}${parcel ? `, ${parcel}` : ""}`, admin.id);
     await audit(admin, "production.done", order.code, { stage }, { variant: job.slot, po: poNumber(job), stage: to, note: v.note, courier: v.courier, awb: v.awb });
-    return { orderId: order.id, event: move ? (status === "dispatched" ? "dispatched" as const : "inProduction" as const) : null, awb, courier, to };
+    return { orderId: order.id, jobId: job.id, event: move ? (status === "dispatched" ? "dispatched" as const : "inProduction" as const) : null, awb, courier, to };
   });
 }
 

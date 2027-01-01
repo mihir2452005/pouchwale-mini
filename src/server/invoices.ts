@@ -24,6 +24,7 @@ import { findPincode } from "./pincodes";
 import { getContent } from "./site";
 import type { Tx } from "./store";
 import { adminLink, tellTeam } from "./team-mail";
+import { stageTeam } from "./team-people";
 
 /**
  * GST invoices (Admin → Invoices):
@@ -268,6 +269,21 @@ export async function tellExtraNotInvoiced(orderId: string, p: { code: string; a
     }, orderId);
   } catch (err) {
     log("warn", "extra payment reminder not sent", { orderId, err: String(err) });
+  }
+}
+
+/** An invoice can be printed now: to Dispatch, when a parcel of its order waits there for it. */
+async function tellDispatchInvoice(row: Row) {
+  try {
+    const [job] = await getDb().select({ code: o.code, name: o.contactName }).from(j).innerJoin(o, eq(o.id, j.orderId)).where(and(eq(j.orderId, row.orderId), eq(j.stage, "dispatch"), ne(o.status, "cancelled"))).limit(1);
+    if (!job) return;
+    const link = await adminLink("/admin/production/dispatch");
+    await tellTeam("production", {
+      subject: `Dispatch: invoice ready for order ${job.code}`,
+      text: [`Invoice ${row.number} of order ${job.code} (${job.name}) is approved.`, "", "Print it on the job and send it with the parcel.", link ? `Open it: ${link}` : "Open it in the admin panel under Production."].join("\n"),
+    }, row.orderId, { also: await stageTeam("dispatch") });
+  } catch (err) {
+    log("warn", "invoice email to dispatch not sent", { id: row.id, err: String(err) });
   }
 }
 
@@ -526,6 +542,7 @@ export async function sendToCustomer(id: string, adminId: string | null, force =
   const [row] = await db.select().from(v).where(and(eq(v.id, z.uuid().parse(id)), eq(v.status, "approved"))).limit(1);
   if (!row?.final) throw notFound("No such invoice.");
   if (needsIrn(row)) return { ok: false, waits: true, message: row.irnTriedAt ? `${row.irnError} The site asks again every few minutes, and then emails the customer.` : "It needs its e-invoice number (IRN) first. It goes to the customer after that." };
+  const told = force || row.kind !== "invoice" ? null : tellDispatchInvoice(row);
   let sent: Awaited<ReturnType<typeof mailInvoice>>;
   try {
     const content = await pdfOf(row);
@@ -535,6 +552,7 @@ export async function sendToCustomer(id: string, adminId: string | null, force =
     log("error", "invoice email not made", { id, err: err instanceof Error ? err.stack : String(err) });
     sent = { ok: false, error: "The PDF could not be made." };
   }
+  await told;
   await db.update(v).set(sent.ok ? { emailedAt: new Date(), emailError: null } : { emailError: sent.error.slice(0, 500) }).where(eq(v.id, id));
   return sent.ok ? { ok: true, message: "Sent to the customer.", registered: !!row.irn } : { ok: false, message: sent.error };
 }

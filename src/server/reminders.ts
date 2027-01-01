@@ -17,7 +17,7 @@ import { rateLimit } from "./rate-limit";
 const HOUR = 3600000, DAY = 24 * HOUR;
 const FAILED_AFTER = 15 * 60000;
 const FIRST = 2 * DAY, AGAIN = 3 * DAY, MAX = 2;
-/** Nothing is sent about something older: the team has to call by then. */
+/** Nothing is sent about something older: the team has to call by then (the morning list names them). */
 const TOO_OLD = 14 * DAY;
 const FROM_HOUR = 10, TO_HOUR = 18;
 
@@ -47,6 +47,12 @@ const waitingOrders = async (kind: Kind) => (await getDb().execute<Row>(sql`
   left join customer_messages m on m.order_id = w.id and m.channel = 'email' and m.event = ${kind} and m.created_at > w.since
   where coalesce(o.email, '') <> '' and (o.phone_verified is distinct from false or o.payment_status = 'paid')
   group by w.id, w.since`)).rows;
+
+/** Orders where the customer has had their artwork or their answer to give since before this moment, the longest first. */
+export const waitingForCustomer = async (before: number) => (await Promise.all((["approvalReminder", "artworkReminder"] as const).map(async kind =>
+  (await getDb().execute<{ code: string; name: string; mobile: string; since: string }>(sql`
+    with w as (${WAITING[kind]}) select o.code, o.contact_name as name, o.mobile, w.since from w join orders o on o.id = w.id
+    where w.since < ${new Date(before).toISOString()}::timestamptz order by w.since`)).rows.map(r => ({ ...r, kind }))))).flat();
 
 function isDue(kind: Kind, r: Row, now: number) {
   const waited = now - r.since;

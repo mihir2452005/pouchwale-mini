@@ -8,6 +8,8 @@ import { TEAM_CHANNEL, getIntegrationsView, getTeamEmails } from "@/server/integ
 import { razorpayHealth, type RazorpayHealth } from "@/server/payment-alerts";
 import { TeamEmailsForm } from "@/components/admin/TeamEmailsEditor";
 import { PageHeader, Status, Table, fmtDateTime } from "@/components/admin/ui";
+import { STAGES, STAGE_LABEL } from "@/lib/production";
+import { stageLogins } from "@/server/team-people";
 import { TEAM_EVENT_LABEL, type TeamEvent } from "@/lib/team-emails";
 
 export const metadata: Metadata = { title: "Team emails" };
@@ -16,8 +18,8 @@ export default async function TeamEmailsPage() {
   await requireAdminPage("integrations.manage");
   await connection(); // fresh on every visit: settings and the latest emails
   const m = schema.customerMessages;
-  const [view, { payments }, health, recent] = await Promise.all([
-    getTeamEmails(), getIntegrationsView(), razorpayHealth(),
+  const [view, { payments }, health, factory, recent] = await Promise.all([
+    getTeamEmails(), getIntegrationsView(), razorpayHealth(), stageLogins(),
     getDb().select({ id: m.id, createdAt: m.createdAt, event: m.event, to: m.to, subject: m.template, status: m.status, error: m.error, code: schema.orders.code })
       .from(m).leftJoin(schema.orders, eq(m.orderId, schema.orders.id)).where(eq(m.channel, TEAM_CHANNEL)).orderBy(desc(m.createdAt)).limit(15),
   ]);
@@ -27,6 +29,14 @@ export default async function TeamEmailsPage() {
         intro="Who in your team gets an email when an order, artwork or request comes in, or when something goes wrong with Razorpay. Add a person, tick what they get, and save." />
       <RazorpayStatus on={payments.enabled} health={health} someone={view.people.some(p => p.gets.includes("payments"))} />
       <TeamEmailsForm initial={view} />
+      <section className="stamp mt-6 grid gap-3 p-5 md:p-6">
+        <h2 className="pw-h4">Sent without a tick</h2>
+        <p className="meta">Each production stage is emailed when a job reaches it, at the address its people log in with. Dispatch also hears when the invoice is approved and when the delivery address changes. The designer gets their own orders the same way. Tick “{TEAM_EVENT_LABEL.production}” above for someone who should get all of these.</p>
+        <ul className="grid gap-1">
+          {STAGES.map(s => <li key={s} className="break-words"><b>{STAGE_LABEL[s]}:</b> {factory[s].length ? factory[s].map(x => `${x.name} (${x.email})`).join(", ") : <span className="font-bold text-pink">nobody yet. Add a login with this role in Users &amp; roles.</span>}</li>)}
+        </ul>
+        <p className="meta">“{TEAM_EVENT_LABEL.dispatch}” goes out at 10 am on working days: late orders, orders due, the jobs in Printing, Lamination, Slitting, Pouching and Dispatch, and everything that stands still. Each stage, the artwork manager, the designer and the accountant also get a list of what waits for them.</p>
+      </section>
       <section className="mt-8">
         <h2 className="pw-h4 mb-3">Latest emails</h2>
         {recent.length ? (

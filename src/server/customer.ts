@@ -204,11 +204,11 @@ export async function setDeliveryAddress(code: string, mobile: string, to: { add
   return getDb().transaction(async tx => {
     const [before] = await tx.select().from(o).where(and(eq(o.code, code.toUpperCase()), eq(o.mobile, mobile))).limit(1).for("update");
     if (!before || !addressOpen(before.status)) return null;
-    if (before.address === to.address && before.city === to.city && before.pincode === to.pincode) return { order: before, from: null };
+    if (before.address === to.address && before.city === to.city && before.pincode === to.pincode) return { order: before, before, from: null };
     const [order] = await tx.update(o).set({ ...to, updatedAt: new Date() }).where(eq(o.id, before.id)).returning();
     const from = addressLine(before);
     await tx.insert(schema.orderEvents).values({ orderId: order.id, status: order.status, note: `${ADDRESS_CHANGED}. Before: ${from}. Now: ${addressLine(order)}` });
-    return { order, from };
+    return { order, before, from };
   });
 }
 export const addressLine = (a: { address: string; city: string; pincode: string }) => `${a.address.replace(/\s+/g, " ")}, ${a.city} ${a.pincode}`;
