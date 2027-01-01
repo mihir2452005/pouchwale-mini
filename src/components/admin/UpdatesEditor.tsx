@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { saveWhatsAppSettings, testWhatsApp } from "@/app/admin/actions";
 import type { UpdateEvent, WhatsAppView } from "@/server/whatsapp";
+import { TEMPLATE_FOOTER, forMeta } from "@/lib/whatsapp-templates";
 import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
@@ -27,12 +28,54 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
+function Copy({ text, what }: { text: string; what: string }) {
+  const [done, setDone] = useState<boolean | null>(null);
+  return (
+    <button type="button" className="btn btn-outline !px-4 !py-2 text-[13px]" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true), () => setDone(false))}>
+      <span aria-live="polite">{done ? "Copied" : done === false ? "Couldn’t copy: select the text" : `Copy ${what}`}</span></button>
+  );
+}
+
+/** Our wording for one moment: how it looks to the customer, and each part as Meta asks for it. */
+function ReadyTemplate({ k, url, used, onUse }: { k: UpdateEvent; url: string; used: boolean; onUse: () => void }) {
+  const t = forMeta(k);
+  return (
+    <div className="grid gap-5 sm:col-span-2 lg:grid-cols-2">
+      <div className="grid content-start gap-2">
+        <span className="field-label">What the customer gets</span>
+        <div className="rounded-xl bg-[#efe7dc] p-3 text-[15px]">
+          <p className="whitespace-pre-wrap break-words rounded-lg bg-white px-3.5 py-2.5">{t.preview.split("*").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
+            <span className="meta mt-2 block">{TEMPLATE_FOOTER}</span></p>
+          <p className="mt-1 rounded-lg bg-white px-3.5 py-2 text-center font-bold text-[#027eb5]">{t.button}</p>
+        </div>
+      </div>
+      <div className="grid content-start gap-3">
+        <div className="grid gap-1"><span className="field-label">Message text for Meta</span>
+          <pre className="field select-all whitespace-pre-wrap break-words font-sans !text-[14px]">{t.text}</pre>
+          <div><Copy text={t.text} what="the text" /></div></div>
+        <dl className="grid gap-1.5 text-[14px] [&_dt]:font-bold [&_dd]:break-words">
+          <dt>Name</dt><dd className="font-mono">{t.name}</dd>
+          <dt>Footer</dt><dd>{TEMPLATE_FOOTER}</dd>
+          <dt>Examples</dt><dd>{t.examples.map((x, i) => <span key={i} className="block">{`{{${i + 1}}}`} {x}</span>)}</dd>
+          <dt>Button (Visit website)</dt><dd>{t.button}<span className="block break-all font-mono text-[13px]">{url}</span></dd>
+        </dl>
+        {!used && (
+          <div className="grid justify-items-start gap-2 rounded-xl border-2 border-ink bg-yellow-tint p-3 text-[14px] font-semibold">
+            <p>The settings below are for another template. Once Meta has approved this one, press the button, then Save.</p>
+            <button type="button" className="btn btn-outline !px-4 !py-2 text-[13px]" onClick={onUse}>Use this template</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Admin → Customer updates: the WhatsApp Cloud API keys (Meta), whether checkout asks the customer, and for each moment
  * whether it sends, which approved template it uses and what fills the template's parameters.
  */
-export function UpdatesForm({ initial, moments, variables, webhookUrl }: {
-  initial: WhatsAppView; moments: Moment[]; variables: [string, string][]; webhookUrl: string;
+export function UpdatesForm({ initial, moments, variables, webhookUrl, ordersUrl }: {
+  initial: WhatsAppView; moments: Moment[]; variables: [string, string][]; webhookUrl: string; ordersUrl: string;
 }) {
   const { v: s, setV: setS, was, saved } = useForm({
     enabled: initial.enabled, phoneNumberId: initial.phoneNumberId, businessAccountId: initial.businessAccountId, apiVersion: initial.apiVersion,
@@ -110,6 +153,16 @@ export function UpdatesForm({ initial, moments, variables, webhookUrl }: {
           language exactly as there. Under “Parameters”, write what fills the template&rsquo;s {"{{1}}"}, {"{{2}}"}… one per line, in order. For a template with
           named parameters write <code>name=value</code>, e.g. <code>customer_name={"{name}"}</code>. A moment that is not ticked can still be sent by hand from the order page.
         </p>
+        <details className="rounded-xl border-2 border-ink bg-blue-tint p-3">
+          <summary className="cursor-pointer font-bold">How to get our ready templates approved in Meta</summary>
+          <ol className="mt-2 grid list-decimal gap-1 pl-5 text-[15px] font-semibold">
+            <li>Open WhatsApp Manager → Message templates → Create template.</li>
+            <li>Choose Utility as the category and English as the language.</li>
+            <li>Press Edit on a moment below. Copy its name, text, footer and button into Meta. Leave the header empty.</li>
+            <li>Meta asks for an example of each {"{{1}}"}, {"{{2}}"}… Use the ones shown there.</li>
+            <li>Submit it. When Meta says Active, send yourself a test, then tick the moment and press Save.</li>
+          </ol>
+        </details>
         <details className="rounded-xl border-2 border-ink bg-yellow-tint p-3">
           <summary className="cursor-pointer font-bold">What you can put in a parameter</summary>
           <ul className="mt-2 grid gap-1 sm:grid-cols-2">
@@ -131,6 +184,8 @@ export function UpdatesForm({ initial, moments, variables, webhookUrl }: {
                 </div>
                 {isOpen && (
                   <div className="grid gap-4 border-t-2 border-ink p-3 sm:grid-cols-2">
+                    <ReadyTemplate k={m.key} url={ordersUrl} used={ev.template === forMeta(m.key).name && ev.language === "en" && ev.body.trim() === forMeta(m.key).body && !ev.header && !ev.button}
+                      onUse={() => setEv(m.key, { template: forMeta(m.key).name, language: "en", body: forMeta(m.key).body, header: "", button: "" })} />
                     <label className="grid content-start gap-1"><span className="field-label">Name of this moment</span>
                       <input className="field" maxLength={60} value={ev.label} onChange={e => setEv(m.key, { label: e.target.value })} />
                       <span className="meta">Shown in the order&rsquo;s message list, and what {"{status}"} says.</span></label>

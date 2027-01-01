@@ -7,6 +7,7 @@ import { badRequest, log } from "./errors";
 import { OTHERS_KEPT, mergeForm, oneAtATime } from "./merge";
 import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
 import { inr, fmtDate } from "@/lib/catalog";
+import { forMeta } from "@/lib/whatsapp-templates";
 
 /**
  * Customer updates on WhatsApp (Admin → Customer updates), sent with Meta's WhatsApp Cloud API using templates the
@@ -80,30 +81,11 @@ type Stored = {
   events: Record<UpdateEvent, EventSetting>;
 };
 
-const DEFAULT_BODY: Record<UpdateEvent, string> = {
-  orderConfirmed: "{name}\n{order}\n{total}",
-  artworkReceived: "{name}\n{order}",
-  artworkChanges: "{name}\n{order}\n{note}",
-  artworkToApprove: "{name}\n{order}",
-  artworkApproved: "{name}\n{order}\n{dispatchBy}",
-  inProduction: "{name}\n{order}",
-  dispatched: "{name}\n{order}\n{courier}\n{awb}",
-  delivered: "{name}\n{order}",
-  cancelled: "{name}\n{order}\n{note}",
-  paymentRequest: "{name}\n{order}\n{amount}\n{reason}",
-};
-
-const TEMPLATE_NAME: Record<UpdateEvent, string> = {
-  orderConfirmed: "order_confirmed", artworkReceived: "artwork_received", artworkChanges: "artwork_changes",
-  artworkToApprove: "design_to_approve", artworkApproved: "artwork_approved", inProduction: "order_in_production", dispatched: "order_dispatched",
-  delivered: "order_delivered", cancelled: "order_cancelled", paymentRequest: "payment_request",
-};
-
 const EMPTY: Stored = {
   enabled: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v21.0", accessToken: null, appSecret: null, verifyToken: "",
   events: Object.fromEntries(UPDATE_EVENT_KEYS.map(k => [k, {
     on: ["orderConfirmed", "artworkChanges", "artworkApproved", "dispatched", "paymentRequest"].includes(k),
-    label: UPDATE_EVENTS[k].label, template: TEMPLATE_NAME[k], language: "en", body: DEFAULT_BODY[k], header: "", button: "",
+    label: UPDATE_EVENTS[k].label, template: forMeta(k).name, language: "en", body: forMeta(k).body, header: "", button: "",
   }])) as Record<UpdateEvent, EventSetting>,
 };
 
@@ -246,7 +228,8 @@ async function sendTemplate(s: Stored, mobile: string, ev: EventSetting, vars: U
   }
 }
 
-const siteLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "")}/account`;
+/** Your orders on the website customers use. */
+export const siteLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "")}/account`;
 
 type Order = typeof schema.orders.$inferSelect;
 

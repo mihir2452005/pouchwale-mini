@@ -9,6 +9,7 @@ import { knownBoxes, sheetValues, type SheetText } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
 import { isWorkingDay, moveDay, planAfterHold, planFrom, stepsDue, workingDayNumber, workingDaysBetween } from "../src/lib/pipeline";
 import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
+import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
@@ -144,6 +145,16 @@ test("working days picked by the team: the date, the days left and the words", (
   assert.equal(isWorkingDay(india("2027-01-10", 12)), false);
   assert.deepEqual([[1, 2, 3, 4, 5, 6], [5, 4, 3, 2, 1], [0, 1, 2, 3, 4, 5, 6], [1, 3, 6], [6, 0], [2]].map(weekdaysText),
     ["Monday to Saturday", "Monday to Friday", "Monday to Sunday", "Monday, Wednesday and Saturday", "Saturday and Sunday", "Tuesday"]);
+});
+
+test("WhatsApp templates: what Meta refuses is not in them", () => {
+  for (const k of Object.keys(WHATSAPP_TEMPLATES) as (keyof typeof WHATSAPP_TEMPLATES)[]) {
+    const t = forMeta(k), n = t.body.split("\n").length;
+    assert.ok(t.text.length <= 1024 && t.button.length <= 25 && /^[a-z_]+$/.test(t.name), k);
+    assert.ok(!/^\W*\{\{/.test(t.text) && !/\}\}\W*$/.test(t.text), `${k} starts or ends with a parameter`);
+    assert.deepEqual([...t.text.matchAll(/\{\{(\d)\}\}/g)].map(m => Number(m[1])), Array.from({ length: n }, (_, i) => i + 1), `${k}: numbered in order, each once`);
+    assert.ok(t.examples.length === n && t.examples.every(Boolean) && !/[{}]/.test(t.preview), `${k} has an example for each`);
+  }
 });
 
 test("two people on one form: nobody's change is lost", () => {
