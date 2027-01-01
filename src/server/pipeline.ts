@@ -15,10 +15,9 @@ import { closeUnpaid, findMissedPayments } from "./missed-payments";
 import { getClosed } from "./order-timer";
 import { sendReminders } from "./reminders";
 import { adminLink, tellTeam } from "./team-mail";
-import { STATUS_EVENT, readBotReports, sendWaiting } from "./whatsapp";
 import { factoryToday, remindTeam } from "./team-reminders";
 import { tellSales } from "./team-steps";
-import { STATUS_EVENT } from "./whatsapp";
+import { STATUS_EVENT, readBotReports, sendWaiting } from "./whatsapp";
 import { isCustomerEmail } from "@/lib/customer-emails";
 
 /**
