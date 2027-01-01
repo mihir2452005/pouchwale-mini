@@ -253,6 +253,13 @@
       "when": 1799290000000,
       "tag": "0035_own_access",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1799300000000,
+      "tag": "0036_own_invoices",
+      "breakpoints": true
     }
   ]
 }

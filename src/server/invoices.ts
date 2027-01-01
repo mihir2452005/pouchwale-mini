@@ -4,7 +4,7 @@ import { z } from "zod";
 import { linePieces } from "@/lib/catalog";
 import { isValidGstin } from "@/lib/gstin";
 import {
-  DEFAULT_INVOICE_SETUP, computeInvoice, creditLines, draftProblems, eInvoiceBody, eInvoiceProblems, formatProblem, isHsn, leftOf, needsIrn, numberFrom, rateOf, rupees, setupMissing, stateCodeOf, withoutGst,
+  DEFAULT_INVOICE_SETUP, computeInvoice, creditLines, draftProblems, eInvoiceBody, eInvoiceProblems, fitsFormat, formatProblem, isHsn, leftOf, needsIrn, numberFrom, rateOf, rupees, setupMissing, stateCodeOf, withoutGst,
   type CreditInput, type FinalInvoice, type InvoiceDraft, type InvoiceKind, type InvoiceLine, type InvoiceSetup, type Totals,
 } from "@/lib/invoice";
 import { financialYear } from "@/lib/production";
@@ -35,6 +35,8 @@ import { stageTeam } from "./team-people";
  *     For a customer with a GSTIN it is registered with the government first (registerNow, when that is set up); without
  *     the connection it waits until the accountant has added the government's e-invoice number (saveIrn)
  *  4. after that only a credit note corrects it (makeCredit)
+ * A customer with a GSTIN, while the connection to the government is off: the accountant makes the invoice in the
+ * company's own accounts and uploads its PDF instead of approving (approveOwn). Its credit notes are uploaded too.
  */
 
 type Order = typeof schema.orders.$inferSelect;
@@ -114,6 +116,9 @@ export async function saveInvoiceSetup(typed: z.infer<typeof InvoiceSetupInput>,
     const { nextInvoice, nextCredit, ...setup } = m.value;
     for (const f of [setup.invoiceFormat, setup.creditFormat]) { const problem = formatProblem(f); if (problem) throw badRequest(problem); }
     if (setup.invoiceFormat === setup.creditFormat) throw badRequest("Invoices and credit notes need different number formats.");
+    const uploaded = await tx.select({ number: v.number }).from(v).where(eq(v.own, true));
+    const clash = uploaded.find(x => [setup.invoiceFormat, setup.creditFormat].some(f => fitsFormat(x.number!, f)));
+    if (clash) throw badRequest(`${clash.number} was uploaded from your own accounts and looks the same as these numbers. Give the website’s numbers a letter of their own, for example INV/{fy}/W{number}.`);
     const [lastInvoice, lastCredit] = [await lastSeq(tx, "invoice", fy), await lastSeq(tx, "credit_note", fy)];
     if (nextInvoice <= lastInvoice) throw badRequest(`Invoice ${lastInvoice} of ${fy} is already used, so the next one must be ${lastInvoice + 1} or higher.`);
     if (nextCredit <= lastCredit) throw badRequest(`Credit note ${lastCredit} of ${fy} is already used, so the next one must be ${lastCredit + 1} or higher.`);
@@ -235,12 +240,12 @@ export async function tellAccountant(id: string, again = false) {
   const link = await adminLink(`/admin/invoices/${id}`);
   const missing = [...x.missing.map(m => `Fill in the ${m} in Invoice setup.`), ...x.problems];
   await tellTeam("invoices", {
-    subject: `Invoice to approve: order ${x.order.code}, ${rupees(x.row.total)}`,
+    subject: `Invoice to ${x.own ? "make and upload" : "approve"}: order ${x.order.code}, ${rupees(x.row.total)}`,
     text: [
-      again ? `The invoice of order ${x.order.code} is corrected and waits for your approval again.` : `The pouches of order ${x.order.code} are made. The draft invoice waits for your approval.`, "",
+      again ? `Order ${x.order.code} is corrected, and its invoice waits for you again.` : `The pouches of order ${x.order.code} are made. ${x.own ? "The customer has a GSTIN: make the GST invoice in your accounts, then upload its PDF." : "The draft invoice waits for your approval."}`, "",
       `Customer: ${x.draft!.buyer.name}`, `GSTIN: ${x.draft!.buyer.gstin || "none"}`, `Total with GST: ${rupees(x.row.total)}`, `Received: ${rupees(x.received)}`,
-      ...(missing.length ? ["", "Before you can approve it:", ...missing.map(m => `- ${m}`)] : []),
-      "", "It goes to the customer only after you approve it.", openIt(link),
+      ...(missing.length ? ["", `Before you can ${x.own ? "upload" : "approve"} it:`, ...missing.map(m => `- ${m}`)] : []),
+      "", `It goes to the customer only after you ${x.own ? "upload" : "approve"} it.`, openIt(link),
     ].join("\n"),
   }, x.order.id);
 }
@@ -366,7 +371,7 @@ const indiaDate = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Asia/K
 
 /* ---------- registering with the government ---------- */
 
-const NOT_NOW = "The government’s e-invoice system does not answer. Nothing is approved. Try again in a few minutes, or switch automatic registration off in Invoice setup and add the number by hand.";
+const NOT_NOW = "The government’s e-invoice system does not answer. Nothing is approved. Try again in a few minutes, or switch automatic registration off in Invoice setup and do it by hand.";
 
 /** Signed in and ready, before anything is locked. Null: switched off, or a customer without a GSTIN. */
 async function portalFor(id: string): Promise<Portal | null> {
@@ -449,19 +454,26 @@ export async function businessOf(gstin: string) {
   try { return await lookupBusiness(portal, gstin); } catch (err) { throw noAnswerAs(err, "The GST records do not answer. Try again in a few minutes."); }
 }
 
+/** Refuses a draft that can't become an invoice yet. */
+function ready(row: Row, order: Order, extras: Extra[], setup: InvoiceSetup, own: boolean) {
+  if (order.status === "cancelled") throw badRequest("This order is cancelled, so it needs no invoice.");
+  if (row.status !== "draft") throw badRequest("This invoice was sent back to the team. It can be approved once they send it again.");
+  if (row.source !== sourceOf(order, extras)) throw badRequest("The order changed after this draft was made. Press “Read the order again” first.");
+  const missing = setupMissing(setup, own), problems = draftProblems(row.draft!, own);
+  if (missing.length) throw badRequest(`Fill in the ${missing.join(", ")} in Invoice setup first.`);
+  if (problems.length) throw badRequest(problems[0]);
+}
+
 /** Gives the next number and freezes the document. The customer's email goes out after this (sendToCustomer). */
 export async function approve(id: string, version: number, admin: Admin) {
   const portal = await portalFor(id).catch(err => { throw noAnswerAs(err, NOT_NOW); });
   return getDb().transaction(async tx => {
     const { order, row } = await lockInvoice(tx, id);
     open(row); same(row, version);
-    if (order.status === "cancelled") throw badRequest("This order is cancelled, so it needs no invoice.");
-    if (row.status !== "draft") throw badRequest("This invoice was sent back to the team. It can be approved once they send it again.");
+    if (!portal && row.draft!.buyer.gstin) throw badRequest("This customer has a GSTIN: make the invoice in your own accounts and upload its PDF.");
     const extras = await paidExtras(tx, order.id), setup = await getInvoiceSetup(tx), draft = row.draft!;
-    if (row.source !== sourceOf(order, extras)) throw badRequest("The order changed after this draft was made. Press “Read the order again” first.");
-    const missing = setupMissing(setup);
-    if (missing.length) throw badRequest(`Fill in the ${missing.join(", ")} in Invoice setup first.`);
-    const problems = [...draftProblems(draft), ...(portal && draft.buyer.gstin ? eInvoiceProblems(draft, setup) : [])];
+    ready(row, order, extras, setup, false);
+    const problems = portal && draft.buyer.gstin ? eInvoiceProblems(draft, setup) : [];
     if (problems.length) throw badRequest(problems[0]);
     const now = new Date(), fy = financialYear(now), next = await lockNumbers(tx, fy), seq = next.invoice, number = numberFrom(setup.invoiceFormat, fy, seq);
     const { lines, totals } = computeInvoice(draft, setup.gstin.slice(0, 2), chargedFor(order, extras));
@@ -475,6 +487,74 @@ export async function approve(id: string, version: number, admin: Admin) {
   });
 }
 
+/* ---------- made in the company's own accounts, and uploaded ---------- */
+
+export const MAX_OWN_PDF = 3 * 1024 * 1024;
+const OwnFields = {
+  version: z.number().int(),
+  number: z.string().trim().toUpperCase().regex(/^[A-Z0-9/-]{1,16}$/, "Enter the number as it is on the PDF: up to 16 letters, digits, - and /."),
+  date: z.iso.date("Enter the date on the PDF."),
+};
+export const OwnInput = z.object(OwnFields);
+type Own = { number: string; date: string; pdf: Buffer };
+const isoDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); // yyyy-mm-dd
+
+/** Checks the typed number, date and file. `notBefore`: the order, or the invoice a credit note is against. */
+async function checkOwn(tx: Tx, own: Own, setup: InvoiceSetup, notBefore: Date, id?: string) {
+  if (!own.pdf.subarray(0, 1024).includes("%PDF-")) throw badRequest("This file is not a PDF. Upload the PDF of the invoice.");
+  const now = new Date(), today = isoDay(now);
+  if (own.date > today) throw badRequest("The date is in the future. Enter the date on the PDF.");
+  if (own.date < isoDay(notBefore)) throw badRequest(`The date can’t be before ${day(notBefore)}. Enter the date on the PDF.`);
+  if ([setup.invoiceFormat, setup.creditFormat].some(f => fitsFormat(own.number, f))) throw badRequest("The website gives numbers that look like this one to its own invoices. In Invoice setup, give the website’s numbers a letter of their own first, for example INV/{fy}/W{number}.");
+  const [taken] = await tx.select({ id: v.id, code: o.code }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(and(eq(v.number, own.number), id ? ne(v.id, id) : undefined)).limit(1);
+  if (taken) throw badRequest(`${own.number} is already used on order ${taken.code}. Check the number.`);
+  const issuedAt = own.date === today ? now : new Date(`${own.date}T12:00:00+05:30`);
+  return { own: true, number: own.number, issuedAt, fy: financialYear(issuedAt) };
+}
+async function keepFile(tx: Tx, invoiceId: string, pdf: Buffer, admin: Admin) {
+  const file = { size: pdf.length, sha256: sha256(pdf), data: pdf, uploadedBy: admin.id, createdAt: new Date() };
+  await tx.insert(schema.invoiceFiles).values({ invoiceId, ...file }).onConflictDoUpdate({ target: schema.invoiceFiles.invoiceId, set: file });
+  return file.sha256;
+}
+
+/** The accountant made the invoice of a customer with a GSTIN in the company's own accounts: its PDF and number take the place of the draft. */
+export async function approveOwn(id: string, input: z.infer<typeof OwnInput>, pdf: Buffer, admin: Admin) {
+  if (await portalOn()) throw badRequest("Invoices are registered with the government automatically now. Reload the page and approve this one there.");
+  return getDb().transaction(async tx => {
+    const { order, row } = await lockInvoice(tx, id);
+    open(row); same(row, input.version);
+    const extras = await paidExtras(tx, order.id), setup = await getInvoiceSetup(tx), draft = row.draft!;
+    if (!draft.buyer.gstin) throw badRequest("This customer has no GSTIN, so the website makes the invoice. Approve it instead.");
+    ready(row, order, extras, setup, true);
+    const typed = await checkOwn(tx, { ...input, pdf }, setup, order.placedAt);
+    const { lines, totals } = computeInvoice(draft, setup.gstin.slice(0, 2), chargedFor(order, extras));
+    const final: FinalInvoice = { seller: sellerOf(setup), buyer: draft.buyer, ship: draft.ship, placeOfSupply: draft.placeOfSupply, lines, totals, order: { code: order.code, date: day(order.placedAt) } };
+    await tx.update(v).set({ ...typed, status: "approved", final, ...amounts(totals), backNote: null, approvedBy: admin.id, approvedByName: admin.name || admin.email, version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
+    const sha = await keepFile(tx, id, pdf, admin);
+    await addEvent(tx, order, `Invoice ${typed.number} uploaded: ${rupees(totals.total)}`, admin.id);
+    await audit(admin, "invoice.upload", order.code, undefined, { number: typed.number, date: input.date, sha256: sha, ...totals });
+    return { id, number: typed.number };
+  });
+}
+
+/** The wrong PDF, number or date was uploaded. */
+export async function correctOwn(id: string, input: z.infer<typeof OwnInput>, pdf: Buffer, admin: Admin) {
+  return getDb().transaction(async tx => {
+    const { order, row } = await lockInvoice(tx, id);
+    if (!row.own || row.status !== "approved") throw badRequest("Only an uploaded invoice or credit note can be replaced.");
+    same(row, input.version);
+    const [against] = row.invoiceId ? await tx.select({ at: v.issuedAt }).from(v).where(eq(v.id, row.invoiceId)) : [];
+    const typed = await checkOwn(tx, { ...input, pdf }, await getInvoiceSetup(tx), against?.at ?? order.placedAt, id);
+    const sameDay = isoDay(row.issuedAt!) === input.date;
+    if ((typed.number !== row.number || !sameDay) && (await creditsOf(tx, id)).length) throw badRequest("A credit note already names this invoice, so its number and date can’t be changed.");
+    await tx.update(v).set({ number: typed.number, ...(!sameDay && { issuedAt: typed.issuedAt, fy: typed.fy }), version: row.version + 1, updatedAt: new Date() }).where(eq(v.id, id));
+    const sha = await keepFile(tx, id, pdf, admin);
+    await addEvent(tx, order, `${row.kind === "invoice" ? "Invoice" : "Credit note"} ${typed.number} uploaded again`, admin.id);
+    await audit(admin, "invoice.reupload", order.code, { number: row.number, date: isoDay(row.issuedAt!) }, { number: typed.number, date: input.date, sha256: sha });
+    return { id, number: typed.number };
+  });
+}
+
 export const CreditFields = z.object({
   version: z.number().int(), reason: text(300).min(3, "Write why the credit note is made."),
   input: z.discriminatedUnion("how", [
@@ -483,26 +563,30 @@ export const CreditFields = z.object({
     z.object({ how: z.literal("amount"), amount: z.number({ error: "Enter the amount to credit." }).int().positive("Enter the amount to credit.") }),
   ]),
 });
+export const OwnCreditInput = CreditFields.extend(OwnFields);
 
 const creditsOf = (db: Db, invoiceId: string) => db.select().from(v).where(and(eq(v.invoiceId, invoiceId), eq(v.kind, "credit_note"))).orderBy(asc(v.issuedAt));
 
 /** A credit note against an approved invoice. No money moves here: a refund is made in the Razorpay dashboard. */
-export async function makeCredit(id: string, { version, reason, input }: z.infer<typeof CreditFields>, admin: Admin) {
-  const portal = await portalFor(id).catch(err => { throw noAnswerAs(err, NOT_NOW.replace("approved", "made")); });
+export async function makeCredit(id: string, { version, reason, input }: z.infer<typeof CreditFields>, admin: Admin, own?: Own) {
+  const portal = own ? null : await portalFor(id).catch(err => { throw noAnswerAs(err, NOT_NOW.replace("approved", "made")); });
   return getDb().transaction(async tx => {
     const { order, row } = await lockInvoice(tx, id);
     if (row.kind !== "invoice" || row.status !== "approved" || !row.final) throw badRequest("Only an approved invoice can be credited.");
     same(row, version);
+    if (row.own !== !!own) throw badRequest(row.own ? "This invoice was uploaded, so upload its credit note too." : "The website made this invoice, so it makes the credit note too.");
     const earlier = await creditsOf(tx, id);
     let c: ReturnType<typeof creditLines>;
     try { c = creditLines(row.final, earlier.map(e => e.final!), input as CreditInput); } catch (e) { throw badRequest((e as Error).message); }
-    const setup = await getInvoiceSetup(tx), now = new Date(), fy = financialYear(now), next = await lockNumbers(tx, fy), seq = next.credit_note, number = numberFrom(setup.creditFormat, fy, seq);
+    const setup = await getInvoiceSetup(tx), now = new Date(), fy = financialYear(now), next = await lockNumbers(tx, fy), seq = next.credit_note;
+    const typed = own && await checkOwn(tx, own, setup, row.issuedAt!), number = typed?.number ?? numberFrom(setup.creditFormat, fy, seq);
     // the same company and customer details as on the invoice it corrects
     const final: FinalInvoice = { ...row.final, seller: { ...row.final.seller, bank: "", terms: "" }, lines: c.lines, totals: c.totals, corrects: { number: row.number!, date: day(row.issuedAt!), reason, from: c.from } };
-    const gov = portal ? await registerNow(portal, setup, { kind: "credit_note", number, at: now, final, against: { number: row.number!, at: row.issuedAt! } }) : {};
-    const [made] = await tx.insert(v).values({ ...gov, kind: "credit_note", orderId: order.id, invoiceId: id, status: "approved", final, fy, seq, number, issuedAt: now, ...amounts(c.totals), approvedBy: admin.id, approvedByName: admin.name || admin.email }).returning({ id: v.id });
+    const gov = portal && !own ? await registerNow(portal, setup, { kind: "credit_note", number, at: now, final, against: { number: row.number!, at: row.issuedAt! } }) : {};
+    const [made] = await tx.insert(v).values({ ...gov, kind: "credit_note", orderId: order.id, invoiceId: id, status: "approved", final, ...(typed ?? { fy, seq, number, issuedAt: now }), ...amounts(c.totals), approvedBy: admin.id, approvedByName: admin.name || admin.email }).returning({ id: v.id });
+    if (own) await keepFile(tx, made.id, own.pdf, admin);
     await tx.update(v).set({ closed: c.closes, version: row.version + 1, updatedAt: now }).where(eq(v.id, id));
-    await saveNumbers(tx, fy, { ...next, credit_note: seq + 1 }, admin.id);
+    if (!own) await saveNumbers(tx, fy, { ...next, credit_note: seq + 1 }, admin.id);
     await addEvent(tx, order, `Credit note ${number} against invoice ${row.number}: ${rupees(c.totals.total)}. ${reason}`, admin.id);
     await audit(admin, "invoice.credit", order.code, undefined, { number, invoice: row.number, reason, ...c.totals });
     return { id: made.id, number };
@@ -561,7 +645,8 @@ export async function sendToCustomer(id: string, adminId: string | null, force =
 
 export const fileName = (row: Pick<Row, "kind" | "number">) => `${row.kind === "invoice" ? "Invoice" : "Credit-note"}-${row.number ?? "draft"}.pdf`.replace(/[^\w.-]+/g, "-");
 
-export function pdfOf(row: Pick<Row, "kind" | "status" | "number" | "issuedAt" | "final" | "irn" | "irnAck" | "irnAckAt" | "irnQr" | "ewayBill">, copies: Copy[] = ["Original for recipient"]) {
+export async function pdfOf(row: Pick<Row, "id" | "own" | "kind" | "status" | "number" | "issuedAt" | "final" | "irn" | "irnAck" | "irnAckAt" | "irnQr" | "ewayBill">, copies: Copy[] = ["Original for recipient"]): Promise<Buffer> {
+  if (row.own) return (await getDb().select({ data: schema.invoiceFiles.data }).from(schema.invoiceFiles).where(eq(schema.invoiceFiles.invoiceId, row.id)))[0].data;
   const e = row.irn && row.irnQr ? { irn: row.irn, ack: row.irnAck, ackAt: row.irnAckAt, qr: row.irnQr } : null;
   return invoicePdf({ ...row.final!, kind: row.kind, number: row.number!, date: day(row.issuedAt!), e, ewayBill: row.ewayBill }, row.kind === "invoice" ? copies : [null], needsIrn(row) ? "NOT VALID YET: WAITING FOR THE E-INVOICE NUMBER (IRN)" : "");
 }
@@ -602,14 +687,17 @@ export async function invoiceView(id: string) {
   ]);
   const draft = row.status === "approved" ? null : row.draft;
   const charged = chargedFor(order, extras);
+  /** the accountant makes it in the company's own accounts and uploads the PDF */
+  const own = draft ? !auto && !!draft.buyer.gstin : row.own;
   return {
+    own,
     /** it is registered with the government by itself */
     auto,
     row, order, draft, setup, credits, against, charged, received: receivedFor(order, extras),
     /** money sent back, as noted on the order */
     refunds: refunds.map(x => x.note),
     computed: draft && computeInvoice(draft, setup.gstin.slice(0, 2) || draft.placeOfSupply, charged),
-    problems: draft ? [...draftProblems(draft), ...(auto && draft.buyer.gstin ? eInvoiceProblems(draft, setup) : [])] : [], missing: draft ? setupMissing(setup) : [],
+    problems: draft ? [...draftProblems(draft, own), ...(auto && draft.buyer.gstin ? eInvoiceProblems(draft, setup) : [])] : [], missing: draft ? setupMissing(setup, own) : [],
     /** the order changed after the draft was made */
     stale: !!draft && row.source !== sourceOf(order, extras),
     unfinished: jobs.length > 0 && !jobs.every(x => x.stage === "dispatch" || x.stage === "done"),
@@ -621,7 +709,7 @@ export const INVOICE_TABS = ["todo", "irn", "sent", "back", "credits", "none"] a
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
 const live = ne(o.status, "cancelled");
 /** needsIrn, for the database */
-export const waitsForIrn = and(eq(v.status, "approved"), isNull(v.irn), sql`coalesce(${v.final} -> 'buyer' ->> 'gstin', '') <> ''`)!;
+export const waitsForIrn = and(eq(v.status, "approved"), not(v.own), isNull(v.irn), sql`coalesce(${v.final} -> 'buyer' ->> 'gstin', '') <> ''`)!;
 const TAB: Record<Exclude<InvoiceTab, "none">, SQL | undefined> = {
   todo: and(eq(v.kind, "invoice"), eq(v.status, "draft"), live),
   back: and(eq(v.kind, "invoice"), eq(v.status, "sent_back"), live),
