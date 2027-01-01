@@ -11,7 +11,7 @@ import { Card, PageHeader, Status, fmtDateTime, statusLabel } from "@/components
 import { AutoSteps } from "@/components/admin/AutoSteps";
 import { AUTO_STEPS, rankOf } from "@/lib/pipeline";
 import { TimerCard } from "@/components/admin/TimerCard";
-import { closedOn, dueIfStarted, getHolidays, nextWorkingDay, timerOf } from "@/server/order-timer";
+import { closedOn, dueIfStarted, getCalendar, nextWorkingDay, timerOf } from "@/server/order-timer";
 import { holidayDay } from "@/lib/holidays";
 import { OrderEditor } from "@/components/admin/OrderEditor";
 import { PaymentRequests } from "@/components/admin/PaymentRequests";
@@ -52,9 +52,9 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   if (!can(me, "orders.view") && can(me, "invoices.view")) redirect(`/admin/invoices?q=${encodeURIComponent(code)}`);
   const admin = await requireAdminPage("orders.view");
   const { order: o, events, customer, requests } = await load(code);
-  const [invoices, coded, po, jobs, { live: rules }, messages, wa, mail, holidays] = await Promise.all([invoicesOfOrder(o.id), codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails(), getHolidays()]);
-  const closed = closedOn(holidays), restart = dueIfStarted(o, closed);
-  const timer = timerOf(o, events.findLast(e => e.status === "artwork_approved")?.createdAt ?? o.placedAt, holidays);
+  const [invoices, coded, po, jobs, { live: rules }, messages, wa, mail, calendar] = await Promise.all([invoicesOfOrder(o.id), codedItemsOf(o), poOf(o), jobsOfOrder(o.id), getPricingForAdmin(), listCustomerMessages({ orderId: o.id }), getWhatsAppView(), getCustomerEmails(), getCalendar()]);
+  const closed = closedOn(calendar), restart = dueIfStarted(o, closed);
+  const timer = timerOf(o, events.findLast(e => e.status === "artwork_approved")?.createdAt ?? o.placedAt, calendar);
   // price of one more piece with GST, from the order's own price (first line), for "extra pieces" requests
   const first = o.items[0];
   const perPieceWithGst = first ? Math.round(first.perPiece * (1 + (o.subtotal ? o.gst / o.subtotal : 0))) : 0;

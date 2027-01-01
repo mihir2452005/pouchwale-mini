@@ -3,18 +3,20 @@
 import { useState } from "react";
 import { CalendarPlus, Trash2 } from "lucide-react";
 import { saveHolidays } from "@/app/admin/actions";
+import { WEEK, WEEKDAYS, weekdaysText } from "@/lib/holidays";
 import type { OrderMove } from "@/server/order-timer";
 import { Card } from "./ui";
 import { useSave } from "./useSave";
 
 type Day = { date: string; name: string; text: string };
-type Change = { add: { from: string; to?: string; name: string }[]; remove: string[] };
+type Change = { add: { from: string; to?: string; name: string }[]; remove: string[]; workdays?: number[] };
 
-/** Admin → Holidays. When a change moves orders that are being made, they are listed first and nothing is saved yet. */
-export function HolidaysEditor({ coming, over, suggested, today }: { coming: Day[]; over: Day[]; suggested: Day[]; today: string }) {
+/** Admin → Holidays: the working days of the week, and the holidays. When a change moves orders that are being made, they are listed first and nothing is saved yet. */
+export function HolidaysEditor({ workdays, coming, over, suggested, today }: { workdays: number[]; coming: Day[]; over: Day[]; suggested: Day[]; today: string }) {
   const { run, pending, Notice, clear } = useSave();
   const [form, setForm] = useState({ from: "", to: "", name: "" });
   const [picked, setPicked] = useState<string[]>([]);
+  const [week, setWeek] = useState(workdays);
   const [ask, setAsk] = useState<{ change: Change; moves: OrderMove[] } | null>(null);
 
   const save = (change: Change, sure = false) => run(() => saveHolidays({ ...change, sure }), "", r => {
@@ -22,7 +24,7 @@ export function HolidaysEditor({ coming, over, suggested, today }: { coming: Day
     setAsk(null);
     if (change.add.length) { setForm({ from: "", to: "", name: "" }); setPicked([]); }
   });
-  const off = pending || !!ask;
+  const off = pending || !!ask, changed = WEEK.some(d => week.includes(d) !== workdays.includes(d));
 
   return (
     <div className="grid gap-6">
@@ -37,6 +39,21 @@ export function HolidaysEditor({ coming, over, suggested, today }: { coming: Day
           </div>
         </section>
       ) : <Notice />}
+
+      <Card>
+        <h2 className="pw-h4">Working days</h2>
+        <p className="mt-2 text-[15px] font-semibold">Tick the days your factory works. Customers see them in Your orders, as “{weekdaysText(workdays)}”.</p>
+        <fieldset className="mt-4 flex flex-wrap gap-2.5" disabled={off}>
+          <legend className="sr-only">Working days</legend>
+          {WEEK.map(d => (
+            <label key={d} className={`flex cursor-pointer items-center gap-2.5 rounded-xl border-2 border-ink px-3.5 py-2.5 font-bold ${week.includes(d) ? "bg-blue-tint" : "bg-white"}`}>
+              <input type="checkbox" className="size-5 shrink-0 accent-pink" checked={week.includes(d)}
+                onChange={e => setWeek(e.target.checked ? [...week, d] : week.filter(x => x !== d))} />{WEEKDAYS[d]}</label>
+          ))}
+        </fieldset>
+        {!week.length && <p role="alert" className="mt-3 text-[15px] font-bold">Tick at least one day.</p>}
+        <button type="button" className="btn btn-pink mt-4" disabled={off || !changed || !week.length} onClick={() => save({ add: [], remove: [], workdays: week })}>Save working days</button>
+      </Card>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>

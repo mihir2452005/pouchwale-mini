@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { addWorkingDays, endOfDayIndia, fmtDate, indiaDate } from "@/lib/catalog";
-import { holidayDay, type Holiday, type OrderTimer } from "@/lib/holidays";
+import { DEFAULT_WORKDAYS, WEEK, holidayDay, type Holiday, type OrderTimer, type WorkCalendar } from "@/lib/holidays";
 import { AUTO_STEPS, indiaDay, isWorkingDay, moveDay, planAfterHold, rankOf, stepsLeft, workingDaysBetween } from "@/lib/pipeline";
 import { audit } from "./audit";
 import type { Admin } from "./auth";
@@ -12,59 +12,65 @@ import type { Tx } from "./store";
 
 /**
  * The dispatch timer of an order: the team can stop it, start it again and pick another date (Admin → an order), and
- * the holidays (Admin → Holidays) are not counted. The date the customer sees is always orders.dispatch_due_at.
+ * only the working days count (Admin → Holidays: the weekdays and the holidays). The date the customer sees is always orders.dispatch_due_at.
  */
 
 const o = schema.orders, s = schema.settings, e = schema.orderEvents;
 type Order = typeof o.$inferSelect;
 type Reader = Pick<Tx, "select">;
-const KEY = "holidays", DAY = 86400000, HOUR = 3600000;
+const KEY = "holidays", DAYS_KEY = "workdays", DAY = 86400000, HOUR = 3600000;
 
-/* ---------- holidays ---------- */
+/* ---------- working days and holidays ---------- */
 
-export async function getHolidays(db: Reader = getDb()): Promise<Holiday[]> {
-  const [row] = await db.select({ value: s.value }).from(s).where(eq(s.key, KEY)).limit(1);
-  return (row?.value as Holiday[] | undefined) ?? [];
+export async function getCalendar(db: Reader = getDb()): Promise<WorkCalendar> {
+  const rows = await db.select({ key: s.key, value: s.value }).from(s).where(inArray(s.key, [KEY, DAYS_KEY]));
+  const of = (key: string) => rows.find(r => r.key === key)?.value;
+  return { holidays: (of(KEY) as Holiday[] | undefined) ?? [], workdays: (of(DAYS_KEY) as number[] | undefined) ?? DEFAULT_WORKDAYS };
 }
-export const closedOn = (list: Holiday[]): ReadonlySet<string> => new Set(list.map(h => h.date));
-export const getClosed = async (db?: Reader) => closedOn(await getHolidays(db));
+/** The days that don't count, as addWorkingDays reads them: weekdays off ("0" = Sunday) and dates. */
+export const closedOn = (c: WorkCalendar): ReadonlySet<string> => new Set([...WEEK.filter(d => !c.workdays.includes(d)).map(String), ...c.holidays.map(h => h.date)]);
+export const getClosed = async (db?: Reader) => closedOn(await getCalendar(db));
 
 const running = (x: Pick<Order, "status">) => rankOf(x.status) >= 1 && rankOf(x.status) <= 3;
 const DateText = z.iso.date("Pick a date.");
 export const HolidaysInput = z.object({
   add: z.array(z.object({ from: DateText, to: DateText.or(z.literal("")).optional(), name: z.string().trim().min(2, "Write the name of the holiday or event.").max(80) })).max(60),
   remove: z.array(DateText).max(60),
+  /** the weekdays the factory works, when they change */
+  workdays: z.array(z.number().int().min(0).max(6)).min(1, "Tick at least one working day.").max(7).optional(),
   /** the admin saw which orders move */
   sure: z.boolean(),
 });
 export type OrderMove = { code: string; from: string; to: string };
 
 /**
- * Adds or removes holidays. An order that is being made keeps the working days it has left, so its dispatch date moves;
+ * Adds or removes holidays, or changes the working days of the week. An order that is being made keeps the working days it has left, so its dispatch date moves;
  * the first call only lists those orders. Days that are over can't be changed: what was promised then stays.
  */
 export async function saveHolidays(admin: Admin, input: unknown): Promise<{ message: string; moves: OrderMove[]; saved: boolean }> {
   const v = HolidaysInput.parse(input), now = new Date(), today = indiaDate(now), last = indiaDate(new Date(now.getTime() + 730 * DAY));
-  const days: Holiday[] = [];
+  const picked: Holiday[] = [];
   for (const { from, to, name } of v.add) {
     const end = to || from;
     if (from < today) throw badRequest("Pick today or a later date.");
     if (end < from) throw badRequest("The last day is before the first day.");
     if (end > last) throw badRequest("Pick a date within the next two years.");
     if (holidayDay(end).getTime() - holidayDay(from).getTime() > 31 * DAY) throw badRequest("A holiday can be at most 32 days long.");
-    for (let d = holidayDay(from); indiaDate(d) <= end; d = new Date(d.getTime() + DAY)) if (isWorkingDay(d)) days.push({ date: indiaDate(d), name });
+    for (let d = holidayDay(from); indiaDate(d) <= end; d = new Date(d.getTime() + DAY)) picked.push({ date: indiaDate(d), name });
   }
-  if (v.add.length && !days.length) throw badRequest("That is a Sunday. Sundays are never counted.");
   if (v.remove.some(d => d < today)) throw badRequest("A holiday that is over can't be removed.");
-  if (!days.length && !v.remove.length) throw badRequest("Pick at least one holiday.");
+  if (!picked.length && !v.remove.length && !v.workdays) throw badRequest("Pick at least one holiday.");
   return getDb().transaction(async tx => {
     await tx.insert(s).values({ key: KEY, value: [] }).onConflictDoNothing();
-    const [row] = await tx.select({ value: s.value }).from(s).where(eq(s.key, KEY)).for("update");
-    const before = row.value as Holiday[], byDate = new Map(before.map(h => [h.date, h]));
+    await tx.select({ key: s.key }).from(s).where(eq(s.key, KEY)).for("update"); // one change at a time
+    const calendar = await getCalendar(tx), before = calendar.holidays, byDate = new Map(before.map(h => [h.date, h]));
+    const workdays = v.workdays ? WEEK.filter(d => v.workdays!.includes(d)) : calendar.workdays;
+    const days = picked.filter(h => isWorkingDay(holidayDay(h.date), closedOn({ workdays, holidays: [] })));
+    if (picked.length && !days.length) throw badRequest("Your factory doesn't work on that weekday, so it is not counted anyway.");
     v.remove.forEach(d => byDate.delete(d));
     days.forEach(h => byDate.set(h.date, h));
     const next = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-    const was = closedOn(before), is = closedOn(next);
+    const was = closedOn(calendar), is = closedOn({ workdays, holidays: next });
 
     const orders = await tx.select().from(o).where(and(inArray(o.status, ["artwork_approved", "in_production", "quality_check"]), isNotNull(o.dispatchDueAt))).orderBy(o.dispatchDueAt).for("update");
     const approvals = orders.length ? await tx.select({ orderId: e.orderId, at: sql<string>`max(${e.createdAt})` }).from(e)
@@ -72,7 +78,7 @@ export async function saveHolidays(admin: Admin, input: unknown): Promise<{ mess
     const moves: (OrderMove & { id: string; status: Order["status"]; patch: Partial<Order> })[] = [];
     for (const x of orders) {
       const due = x.dispatchDueAt!;
-      if (!x.timerStoppedAt && due < now) continue; // late already: a holiday now does not change that
+      if (!x.timerStoppedAt && due < now) continue; // late already: a change now does not change that
       // today still counts, unless the order was approved today
       const approvedAt = new Date(approvals.find(a => a.orderId === x.id)?.at ?? 0);
       const since = x.timerStoppedAt ?? new Date(Math.max(now.getTime() - DAY, approvedAt.getTime()));
@@ -85,11 +91,14 @@ export async function saveHolidays(admin: Admin, input: unknown): Promise<{ mess
     const list = moves.map(({ code, from, to }) => ({ code, from, to }));
     if (moves.length && !v.sure) return { message: "", moves: list, saved: false };
     await tx.update(s).set({ value: next, updatedBy: admin.id, updatedAt: now }).where(eq(s.key, KEY));
+    if (v.workdays) await tx.insert(s).values({ key: DAYS_KEY, value: workdays, updatedBy: admin.id })
+      .onConflictDoUpdate({ target: s.key, set: { value: workdays, updatedBy: admin.id, updatedAt: now } });
     for (const m of moves) {
       await tx.update(o).set({ ...m.patch, updatedAt: now }).where(eq(o.id, m.id));
-      await tx.insert(e).values({ orderId: m.id, status: m.status, note: `Dispatch date moved from ${m.from} to ${m.to}: the holidays changed`, actorId: admin.id });
+      await tx.insert(e).values({ orderId: m.id, status: m.status, note: `Dispatch date moved from ${m.from} to ${m.to}: the ${v.workdays ? "working days" : "holidays"} changed`, actorId: admin.id });
     }
-    await audit(admin, "holidays.save", KEY, { removed: v.remove.map(d => before.find(h => h.date === d) ?? d) }, { added: days, orders: list });
+    if (v.workdays) await audit(admin, "workdays.save", DAYS_KEY, { workdays: calendar.workdays }, { workdays, orders: list });
+    if (days.length || v.remove.length) await audit(admin, "holidays.save", KEY, { removed: v.remove.map(d => before.find(h => h.date === d) ?? d) }, { added: days, orders: list });
     return { message: `Saved.${moves.length ? ` ${moves.length} order${moves.length === 1 ? "" : "s"} moved.` : ""}`, moves: list, saved: true };
   });
 }
@@ -97,13 +106,13 @@ export async function saveHolidays(admin: Admin, input: unknown): Promise<{ mess
 /* ---------- the timer of one order ---------- */
 
 /** What the shop and the admin show about it; null when no timer runs. */
-export function timerOf(x: Order, approvedAt: Date | string | null | undefined, holidays: Holiday[], now = new Date()): OrderTimer | null {
+export function timerOf(x: Order, approvedAt: Date | string | null | undefined, calendar: WorkCalendar, now = new Date()): OrderTimer | null {
   if (!running(x) || !x.dispatchDueAt || !approvedAt) return null;
   const first = indiaDate(new Date(approvedAt)), last = indiaDate(x.dispatchDueAt);
   return {
     stoppedAt: x.timerStoppedAt?.toISOString() ?? null, pausedDays: x.timerPausedDays, edited: x.dueEdited,
-    left: workingDaysBetween(x.timerStoppedAt ?? now, x.dispatchDueAt, closedOn(holidays)),
-    holidays: holidays.filter(h => h.date > first && h.date <= last && isWorkingDay(holidayDay(h.date))),
+    left: workingDaysBetween(x.timerStoppedAt ?? now, x.dispatchDueAt, closedOn(calendar)), workdays: calendar.workdays,
+    holidays: calendar.holidays.filter(h => h.date > first && h.date <= last && isWorkingDay(holidayDay(h.date), closedOn({ ...calendar, holidays: [] }))),
   };
 }
 
@@ -155,7 +164,7 @@ export function setDispatchDate(admin: Admin, id: string, input: unknown) {
     const day = holidayDay(v.date), due = endOfDayIndia(day);
     if (v.date < indiaDate(now)) throw badRequest("Pick today or a later date.");
     if (day.getTime() > now.getTime() + 366 * DAY) throw badRequest("Pick a date within one year.");
-    if (!isWorkingDay(day, closed)) throw badRequest("That day is a Sunday or a holiday. Pick a working day.");
+    if (!isWorkingDay(day, closed)) throw badRequest("That is not a working day. Pick another day.");
     if (due.getTime() === x.dispatchDueAt!.getTime()) throw badRequest("That is already the dispatch date.");
     // the automatic steps of an older order never run after the new date, and it leaves on that evening
     const start = indiaDay(day).getTime();

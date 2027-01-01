@@ -197,6 +197,8 @@ const GRAMMAR_WHOLE: Record<string, string> = {
   "Two different finishes": "Two different finishes.",
   "(Small , Medium , Large)": "Small, medium and large.",
   "you Order it.": "you order it.",
+  // the working days are picked in Admin → Holidays
+  "{days} working days (Monday to Saturday) from artwork approval on {date}. If we miss it, you get a full refund - and you keep the pouches.": "{days} working days ({weekdays}) from artwork approval on {date}. If we miss it, you get a full refund - and you keep the pouches.",
   // too long for Google, which cut the end off
   "Pouchwale Mini - Custom printed pouches, dispatched in {days} working days": "Custom printed pouches in {days} working days - Pouchwale Mini",
   "Design your custom-printed stand-up pouch online. Matte or gloss, {minQty} to {maxQty} pouches, instant price, artwork upload, secure payment - dispatched in {days} working days.": "Design custom printed stand-up pouches online. Matte or gloss, {minQty} to {maxQty} pieces, instant price. Dispatched in {days} working days or your money back.",

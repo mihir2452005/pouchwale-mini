@@ -498,7 +498,7 @@ export const CONTENT = {
       awbSoon: textarea("Dispatched: no AWB number yet", "The AWB number will show here soon."),
       deliveredTitle: text("Delivered: message", "Your order was delivered"),
       workingDay: text("Clock: working day", "Working day {n} of {days}", "{n} is today's working day."),
-      clockNote: textarea("Clock: note", "{days} working days (Monday to Saturday) from artwork approval on {date}. If we miss it, you get a full refund - and you keep the pouches.", "{date} is the approval date."),
+      clockNote: textarea("Clock: note", "{days} working days ({weekdays}) from artwork approval on {date}. If we miss it, you get a full refund - and you keep the pouches.", "{date} is the approval date, {weekdays} the working days from Admin → Holidays."),
       waitingTitle: text("Before approval: title", "{days} working days after your artwork is approved"),
       waitingNote: textarea("Before approval: note", "The clock starts the day you approve our print design. If we miss it, you get a full refund - and you keep the pouches."),
       countdown: text("Countdown: label", "Time left to dispatch"),

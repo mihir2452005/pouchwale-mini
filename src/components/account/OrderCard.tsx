@@ -6,6 +6,7 @@ import { Check, ChevronDown, RotateCcw, Timer } from "lucide-react";
 import { useCart, type DemoOrder } from "@/store/cart";
 import { openCart } from "@/store/ui";
 import { addWorkingDays, approvalDeadline, endOfDayIndia, fmtDate, inr } from "@/lib/catalog";
+import { DEFAULT_WORKDAYS, weekdaysText } from "@/lib/holidays";
 import { workingDayNumber, workingDaysBetween } from "@/lib/pipeline";
 import { holidayDay } from "@/lib/holidays";
 import Countdown, { shortLeft, useNow } from "./Countdown";
@@ -176,7 +177,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
                     </div>
                     <p className="mt-2 text-[14px] font-semibold tabular-nums">{fill(tracking.workingDay, { n: today })}</p></>}
                     <p className="mt-5 border-t-2 border-ink pt-5 text-[15px] font-semibold leading-[1.6]">
-                      {timer?.edited ? fill(tracking.editedNote) : fill(tracking.clockNote, { date: fmtDate(approved) })}
+                      {timer?.edited ? fill(tracking.editedNote) : fill(tracking.clockNote, { date: fmtDate(approved), weekdays: weekdaysText(timer?.workdays ?? DEFAULT_WORKDAYS) })}
                     </p>
                     {!!timer?.holidays.length && !timer.edited && <p className="meta mt-3">{fill(tracking.holidaysNote, { holidays: timer.holidays.map(h => `${fmtDate(holidayDay(h.date))} (${h.name})`).join(", ") })}</p>}
                     {!!timer?.pausedDays && !timer.edited && <p className="meta mt-3">{fill(tracking.movedNote, { n: timer.pausedDays === 1 ? tracking.pausedDay : fill(tracking.pausedDays, { n: timer.pausedDays }) })}</p>}

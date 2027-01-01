@@ -18,7 +18,7 @@ import { waitsForIrn } from "./invoices";
 import { customerChats } from "./chat";
 import { inr } from "@/lib/catalog";
 import type { OrderTimer } from "@/lib/holidays";
-import { getHolidays, timerOf } from "./order-timer";
+import { getCalendar, timerOf } from "./order-timer";
 import type { Tx } from "./store";
 
 /**
@@ -147,14 +147,14 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
   }
   const ids = rows.map(r => r.id);
   const e = schema.orderEvents, r = schema.paymentRequests, v = schema.invoices;
-  const [approvals, requests, artwork, invoices, chats, holidays] = await Promise.all([
+  const [approvals, requests, artwork, invoices, chats, calendar] = await Promise.all([
     db.select({ orderId: e.orderId, at: sql<Date>`min(${e.createdAt})` }).from(e)
       .where(and(inArray(e.orderId, ids), eq(e.status, "artwork_approved"))).groupBy(e.orderId),
     db.select().from(r).where(and(inArray(r.orderId, ids), inArray(r.status, ["open", "paid"]))).orderBy(r.createdAt),
     artworkStates(rows),
     db.select({ orderId: v.orderId, id: v.id, kind: v.kind, number: v.number, total: v.total }).from(v).where(and(inArray(v.orderId, ids), eq(v.status, "approved"), not(waitsForIrn))).orderBy(v.issuedAt),
     customerChats(rows),
-    getHolidays(),
+    getCalendar(),
   ]);
   const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
   return {
@@ -165,7 +165,7 @@ export async function getCustomerOrders(mobile: string): Promise<{ name: string 
       contactName: x.contactName, address: x.address, city: x.city, pincode: x.pincode, gstin: x.gstin,
       courier: x.courier, awb: x.awb, paidAt: iso(x.paidAt),
       approvedAt: iso(approvals.find(a => a.orderId === x.id)?.at),
-      dispatchDueAt: iso(x.dispatchDueAt), guaranteed: x.dispatchGuaranteed, timer: timerOf(x, approvals.find(a => a.orderId === x.id)?.at, holidays), quality: !!x.autoQualityAt || x.status === "quality_check",
+      dispatchDueAt: iso(x.dispatchDueAt), guaranteed: x.dispatchGuaranteed, timer: timerOf(x, approvals.find(a => a.orderId === x.id)?.at, calendar), quality: !!x.autoQualityAt || x.status === "quality_check",
       requests: requests.filter(q => q.orderId === x.id).map(q => ({
         code: q.code, amount: q.amount, reason: q.reason, extraPieces: q.extraPieces, status: q.status,
         paidAt: iso(q.paidAt), createdAt: q.createdAt.toISOString(),

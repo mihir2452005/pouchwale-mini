@@ -1,4 +1,4 @@
-import { addWorkingDays, indiaDate, type ShopRules } from "./catalog";
+import { SUNDAY_OFF, addWorkingDays, indiaDate, type ShopRules } from "./catalog";
 
 /**
  * The steps an order takes by itself after its artwork is approved (src/server/pipeline.ts moves it; Admin → Orders
@@ -17,7 +17,7 @@ export type AutoOrder = { status: string; autoHeldAt: Date | null } & { [K in St
 const IST = 330 * 60000, HOUR = 3600000;
 /** Midnight at the start of that day in India. */
 export const indiaDay = (d: Date) => new Date(Math.floor((d.getTime() + IST) / (24 * HOUR)) * 24 * HOUR - IST);
-export const isWorkingDay = (d: Date, closed?: ReadonlySet<string>) => new Date(d.getTime() + IST).getUTCDay() !== 0 && !closed?.has(indiaDate(d));
+export const isWorkingDay = (d: Date, closed: ReadonlySet<string> = SUNDAY_OFF) => !closed.has(String(new Date(d.getTime() + IST).getUTCDay())) && !closed.has(indiaDate(d));
 
 /** How far along an order is. Steps only ever move it forward; 0 = the steps don't touch it. */
 const RANK: Record<string, number> = { artwork_approved: 1, in_production: 2, quality_check: 3, dispatched: 4, delivered: 5 };

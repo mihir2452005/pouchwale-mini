@@ -10,7 +10,7 @@ import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import type { OrderTimer } from "@/lib/holidays";
 import { namesFrom } from "@/content/text";
-import { getHolidays, timerOf } from "./order-timer";
+import { getCalendar, timerOf } from "./order-timer";
 import { getContent, pricingForOrder } from "./site";
 import { ShopError } from "./messages";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
@@ -194,7 +194,7 @@ export async function getOrderTracking(code: string, mobile: string) {
     approvedAt: (approved?.at.toISOString() ?? null) as string | null,
     // the dispatch date promised at approval and whether it is guaranteed (none on orders approved before these were saved)
     placedAt: order.placedAt.toISOString() as string | null, dispatchDueAt: (order.dispatchDueAt?.toISOString() ?? null) as string | null, guaranteed: order.dispatchGuaranteed as boolean | null,
-    timer: timerOf(order, approved?.at, await getHolidays()) as OrderTimer | null | undefined,
+    timer: timerOf(order, approved?.at, await getCalendar()) as OrderTimer | null | undefined,
     quality: (!!order.autoQualityAt || order.status === "quality_check") as boolean | undefined,
   };
 }
