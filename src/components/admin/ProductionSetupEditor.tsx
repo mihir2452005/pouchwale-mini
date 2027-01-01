@@ -58,7 +58,7 @@ export function ProductionSetupEditor({ initial }: { initial: View }) {
       </Card>
       <Card>
         <h2 className="pw-h4">The same for every pouch of a size</h2>
-        <p className="meta mt-1">Fill these once and new POs of that size have them. The cylinder circum comes from the teeth. The weight comes from the width, the meters typed on the PO, and the layer.</p>
+        <p className="meta mt-1">Fill these once and new POs of that size have them. The weight comes from the width, the meters typed on the PO, and the layer.</p>
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[460px] text-left">
             <thead><tr><th scope="col"><span className="field-label">Value</span></th>{SIZES.map(s => <th key={s.id} scope="col" className="pl-3"><span className="field-label">{s.name}</span></th>)}</tr></thead>

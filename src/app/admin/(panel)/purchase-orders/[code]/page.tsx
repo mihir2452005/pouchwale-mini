@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { can, requireAdminPage } from "@/server/auth";
 import { indiaToday, poOrder } from "@/server/item-codes";
+import { knownBoxes } from "@/lib/po-sheet";
 import { jobsOfOrder, sheetBase } from "@/server/production";
 import { ART_LABEL } from "@/lib/production";
 import { JobCard } from "@/components/admin/JobCard";
@@ -29,7 +30,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
       <PageHeader eyebrow={`Placed ${fmtDateTime(o.placedAt)}`} title={o.code} intro={o.name} actions={<Status value={o.status} />} />
       {jobs.length > 0 && (
         <div className="grid gap-6">
-          {jobs.map(v => (v.po ? <JobCard key={v.id} job={v}>{bases.has(v.id) && <PoTools jobId={v.id} layers={v.layers} base={bases.get(v.id)!} typed={v.sheet?.typed ?? {}} />}</JobCard>
+          {jobs.map(v => (v.po ? <JobCard key={v.id} job={v}>{bases.has(v.id) && <PoTools jobId={v.id} layers={v.layers} base={bases.get(v.id)!} typed={knownBoxes(v.sheet?.typed)} />}</JobCard>
             : <Card key={v.id}><p className="font-extrabold">{v.variants > 1 ? `Variant ${v.slot} of ${v.variants}: ` : ""}{v.label}</p><p className="meta mt-1">{ART_LABEL[v.art]}. Its PO is made when the customer approves the design.</p></Card>))}
           {can(admin, "orders.view") && <Link href={`/admin/orders/${o.code}`} className="link-line justify-self-start font-bold">Open the full order</Link>}
         </div>

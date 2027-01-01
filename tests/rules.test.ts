@@ -5,7 +5,7 @@ import { artworkMime, isArtwork } from "../src/lib/artwork-types";
 import { isValidGstin } from "../src/lib/gstin";
 import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
 import { mergeFields } from "../src/lib/merge";
-import { sheetValues } from "../src/lib/po-sheet";
+import { knownBoxes, sheetValues, type SheetText } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
 import { planAfterHold, planFrom, stepsDue } from "../src/lib/pipeline";
 import { defaultContent } from "../src/content/registry";
@@ -63,12 +63,14 @@ test("invoices: tax is right, and the total is what the customer paid", () => {
 
 test("production order: boxes worked out from others match the company's own form, and a correction wins", () => {
   const layers = [{ material: "Matte BOPP", micron: 20 }, { material: "WHITE METPET", micron: 23 }, { material: "LDPE (Natural General)", micron: 50 }];
-  const base = { teeth: "106", colours: "CYAN,MAGENTA,YELLOW,BLACK,WHITE-1", w1: "255", w2: "260", w3: "265" };
+  const base = { w1: "255", w2: "260", w3: "265" };
   const { value } = sheetValues(base, { m1: "665" }, layers);
-  assert.deepEqual([value.circum, value.colourCount, value.m3, value.kg1, value.kg3], ["336.550", "5", "665", "3.07", "8.11"]);
+  assert.deepEqual([value.m3, value.kg1, value.kg3], ["665", "3.07", "8.11"]);
   const typed = sheetValues(base, { m1: "665", kg1: "4", kg3: "", m2: "700" }, layers).value;
   assert.deepEqual([typed.kg1, typed.kg3, typed.m2, typed.m3], ["4", "", "700", "665"]);
   assert.equal(sheetValues(base, {}, layers).value.kg1, ""); // no meters: nothing is made up
+  // a box that was taken off the PDF, still saved with an older PO
+  assert.deepEqual(knownBoxes({ m1: "665", kg3: "", marker: "F|B" } as SheetText), { m1: "665", kg3: "" });
 });
 
 test("a PO made before the layers were set shows the standard ones of its finish; what was typed stays", () => {

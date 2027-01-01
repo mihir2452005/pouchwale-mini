@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ADDRESS_CHANGED, DETAILS_CHANGED } from "@/lib/address";
 import { chatOpen } from "@/lib/chat";
 import { PRODUCTS, SIZES, dispatchPromise, fmtDate, type FinishId, type SizeId } from "@/lib/catalog";
-import { SETUP_KEYS, SHEET_FIELDS, SHEET_KEYS, SHEET_TEXT_MAX, SIZE_KEYS, sheetValues, type SheetKey, type SheetSetup, type SheetText } from "@/lib/po-sheet";
+import { SETUP_KEYS, SHEET_FIELDS, SHEET_KEYS, SHEET_TEXT_MAX, SIZE_KEYS, knownBoxes, sheetValues, type SheetKey, type SheetSetup, type SheetText } from "@/lib/po-sheet";
 import {
   DEFAULT_SETUP, LAYER_COUNT, STAGES, STAGE_LABEL, fillLayers, financialYear, layerText, nextStage, orderStatusOf, poNumber,
   type JobStage, type ProductionSetup, type Stage,
@@ -423,7 +423,7 @@ async function viewsOf(rows: { job: Job; order: Order }[]) {
     return {
       id: job.id, slot: job.slot, variants: designsOf(order.items).length, art: job.art, stage: job.stage, approvedAt: job.approvedAt, version: job.proof,
       code: job.approvedAt ? d.code : null, po: poNumber(job), poDate: job.poDate, layers: fillLayers(job.layers ?? [], setup.layers[finish === "gloss" ? "gloss" : "matte"]),
-      label: d.label, dims: d.dims, pouches: d.pouches, finish, product, size, mm: order.items[line]?.dims ?? null, sheet: job.sheet,
+      label: d.label, dims: d.dims, pouches: d.pouches, finish, product, size, sheet: job.sheet,
       order: { id: order.id, code: order.code, placedAt: order.placedAt, name: order.contactName, status: order.status, dueAt: order.dispatchDueAt, courier: order.courier, awb: order.awb, 
         address: [order.address, `${order.city} ${order.pincode}`, stateOf.get(order.pincode)].filter(Boolean).join(", "), addressChangedAt: movedAt.get(order.id) ?? null, parcel: parcelOf(order), mobile: order.mobile, refunded: refundedInFull(order) },
       files: mine.filter(f => f.kind === "proof").map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size })),
@@ -450,17 +450,14 @@ export async function sheetBase(v: JobView): Promise<SheetText> {
   return {
     ...setup,
     dueDate: day(v.order.dueAt, "numeric"), days: String(rules.dispatchDays),
-    client: `${v.order.name} + ${v.label}`, salesDate: day(v.order.placedAt), artDate: day(v.approvedAt, "numeric"), poDate: day(v.poDate),
-    designer: designer?.name ?? "", quantity: v.pouches.toFixed(2), tolerance: v.pouches ? String(Math.round(rules.tolerance / v.pouches * 1000) / 10) : "",
-    itemRemarks: v.files.length ? `Artwork: ${v.files.map(f => f.name).join(", ")}` : "", salesRemarks: `Based on website order ${v.order.code}.`,
-    height: v.mm ? String(v.mm.h) : "", closeWidth: v.mm ? String(v.mm.w) : "", gusset: v.mm ? String(v.mm.g / 2) : "",
-    style: zipper ? "Standy + Zipper" : "Standy", zipper: zipper ? "Yes" : "No",
+    client: `${v.order.name} + ${v.label}`, salesNo: v.order.code, size: v.dims ? `${SIZES.find(s => s.id === v.size)?.name ?? ""} - ${v.dims}`.replace(/^ - /, "") : "", salesDate: day(v.order.placedAt), artDate: day(v.approvedAt, "numeric"), poDate: day(v.poDate),
+    designer: designer?.name ?? "", quantity: v.pouches.toFixed(2), zipper: zipper ? "Yes" : "No",
   };
 }
 
 /** The production order PDF of one PO. */
 export async function jobBag(v: JobView) {
-  const { value } = sheetValues(await sheetBase(v), v.sheet?.typed ?? {}, v.layers);
+  const { value } = sheetValues(await sheetBase(v), knownBoxes(v.sheet?.typed), v.layers);
   return productionOrderPdf({ po: v.po ?? "", item: v.code ?? "", printedAt: new Date(), layers: v.layers, value });
 }
 
@@ -498,7 +495,7 @@ export async function savePoSheet(jobId: string, input: z.infer<typeof PoSheetIn
   return getDb().transaction(async tx => {
     const { job, size, finish } = await lockPo(tx, jobId), setupNow = await getSetup(tx);
     // the layers as the form showed them (viewsOf)
-    const before = { layers: fillLayers(job.layers ?? [], setupNow.layers[finish === "gloss" ? "gloss" : "matte"]), typed: job.sheet?.typed ?? {} };
+    const before = { layers: fillLayers(job.layers ?? [], setupNow.layers[finish === "gloss" ? "gloss" : "matte"]), typed: knownBoxes(job.sheet?.typed) };
     const m = keepOthers(flat(input), flat(old), flat(before), k => (k === "layers" ? "the layers" : SHEET_FIELDS[k as SheetKey].label));
     const { layers, ...rest } = m.value, next = PoSheetInput.parse({ layers, typed: rest });
     // a PO from before the setup had these boxes keeps today's from now on
@@ -514,7 +511,7 @@ export async function refreshPoSetup(jobId: string, admin: Admin) {
   return getDb().transaction(async tx => {
     const { job, size, finish } = await lockPo(tx, jobId);
     const setup = await getSetup(tx), layers = finish === "gloss" ? setup.layers.gloss : setup.layers.matte;
-    const sheet = { setup: setupFor(setup, size), typed: job.sheet?.typed ?? {} };
+    const sheet = { setup: setupFor(setup, size), typed: knownBoxes(job.sheet?.typed) };
     await tx.update(j).set({ layers, sheet, updatedAt: new Date() }).where(eq(j.id, job.id));
     await audit(admin, "po.setup", poNumber(job)!, { layers: job.layers, setup: job.sheet?.setup }, { layers, setup: sheet.setup });
   });
