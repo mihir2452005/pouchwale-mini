@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:rules": "node --conditions=react-server --import tsx --test tests/rules.test.ts",
     "test:site": "node --conditions=react-server --import tsx --test tests/site.test.ts",
+    "test:wa": "node --conditions=react-server --import tsx --test tests/wa-bot.test.ts",
     "test:gst": "node --conditions=react-server --import tsx --test tests/gst.test.ts",
     "postinstall": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs');require('fs').mkdirSync('public/pdfjs',{recursive:true});for(const f of ['openjpeg_nowasm_fallback.js','jbig2_nowasm_fallback.js'])require('fs').copyFileSync('node_modules/pdfjs-dist/wasm/'+f,'public/pdfjs/'+f)\"",
     "db:dev": "node scripts/dev-db.mjs",

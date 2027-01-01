@@ -51,3 +51,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:site
+      - run: npm run test:wa

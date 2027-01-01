@@ -5,14 +5,11 @@ import { desc, eq, ne } from "drizzle-orm";
 import { requireAdminPage } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { TEAM_CHANNEL } from "@/server/integrations";
-import { UPDATE_EVENTS, UPDATE_EVENT_KEYS, UPDATE_VARIABLES, getWhatsAppView } from "@/server/whatsapp";
+import { UPDATE_EVENTS, UPDATE_EVENT_KEYS, UPDATE_VARIABLES, getWhatsAppView, siteLink } from "@/server/whatsapp";
 import { PageHeader, Status, Table, fmtDateTime } from "@/components/admin/ui";
 import { UpdatesForm } from "@/components/admin/UpdatesEditor";
 
 export const metadata: Metadata = { title: "Customer updates" };
-
-/** The address Meta calls with delivery reports: this server (v1, where the database is), never the live website. */
-const base = () => (process.env.ADMIN_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 export default async function UpdatesPage() {
   await requireAdminPage("updates.manage");
@@ -27,9 +24,9 @@ export default async function UpdatesPage() {
   return (
     <>
       <PageHeader eyebrow="Connections" title="Customer updates"
-        intro="WhatsApp messages to customers about their order: the Meta keys, which moments send a message, and the approved template each one uses. Every message is listed on its order." />
+        intro="WhatsApp messages to customers about their order: the WhatsApp bot that sends them, which moments send a message, and the approved template each one uses. Every message is listed on its order." />
       <p className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">Customers also get these updates by email: choose which ones in <Link className="link-line font-bold" href="/admin/customer-emails">Customer emails</Link>.</p>
-      <UpdatesForm initial={view} webhookUrl={`${base()}/api/v1/whatsapp/webhook`}
+      <UpdatesForm initial={view} ordersUrl={siteLink()}
         moments={UPDATE_EVENT_KEYS.map(k => ({ key: k, label: UPDATE_EVENTS[k].label, when: UPDATE_EVENTS[k].when }))}
         variables={Object.entries(UPDATE_VARIABLES)} />
       <section className="mt-8">

@@ -1,23 +1,25 @@
 import "server-only";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { desc, eq, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, like, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, log } from "./errors";
 import { OTHERS_KEPT, mergeForm, oneAtATime } from "./merge";
-import { decryptSecret, encryptSecret, hasSettingsSecret, isPlainStored, lastFour, openStored, sealStored } from "./secrets";
+import { decryptSecret, encryptSecret, hasSettingsSecret } from "./secrets";
+import { UNREACHED, askBot, handToBot, pingBot, type BotLogin, type BotMessage, type BotReport } from "./wa-bot";
 import { inr, fmtDate } from "@/lib/catalog";
+import { forMeta } from "@/lib/whatsapp-templates";
 
 /**
- * Customer updates on WhatsApp (Admin → Customer updates), sent with Meta's WhatsApp Cloud API using templates the
- * business has had approved in Meta. Everything is set in the admin: the keys, which moments send a message, and for
- * each one the template name, its language and what fills each {{1}}, {{2}}… (or each named parameter).
+ * Customer updates on WhatsApp (Admin → Customer updates), sent by our WhatsApp bot through its WATI account (wa-bot.ts),
+ * with templates approved in WATI. Everything is set in the admin: the bot's address and key, which moments send a
+ * message, and for each one the template name, its language and what fills each {{1}}, {{2}}… (or each named parameter).
  *
- * Messages go out after the admin's or customer's action has finished and never fail it. Each one is logged in
- * `customer_messages` (shown on the order), and Meta's delivery reports (delivered, read, failed) update that log
- * through POST /api/v1/whatsapp/webhook.
+ * A message is saved in `customer_messages` (shown on the order) before the bot gets it, so none is lost when the bot is
+ * away: the 5-minute timer hands it over again under the same id (sendWaiting), and asks the bot what became of the ones
+ * it has (readBotReports). Sending never fails the customer's or admin's action.
  *
- * Stored in `settings` under "whatsapp"; the access token and app secret are encrypted (see secrets.ts).
+ * Stored in `settings` under "whatsapp"; the key is encrypted (see secrets.ts).
  */
 
 /** The moments that can send an update. New ones: add a line here and a call to notifyCustomer() where it happens. */
@@ -57,53 +59,27 @@ type EventSetting = {
   on: boolean;
   /** what {status} says, and how the moment is named in the order's message log */
   label: string;
-  /** the template's name exactly as approved in Meta, e.g. order_confirmed */
+  /** the template's name exactly as in WATI, e.g. mini_order_confirmed */
   template: string;
-  /** the template's language code in Meta, e.g. en, en_US, hi */
+  /** the template's language code, e.g. en, en_US, hi */
   language: string;
   /** one parameter per line, in order ({{1}} first); "name=value" lines fill a named parameter instead */
   body: string;
-  /** a text parameter in the template's header (empty: the header has none) */
-  header: string;
-  /** the dynamic part of the template's first link button (empty: no such button) */
-  button: string;
 };
 
 type Stored = {
   enabled: boolean;
-  phoneNumberId: string;
-  businessAccountId: string;
-  apiVersion: string;
-  accessToken: string | null;
-  appSecret: string | null;
-  verifyToken: string;
+  /** our WhatsApp bot, e.g. https://bot.example.com */
+  botUrl: string;
+  botKey: string | null;
   events: Record<UpdateEvent, EventSetting>;
 };
 
-const DEFAULT_BODY: Record<UpdateEvent, string> = {
-  orderConfirmed: "{name}\n{order}\n{total}",
-  artworkReceived: "{name}\n{order}",
-  artworkChanges: "{name}\n{order}\n{note}",
-  artworkToApprove: "{name}\n{order}",
-  artworkApproved: "{name}\n{order}\n{dispatchBy}",
-  inProduction: "{name}\n{order}",
-  dispatched: "{name}\n{order}\n{courier}\n{awb}",
-  delivered: "{name}\n{order}",
-  cancelled: "{name}\n{order}\n{note}",
-  paymentRequest: "{name}\n{order}\n{amount}\n{reason}",
-};
-
-const TEMPLATE_NAME: Record<UpdateEvent, string> = {
-  orderConfirmed: "order_confirmed", artworkReceived: "artwork_received", artworkChanges: "artwork_changes",
-  artworkToApprove: "design_to_approve", artworkApproved: "artwork_approved", inProduction: "order_in_production", dispatched: "order_dispatched",
-  delivered: "order_delivered", cancelled: "order_cancelled", paymentRequest: "payment_request",
-};
-
 const EMPTY: Stored = {
-  enabled: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v21.0", accessToken: null, appSecret: null, verifyToken: "",
+  enabled: false, botUrl: "", botKey: null,
   events: Object.fromEntries(UPDATE_EVENT_KEYS.map(k => [k, {
     on: ["orderConfirmed", "artworkChanges", "artworkApproved", "dispatched", "paymentRequest"].includes(k),
-    label: UPDATE_EVENTS[k].label, template: TEMPLATE_NAME[k], language: "en", body: DEFAULT_BODY[k], header: "", button: "",
+    label: UPDATE_EVENTS[k].label, template: forMeta(k).name, language: "en", body: forMeta(k).body,
   }])) as Record<UpdateEvent, EventSetting>,
 };
 
@@ -117,13 +93,12 @@ function readStored({ fresh = false } = {}): Promise<Stored> {
     if (!hasDatabase()) return EMPTY;
     const [row] = await getDb().select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, "whatsapp")).limit(1);
     const v = (row?.value ?? {}) as Partial<Stored>;
-    const events = Object.fromEntries(UPDATE_EVENT_KEYS.map(k => [k, { ...EMPTY.events[k], ...v.events?.[k] }])) as Stored["events"];
-    // the verify token is stored encrypted too; one saved before that is sealed in place now
-    if (isPlainStored(v.verifyToken)) {
-      await getDb().execute(sql`update settings set value = jsonb_set(value, '{verifyToken}', to_jsonb(${sealStored(v.verifyToken!)}::text)) where key = 'whatsapp'`)
-        .catch(err => log("warn", "could not encrypt the saved verify token", { err: String(err) }));
-    }
-    return { ...EMPTY, ...v, verifyToken: openStored(v.verifyToken), events };
+    const events = Object.fromEntries(UPDATE_EVENT_KEYS.map(k => {
+      const d = EMPTY.events[k], { on, label, template, language, body } = { ...d, ...v.events?.[k] };
+      // the names our templates had before the bot, which takes only the ones that start with mini_
+      return [k, { on, label, template: `mini_${template}` === d.template ? d.template : template, language, body }];
+    })) as Stored["events"];
+    return { enabled: v.enabled ?? false, botUrl: v.botUrl ?? "", botKey: v.botKey ?? null, events };
   })();
   g.__pwmWhatsApp = { at: Date.now(), value };
   value.catch(() => { if (g.__pwmWhatsApp?.value === value) g.__pwmWhatsApp = undefined; });
@@ -138,33 +113,29 @@ const hint = (sealed: string | null) => {
 /** What the admin screen shows; secrets only as "••••abcd". */
 export const getWhatsAppView = async () => viewOf(await readStored({ fresh: true }));
 function viewOf(s: Stored) {
-  return {
-    secretReady: hasSettingsSecret(),
-    enabled: s.enabled, phoneNumberId: s.phoneNumberId, businessAccountId: s.businessAccountId, apiVersion: s.apiVersion,
-    verifyToken: s.verifyToken, events: s.events,
-    accessToken: hint(s.accessToken), appSecret: hint(s.appSecret),
-  };
+  return { secretReady: hasSettingsSecret(), enabled: s.enabled, botUrl: s.botUrl, botKey: hint(s.botKey), events: s.events };
 }
 export type WhatsAppView = Awaited<ReturnType<typeof getWhatsAppView>>;
 
 const EventInput = z.object({
   on: z.boolean(),
   label: z.string().trim().min(1, "Give each moment a name.").max(60),
-  template: z.string().trim().max(512).regex(/^[a-z0-9_]*$/, "A template name has only small letters, numbers and _ (as in Meta)."),
+  template: z.string().trim().max(512).regex(/^[a-z0-9_]*$/, "A template name has only small letters, numbers and _ (as in WATI)."),
   language: z.string().trim().max(15).regex(/^[a-zA-Z]{2,3}(_[a-zA-Z]{2,4})?$/, "A language code looks like en, en_US or hi."),
   body: z.string().max(2000),
-  header: z.string().trim().max(200),
-  button: z.string().trim().max(200),
 });
+
+/** The key goes along with every call, so only to https; on this computer itself http is fine (practice and tests). */
+function botAddress(v: string) {
+  const u = URL.parse(v);
+  if (!u || u.username || u.password || u.search || u.hash || u.pathname !== "/") return false;
+  return u.protocol === "https:" || (u.protocol === "http:" && !process.env.RENDER && ["localhost", "127.0.0.1"].includes(u.hostname));
+}
 
 export const WhatsAppInput = z.object({
   enabled: z.boolean(),
-  phoneNumberId: z.string().trim().max(40).regex(/^\d*$/, "The Phone number ID is digits only (Meta → WhatsApp → API setup)."),
-  businessAccountId: z.string().trim().max(40).regex(/^\d*$/, "The WhatsApp Business Account ID is digits only."),
-  apiVersion: z.string().trim().regex(/^v\d{2,3}\.\d$/, "The API version looks like v21.0."),
-  accessToken: z.string().trim().max(1000).optional(),
-  appSecret: z.string().trim().max(200).optional(),
-  verifyToken: z.string().trim().max(100).regex(/^[\w.-]*$/, "The verify token is letters, numbers, dots and dashes."),
+  botUrl: z.string().trim().max(200).transform(v => v.replace(/\/+$/, "")).refine(v => !v || botAddress(v), "The bot address looks like https://bot.example.com"),
+  botKey: z.string().trim().max(200).regex(/^[\x21-\x7e]*$/, "The key has letters, numbers and signs only.").nullish(),
   events: z.object(Object.fromEntries(UPDATE_EVENT_KEYS.map(k => [k, EventInput]))) as unknown as z.ZodType<Record<UpdateEvent, EventSetting>>,
 });
 
@@ -175,78 +146,152 @@ export const WhatsAppInput = z.object({
 export const saveWhatsApp = (typed: z.infer<typeof WhatsAppInput>, was: unknown, adminId: string) => oneAtATime("whatsapp", async tx => {
   const before = await readStored({ fresh: true });
   const { value: input, others } = mergeForm(typed, was, viewOf(before),
-    k => (k.startsWith("events.") ? `“${before.events[k.split(".")[1] as UpdateEvent].label}”` : "the WhatsApp connection"), ["accessToken", "appSecret"]);
-  const seal = (fresh: string | undefined, old: string | null) => (fresh ? encryptSecret(fresh) : old);
-  const next: Stored = {
-    ...input,
-    accessToken: seal(input.accessToken, before.accessToken),
-    appSecret: seal(input.appSecret, before.appSecret),
-  };
-  if (next.enabled && (!next.phoneNumberId || !next.accessToken)) throw badRequest("Add the Phone number ID and the access token before switching WhatsApp updates on.");
+    k => (k.startsWith("events.") ? `“${before.events[k.split(".")[1] as UpdateEvent].label}”` : "the WhatsApp connection"), ["botKey"]);
+  if (before.botKey && !input.botKey && input.botUrl !== before.botUrl) throw badRequest("Enter the key again: the saved one goes only to the address it was saved with.");
+  const next: Stored = { ...input, botKey: input.botKey ? encryptSecret(input.botKey) : before.botKey };
+  if (next.enabled && (!next.botUrl || !next.botKey)) throw badRequest("Add the bot address and the key before switching WhatsApp updates on.");
   for (const k of UPDATE_EVENT_KEYS) {
     if (next.events[k].on && !next.events[k].template) throw badRequest(`“${next.events[k].label}” is on: add its template name.`);
   }
-  const stored = { ...next, verifyToken: sealStored(next.verifyToken) };
-  await tx.insert(schema.settings).values({ key: "whatsapp", value: stored, updatedBy: adminId })
-    .onConflictDoUpdate({ target: schema.settings.key, set: { value: stored, updatedBy: adminId, updatedAt: new Date() } });
-  const summary = (s: Stored, changed?: { token: boolean; secret: boolean }) => ({
-    ...s,
-    verifyToken: lastFour(s.verifyToken),
-    accessToken: s.accessToken ? (changed?.token ? "changed" : "saved") : "none",
-    appSecret: s.appSecret ? (changed?.secret ? "changed" : "saved") : "none",
-  });
-  return { before: summary(before), after: summary(next, { token: !!input.accessToken, secret: !!input.appSecret }), ...(others && { note: OTHERS_KEPT }) };
+  await tx.insert(schema.settings).values({ key: "whatsapp", value: next, updatedBy: adminId })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value: next, updatedBy: adminId, updatedAt: new Date() } });
+  const summary = (s: Stored, changed = false) => ({ ...s, botKey: s.botKey ? (changed ? "changed" : "saved") : "none" });
+  return { before: summary(before), after: summary(next, !!input.botKey), ...(others && { note: OTHERS_KEPT }) };
 }).finally(() => { g.__pwmWhatsApp = undefined; });
 
 /* ---------- Sending ---------- */
 
-/** The values a message can use; missing ones become "-" (Meta refuses an empty parameter). */
+/** The values a message can use; missing ones become "-" (WhatsApp refuses an empty parameter). */
 export type UpdateVars = Partial<Record<keyof typeof UPDATE_VARIABLES, string>>;
 
 const fill = (text: string, vars: UpdateVars) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in UPDATE_VARIABLES ? (vars[k] || "-") : m));
 
-/** The template's parameters from the admin's lines: positional ({{1}}, {{2}}…) or named ("first_name={name}"). */
-function bodyParameters(body: string, vars: UpdateVars) {
-  return body.split("\n").map(l => l.trim()).filter(Boolean).map(line => {
+/** The template's parameters from the admin's lines: numbered ({{1}}, {{2}}…) or named ("first_name={name}"). */
+export function templateParams(body: string, vars: UpdateVars): Record<string, string> {
+  let n = 0;
+  return Object.fromEntries(body.split("\n").map(l => l.trim()).filter(Boolean).map(line => {
     const named = /^([a-z_][a-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    // Meta limits a parameter to plain text without new lines, tabs or more than 4 spaces in a row
-    const text = fill(named ? named[2] : line, vars).replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").slice(0, 1000);
-    return named ? { type: "text", parameter_name: named[1], text } : { type: "text", text };
-  });
+    // WhatsApp refuses new lines, tabs and long gaps inside a parameter
+    return [named ? named[1] : String(++n), fill(named ? named[2] : line, vars).replace(/\s+/g, " ").trim().slice(0, 1000) || "-"];
+  }));
 }
 
-type SendResult = { ok: true; id: string | null; params: string[] } | { ok: false; error: string; params: string[] };
+const m = schema.customerMessages;
+type Row = typeof m.$inferSelect;
+/** minutes to wait after the 1st, 2nd, … time the bot could not be reached */
+const WAIT = [5, 15, 60, 180, 720];
+const KEEP_TRYING_MS = 24 * 3600_000;
+/** the bot's words when WATI gave it no clear answer; a later report can still correct it */
+const UNSURE = "may have been sent";
+const RANK: Record<string, number> = { queued: 0, sent: 1, delivered: 2, read: 3 };
 
-/** Sends one approved template to a 10-digit Indian mobile with Meta's Cloud API. */
-async function sendTemplate(s: Stored, mobile: string, ev: EventSetting, vars: UpdateVars): Promise<SendResult> {
-  const body = bodyParameters(ev.body, vars);
-  const params = body.map(p => p.text);
-  if (!s.accessToken || !s.phoneNumberId) return { ok: false, error: "WhatsApp isn't set up: add the Phone number ID and access token.", params };
-  const components: object[] = [];
-  if (ev.header) components.push({ type: "header", parameters: [{ type: "text", text: fill(ev.header, vars).slice(0, 60) }] });
-  if (body.length) components.push({ type: "body", parameters: body });
-  if (ev.button) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: fill(ev.button, vars) }] });
-  try {
-    // https://developers.facebook.com/docs/whatsapp/cloud-api/guides/send-message-templates
-    const res = await fetch(`https://graph.facebook.com/${s.apiVersion}/${s.phoneNumberId}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${decryptSecret(s.accessToken)}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp", recipient_type: "individual", to: `91${mobile}`, type: "template",
-        template: { name: ev.template, language: { code: ev.language }, ...(components.length && { components }) },
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    const json = await res.json().catch(() => null) as { messages?: { id?: string }[]; error?: { message?: string; code?: number; error_data?: { details?: string } } } | null;
-    if (res.ok) return { ok: true, id: json?.messages?.[0]?.id ?? null, params };
-    const e = json?.error;
-    return { ok: false, error: `Meta (${e?.code ?? res.status}): ${e?.error_data?.details || e?.message || `HTTP ${res.status}`}`.slice(0, 500), params };
-  } catch (err) {
-    return { ok: false, error: `Couldn't reach Meta: ${String(err).slice(0, 200)}`, params };
+/** null: not set up, or the saved key can no longer be read (Admin says so beside it) */
+function loginOf(s: Stored): BotLogin | null {
+  if (!s.botUrl || !s.botKey) return null;
+  try { return { url: s.botUrl, key: decryptSecret(s.botKey) }; } catch { return null; }
+}
+
+/** While the bot is away, automatic messages are only saved: each try takes up to 15 seconds, and the timer comes back. */
+let awayUntil = 0;
+
+/** Hands one message to the bot and writes down the answer. The caller holds the row: its `nextAt` is a while away. */
+async function hand(login: BotLogin, row: Row, keepTrying = true): Promise<Row> {
+  const r = await handToBot(login, row.botBody!);
+  awayUntil = !r.ok && r.error === UNREACHED ? Date.now() + 60_000 : 0;
+  const wait = WAIT[row.tries];
+  const done = { botBody: null, nextAt: null };
+  const [now] = await getDb().update(m).set({
+    updatedAt: new Date(), tries: row.tries + 1,
+    ...(r.ok ? { ...done, error: null, providerId: row.id }
+      : r.retry && keepTrying && wait ? { error: r.error, nextAt: new Date(Date.now() + wait * 60_000) }
+      : { ...done, status: "failed" as const, error: !r.retry ? r.error : keepTrying ? `${r.error} Tried ${row.tries + 1} times.`
+        : `${r.error} If it was just waking up, this test may still arrive. Otherwise try again in a minute.` }),
+  }).where(eq(m.id, row.id)).returning();
+  return r.ok ? apply(now, { id: row.id, state: r.body.state, error: r.body.error ?? null }) : now;
+}
+
+/** Writes down what the bot says about a message, never moving it backwards (read → delivered). */
+async function apply(row: Row, r: BotReport): Promise<Row> {
+  const unsure = row.status === "failed" && row.error?.includes(UNSURE);
+  const at = unsure ? 0 : RANK[row.status];
+  const end = r.state === "failed" || r.state === "skipped";
+  if (at === undefined || (end ? at > 1 || (unsure && r.error === row.error) : !((RANK[r.state] ?? 0) > at))) return row;
+  const [now] = await getDb().update(m).set({ status: r.state as Row["status"], error: end ? (r.error ?? "The bot could not send it.").slice(0, 500) : null, updatedAt: new Date() })
+    .where(and(eq(m.id, row.id), eq(m.status, row.status))).returning();
+  return now ?? row;
+}
+
+/** Saves one message and hands it to the bot. `watch`: someone is waiting to hear, so its result is asked for a few seconds. */
+async function send(s: Stored, mobile: string, ev: EventSetting, vars: UpdateVars, about: { orderId: string | null; event: UpdateEvent; actorId: string | null }, { keepTrying = true, watch = false } = {}): Promise<Row> {
+  const params = templateParams(ev.body, vars), id = randomUUID(), now = Date.now();
+  const botBody: BotMessage = { id, phone: `91${mobile}`, template: ev.template, language: ev.language, params, expires_at: new Date(now + KEEP_TRYING_MS).toISOString() };
+  const login = loginOf(s), later = !watch && keepTrying && now < awayUntil;
+  const [row] = await getDb().insert(m).values({ ...about, id, to: mobile, template: ev.template, params: Object.values(params),
+    ...(login ? { status: "queued", botBody, nextAt: new Date(later ? now : now + 10 * 60_000) } : { status: "failed", error: "WhatsApp isn't set up: check the bot address and the key in Admin → Customer updates." }) }).returning();
+  if (!login || later) return row;
+  let at = await hand(login, row, keepTrying);
+  for (const until = now + 12_000; watch && at.status === "queued" && !at.nextAt && Date.now() < until;) {
+    await new Promise(r => setTimeout(r, 1000));
+    const r = await askBot(login, [id]);
+    if (r.ok && r.body.messages[0]) at = await apply(at, r.body.messages[0]);
+  }
+  return at;
+}
+
+/** Hands over the messages whose time has come (the 5-minute timer). */
+export async function sendWaiting() {
+  const db = getDb();
+  await db.update(m).set({ status: "failed", error: "Too late to send.", botBody: null, nextAt: null, updatedAt: new Date() })
+    .where(and(isNotNull(m.nextAt), lte(m.createdAt, new Date(Date.now() - KEEP_TRYING_MS))));
+  // nobody asks about these any more (readBotReports)
+  await db.update(m).set({ status: "failed", error: "No result came from the bot.", updatedAt: new Date() })
+    .where(and(eq(m.status, "queued"), isNull(m.nextAt), sql`${m.createdAt} < now() - interval '7 days'`));
+  const s = await readStored(), login = s.enabled ? loginOf(s) : null;
+  if (!login) return; // switched off: they wait, and get too old
+  const due = await db.select({ id: m.id }).from(m).where(lte(m.nextAt, new Date())).orderBy(asc(m.nextAt)).limit(10);
+  for (const { id } of due) {
+    // one server takes it: it is not due again while it is being handed over
+    const [row] = await db.update(m).set({ nextAt: sql`now() + interval '10 minutes'` }).where(and(eq(m.id, id), lte(m.nextAt, new Date()))).returning();
+    if (row && (await hand(login, row)).error === UNREACHED) return; // the others would wait for nothing too
   }
 }
 
-const siteLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "")}/account`;
+/** Asks the bot what became of the messages it has (the 5-minute timer). */
+export async function readBotReports() {
+  const db = getDb(), login = loginOf(await readStored());
+  if (!login) return;
+  const open = await db.select().from(m).where(and(
+    eq(m.channel, "whatsapp"), eq(m.providerId, sql`${m.id}::text`), isNull(m.nextAt), sql`${m.createdAt} > now() - interval '7 days'`,
+    or(inArray(m.status, ["queued", "sent", "delivered"]), and(eq(m.status, "failed"), like(m.error, `%${UNSURE}%`))),
+  )).orderBy(desc(m.createdAt)).limit(500);
+  for (let i = 0; i < open.length; i += 100) {
+    const part = open.slice(i, i + 100), r = await askBot(login, part.map(x => x.id));
+    if (!r.ok) return log("warn", "the WhatsApp bot gave no message reports", { error: r.error });
+    const said = new Map(r.body.messages.map(x => [x.id, x]));
+    for (const row of part) {
+      const x = said.get(row.id);
+      if (x) await apply(row, x);
+      if ((!x || x.state === "queued") && row.status === "queued" && Date.now() - row.createdAt.getTime() > KEEP_TRYING_MS + 3600_000) await apply(row, { id: row.id, state: "failed", error: "No result came from the bot." });
+    }
+  }
+}
+
+/** Is the bot there, is the key right, and who gets messages. */
+export async function checkBot() {
+  const login = loginOf(await readStored({ fresh: true }));
+  if (!login) throw badRequest("Add the bot address and the key, press Save, then check.");
+  const r = await pingBot(login);
+  if (!r.ok) throw badRequest(r.error);
+  awayUntil = 0;
+  if (!r.body.wati) return "Connected, but the bot is not connected to WATI, so no message really goes out.";
+  return r.body.audience === "everyone" ? "Connected. Sending to all customers." : "Connected. Sending to test numbers only.";
+}
+
+/** What to tell the admin who pressed Send. */
+const outcome = (r: Row) => (r.status === "queued" ? (r.nextAt ? "The bot could not be reached just now. It is tried again by itself." : "The bot has it. The result appears here within 5 minutes.") : null);
+
+/** Your orders on the website customers use. */
+export const siteLink = () => `${(process.env.LIVE_SITE_URL || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").trim().replace(/\/+$/, "")}/account`;
 
 type Order = typeof schema.orders.$inferSelect;
 
@@ -263,7 +308,7 @@ function orderVars(o: Order, label: string, extra: UpdateVars): UpdateVars {
 
 /**
  * Sends the update for `event` about an order, if WhatsApp updates are on, that moment is switched on, and the customer
- * didn't untick the WhatsApp box at checkout. `force` (an admin pressing Send) skips the "moment is on" check. Never throws: the result is logged.
+ * ticked the WhatsApp box at checkout. `force` (an admin pressing Send) skips the "moment is on" check. Never throws: the result is logged.
  */
 export async function notifyCustomer(event: UpdateEvent, orderId: string, extra: UpdateVars = {}, { force = false, actorId = null as string | null } = {}) {
   try {
@@ -282,8 +327,8 @@ export async function notifyCustomer(event: UpdateEvent, orderId: string, extra:
       return { ok: false as const, error: "The mobile on this order was not checked by OTP (demo order)." };
     }
     if (!o.whatsappUpdates) {
-      await db.insert(schema.customerMessages).values({ ...log1, status: "skipped", error: "The customer unticked the WhatsApp updates box at checkout." });
-      return { ok: false as const, error: "The customer unticked the WhatsApp updates box at checkout." };
+      await db.insert(schema.customerMessages).values({ ...log1, status: "skipped", error: "The customer did not tick the WhatsApp updates box at checkout." });
+      return { ok: false as const, error: "The customer did not tick the WhatsApp updates box at checkout." };
     }
     // sent again from the order page: the latest payment request on the order fills {amount} and {reason}
     if (event === "paymentRequest" && !extra.amount) {
@@ -291,12 +336,12 @@ export async function notifyCustomer(event: UpdateEvent, orderId: string, extra:
       const [req] = await db.select({ amount: r.amount, reason: r.reason }).from(r).where(eq(r.orderId, o.id)).orderBy(desc(r.createdAt)).limit(1);
       if (req) extra = { ...extra, amount: inr(req.amount), reason: req.reason };
     }
-    const r = await sendTemplate(s, o.mobile, ev, orderVars(o, ev.label, extra));
-    await db.insert(schema.customerMessages).values(r.ok
-      ? { ...log1, params: r.params, status: "sent", providerId: r.id }
-      : { ...log1, params: r.params, status: "failed", error: r.error });
-    if (!r.ok) log("warn", "WhatsApp update not sent", { event, order: o.code, error: r.error });
-    return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
+    const r = await send(s, o.mobile, ev, orderVars(o, ev.label, extra), { orderId: o.id, event, actorId }, { watch: force });
+    if (r.status === "failed" || r.status === "skipped") {
+      log("warn", "WhatsApp update not sent", { event, order: o.code, error: r.error });
+      return { ok: false as const, error: r.error ?? "It was not sent." };
+    }
+    return { ok: true as const, note: outcome(r) };
   } catch (err) {
     log("warn", "WhatsApp update failed", { event, err: String(err) });
     return { ok: false as const, error: "Something went wrong while sending." };
@@ -317,55 +362,14 @@ export async function sendTestUpdate(event: UpdateEvent, mobile: string) {
     name: "Test Customer", order: "PWM-123456", total: inr(684400), status: ev.label, link: siteLink(), items: "Stand-Up · Medium · Matte · 1,000 pouches",
     courier: "Delhivery", awb: "1234567890", dispatchBy: fmtDate(new Date(Date.now() + 9 * 864e5)), amount: inr(116000), reason: "200 extra pouches", note: "Please send the back side in CMYK.",
   };
-  const r = await sendTemplate(s, mobile, ev, sample);
-  await getDb().insert(schema.customerMessages).values({
-    orderId: null, event, to: mobile, template: ev.template, params: r.params, status: r.ok ? "sent" : "failed",
-    providerId: r.ok ? r.id : null, error: r.ok ? null : `Test: ${r.error}`,
-  });
-  if (!r.ok) throw badRequest(r.error);
-  return `Sent “${ev.template}” to ${mobile}. Check WhatsApp on that phone.`;
+  const r = await send(s, mobile, ev, sample, { orderId: null, event, actorId: null }, { keepTrying: false, watch: true });
+  if (r.status === "failed" || r.status === "skipped") throw badRequest(r.error ?? "It was not sent.");
+  return outcome(r) ?? `Sent “${ev.template}” to ${mobile}. Check WhatsApp on that phone.`;
 }
 
 /** The messages for one order (newest first), or the latest ones overall. */
 export async function listCustomerMessages({ orderId, limit = 50 }: { orderId?: string; limit?: number } = {}) {
-  const m = schema.customerMessages;
-  const q = getDb().select().from(m);
+  const { botBody: _, ...shown } = getTableColumns(m);
+  const q = getDb().select(shown).from(m);
   return (orderId ? q.where(eq(m.orderId, orderId)) : q).orderBy(desc(m.createdAt)).limit(limit);
-}
-
-/* ---------- Meta's webhook: delivery reports ---------- */
-
-/** GET check Meta makes when the webhook is added: answers the challenge only with the right verify token. */
-export async function verifyWebhook(mode: string | null, token: string | null) {
-  const s = await readStored({ fresh: true });
-  if (mode !== "subscribe" || !s.verifyToken || !token) return false;
-  const x = createHash("sha256").update(token).digest(), y = createHash("sha256").update(s.verifyToken).digest();
-  return timingSafeEqual(x, y);
-}
-
-/** X-Hub-Signature-256 = "sha256=" + HMAC-SHA256 of the raw body with the app secret. */
-export async function webhookSignatureOk(raw: string, header: string | null) {
-  const s = await readStored();
-  if (!s.appSecret || !header?.startsWith("sha256=")) return false;
-  const want = Buffer.from(createHmac("sha256", decryptSecret(s.appSecret)).update(raw).digest("hex"));
-  const got = Buffer.from(header.slice(7));
-  return want.length === got.length && timingSafeEqual(want, got);
-}
-
-const RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
-
-/** Applies Meta's status reports to the log (never moving a message backwards, e.g. read → delivered). */
-export async function applyStatusReports(body: unknown) {
-  const entries = (body as { entry?: { changes?: { value?: { statuses?: { id?: string; status?: string; errors?: { title?: string; message?: string }[] }[] } }[] }[] })?.entry ?? [];
-  let n = 0;
-  for (const e of entries) for (const c of e.changes ?? []) for (const st of c.value?.statuses ?? []) {
-    if (!st.id || !st.status || !(st.status in RANK)) continue;
-    const m = schema.customerMessages;
-    const [row] = await getDb().select({ id: m.id, status: m.status }).from(m).where(eq(m.providerId, st.id)).limit(1);
-    if (!row || (RANK[row.status] ?? 0) >= RANK[st.status]) continue;
-    const err = st.status === "failed" ? (st.errors?.[0]?.message || st.errors?.[0]?.title || "Meta could not deliver it.").slice(0, 500) : null;
-    await getDb().update(m).set({ status: st.status as "sent" | "delivered" | "read" | "failed", error: err, updatedAt: new Date() }).where(eq(m.id, row.id));
-    n++;
-  }
-  return n;
 }

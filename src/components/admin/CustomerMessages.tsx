@@ -31,7 +31,7 @@ export function CustomerMessages({ orderId, messages, moments, canSend, enabled,
     <div className="grid gap-4">
       <p className="meta break-words">{email ? <>Emails go to <b className="text-ink">{email}</b>{emailOn ? "." : ", but emails are switched off (Admin → Payments, OTP & email)."}</> : "This customer gave no email address, so no emails go to them."}</p>
       {!enabled && <p className="meta">WhatsApp updates are switched off (Admin → Customer updates).</p>}
-      {!optedIn && <p className="meta font-bold !text-ink">The customer unticked the WhatsApp updates box at checkout, so no WhatsApp messages go to them.</p>}
+      {!optedIn && <p className="meta font-bold !text-ink">The customer did not tick the WhatsApp updates box at checkout, so no WhatsApp messages go to them.</p>}
       {messages.length ? (
         <ol className="grid gap-3">
           {messages.map(m => (
