@@ -23,9 +23,10 @@ import { audit } from "@/server/audit";
 import { draftWhenReady, tellCreditNeeded } from "@/server/invoices";
 import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
-import { ALL_PERMISSIONS, ALL_SCOPES, API_KEY_DAYS, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
+import { ALL_PERMISSIONS, ALL_SCOPES, API_KEY_DAYS, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, accessOf, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
 import { DETAILS_CHANGED } from "@/lib/address";
+import { same } from "@/lib/merge";
 import { fmtDate, inr } from "@/lib/catalog";
 import { planAfterHold, rankOf, stepsLeft } from "@/lib/pipeline";
 import { STAGE_LABEL, isStage, orderStatusOf, stagePerm } from "@/lib/production";
@@ -279,7 +280,7 @@ export async function resetAdminTwoFactor(id: string): Promise<Result> {
     if (user.id === admin.id) throw badRequest("Change your own two-step login under Your account.");
     // a reset plus a password reset is a way to sign in as someone: superadmins only, who can do everything anyway
     if (!admin.isSuperadmin) throw forbidden("Only a superadmin can reset someone's two-step login.");
-    await assertCanGiveRole(admin, user.roleId);
+    await assertCanGive(admin, user);
     await getDb().update(schema.adminUsers).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
     await revokeKeysOf(id);
@@ -1222,21 +1223,25 @@ export async function signOutCustomer(id: string): Promise<Result> {
 
 /* ---------- Admins and roles ---------- */
 
-const Perms = z.array(z.string()).transform(list => [...new Set(list.filter(isPermission))]);
+const Perms = z.array(z.string()).transform(list => ALL_PERMISSIONS.filter(p => list.includes(p)));
+/** One person's own access; null = the same as their role. */
+const OwnAccess = Perms.nullable().default(null);
 
 /**
- * Keeps an admin from handing out more power than they have: a role may be given (or an admin holding it changed,
+ * Keeps an admin from handing out more power than they have: a role may be given (or someone with that access changed,
  * reset or signed in for) only by a superadmin, or by an admin who already holds every permission in it. Without this,
  * an admin with "users.manage" could give themselves any role, or reset a stronger admin's password and log in as them.
  */
-async function assertCanGiveRole(admin: Admin, roleId: string | null) {
-  if (admin.isSuperadmin || !roleId) return;
-  const [role] = await getDb().select({ permissions: schema.roles.permissions }).from(schema.roles).where(eq(schema.roles.id, roleId));
-  if (!role) throw notFound("That role no longer exists.");
-  if (role.permissions.some(p => isPermission(p) && !admin.permissions.includes(p))) {
-    throw forbidden("That role can do things you can't. Only a superadmin can give it or change its admins.");
+async function assertCanGive(admin: Admin, u: { roleId: string | null; permissions: string[] | null }) {
+  if (admin.isSuperadmin) return;
+  const [role] = u.roleId ? await getDb().select({ permissions: schema.roles.permissions }).from(schema.roles).where(eq(schema.roles.id, u.roleId)) : [];
+  if (u.roleId && !role) throw notFound("That role no longer exists.");
+  if (accessOf({ ...u, isSuperadmin: false }, role).some(p => !admin.permissions.includes(p))) {
+    throw forbidden("That access can do things you can't. Only a superadmin can give it or change its admins.");
   }
 }
+/** Roles and one person's ticks decide what an admin can do: a superadmin's job alone. */
+const assertMayTick = (admin: Admin) => { if (!admin.isSuperadmin) throw forbidden("Only a superadmin can tick what one person can do."); };
 
 /** The unique rule of the database a save ran into (drizzle keeps the database's own error as the cause). */
 const brokenRule = (e: unknown) => (e as { cause?: { constraint?: string } }).cause?.constraint;
@@ -1261,9 +1266,10 @@ async function passwordFor(admin: Admin, typed: unknown) {
 /** `password` in the answer: the one-time password, or null when a superadmin typed one. */
 export async function createAdminUser(data: unknown, typed?: unknown): Promise<Result<{ password: string | null }>> {
   return act("users.manage", async admin => {
-    const v = z.object({ name: Name, email: Email, roleId: z.uuid().nullable(), isSuperadmin: z.boolean() }).parse(data);
+    const v = z.object({ name: Name, email: Email, roleId: z.uuid().nullable(), permissions: OwnAccess, isSuperadmin: z.boolean() }).parse(data);
+    if (v.permissions) assertMayTick(admin);
     if (v.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can make another superadmin.");
-    await assertCanGiveRole(admin, v.roleId);
+    await assertCanGive(admin, v);
     const { password, save } = await passwordFor(admin, typed);
     try {
       await getDb().insert(schema.adminUsers).values({ ...v, ...save });
@@ -1271,39 +1277,51 @@ export async function createAdminUser(data: unknown, typed?: unknown): Promise<R
       if (brokenRule(e) === "admin_users_email_uq") throw conflict("An admin with that email already exists.");
       throw e;
     }
-    await audit(admin, "admin.create", v.email, undefined, { name: v.name, roleId: v.roleId, isSuperadmin: v.isSuperadmin, password: password ? "one-time" : "chosen by the superadmin" });
+    await audit(admin, "admin.create", v.email, undefined, { name: v.name, roleId: v.roleId, permissions: v.permissions, isSuperadmin: v.isSuperadmin, password: password ? "one-time" : "chosen by the superadmin" });
     return { password };
   });
 }
 
-const USER_LABEL: Record<string, string> = { name: "the name", roleId: "the role", isSuperadmin: "“Superadmin”", enabled: "“Can log in”" };
+const USER_LABEL: Record<string, string> = { name: "the name", email: "the email", roleId: "the role", permissions: "what this person can do", isSuperadmin: "“Superadmin”", enabled: "“Can log in”" };
 
 /** `was`: what the row showed when the page was opened, so an old page can't switch a disabled login back on. */
 export async function updateAdminUser(id: string, data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("users.manage", async admin => {
     const { before, v, others } = await oneAtATime("team", async tx => {
-      const typed = z.object({ name: Name, roleId: z.uuid().nullable(), isSuperadmin: z.boolean(), enabled: z.boolean() }).parse(data);
+      const typed = z.object({ name: Name, email: Email.optional(), roleId: z.uuid().nullable(), permissions: OwnAccess, isSuperadmin: z.boolean(), enabled: z.boolean() }).parse(data);
       const [before] = await tx.select().from(schema.adminUsers).where(eq(schema.adminUsers.id, z.uuid().parse(id))).for("update");
       if (!before) throw notFound();
+      if (typed.email === before.email.toLowerCase()) typed.email = before.email; // saved with capitals: not a change
       const { value: v, others } = mergeForm(typed, was, before, k => USER_LABEL[k] ?? k);
+      const newEmail = v.email !== undefined && v.email !== before.email;
+      if (newEmail) {
+        // the email is what they log in with and where login codes go, so a wrong one locks them out
+        if (!admin.isSuperadmin) throw forbidden("Only a superadmin can change someone's email.");
+        if (isOwner(before.email)) throw badRequest("This is the main login. Its email can't be changed.");
+        if (id === admin.id) throw badRequest("You can't change your own email. Ask another superadmin.");
+      }
       if (isOwner(before.email) && ((before.isSuperadmin && !v.isSuperadmin) || (before.enabled && !v.enabled))) {
         throw badRequest("This is the main login. It can't be disabled or lose superadmin.");
       }
       if ((v.isSuperadmin !== before.isSuperadmin) && !admin.isSuperadmin) throw forbidden("Only a superadmin can grant or remove superadmin.");
       if (before.isSuperadmin && !admin.isSuperadmin) throw forbidden("Only a superadmin can change a superadmin's account.");
       if (id === admin.id && v.roleId !== before.roleId && !admin.isSuperadmin) throw forbidden("You can't change your own role. Ask a superadmin.");
-      if (v.roleId !== before.roleId) await assertCanGiveRole(admin, v.roleId);
-      if (id !== admin.id) await assertCanGiveRole(admin, before.roleId); // no changing an admin who can do more than you
+      if (!same(v.permissions, before.permissions)) assertMayTick(admin);
+      if (v.roleId !== before.roleId) await assertCanGive(admin, v);
+      if (id !== admin.id) await assertCanGive(admin, before); // no changing an admin who can do more than you
       if (before.isSuperadmin && (!v.isSuperadmin || !v.enabled) && (await superadminCount(id)) === 0) {
         throw badRequest("This is the last active superadmin. Make someone else a superadmin first.");
       }
       if (id === admin.id && !v.enabled) throw badRequest("You can't disable your own account.");
-      await tx.update(schema.adminUsers).set({ ...v, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
-      if (!v.enabled) await tx.delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
+      try { await tx.update(schema.adminUsers).set({ ...v, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id)); } catch (e) {
+        if (brokenRule(e) === "admin_users_email_uq") throw conflict("An admin with that email already exists.");
+        throw e;
+      }
+      if (!v.enabled || newEmail) await tx.delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
       return { before, v, others };
     });
     await audit(admin, "admin.update", before.email,
-      { name: before.name, roleId: before.roleId, isSuperadmin: before.isSuperadmin, enabled: before.enabled }, v);
+      { name: before.name, email: before.email, roleId: before.roleId, permissions: before.permissions, isSuperadmin: before.isSuperadmin, enabled: before.enabled }, v);
     return others ? { note: OTHERS_KEPT } : {};
   });
 }
@@ -1316,7 +1334,7 @@ export async function resetAdminPassword(id: string, typed?: unknown): Promise<R
     if (!admin.isSuperadmin) throw forbidden("Only a superadmin can change someone's password.");
     if (user.id === admin.id) throw badRequest("Change your own password under Your account.");
     // resetting a password means being able to log in as that admin: only for admins who can't do more than you
-    await assertCanGiveRole(admin, user.roleId);
+    await assertCanGive(admin, user);
     const { password, save } = await passwordFor(admin, typed);
     await getDb().update(schema.adminUsers).set({ ...save, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
     await getDb().delete(schema.adminSessions).where(eq(schema.adminSessions.adminId, id));
@@ -1341,7 +1359,7 @@ export async function deleteAdminUser(id: unknown): Promise<Result> {
       const supers = await tx.select({ id: u.id }).from(u).where(and(eq(u.isSuperadmin, true), eq(u.enabled, true))).orderBy(u.id).for("update");
       if (!supers.some(s => s.id === admin.id)) throw forbidden();
       await tx.update(k).set({ revokedAt: new Date() }).where(and(eq(k.createdBy, who), isNull(k.revokedAt)));
-      const [row] = await tx.delete(u).where(eq(u.id, who)).returning({ email: u.email, name: u.name, roleId: u.roleId, isSuperadmin: u.isSuperadmin });
+      const [row] = await tx.delete(u).where(eq(u.id, who)).returning({ email: u.email, name: u.name, roleId: u.roleId, permissions: u.permissions, isSuperadmin: u.isSuperadmin });
       if (!row) throw notFound("That admin is already deleted.");
       if (isOwner(row.email)) throw badRequest("This is the main login. It can't be deleted."); // undoes the delete
       return row;

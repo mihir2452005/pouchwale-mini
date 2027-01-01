@@ -35,6 +35,8 @@ export const adminUsers = pgTable("admin_users", {
   isSuperadmin: boolean("is_superadmin").notNull().default(false),
   enabled: boolean("enabled").notNull().default(true),
   roleId: uuid("role_id").references(() => roles.id, { onDelete: "set null" }),
+  /** This person's own access, ticked by a superadmin; it replaces what the role allows. Null = the same as the role. */
+  permissions: text("permissions").array(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   /** Two-step login: the authenticator app's secret, encrypted with SETTINGS_SECRET (set while setting it up). */
   totpSecret: text("totp_secret"),
@@ -49,6 +51,9 @@ export const adminUsers = pgTable("admin_users", {
   createdAt: created(),
   updatedAt: updated(),
 }, t => [uniqueIndex("admin_users_email_uq").on(sql`lower(${t.email})`), index("admin_users_role_idx").on(t.roleId)]);
+
+/** What a login may do, in a query that joins its role. Superadmins may do everything whatever this says. */
+export const adminAccess = sql<string[] | null>`coalesce(${adminUsers.permissions}, ${roles.permissions})`;
 
 export const adminSessions = pgTable("admin_sessions", {
   tokenHash: text("token_hash").primaryKey(),
@@ -512,6 +517,8 @@ export const invoices = pgTable("invoices", {
   irnError: text("irn_error"),
   irnTriedAt: timestamp("irn_tried_at", { withTimezone: true }),
   ewayBill: text("eway_bill"),
+  /** made in the company's own accounts and uploaded as a PDF (invoice_files), with the company's number: no seq */
+  own: boolean("own").notNull().default(false),
   createdAt: created(),
   updatedAt: updated(),
 }, t => [
@@ -522,9 +529,19 @@ export const invoices = pgTable("invoices", {
   index("invoices_order_idx").on(t.orderId),
   index("invoices_issued_idx").on(t.issuedAt),
   index("invoices_status_idx").on(t.status),
-  index("invoices_irn_wait_idx").on(t.orderId).where(sql`${t.status} = 'approved' and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> ''`),
-  index("invoices_sent_idx").on(t.kind, sql`coalesce(${t.issuedAt}, ${t.updatedAt})`).where(sql`${t.status} = 'approved' and not (${t.status} = 'approved' and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> '')`),
+  index("invoices_irn_wait_idx").on(t.orderId).where(sql`${t.status} = 'approved' and not ${t.own} and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> ''`),
+  index("invoices_sent_idx").on(t.kind, sql`coalesce(${t.issuedAt}, ${t.updatedAt})`).where(sql`${t.status} = 'approved' and not (${t.status} = 'approved' and not ${t.own} and ${t.irn} is null and coalesce(${t.final} -> 'buyer' ->> 'gstin', '') <> '')`),
 ]);
+
+/** The PDF of an uploaded invoice or credit note (invoices.own). */
+export const invoiceFiles = pgTable("invoice_files", {
+  invoiceId: uuid("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "restrict" }),
+  size: integer("size").notNull(),
+  sha256: text("sha256").notNull(),
+  data: bytea("data").notNull(),
+  uploadedBy: uuid("uploaded_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: created(),
+});
 
 export const LEAD_STATUSES = ["new", "contacted", "sent", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];

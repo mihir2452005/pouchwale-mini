@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Landmark, RotateCcw, Undo2 } from "lucide-react";
 import { approveInvoice, findBusiness, redoInvoice, saveInvoiceDraft, sendInvoiceBack } from "@/app/admin/invoice-actions";
 import { GST_STATES, computeInvoice, rupees, stateName, type InvoiceDraft, type InvoiceStatus } from "@/lib/invoice";
+import { OwnInvoice } from "./InvoiceActions";
 import { InvoiceLines } from "./InvoiceLines";
 import { Card } from "./ui";
 import { useSave } from "./useSave";
@@ -52,7 +53,7 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
       <StateSelect label="State" value={v[k].state} onChange={state => place(k, { state })} />
     </div>
   );
-  return (
+  return (<>
     <form className="grid grid-cols-[minmax(0,1fr)] gap-6" onSubmit={e => { e.preventDefault(); run(() => saveInvoiceDraft(id, { version, buyer: v.buyer, ship: v.ship, placeOfSupply: v.placeOfSupply, lines: v.lines.map(l => ({ description: l.description, hsn: l.hsn, unit: l.unit, qty: l.qty })) }), "Saved."); }}>
       <fieldset disabled={!canEdit || pending} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
         <Card><div className="grid gap-8 lg:grid-cols-2">{party("buyer")}{party("ship")}</div>
@@ -84,14 +85,14 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
       {canEdit && (back === null ? (
         <div className="flex flex-wrap gap-3">
           {dirty && <button className="btn btn-pink" disabled={pending}>{pending ? "Saving…" : "Save corrections"}</button>}
-          {!dirty && status === "draft" && (
+          {!dirty && status === "draft" && !byHand && (
             <button type="button" className="btn btn-pink" disabled={pending || blocked} onClick={() => {
-              if (confirm(`Approve this invoice of ${rupees(totals.total)}? It gets its number${byHand ? ", and then needs its e-invoice number (IRN) before it goes to the customer" : `${v.buyer.gstin ? ", is registered with the government" : ""}${email ? ` and goes to ${email}` : ""}`}. It can’t be changed after that.`)) run(() => approveInvoice(id, version), "");
-            }}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Working…" : email && !byHand ? "Approve and send" : "Approve"}</button>
+              if (confirm(`Approve this invoice of ${rupees(totals.total)}? It gets its number${v.buyer.gstin ? ", is registered with the government" : ""}${email ? ` and goes to ${email}` : ""}. It can’t be changed after that.`)) run(() => approveInvoice(id, version), "");
+            }}><Check size={17} strokeWidth={2.6} aria-hidden /> {pending ? "Working…" : email ? "Approve and send" : "Approve"}</button>
           )}
           {!dirty && status === "draft" && <button type="button" className="btn btn-outline" disabled={pending} onClick={() => setBack("")}><Undo2 size={16} strokeWidth={2.4} aria-hidden /> Send back</button>}
           <button type="button" className="btn btn-outline" disabled={pending} onClick={() => { if (confirm("Make the draft again from the order? Corrections made here are lost.")) run(() => redoInvoice(id), ""); }}><RotateCcw size={16} strokeWidth={2.4} aria-hidden /> Read the order again</button>
-          {dirty && <p className="w-full text-[15px] font-bold">Save the corrections before you approve.</p>}
+          {dirty && <p className="w-full text-[15px] font-bold">Save the corrections before you {byHand ? "upload the invoice" : "approve"}.</p>}
         </div>
       ) : (
         <Card>
@@ -103,5 +104,16 @@ export function InvoiceEditor({ id, version, status, initial, sellerState, charg
         </Card>
       ))}
     </form>
-  );
+    {canEdit && byHand && !dirty && status === "draft" && !blocked && back === null && (
+      <Card>
+        <h2 className="pw-h4">Upload your GST invoice</h2>
+        <ol className="ml-5 mt-3 grid list-decimal gap-1 font-semibold">
+          <li>Make the e-invoice in your own accounts, with the customer, quantity and amounts above and your own invoice number.</li>
+          <li>Save it as a PDF, with its IRN and QR code.</li>
+          <li>Add it here. The website {email ? `emails it to ${email} and` : "has no email address for this customer, but"} shows it in Your orders.</li>
+        </ol>
+        <OwnInvoice key={version} id={id} version={version} total={totals.total} gstin={v.buyer.gstin} email={email} />
+      </Card>
+    )}
+  </>);
 }

@@ -23,7 +23,7 @@ export async function verifyPassword(password: string, stored: string) {
 /** A hash to compare against when the email is unknown, so a wrong email takes as long as a wrong password. */
 export const DUMMY_HASH = "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$" + Buffer.alloc(64).toString("base64");
 
-export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
 
 /** Short human references like PWM-482913. */

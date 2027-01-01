@@ -294,3 +294,21 @@ test("the invoice setup page opens, with the government login in it", async () =
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Government e-invoice portal/);
 });
+
+test("an invoice PDF can be uploaded only from the admin panel, by someone who may approve invoices", async () => {
+  const { rows: [{ id: admin }] } = await pool.query("select id from admin_users where email = 'invoices@example.com'"), token = secret();
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin]);
+  const { rows: [{ id }] } = await pool.query("insert into invoices (order_id, draft) select id, '{\"buyer\":{\"gstin\":\"27AAPFU0939F1ZV\"},\"ship\":{},\"lines\":[]}' from orders limit 1 returning id");
+  const upload = async (headers: Record<string, string>, size = 2 * MB) => {
+    const res = await fetch(`${V1}/api/v1/admin/invoices/${id}`, { method: "POST", body: new Uint8Array(pdf(size)), headers: { "content-type": "application/pdf", "x-details": encodeURIComponent(JSON.stringify({ do: "approve", version: 1, number: "SAP/1", date: "2026-12-31" })), ...headers } });
+    return [res.status, JSON.stringify(await res.json())] as const;
+  };
+  const cookie = `pwm_admin=${token}`, here = { "sec-fetch-site": "same-origin" };
+  assert.equal((await upload({ cookie, "sec-fetch-site": "cross-site" }))[0], 403);
+  assert.match((await upload(here))[1], /"ok":false/);
+  assert.match((await upload({ ...here, cookie }, 4 * MB))[1], /up to 3 MB/);
+  // 2 MB arrives whole and is looked at: this made-up draft does not fit its order
+  assert.match((await upload({ ...here, cookie }))[1], /order changed after this draft/);
+  const { rows: [row] } = await pool.query("select status, number from invoices where id = $1", [id]);
+  assert.deepEqual(row, { status: "draft", number: null });
+});

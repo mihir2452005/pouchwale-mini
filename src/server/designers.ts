@@ -18,9 +18,9 @@ type Reader = Pick<ReturnType<typeof getDb>, "select">;
 
 const designs = (x: { isSuperadmin: boolean; permissions: string[] | null }) => x.isSuperadmin || !!x.permissions?.includes("artwork.design");
 
-/** Everyone artwork can be given to: logins switched on whose role may design. Those who only design come first. */
+/** Everyone artwork can be given to: logins switched on that may design. Those who only design come first. */
 export async function designerList(db: Reader = getDb()) {
-  const rows = await db.select({ id: a.id, name: a.name, isSuperadmin: a.isSuperadmin, permissions: schema.roles.permissions })
+  const rows = await db.select({ id: a.id, name: a.name, isSuperadmin: a.isSuperadmin, permissions: schema.adminAccess })
     .from(a).leftJoin(schema.roles, eq(schema.roles.id, a.roleId)).where(eq(a.enabled, true)).orderBy(a.name);
   const only = (x: (typeof rows)[number]) => !x.isSuperadmin && !ARTWORK_PERMS.some(p => x.permissions?.includes(p));
   return rows.filter(designs).sort((x, y) => Number(only(y)) - Number(only(x))).map(x => ({ id: x.id, name: x.name, designerOnly: only(x) }));
@@ -28,7 +28,7 @@ export async function designerList(db: Reader = getDb()) {
 
 /** The order's designer, or null. `active`: can still log in and design. */
 export async function designerOf(orderId: string, db: Reader = getDb()) {
-  const [x] = await db.select({ id: a.id, name: a.name, email: a.email, enabled: a.enabled, isSuperadmin: a.isSuperadmin, permissions: schema.roles.permissions })
+  const [x] = await db.select({ id: a.id, name: a.name, email: a.email, enabled: a.enabled, isSuperadmin: a.isSuperadmin, permissions: schema.adminAccess })
     .from(c).innerJoin(a, eq(a.id, c.designerId)).leftJoin(schema.roles, eq(schema.roles.id, a.roleId)).where(eq(c.orderId, orderId)).limit(1);
   return x ? { id: x.id, name: x.name, email: x.email, active: x.enabled && designs(x) } : null;
 }

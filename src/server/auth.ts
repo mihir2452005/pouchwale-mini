@@ -9,7 +9,7 @@ import { getDb, schema } from "./db";
 import { randomToken, sha256 } from "./crypto";
 import { rememberBrowser } from "./admin-device";
 import { forbidden, unauthorized } from "./errors";
-import { ALL_PERMISSIONS, isPermission, managedLogin, type Permission } from "./permissions";
+import { accessOf, managedLogin, type Permission } from "./permissions";
 
 export const ADMIN_COOKIE = "pwm_admin";
 const SESSION_DAYS = 7;
@@ -102,10 +102,9 @@ export async function adminFromToken(token: string | undefined): Promise<Admin |
   await db.update(schema.adminSessions).set({ lastSeenAt: sql`now()` })
     .where(and(eq(schema.adminSessions.tokenHash, row.s.tokenHash),
       sql`coalesce(${schema.adminSessions.lastSeenAt}, ${schema.adminSessions.createdAt}) < now() - interval '5 minutes'`));
-  const permissions = row.u.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
   return {
     id: row.u.id, email: row.u.email, name: row.u.name, isSuperadmin: row.u.isSuperadmin,
-    roleId: row.u.roleId, roleName: row.u.isSuperadmin ? "Superadmin" : row.role?.name ?? null, permissions,
+    roleId: row.u.roleId, roleName: row.u.isSuperadmin ? "Superadmin" : row.role?.name ?? (row.u.permissions ? "Own access" : null), permissions: accessOf(row.u, row.role),
     twoFactor: Boolean(row.u.totpEnabledAt),
     twoFactorExempt: row.u.totpExempt,
     mustChangePassword: row.u.mustChangePassword,

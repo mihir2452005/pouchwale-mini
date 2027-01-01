@@ -77,8 +77,8 @@ export type FinalInvoice = {
 
 /** 6 digits at least: above ₹5 crore of turnover GST does not take 4. */
 export const isHsn = (s: string) => /^(\d{6}|\d{8})$/.test(s);
-/** Approved, but not a valid invoice yet: above ₹5 crore of turnover, one for a customer with a GSTIN needs the government's number (IRN). */
-export const needsIrn = (x: { status: InvoiceStatus; final: Pick<FinalInvoice, "buyer"> | null; irn: string | null }) => x.status === "approved" && !!x.final?.buyer.gstin && !x.irn;
+/** Approved, but not a valid invoice yet: above ₹5 crore of turnover, one for a customer with a GSTIN needs the government's number (IRN). An uploaded one (`own`) has it on its PDF. */
+export const needsIrn = (x: { status: InvoiceStatus; final: Pick<FinalInvoice, "buyer"> | null; irn: string | null; own: boolean }) => x.status === "approved" && !x.own && !!x.final?.buyer.gstin && !x.irn;
 /** Goods worth more than this (GST included) need an e-way bill to travel. In paise. */
 export const EWAY_ABOVE = 50_000_00;
 /** GST allows letters, digits, "-" and "/" and 16 characters at most. */
@@ -91,15 +91,22 @@ export function formatProblem(format: string): string | null {
   return sample.length > 16 ? `GST allows 16 characters at most; this format makes ${sample.length} (${sample}).` : null;
 }
 
-/** What still has to be filled in at Invoice setup before anything can be approved. */
-export function setupMissing(s: InvoiceSetup): string[] {
+/** True when a typed number could also come out of the site's own row of numbers. */
+export function fitsFormat(number: string, format: string) {
+  const fixed = (s: string) => s.replace(/[^A-Za-z0-9]/g, "\\$&");
+  return new RegExp(`^${format.split(/(\{fy\}|\{number\})/).map(p => (p === "{fy}" ? "\\d\\d-\\d\\d" : p === "{number}" ? "\\d+" : fixed(p))).join("")}$`, "i").test(number);
+}
+
+/** What still has to be filled in at Invoice setup before anything can be approved. `own`: the PDF is uploaded, so only the GSTIN is needed, to split the tax. */
+export function setupMissing(s: InvoiceSetup, own = false): string[] {
+  if (own) return isValidGstin(s.gstin) ? [] : ["company GSTIN"];
   return [
     !s.name && "company name", !s.address && "company address", !isValidGstin(s.gstin) && "company GSTIN", !isHsn(s.hsn) && "HSN code",
   ].filter((x): x is string => !!x);
 }
 
-/** What stops this draft from being approved, in words. */
-export function draftProblems(d: InvoiceDraft): string[] {
+/** What stops this draft from being approved, in words. `own`: the PDF is uploaded, so the HSN codes are on that. */
+export function draftProblems(d: InvoiceDraft, own = false): string[] {
   const lines = d.lines.filter(l => l.qty > 0);
   return [
     !d.buyer.name.trim() && "Enter the customer’s name.",
@@ -110,7 +117,7 @@ export function draftProblems(d: InvoiceDraft): string[] {
     !stateName(d.ship.state) && "Pick the delivery state.",
     !stateName(d.placeOfSupply) && "Pick the place of supply.",
     !lines.length && "The invoice has nothing on it.",
-    lines.some(l => !isHsn(l.hsn)) && "Each line needs an HSN code of 6 or 8 digits.",
+    !own && lines.some(l => !isHsn(l.hsn)) && "Each line needs an HSN code of 6 or 8 digits.",
   ].filter((x): x is string => !!x);
 }
 

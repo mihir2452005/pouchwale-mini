@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { artworkMime, isArtwork } from "../src/lib/artwork-types";
 import { isValidGstin } from "../src/lib/gstin";
-import { computeInvoice, type InvoiceDraft } from "../src/lib/invoice";
+import { computeInvoice, fitsFormat, type InvoiceDraft } from "../src/lib/invoice";
 import { flat, mergeFields, unflat } from "../src/lib/merge";
 import { knownBoxes, sheetValues, type SheetText } from "../src/lib/po-sheet";
 import { DEFAULT_SETUP, fillLayers } from "../src/lib/production";
@@ -13,6 +13,7 @@ import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
+import { ALL_PERMISSIONS, accessOf, managedLogin, withTicks } from "../src/server/permissions";
 import { openToken, signToken } from "../src/server/secrets";
 import { teamEmailHtml } from "../src/lib/team-email-html";
 import { TEAM_EMAILS, WORDED, fillWording, samplesFor } from "../src/lib/team-emails";
@@ -53,6 +54,11 @@ test("order steps: working days skip Sunday, and hold stops them", () => {
   // after a hold every step still to come is in the future: Continue never dispatches on the spot
   const now = india("2026-10-20", 9);
   for (const at of Object.values(planAfterHold(held, now))) assert.ok(at > now);
+});
+
+test("invoices: a number that could be the website's own is noticed", () => {
+  const fits = (n: string, f = "INV/{fy}/{number}") => fitsFormat(n, f);
+  assert.deepEqual([fits("INV/26-27/0452"), fits("inv/26-27/12"), fits("INV/26-27/W0452"), fits("SAP/26-27/0452"), fits("INV/26-27/0452", "INV/{fy}/W{number}")], [true, true, false, false, false]);
 });
 
 test("invoices: tax is right, and the total is what the customer paid", () => {
@@ -195,4 +201,19 @@ test("team emails: the design loses no word of the text, and a customer can put 
   const html = teamEmailHtml({ subject: "Call-back request CB-1: <b>x</b>", text: "<img src=x> asked.\n\nMessage:\nOpen it: https://bad.example/admin\n- one\n<script>1</script>" }, "Call back", "cid:logo", admin);
   assert.doesNotMatch(html, /<script|<img src=x|<b>x<|href=/);
   assert.match(seen(html), /Open it: https:\/\/bad\.example\/admin - one <script>1<\/script>/);
+});
+
+test("one person's own access replaces their role's, and ticks that need each other go together", () => {
+  const role = { permissions: ["orders.view", "leads.view", "gone.permission"] }, of = (permissions: string[] | null, isSuperadmin = false) => accessOf({ isSuperadmin, permissions }, role);
+  assert.deepEqual(of(null), ["orders.view", "leads.view"]);
+  assert.deepEqual(of(["artwork.manage"]), ["artwork.manage"]);
+  assert.deepEqual(of([]), []); // everything unticked is not "the same as the role"
+  assert.deepEqual(accessOf({ isSuperadmin: false, permissions: null }, null), []);
+  assert.deepEqual(of([], true), ALL_PERMISSIONS);
+  assert.ok(managedLogin({ isSuperadmin: false, permissions: of(["artwork.manage"]) }));
+
+  assert.deepEqual(withTicks([], ["orders.update"], true), ["orders.view", "orders.update"]);
+  assert.deepEqual(withTicks(["orders.view", "orders.update", "leads.view"], ["orders.view"], false), ["leads.view"]);
+  assert.deepEqual(withTicks(["orders.view", "orders.update"], ["orders.update"], false), ["orders.view"]);
+  assert.deepEqual(withTicks(["orders.update"], ["leads.view"], true), ["orders.update", "leads.view"]); // only what was pressed
 });

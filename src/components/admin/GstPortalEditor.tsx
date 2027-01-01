@@ -17,7 +17,7 @@ export function GstPortalEditor({ initial }: { initial: View }) {
     <form className="mt-6 max-w-[900px]" onSubmit={e => { e.preventDefault(); run(() => saveGstPortal(v, was), "", () => { const blank = { apiKey: "", apiSecret: "", password: "" }; set(blank); saved({ ...v, ...blank }); }); }}>
       <Card>
         <h2 className="pw-h4">Government e-invoice portal</h2>
-        <p className="mt-2 font-semibold">{initial.on ? "On. Invoices and credit notes for customers with a GSTIN are registered the moment they are approved, and then emailed to the customer." : "Off. The accountant registers invoices for customers with a GSTIN by hand and adds the number here."}</p>
+        <p className="mt-2 font-semibold">{initial.on ? "On. Invoices and credit notes for customers with a GSTIN are registered the moment they are approved, and then emailed to the customer." : "Off. For customers with a GSTIN the accountant makes the invoice in your own accounts and uploads its PDF on the order’s invoice page. Nothing below is needed for that."}</p>
         <ol className="ml-5 mt-4 grid list-decimal gap-1">
           <li>Save the company GSTIN, city and pincode above first.</li>
           <li>Make an account on Sandbox.co.in and copy its live API key and secret.</li>

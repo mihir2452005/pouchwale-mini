@@ -45,16 +45,17 @@ export async function gstFile(month: string) {
       number: inv.number, at: ist(inv.issuedAt), against: f.corrects?.number, againstDate: f.corrects?.date, reason: f.corrects?.reason,
       name: f.buyer.name, gstin: f.buyer.gstin, place: `${f.placeOfSupply}-${stateName(f.placeOfSupply)}`, rate,
       taxable: rupees(s.taxable), cgst: rupees(s.cgst), sgst: rupees(s.sgst), igst: rupees(s.igst),
-      ...(i === 0 && { roundOff: rupees(f.totals.roundOff), total: rupees(f.totals.total) }), order: f.order.code, irn: inv.irn,
+      ...(i === 0 && { roundOff: rupees(f.totals.roundOff), total: rupees(f.totals.total) }), order: f.order.code, irn: inv.own ? "On the uploaded PDF" : inv.irn,
     }));
   }
   for (const b2b of [true, false]) {
     const hs = sheet(wb, b2b ? "HSN B2B" : "HSN B2C", [{ header: "HSN", key: "hsn", width: 12 }, { header: "Unit", key: "unit", width: 8 }, { header: "Quantity", key: "qty", width: 12 }, ...tax]);
     for (const h of hsn.values()) if (h.b2b === b2b) hs.addRow({ ...h, taxable: rupees(h.taxable), cgst: rupees(h.cgst), sgst: rupees(h.sgst), igst: rupees(h.igst) });
   }
-  const docs = sheet(wb, "Numbers used", [{ header: "Document", key: "kind", width: 16 }, { header: "First", key: "first", width: 20 }, { header: "Last", key: "last", width: 20 }, { header: "Count", key: "n", width: 9 }]);
-  for (const [kind, label] of [["invoice", "Invoices"], ["credit_note", "Credit notes"]] as const) {
-    const some = all.filter(x => x.inv.kind === kind);
+  const docs = sheet(wb, "Numbers used", [{ header: "Document", key: "kind", width: 24 }, { header: "First", key: "first", width: 20 }, { header: "Last", key: "last", width: 20 }, { header: "Count", key: "n", width: 9 }]);
+  // uploaded ones have numbers of the company's own accounts, so they are counted apart
+  for (const [kind, own, label] of [["invoice", false, "Invoices"], ["credit_note", false, "Credit notes"], ["invoice", true, "Invoices, uploaded"], ["credit_note", true, "Credit notes, uploaded"]] as const) {
+    const some = all.filter(x => x.inv.kind === kind && x.inv.own === own);
     if (some.length) docs.addRow({ kind: label, first: some[0].inv.number, last: some.at(-1)!.inv.number, n: some.length });
   }
   return Buffer.from(await wb.xlsx.writeBuffer());

@@ -10,7 +10,7 @@ import { sha256 } from "./crypto";
 import { offsetFrom } from "@/lib/params";
 import { AppError, badRequest, forbidden, log, tooMany, unauthorized } from "./errors";
 import { tooManyCalls } from "./flood";
-import { ALL_PERMISSIONS, SCOPE_NEEDS, isPermission, type ApiScope, type Permission } from "./permissions";
+import { SCOPE_NEEDS, accessOf, type ApiScope, type Permission } from "./permissions";
 import { clientIpFrom } from "./client-ip";
 
 /**
@@ -41,7 +41,7 @@ export async function resolveCaller(req: Request): Promise<Caller> {
     // a leaked or runaway key can't hammer the database: 600 calls per 10 minutes
     await rateLimit(`apikey:${row.key.id}`, 600, 600);
     // and it reads only what its maker can still see today (a demoted admin's keys shrink with them)
-    const makerPerms = row.maker.isSuperadmin ? ALL_PERMISSIONS : (row.role?.permissions ?? []).filter(isPermission);
+    const makerPerms = accessOf(row.maker, row.role);
     const scopes = (row.key.scopes as ApiScope[]).filter(sc => { const need = SCOPE_NEEDS[sc]; return !need || makerPerms.includes(need); });
     // record use at most once a minute per key
     await getDb().update(k).set({ lastUsedAt: new Date() })

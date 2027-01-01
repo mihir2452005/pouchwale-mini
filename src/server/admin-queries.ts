@@ -8,7 +8,7 @@ export async function listTeam() {
   const db = getDb();
   const [users, roles] = await Promise.all([
     db.select({
-      id: schema.adminUsers.id, name: schema.adminUsers.name, email: schema.adminUsers.email, roleId: schema.adminUsers.roleId,
+      id: schema.adminUsers.id, name: schema.adminUsers.name, email: schema.adminUsers.email, roleId: schema.adminUsers.roleId, permissions: schema.adminUsers.permissions,
       isSuperadmin: schema.adminUsers.isSuperadmin, enabled: schema.adminUsers.enabled, lastLoginAt: schema.adminUsers.lastLoginAt,
       twoFactor: sql<boolean>`${schema.adminUsers.totpEnabledAt} is not null`, twoFactorExempt: schema.adminUsers.totpExempt,
     }).from(schema.adminUsers).orderBy(asc(schema.adminUsers.name)),
@@ -40,8 +40,9 @@ export async function listAudit(p: { q?: string; from?: Date; to?: Date; limit: 
   return { rows, total };
 }
 
+/** Per role: how many logins have it, and how many of those have their own access instead. */
 export async function roleUserCounts() {
-  const rows = await getDb().select({ roleId: schema.adminUsers.roleId, n: sql<number>`count(*)::int` })
+  const rows = await getDb().select({ roleId: schema.adminUsers.roleId, n: sql<number>`count(*)::int`, own: sql<number>`count(${schema.adminUsers.permissions})::int` })
     .from(schema.adminUsers).where(sql`${schema.adminUsers.roleId} is not null`).groupBy(schema.adminUsers.roleId);
-  return Object.fromEntries(rows.map(r => [r.roleId!, r.n]));
+  return Object.fromEntries(rows.map(r => [r.roleId!, { n: r.n, own: r.own }]));
 }
