@@ -15,12 +15,12 @@ export function CapacityForm({ perDay, ordered, quantities, canEdit }: { perDay:
   const facts = [
     ["Ordered today", n(ordered)],
     ["Left today", perDay ? n(Math.max(0, perDay - ordered)) : "No limit"],
-    ["Closed in the shop now", full.length === quantities.length ? "All quantities" : full.length ? full.map(n).join(", ") : "None"],
+    ["Closed in the shop now", full.length ? full.map(n).join(", ") : "None"],
   ];
   return (
     <section aria-labelledby="capacity" className="stamp mb-6 p-5 md:p-6">
       <h2 id="capacity" className="pw-h4">Machine capacity</h2>
-      <p className="meta mt-1">A quantity closes in the shop when it is bigger than what is left for today. Quantities that still fit stay open, in as many variants as the customer wants. Everything opens again at midnight.</p>
+      <p className="meta mt-1">A quantity closes in the shop when it is bigger than what is left for today. Quantities that still fit stay open, in as many variants as the customer wants. The smallest quantity ({n(Math.min(...quantities))} pouches) never closes. Everything opens again at midnight.</p>
       <dl className="mt-4 grid gap-3 sm:grid-cols-3">
         {facts.map(([k, v]) => (
           <div key={k} className="rounded-xl border-2 border-ink px-4 py-3"><dt className="text-[15px] font-bold">{k}</dt><dd className="mt-0.5 text-[22px] font-extrabold tabular-nums">{v}</dd></div>

@@ -7,14 +7,14 @@ import { audit } from "./audit";
 import type { Admin } from "./auth";
 import { bridged } from "./bridge";
 import { getDb, hasDatabase, schema } from "./db";
-import { badRequest, log } from "./errors";
+import { log } from "./errors";
 import { oneAtATime } from "./merge";
-import { getPricing, pricingForOrder } from "./site";
+import { pricingForOrder } from "./site";
 import { viaV1 } from "./v1-client";
 
 /**
  * Admin → Prices & sizes → Machine capacity: how many pouches the machines make in a day. Once the orders of today (the
- * day in India) leave less room than a quantity needs, the shop closes that quantity until midnight.
+ * day in India) leave less room than a quantity needs, the shop closes that quantity until midnight. The smallest one stays open.
  */
 
 const KEY = "machine-capacity";
@@ -43,8 +43,6 @@ export async function capacityToday() {
 }
 
 export const saveCapacity = (perDay: number | null, admin: Admin) => oneAtATime(KEY, async tx => {
-  const smallest = Math.min(...(await getPricing()).quantities);
-  if (perDay !== null && perDay < smallest) throw badRequest(`That would close every quantity. The smallest one you sell is ${smallest.toLocaleString("en-IN")} pouches.`);
   const before = await getCapacity(tx), value = { perDay };
   await tx.insert(schema.settings).values({ key: KEY, value, updatedBy: admin.id })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedBy: admin.id, updatedAt: new Date() } });
