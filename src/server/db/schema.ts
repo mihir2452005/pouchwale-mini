@@ -122,6 +122,7 @@ export const media = pgTable("media", {
 
 export const customers = pgTable("customers", {
   id: uuid("id").primaryKey().defaultRandom(),
+  number: integer("number").unique("customers_number_uq"), // the customer ID, 1 = C-0001: given by the database itself (drizzle/0042)
   mobile: text("mobile").notNull().unique(),
   name: text("name"),
   email: text("email"),
