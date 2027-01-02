@@ -20,11 +20,9 @@ import ReviewSpec, { SizeDrawing } from "./ReviewSpec";
 import { useContent, useDims, useFill, useNames, useRules, useSiteVersion } from "@/content/SiteProvider";
 import { useFull } from "@/store/full";
 import { useKeep } from "@/store/keep";
+import { designAdded, designProblem, setDesign } from "@/store/design-look";
+import { DESIGN_SCREENS } from "@/lib/design-look";
 import { scrollToId } from "@/components/layout/SmoothScroll";
-
-/** Step names, in order (the wording comes from Admin → Website content → Slide 3).
- *  Artwork is uploaded after payment, so there is no artwork step. */
-const STEP_DEFAULTS = ["Pouch", "Size", "Finish", "Quantity", "Review"] as const;
 
 const STEPPER = "grid h-9 w-9 shrink-0 lg:h-11 lg:w-11 lg:h700:h-8 lg:h700:w-8 place-items-center rounded-full border-2 border-ink bg-yellow transition-colors hover:bg-yellow-tint disabled:cursor-not-allowed disabled:bg-white disabled:opacity-40";
 
@@ -34,7 +32,8 @@ export default function Configurator() {
   const names = useNames();
   // a list saved in Admin before the artwork step was removed still has six names: drop its fifth ("Artwork")
   const stepNames = t.steps.length === 6 ? t.steps.filter((_, i) => i !== 4) : t.steps;
-  const STEPS = STEP_DEFAULTS.map((s, i) => stepNames[i] || s);
+  // in order; the wording comes from Admin → Website content → Slide 3. Artwork is uploaded after payment, so there is no artwork step.
+  const STEPS = DESIGN_SCREENS.map((s, i) => stepNames[i] || s);
   const params = useSearchParams();
   const { add, items } = useCart();
   const full = items.length >= MAX_CART;
@@ -83,7 +82,7 @@ export default function Configurator() {
         if (!stale) setQuote(q);
       } catch {
         // offline, a redeploy, or a quantity just taken off sale: no price (Add to cart waits) instead of an error page
-        if (!stale) setQuote(null);
+        if (!stale) { setQuote(null); designProblem("price"); }
       }
     });
     return () => { stale = true; };
@@ -91,6 +90,14 @@ export default function Configurator() {
 
   // Each step turns the pouch to show something different.
   useEffect(() => { spin.current = [0.35, -0.5, 0.7, 0.35, Math.PI][step]; }, [step]);
+
+  // the customer journey: the screen that is open, what is chosen and what went wrong on it
+  const total = quote?.total ?? null, someFull = open.length < quantities.length;
+  useEffect(() => {
+    const c = JSON.parse(lineKey) as Config;
+    setDesign(step + 1, { product: c.product, size: c.size, finish: c.finish, qty: c.qty, variants: variantsOf(c), total },
+      [...(step === 3 && someFull ? [allFull ? "all-full" as const : "some-full" as const] : []), ...(step === 4 && full ? ["cart-full" as const] : [])]);
+  }, [step, lineKey, total, someFull, allFull, full]);
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig(c => ({ ...c, [k]: v }));
   const setVariants = (n: number) => set("variants", Math.max(1, Math.min(MAX_VARIANTS, n)));
@@ -106,6 +113,7 @@ export default function Configurator() {
   const addToCart = () => {
     if (!add(line)) return;
     setAdded(true);
+    designAdded();
     // back to the first step with one variant, ready for "Add another item" in the cart
     setTimeout(() => { openCart(); setAdded(false); go(0); set("variants", 1); }, 700);
   };

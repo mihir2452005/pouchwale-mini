@@ -7,7 +7,7 @@ import { getDb, hasDatabase } from "./db";
 import { MAIN_STEPS, SIDE_STEPS } from "@/lib/journey";
 import { FUNNEL_EVENTS, type FunnelEvent } from "./db/schema";
 import { log } from "./errors";
-import { saveSteps, type StepBeat } from "./journey";
+import { LookSchema, saveLooks, saveSteps, type LookBeat, type StepBeat } from "./journey";
 
 /**
  * Visits, funnel steps and the customer journey (type "step", see src/server/journey.ts) for the dashboard. The shop's
@@ -16,7 +16,7 @@ import { saveSteps, type StepBeat } from "./journey";
  */
 export type Visit = { type: FunnelEvent; visitorId: string; path: string; referrer: string | null; device: string | null; at: number };
 
-export type Counted = Visit | ({ type: "step" } & StepBeat);
+export type Counted = Visit | ({ type: "step" } & StepBeat) | ({ type: "look" } & LookBeat);
 
 export const VISITS_PATH = "/api/v1/visits";
 const MAX_WAITING = 5_000, BATCH = 200;
@@ -29,7 +29,8 @@ const StepSchema = z.object({
   type: z.literal("step"), visitorId: z.string().regex(/^[\w-]{8,64}$/), step: z.enum([...MAIN_STEPS, ...SIDE_STEPS]), ms: z.number().int().min(0).max(120_000),
   device: z.enum(["mobile", "tablet", "desktop"]).nullable(), at: z.number().int().positive(),
 });
-export const VisitsSchema = z.object({ visits: z.array(z.union([VisitSchema, StepSchema])).max(BATCH) });
+const LookVisit = LookSchema.extend({ type: z.literal("look"), visitorId: StepSchema.shape.visitorId, device: StepSchema.shape.device, at: StepSchema.shape.at });
+export const VisitsSchema = z.object({ visits: z.array(z.union([VisitSchema, StepSchema, LookVisit])).max(BATCH) });
 
 /** Pages real visitors open; anything else a script makes up is not listed on the dashboard. */
 export const isShopPath = (p: string) => p === "/" || p === "/account" || isPolicyPath(p);
@@ -51,8 +52,9 @@ export const countsVisitorsHere = () => bridged() || (hasDatabase() && (!process
 export async function saveVisits(all: Counted[]) {
   const db = getDb(), now = Date.now();
   await saveSteps(all.filter(v => v.type === "step"));
+  await saveLooks(all.filter(v => v.type === "look").map(({ type: _, ...v }) => v));
   for (const v of all) {
-    if (v.type === "step") continue;
+    if (v.type === "step" || v.type === "look") continue;
     // never in the future, never older than a day
     const at = new Date(Math.max(now - 864e5, Math.min(now, v.at))).toISOString();
     const since = v.type === "page_view" || v.type === "order_placed" ? sql`${at}::timestamptz` : sql`${at}::timestamptz - interval '30 minutes'`;

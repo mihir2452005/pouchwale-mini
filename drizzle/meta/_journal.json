@@ -267,6 +267,13 @@
       "when": 1799320000000,
       "tag": "0038_customer_journey",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1799330000000,
+      "tag": "0039_design_looks",
+      "breakpoints": true
     }
   ]
 }

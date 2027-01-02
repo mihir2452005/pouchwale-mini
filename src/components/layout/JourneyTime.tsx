@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { Step } from "@/lib/journey";
+import { designPaused, designResumed, designUsed, returnDesign, takeDesign } from "@/store/design-look";
 import { getCheckoutStep } from "@/store/journey";
 import { isCartOpen, isCheckoutOpen } from "@/store/ui";
 
@@ -31,16 +32,18 @@ export default function JourneyTime() {
     // the admin's editor or preview frame, and a program driving the browser
     if (window.top !== window.self || navigator.webdriver) return;
     let waiting: { step: Step; ms: number }[] = [], now: Step | null = null, maybe: Step | null = null;
-    let touched = Date.now(), before = Date.now(), sent = Date.now(), refused = 0;
+    let touched = Date.now(), before = Date.now(), sent = Date.now(), refused = 0, left = 0;
 
     const send = () => {
       sent = Date.now();
       const steps = waiting.slice(-20);
-      if (!steps.length || refused > 3) return;
+      if (refused > 3) return;
+      const design = takeDesign();
+      if (!steps.length && !design.length) return;
       waiting = [];
-      void fetch("/api/v1/journey", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ steps }) })
+      void fetch("/api/v1/journey", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ steps, design }) })
         // this browser has no number yet (its first visit is still being counted): told again with the next report
-        .then(r => { if (r.status === 409) { refused++; waiting = [...steps, ...waiting]; } else refused = 0; }, () => {});
+        .then(r => { if (r.status === 409) { refused++; waiting = [...steps, ...waiting]; returnDesign(design); } else refused = 0; }, () => returnDesign(design));
     };
     const add = (step: Step, ms: number) => {
       const last = waiting.at(-1);
@@ -57,11 +60,18 @@ export default function JourneyTime() {
       // Razorpay's window takes the touches while somebody pays
       const used = t - touched < IDLE || now === "pay";
       if (now && used) add(now, passed);
-      if (jump && seen !== now) { now = seen; add(now, 0); send(); }
-      else if (t - sent >= SEND_EVERY) send();
+      const moved = now === "design" && (used ? designUsed(passed) : designPaused(touched));
+      if (jump && seen !== now) { now = seen; add(now, 0); if (now === "design") designUsed(0); send(); }
+      else if (moved || t - sent >= SEND_EVERY) send();
     };
-    const touch = () => { touched = Date.now(); };
-    const hide = () => { if (document.visibilityState === "hidden") send(); else before = Date.now(); };
+    const touch = () => { touched = Date.now(); designResumed(); };
+    const hide = () => { 
+      if (document.visibilityState === "hidden") { left = Date.now(); return send(); }
+      // back from another app or tab: that is a pause as well, and a sign of life
+      before = Date.now();
+      if (now === "design" && left && before - left >= IDLE) designPaused(left);
+      touch();
+    };
 
     for (const s of SIGNS) addEventListener(s, touch, { passive: true, capture: true });
     document.addEventListener("visibilitychange", hide);
