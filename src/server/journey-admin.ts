@@ -81,13 +81,13 @@ const toCall = sql`(p.mobile is not null and p.n between 3 and ${MAIN_STEPS.leng
 export async function getStops(from: Date, to: Date) {
   const db = getDb();
   const [furthest, times] = await Promise.all([
-    db.execute<Furthest & { ms: number; call: number }>(sql`
-      select p.n, count(*)::int as people, count(*) filter (where ${hereNow})::int as here, count(*) filter (where ${toCall})::int as call, sum(p.ms)::float8 as ms from ${people(from, to)} p group by p.n`),
+    db.execute<Furthest & { ms: number; call: number; named: number }>(sql`
+      select p.n, count(*)::int as people, count(*) filter (where ${hereNow})::int as here, count(*) filter (where ${toCall})::int as call, count(*) filter (where p.mobile is not null and p.n < ${MAIN_STEPS.length} and not ${hereNow})::int as named, sum(p.ms)::float8 as ms from ${people(from, to)} p group by p.n`),
     db.execute<{ step: string; ms: number }>(sql`
       select step, avg(ms)::float8 as ms from (select coalesce(mobile, visitor_id) as who, step, sum(ms) as ms from journey_steps where first_at >= ${from} and first_at < ${to} group by 1, 2) t group by step`),
   ]);
   const stops = stopsOf(furthest.rows), sum = (k: "ms" | "call") => furthest.rows.reduce((a, r) => a + r[k], 0);
-  return { ...stops, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, time: Object.fromEntries(times.rows.map(r => [r.step, r.ms])) as Record<string, number> };
+  return { ...stops, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, named: Object.fromEntries(furthest.rows.map(r => [MAIN_STEPS[r.n - 1], r.named])) as Record<string, number>, time: Object.fromEntries(times.rows.map(r => [r.step, r.ms])) as Record<string, number> };
 }
 export type Stops = Awaited<ReturnType<typeof getStops>>;
 

@@ -28,7 +28,7 @@ function Kpi({ label, value, note, trend, href, big = false }: { label: string; 
       {trend && <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-[13px] font-bold text-ink ${tint(trend.good)}`}>{trend.text}</span>}
     </>
   );
-  const box = `block min-w-0 rounded-2xl border-2 px-4 py-3.5 ${big ? "border-ink bg-[#C4161C] text-white sm:col-span-2" : "border-ink/20 bg-white"}`;
+  const box = `block min-w-0 rounded-2xl border-2 px-4 py-3.5 ${big ? "border-ink bg-[#C4161C] text-white sm:col-span-2 xl:col-span-4" : "border-ink/20 bg-white"}`;
   return href ? <Link href={href} className={`${box} outline-ink hover:outline-2`}>{body}</Link> : <div className={box}>{body}</div>;
 }
 
@@ -92,13 +92,13 @@ export default async function WhereStop({ searchParams }: { searchParams: Promis
 
       {!s.visitors ? <Empty title="No visits in this period" body="Steps are counted from the day recording is switched on." /> : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
-            <Kpi label="Visitors" value={n(s.visitors)} note="People who opened the shop" trend={more(s.visitors, old.visitors, true)} />
-            <Kpi label="Orders" value={pct(s.rate)} note={`${n(s.orders)} of ${n(s.visitors)} visitors ordered`} trend={points(s.rate, old.rate, true)} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {worst ? (
-              <Kpi big label="We lose the most at" value={STEP_LABEL[worst.step]} href={listHref(worst.step)} trend={points(worst.lost, old.steps.find(x => x.step === worst.step)!.lost, false)}
+              <Kpi big label="We lose the most at" value={STEP_LABEL[worst.step]} href={s.named[worst.step] ? listHref(worst.step) : undefined} trend={points(worst.lost, old.steps.find(x => x.step === worst.step)!.lost, false)}
                 note={`${n(worst.stopped)} of ${n(worst.reached)} did not continue (${pct(worst.lost)}).${late && late.step !== worst.step ? ` From the cart on: ${STEP_LABEL[late.step]}, ${n(late.stopped)}.` : ""}`} />
             ) : <Kpi label="We lose the most at" value="-" note="Nobody has stopped yet" trend={null} />}
+            <Kpi label="Visitors" value={n(s.visitors)} note="People who opened the shop" trend={more(s.visitors, old.visitors, true)} />
+            <Kpi label="Orders" value={pct(s.rate)} note={`${n(s.orders)} of ${n(s.visitors)} visitors ordered`} trend={points(s.rate, old.rate, true)} />
             <Kpi label="To call back" value={n(s.call)} note="Gave their number and had a cart, but no order" trend={more(s.call, old.call, false)} href={listHref("call")} />
             <Kpi label="Time on site" value={spent(s.averageMs)} note="Average per visitor" trend={more(s.averageMs, old.averageMs, null)} />
           </div>
@@ -112,7 +112,7 @@ export default async function WhereStop({ searchParams }: { searchParams: Promis
             </p>
             <ol className="mt-5 grid gap-3">
               {s.steps.map((x, i) => {
-                const width = (v: number) => `${(v / s.visitors) * 100}%`, bad = x.step === worst?.step, end = x.step === "order", href = !end && x.stopped ? listHref(x.step) : undefined;
+                const width = (v: number) => `${(v / s.visitors) * 100}%`, bad = x.step === worst?.step, end = x.step === "order", named = s.named[x.step] ?? 0, href = named ? listHref(x.step) : undefined;
                 return (
                   <li key={x.step} className={`rounded-xl border-2 px-4 py-3 ${bad ? "border-[#C4161C] bg-[#FDECEC]" : "border-ink/15"}`}>
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -126,7 +126,7 @@ export default async function WhereStop({ searchParams }: { searchParams: Promis
                     </div>
                     <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[14px] font-semibold">
                       <span>{n(x.reached)} reached{!end && ` · ${n(x.continued)} continued`}{x.here > 0 && ` · ${n(x.here)} here now`}{!end && s.time[x.step] > 0 && ` · ${spent(s.time[x.step])} on average`}</span>
-                      {href && <Link href={href} className="inline-flex items-center gap-1 font-bold underline underline-offset-4">See customers <ArrowRight size={15} strokeWidth={2.4} aria-hidden /></Link>}
+                      {href && <Link href={href} className="inline-flex items-center gap-1 font-bold underline underline-offset-4">See {n(named)} with a mobile number <ArrowRight size={15} strokeWidth={2.4} aria-hidden /></Link>}
                     </p>
                   </li>
                 );
