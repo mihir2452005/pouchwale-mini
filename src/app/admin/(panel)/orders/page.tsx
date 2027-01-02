@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireAdminPage, can } from "@/server/auth";
 import { listOrders, listParamsFrom } from "@/server/queries";
 import { ORDER_STATUSES } from "@/server/db/schema";
-import { inr } from "@/lib/catalog";
+import { inr, PAYMENT_WORD, paymentState } from "@/lib/catalog";
 import { rankOf } from "@/lib/pipeline";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 
@@ -31,7 +31,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <td><span className="font-bold">{o.contactName}</span><span className="meta block">{o.mobile} · {o.pincode}</span></td>
               <td>{o.itemCount} item{o.itemCount === 1 ? "" : "s"}<span className="meta block">{o.pieces.toLocaleString("en-IN")} pouches</span></td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(o.total)}</td>
-              <td className="whitespace-nowrap text-[14px] font-bold">{o.paymentStatus === "demo_unpaid" ? "demo" : o.paymentStatus}</td>
+              <td className="whitespace-nowrap text-[14px] font-bold">{o.paymentStatus === "demo_unpaid" ? "demo" : o.paymentStatus === "paid" ? PAYMENT_WORD[paymentState({ paid: true, amount: o.total, refunded: o.refunded })].toLowerCase() : o.paymentStatus}</td>
               <td><Status value={o.status} />
                 {rankOf(o.status) >= 1 && rankOf(o.status) <= 3 && <span className="mt-1 block text-[13px] font-extrabold">{[o.timerStoppedAt ? "Timer stopped" : o.dispatchDueAt && hasPassed(o.dispatchDueAt) && "Late", !o.timerStoppedAt && o.autoHeldAt && "On hold"].filter(Boolean).join(", ")}</span>}</td>
             </tr>
