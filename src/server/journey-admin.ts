@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { inr } from "@/lib/catalog";
 import { DEFAULT_JOURNEY, MAIN_STEPS, NOW_MIN, currentJourney, seenState, stopsOf, track, visitsOf, type Furthest, type MainStep } from "@/lib/journey";
 import { designStops, type DesignData } from "@/lib/design-look";
+import type { PressRow, SeenRow } from "@/lib/slide-map";
 import { artworkStates } from "./artwork";
 import { getDb, schema } from "./db";
 import { journeySettings } from "./journey";
@@ -71,10 +72,14 @@ async function afterOrder(orders: Order[]) {
   });
 }
 
+/** One kind of device only; a tablet counts as a phone, because it is used the same way. */
+export type Device = "phone" | "laptop" | null;
+const onDevice = (d: Device) => (d === "phone" ? sql`device in ('mobile', 'tablet')` : d === "laptop" ? sql`device = 'desktop'` : sql`true`);
+
 /** Everybody in this period once, by mobile number or else by browser, with the furthest step they reached. */
-const people = (from: Date, to: Date) => sql`(
+const people = (from: Date, to: Date, device: Device) => sql`(
   select coalesce(mobile, visitor_id) as who, max(mobile) as mobile, coalesce(max(array_position(${main}, step)), 1) as n, max(last_at) as last, sum(ms)::float8 as ms
-  from journey_steps where first_at >= ${from} and first_at < ${to} group by 1)`;
+  from journey_steps where first_at >= ${from} and first_at < ${to} and ${onDevice(device)} group by 1)`;
 const hereNow = sql`(p.n < ${MAIN_STEPS.length} and p.last > now() - make_interval(mins => ${NOW_MIN}))`;
 /** Gave their mobile number, had a pouch in the cart and did not order: worth a call. */
 const toCall = sql`(p.mobile is not null and p.n between 3 and ${MAIN_STEPS.length - 1} and not ${hereNow})`;
@@ -82,30 +87,64 @@ const toCall = sql`(p.mobile is not null and p.n between 3 and ${MAIN_STEPS.leng
 const MAX_LOOKS = 20_000;
 
 /** Admin → Where customers stop: the figures of one period. */
-export async function getStops(from: Date, to: Date) {
+export async function getStops(from: Date, to: Date, device: Device) {
   const db = getDb();
-  const [furthest, times, designs] = await Promise.all([
+  const [furthest, designs] = await Promise.all([
     db.execute<Furthest & { ms: number; call: number; named: number }>(sql`
-      select p.n, count(*)::int as people, count(*) filter (where ${hereNow})::int as here, count(*) filter (where ${toCall})::int as call, count(*) filter (where p.mobile is not null and p.n < ${MAIN_STEPS.length} and not ${hereNow})::int as named, sum(p.ms)::float8 as ms from ${people(from, to)} p group by p.n`),
-    db.execute<{ step: string; ms: number }>(sql`
-      select step, avg(ms)::float8 as ms from (select coalesce(mobile, visitor_id) as who, step, sum(ms) as ms from journey_steps where first_at >= ${from} and first_at < ${to} group by 1, 2) t group by step`),
+      select p.n, count(*)::int as people, count(*) filter (where ${hereNow})::int as here, count(*) filter (where ${toCall})::int as call, count(*) filter (where p.mobile is not null and p.n < ${MAIN_STEPS.length} and not ${hereNow})::int as named, sum(p.ms)::float8 as ms from ${people(from, to, device)} p group by p.n`),
     db.execute<{ who: string; n: number; here: boolean; data: DesignData }>(sql`
-      select p.who, p.n, ${hereNow} as here, d.data from design_looks d join ${people(from, to)} p on p.who = coalesce(d.mobile, d.visitor_id)
-      where d.first_at >= ${from} and d.first_at < ${to} order by d.last_at desc limit ${MAX_LOOKS}`),
+      with d as materialized (select coalesce(mobile, visitor_id) as who, data, last_at from design_looks
+        where first_at >= ${from} and first_at < ${to} and ${onDevice(device)} order by last_at desc limit ${MAX_LOOKS}),
+      p as materialized (select * from ${people(from, to, device)} x)
+      select p.who, p.n, ${hereNow} as here, d.data from d join p on p.who = d.who order by d.last_at desc`),
   ]);
   const atDesign = MAIN_STEPS.indexOf("design") + 1;
   const design = designs.rows.length ? designStops(designs.rows.map(r => ({ ...r.data, who: r.who, left: r.n === atDesign && !r.here, here: r.n === atDesign && r.here }))) : null;
   const stops = stopsOf(furthest.rows), sum = (k: "ms" | "call") => furthest.rows.reduce((a, r) => a + r[k], 0);
-  return { ...stops, design, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, named: Object.fromEntries(furthest.rows.map(r => [MAIN_STEPS[r.n - 1], r.named])) as Record<string, number>, time: Object.fromEntries(times.rows.map(r => [r.step, r.ms])) as Record<string, number> };
+  return { ...stops, design, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, named: Object.fromEntries(furthest.rows.map(r => [MAIN_STEPS[r.n - 1], r.named])) as Record<string, number> };
 }
 export type Stops = Awaited<ReturnType<typeof getStops>>;
 
-/** The customers behind a figure, latest first: those who stopped at one step, or everybody worth a call. */
-export async function stoppedCustomers(from: Date, to: Date, at: MainStep | "call") {
+/** Saw the sample kit slide, gave a number, and neither asked for a kit nor ordered in this period. */
+const kitOpen = (from: Date, to: Date, device: Device) => sql`(p.mobile is not null and p.n < ${MAIN_STEPS.length} and not ${hereNow}
+  and exists (select 1 from journey_steps k where k.mobile = p.mobile and k.step = 'kit' and k.first_at >= ${from} and k.first_at < ${to} and ${device ? sql`k.${onDevice(device)}` : sql`true`})
+  and not exists (select 1 from leads q where q.phone = p.mobile and q.created_at >= ${from} and q.created_at < ${to} and ${kitSent}))`;
+/** A kit request that is paid, or that had nothing to pay. */
+const kitSent = sql`q.kind = 'sampleKit' and (q.payment_status is null or q.payment_status not in ('pending', 'failed'))`;
+
+/** The map of slides (src/lib/slide-map.ts): who saw each part of the shop, for how long, and which buttons they pressed. */
+export async function getSlideMap(from: Date, to: Date, device: Device) {
+  const db = getDb(), only = onDevice(device);
+  const figures = sql`count(*)::int as people, count(*) filter (where t.last >= (select min(at) from presses))::int as since, coalesce(avg(t.ms), 0)::float8 as ms,
+    array[count(*) filter (where t.ms < 10000), count(*) filter (where t.ms >= 10000 and t.ms < 60000), count(*) filter (where t.ms >= 60000 and t.ms < 180000), count(*) filter (where t.ms >= 180000)]::int[] as stay`;
+  const [steps, screens, presses, kits, began] = await Promise.all([
+    db.execute<SeenRow>(sql`
+      select t.step as key, ${figures}, count(*) filter (where case t.step when 'site' then t.further when 'address' then t.ready when 'pay' then t.ordered end)::int as "on"
+      from (select coalesce(mobile, visitor_id) as who, step, sum(ms) as ms, max(last_at) as last,
+          bool_or(step not in ('site', 'policy', 'account')) over w as further, bool_or(step in ('confirm', 'pay', 'order')) over w as ready, bool_or(step = 'order') over w as ordered
+        from journey_steps where first_at >= ${from} and first_at < ${to} and ${only} group by 1, 2 window w as (partition by coalesce(mobile, visitor_id))) t
+      group by t.step`),
+    db.execute<SeenRow>(sql`
+      select 'design-' || t.n as key, ${figures}, 0 as "on" from (
+        select coalesce(mobile, visitor_id) as who, g.n, sum((data->'ms'->>(g.n - 1))::float8) as ms, max(last_at) as last
+        from design_looks cross join generate_series(1, 5) as g(n)
+        where first_at >= ${from} and first_at < ${to} and ${only} and data->'path' @> to_jsonb(g.n) group by 1, 2) t group by t.n`),
+    db.execute<PressRow>(sql`select press, count(distinct coalesce(mobile, visitor_id))::int as people, count(*)::int as times from presses where at >= ${from} and at < ${to} and ${only} group by press`),
+    db.execute<{ sent: number; open: number }>(sql`select (select count(*)::int from leads q where q.created_at >= ${from} and q.created_at < ${to} and ${kitSent}) as sent,
+      (select count(*)::int from ${people(from, to, device)} p where ${kitOpen(from, to, device)}) as open`),
+    db.execute<{ at: string | null }>(sql`select min(at) as at from presses`),
+  ]);
+  return { seen: [...steps.rows, ...screens.rows], presses: presses.rows, kits: kits.rows[0], pressesSince: began.rows[0]?.at ? new Date(began.rows[0].at) : null };
+}
+
+/** The customers behind a figure, latest first: those who stopped at one step or screen of the designer, who left the kit form, or everybody worth a call. */
+export async function stoppedCustomers(from: Date, to: Date, device: Device, at: MainStep | "call" | "kit" | number) {
   const { rows } = await getDb().execute<{ id: string | null; name: string | null; mobile: string; n: number; last: string; ms: number; screen: number | null }>(sql`
     select c.id, c.name, p.mobile, p.n, p.last, p.ms,
-      (select d.screen from design_looks d where d.mobile = p.mobile order by d.last_at desc limit 1) as screen from ${people(from, to)} p left join customers c on c.mobile = p.mobile
-    where p.mobile is not null and ${at === "call" ? toCall : sql`p.n = ${MAIN_STEPS.indexOf(at) + 1} and not ${hereNow}`} order by p.last desc limit 200`);
+      (select d.screen from design_looks d where d.mobile = p.mobile order by d.last_at desc limit 1) as screen from ${people(from, to, device)} p left join customers c on c.mobile = p.mobile
+    where p.mobile is not null and ${at === "call" ? toCall : at === "kit" ? kitOpen(from, to, device)
+      : typeof at === "number" ? sql`p.n = ${MAIN_STEPS.indexOf("design") + 1} and not ${hereNow} and (select d.screen from design_looks d where d.mobile = p.mobile order by d.last_at desc limit 1) = ${at}`
+      : sql`p.n = ${MAIN_STEPS.indexOf(at) + 1} and not ${hereNow}`} order by p.last desc limit 200`);
   return rows;
 }
 

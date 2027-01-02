@@ -82,7 +82,7 @@ export default function Header() {
   const count = ready ? items.length : 0;
 
   const cart = (
-    <button type="button" onClick={openCart} aria-label={fill(count === 1 ? nav.cartOne : nav.cartMany, { count })}
+    <button type="button" data-press="menu-cart" onClick={openCart} aria-label={fill(count === 1 ? nav.cartOne : nav.cartMany, { count })}
       className="relative grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-white text-ink transition-colors hover:bg-yellow min-[860px]:h-11 min-[860px]:w-11">
       <ShoppingBag size={20} strokeWidth={2.4} aria-hidden />
       <AnimatePresence>
@@ -116,7 +116,7 @@ export default function Header() {
               const kit = id === "sample-kit";
               const on = active === id;
               return (
-                <Link key={id} href={`/#${id}`} onClick={jump(id)} aria-current={on ? "location" : undefined}
+                <Link key={id} href={`/#${id}`} data-press={`menu-${id}`} onClick={jump(id)} aria-current={on ? "location" : undefined}
                   {...(kit && { "data-move": "header.ticket", "data-edit": "nav.freeSamples" })}
                   className="loud-display relative whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-[18px] transition-colors hover:bg-yellow !leading-5 !tracking-[0.02em] text-ink">
                   {kit ? nav.freeSamples : sectionLabel(id)}
@@ -155,7 +155,7 @@ export default function Header() {
                     {SECTIONS.map(([id], i) => (
                       <motion.li key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i, duration: 0.3, ease: EASE }}
                         className="border-b-2 border-ink/15">
-                        <Link href={`/#${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5 side:py-2">
+                        <Link href={`/#${id}`} data-press={`menu-${id}`} onClick={jump(id)} className="flex items-center justify-between py-3.5 side:py-2">
                           <span className={`loud-display text-[28px] side:text-[22px] ${active === id ? "text-pink-shade" : ""}`}>{id === "sample-kit" ? nav.freeSamples : sectionLabel(id)}</span>
                           <ArrowRight size={18} strokeWidth={2.4} aria-hidden />
                         </Link>

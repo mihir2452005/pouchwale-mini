@@ -14,6 +14,7 @@ import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { useFull } from "@/store/full";
 import { closeCheckout, useCheckoutOpen } from "@/store/ui";
 import { setCheckoutStep } from "@/store/journey";
+import { pressed } from "@/store/presses";
 import OrderCard from "@/components/account/OrderCard";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
@@ -283,7 +284,7 @@ export default function Checkout() {
                     <input className="field" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={16} placeholder={fm.mobilePlaceholder} value={mobile}
                       onChange={e => otp.setMobile(e.target.value)} />
                   </label>
-                  {!otp.sent && <button type="button" className="btn btn-yellow" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>}
+                  {!otp.sent && <button type="button" data-press="mobile-otp" className="btn btn-yellow" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>}
                 </div>
                 <AnimatePresence>
                   {otp.sent && (
@@ -292,13 +293,13 @@ export default function Checkout() {
                         <label className="w-[200px]">
                           <span className="field-label">{fm.otpLabel}</span>
                           <input className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otp.code}
-                            onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && otp.canVerify) otp.verify(); }} />
+                            onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && otp.canVerify) { pressed("mobile-verify"); otp.verify(); } }} />
                         </label>
-                        <button type="button" className="btn btn-ink" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
+                        <button type="button" data-press="mobile-verify" className="btn btn-ink" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
                       </div>
                       <p className="meta mt-3" aria-live="polite">
                         {fill(fm.otpSentCheckout, { mobile })}{" "}
-                        {otp.wait > 0 ? fill(fm.resendIn, { n: otp.wait }) : <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button>}
+                        {otp.wait > 0 ? fill(fm.resendIn, { n: otp.wait }) : <button type="button" data-press="mobile-again" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button>}
                       </p>
                     </motion.div>
                   )}
@@ -391,7 +392,7 @@ export default function Checkout() {
                 <span className="h-display text-[24px] tabular-nums">{total !== null ? inr(total) : "-"}</span></li>}
               {!items.length && <li className="py-3 text-[16px] font-semibold">{t.nothingYet} <button type="button" onClick={() => scrollToId("order")} className="font-bold underline underline-offset-4">{t.designAbove}</button></li>}
             </ul>
-            <button className="btn btn-pink btn-pop mt-6 w-full max-[374px]:!px-3 max-[319px]:!px-2 max-[319px]:!text-[12px]" disabled={!canPay || pending} onClick={pay}>
+            <button data-press="confirm-pay" className="btn btn-pink btn-pop mt-6 w-full max-[374px]:!px-3 max-[319px]:!px-2 max-[319px]:!text-[12px]" disabled={!canPay || pending} onClick={pay}>
               <Lock size={18} strokeWidth={2.6} className="shrink-0" /> {pending ? t.placing : t.pay}
             </button>
             {error

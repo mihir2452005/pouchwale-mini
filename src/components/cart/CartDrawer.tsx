@@ -145,7 +145,7 @@ export default function CartDrawer() {
                               {booked.includes(it.qty) && <p role="status" className="text-[13px] font-bold leading-[1.35] text-pink-shade">{fill(messages.qtyFull, { qty: pcs(it.qty) })}</p>}
                               <div className="mt-1 flex items-center justify-between gap-x-3 max-[319px]:flex-wrap">
                                 <p className="meta line-clamp-2 text-[12px] [overflow-wrap:anywhere]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
-                                <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
+                                <button type="button" data-press="cart-remove" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}
                                   className="-my-2 -mr-2 max-[319px]:my-0 max-[319px]:-ml-2 flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink transition-colors hover:text-pink-shade">
                                   <Trash2 size={15} strokeWidth={2.2} aria-hidden /> {t.remove}
                                 </button>
@@ -157,7 +157,7 @@ export default function CartDrawer() {
                     </AnimatePresence>
                   </ul>
                   <div className="shrink-0 border-t-2 border-ink px-6 pb-[min(20px,calc(2.4*var(--svh)))] pt-[min(16px,calc(2*var(--svh)))]">
-                    <Link href="/#order" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,calc(8*var(--svh)),64px)] w-full !text-[17px] max-[319px]:!px-3 max-[319px]:!text-[14px]"><Plus size={24} strokeWidth={3} aria-hidden className="shrink-0" /> {t.another}</Link>
+                    <Link href="/#order" data-press="cart-more" onClick={goTo("order")} className="btn btn-yellow btn-pop min-h-[clamp(48px,calc(8*var(--svh)),64px)] w-full !text-[17px] max-[319px]:!px-3 max-[319px]:!text-[14px]"><Plus size={24} strokeWidth={3} aria-hidden className="shrink-0" /> {t.another}</Link>
                   </div>
                 </div>
 
@@ -181,7 +181,7 @@ export default function CartDrawer() {
                     </span>
                     <AnimatedPrice paise={quote?.total ?? null} className="h-display text-[clamp(28px,calc(4.4*var(--svh)),36px)] side:text-[24px] tabular-nums" />
                   </div>
-                  <Link href="/#checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,calc(1.8*var(--svh)))] w-full side:mt-0 side:!min-h-11 side:w-auto side:shrink-0">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
+                  <Link href="/#checkout" data-press="cart-checkout" onClick={goTo("checkout")} className="btn btn-pink btn-pop mt-[min(16px,calc(1.8*var(--svh)))] w-full side:mt-0 side:!min-h-11 side:w-auto side:shrink-0">{t.checkout} <ArrowRight size={18} strokeWidth={2.4} /></Link>
                   </div>
                 </footer>
               </>

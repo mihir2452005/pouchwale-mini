@@ -293,14 +293,14 @@ export default function Configurator() {
               <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em] text-fg2">{d.total}{pending ? ` ${d.updating}` : ""}</span>
               <AnimatedPrice paise={quote?.total ?? null} className="h-display block text-[24px] leading-none tabular-nums max-[429px]:text-[21px] max-[374px]:text-[19px] max-[339px]:text-[16px] sm:text-[28px] side:text-[22px] side:max-sm:text-[19px]" />
             </p>
-            <button className="link-action side:min-h-11 side:min-w-9 side:justify-center max-sm:min-h-11 max-sm:min-w-9 max-[319px]:!min-w-6 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> {d.back}</button>
+            <button className="link-action side:min-h-11 side:min-w-9 side:justify-center max-sm:min-h-11 max-sm:min-w-9 max-[319px]:!min-w-6 max-sm:justify-center disabled:invisible max-lg:disabled:hidden" data-press={`design-back-${step + 1}`} onClick={() => go(step - 1)} disabled={step === 0} aria-label={d.back}><ArrowLeft size={18} strokeWidth={2.6} /> {d.back}</button>
             {step < STEPS.length - 1 ? (
-              <button className="btn btn-yellow side:!min-h-11 side:!px-4 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[339px]:!px-2.5 max-[339px]:!text-[11px] max-[429px]:[&_svg]:hidden" onClick={() => go(step + 1)}>
+              <button className="btn btn-yellow side:!min-h-11 side:!px-4 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[339px]:!px-2.5 max-[339px]:!text-[11px] max-[429px]:[&_svg]:hidden" data-press={`design-next-${step + 1}`} onClick={() => go(step + 1)}>
                 {fill(d.next, { name: STEPS[step + 1] })} <ArrowRight size={18} strokeWidth={2.6} />
               </button>
             ) : (
               /* on the review step, Add to cart takes Next's place so the summary fits the screen */
-              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || allFull || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[429px]:[&_svg]:hidden">
+              <motion.button data-press="design-add" whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || allFull || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[429px]:[&_svg]:hidden">
                 {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
               </motion.button>
             )}

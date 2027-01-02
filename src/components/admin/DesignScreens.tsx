@@ -10,53 +10,38 @@ const named = (list: readonly { id: string; name: string }[], id: string) => lis
 const size = (id: string) => named(SIZES, id), finish = (id: string) => named(FINISHES, id), zipper = (id: string) => (id === PRODUCTS[0].id ? "No zipper" : "With zipper");
 const screen = (i: number) => DESIGN_SCREENS[i - 1];
 
-/** Where customers stop → Designing the pouch: its five screens, what was chosen by those who left, and what went wrong. */
-export function DesignScreens({ d }: { d: NonNullable<Stops["design"]> }) {
+/** Where customers stop, a box of the designer: who left there, what those who left had chosen, and what went wrong. */
+export function DesignDetail({ d, screen: at }: { d: NonNullable<Stops["design"]>; screen?: number }) {
   const line = (label: string, list: { value: string; people: number }[], name: (v: string) => string): [string, ReactNode] =>
     [label, list.slice(0, 3).map(x => `${name(x.value)} (${n(x.people)})`).join(", ")];
   const c = d.choices, chosen = [
     line("Size", c.size, size), line("Finish", c.finish, finish), line("Zipper", c.product, zipper), line("Quantity", c.qty, v => `${n(Number(v))} pouches`),
     ["Price on screen", c.price === null ? "No price" : `${inr(Math.round(c.price / 100) * 100)} on average`] as [string, ReactNode],
   ];
+  const s = at ? d.screens[at - 1] : null;
+  if (s) return (s.paused > 0 || s.back > 0) && (
+    <ul className="mt-4 grid gap-1 text-[14px] font-semibold">
+      {s.paused > 0 && <li>{n(s.paused)} paused for more than a minute, {n(s.cameBack)} came back</li>}
+      {s.back > 0 && <li>{n(s.back)} went back a screen</li>}
+    </ul>
+  );
   return (
-    <details open className="mt-3 border-t-2 border-ink/15 pt-3">
-      <summary className="cursor-pointer py-1 text-[15px] font-extrabold underline underline-offset-4">On which screen of the designer</summary>
-      <ol className="mt-3 grid gap-2">
-        {d.screens.map((s, i) => {
-          const bad = s.name === d.worst?.name;
-          return (
-            <li key={s.name} className={`rounded-xl border-2 px-3 py-2.5 ${bad ? "border-[#C4161C] bg-[#FDECEC]" : "border-ink/15 bg-white"}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h4 className="text-[15px] font-extrabold">{i + 1}. {s.name}{bad && <span className="ml-2 inline-block rounded-full bg-[#C4161C] px-2.5 py-0.5 text-[13px] font-bold text-white">Most leave here</span>}</h4>
-                <p className={`text-[15px] font-extrabold tabular-nums ${s.left ? "text-[#C4161C]" : ""}`}>{n(s.left)} left here ({Math.round(s.lost)}%)</p>
-              </div>
-              <div aria-hidden className="mt-2 flex h-3 overflow-hidden rounded-full bg-[#ECECE8]">
-                <span className="h-full bg-blue" style={{ width: `${((s.opened - s.left - s.here) / d.people) * 100}%` }} />
-                <span className="h-full bg-[#C4161C]" style={{ width: `${(s.left / d.people) * 100}%` }} />
-                <span className="h-full bg-yellow" style={{ width: `${(s.here / d.people) * 100}%` }} />
-              </div>
-              <p className="mt-1.5 text-[14px] font-semibold">
-                {n(s.opened)} opened{s.here > 0 && ` · ${n(s.here)} here now`}{s.ms >= 500 && ` · ${spent(s.ms)} on average`}
-                {s.paused > 0 && ` · ${n(s.paused)} paused, ${n(s.cameBack)} came back`}{s.back > 0 && ` · ${n(s.back)} went back a screen`}
-              </p>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="meta mt-2">A pause is more than a minute without a touch.</p>
+    <>
       {d.left > 0 && (
         <>
-          <h4 className="mt-4 text-[15px] font-extrabold">What the {n(d.left)} who left had chosen</h4>
-          <dl className="mt-2 grid gap-x-6 gap-y-1 text-[14px] font-semibold sm:grid-cols-[auto_minmax(0,1fr)]">
-            {chosen.map(([k, v]) => <div key={k} className="contents"><dt className="text-fg2">{k}</dt><dd className="max-sm:mb-1">{v}</dd></div>)}
+          <h3 className="mt-5 text-[15px] font-extrabold">What the {n(d.left)} who left had chosen</h3>
+          <dl className="mt-2 grid gap-y-1 text-[14px] font-semibold">
+            {chosen.map(([k, v]) => <div key={k}><dt className="inline text-fg2">{k}: </dt><dd className="inline">{v}</dd></div>)}
           </dl>
         </>
       )}
-      <h4 className="mt-4 text-[15px] font-extrabold">Problems they met</h4>
-      {d.problems.length ? (
-        <ul className="mt-2 grid gap-1 text-[14px] font-semibold">{d.problems.map(p => <li key={p.problem}>{PROBLEM_LABEL[p.problem]}: {n(p.people)} {p.people === 1 ? "customer" : "customers"}, {n(p.left)} left</li>)}</ul>
-      ) : <p className="meta mt-1">None.</p>}
-    </details>
+      {d.problems.length > 0 && (
+        <>
+          <h3 className="mt-5 text-[15px] font-extrabold">Problems they met</h3>
+          <ul className="mt-2 grid gap-1 text-[14px] font-semibold">{d.problems.map(p => <li key={p.problem}>{PROBLEM_LABEL[p.problem]}: {n(p.people)} {p.people === 1 ? "customer" : "customers"}, {n(p.left)} left</li>)}</ul>
+        </>
+      )}
+    </>
   );
 }
 

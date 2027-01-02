@@ -16,6 +16,7 @@ import { usePincodeCity } from "@/components/ui/usePincodeCity";
 import CityChoices from "@/components/ui/CityChoices";
 import { useContent, useFill } from "@/content/SiteProvider";
 import { useHold, useKeep } from "@/store/keep";
+import { pressed } from "@/store/presses";
 
 export type LeadField = {
   name: string;
@@ -246,14 +247,14 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                   <input {...common} type="tel" inputMode="numeric" placeholder={fm.mobilePlaceholder} value={otp.mobile} className={`${common.className} ${compact ? "lg:max-xl:!px-3" : ""}`} readOnly={otp.verified}
                     onChange={e => changeMobile(e.target.value)} />
                   {!otp.sent && (
-                    <button type="button" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>
+                    <button type="button" data-press="kit-otp" className="btn btn-yellow shrink-0 !px-4" disabled={!otp.mobileOk || otp.pending} onClick={otp.send}>{otp.pending ? fm.sending : fm.sendOtp}</button>
                   )}
                 </div>
                 {otp.sent && !otp.verified && (
                   <div className="mt-3 flex gap-2">
                     <input aria-label={fm.otpLabel} className="field tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={8} placeholder={fm.otpPlaceholder}
-                      value={otp.code} onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (otp.canVerify) otp.verify(); } }} />
-                    <button type="button" className="btn btn-ink shrink-0 !px-4" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
+                      value={otp.code} onChange={e => otp.setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (otp.canVerify) { pressed("kit-verify"); otp.verify(); } } }} />
+                    <button type="button" data-press="kit-verify" className="btn btn-ink shrink-0 !px-4" disabled={!otp.canVerify || otp.pending} onClick={otp.verify}>{otp.pending ? fm.checking : fm.verify}</button>
                   </div>
                 )}
                 {/* only the status is announced: the resend countdown ticks every second and stays out of the live region */}
@@ -265,7 +266,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                   </span>
                   {otp.sent && !otp.verified && (otp.wait > 0
                     ? <span> {fill(fm.resendIn, { n: otp.wait })}</span>
-                    : <> <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button></>)}
+                    : <> <button type="button" data-press="kit-again" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button></>)}
                 </p>
                 <RichText text={fm.visitNote} className={`meta mt-1 ${compact ? "text-[13px] leading-[1.35] lg:text-[12px]" : ""}`} />
                 <input type="hidden" name="phoneVerified" value={otp.verified ? "1" : ""} />
@@ -313,7 +314,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
         );
       })}
       <div className={`flex flex-col items-start gap-4 pt-2 sm:flex-row sm:items-center ${compact ? "col-span-2" : "sm:col-span-2"}`}>
-        <button type="submit" disabled={pending || blocked} className="btn btn-pink btn-pop max-[319px]:!px-3 max-[319px]:!text-[12px]">
+        <button type="submit" data-press="kit-send" disabled={pending || blocked} className="btn btn-pink btn-pop max-[319px]:!px-3 max-[319px]:!text-[12px]">
           <Roll>{pending ? fm.sending : submit}</Roll> <ArrowGo />
         </button>
         {blocked ? <p className="meta">{fm.verifyToSend}</p> : note && <p className="meta">{note}</p>}

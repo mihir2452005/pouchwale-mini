@@ -15,6 +15,8 @@ import { doneToday, workOf } from "../src/lib/my-day";
 import { parcelProblem } from "../src/lib/kit";
 import { ORDER_CODE, DEFAULT_CODES, codeProblem, makeCode } from "../src/lib/order-code";
 import { designStops, type DesignRow } from "../src/lib/design-look";
+import { SLIDE_BOXES, boxFigures, isPress } from "../src/lib/slide-map";
+import { pressed, returnPresses, takePresses } from "../src/store/presses";
 import { designAdded, designPaused, designProblem, designResumed, designUsed, returnDesign, setDesign, takeDesign } from "../src/store/design-look";
 import { currentJourney, seenState, spent, stopsOf, track, visitsOf, type StepRow } from "../src/lib/journey";
 import { fullQuantities } from "../src/lib/capacity";
@@ -319,13 +321,32 @@ test("the pouch designer's report: the whole look each time, and a new one after
   assert.ok(next.look !== first.look); assert.deepEqual([next.path, next.pauses, next.problems], [[2], [], []]);
 });
 
+test("the map of slides: what a box says, and the presses on their way", () => {
+  const box = (id: string) => SLIDE_BOXES.find(b => b.id === id)!, seen = (key: string, people: number, since: number, on = 0) => ({ key, people, since, ms: 1000, stay: [people, 0, 0, 0], on });
+  // 80 of the 100 were there before presses were recorded: they don't make the button look unused
+  const kit = boxFigures(box("kit"), [seen("kit", 100, 20)], [{ press: "kit-send", people: 5, times: 7 }]);
+  assert.deepEqual([kit.people, kit.done, kit.rate], [100, 5, 25]);
+  assert.equal(boxFigures(box("kit"), [seen("kit", 100, 0)], []).rate, null);
+  assert.equal(boxFigures(box("pay"), [seen("pay", 8, 0, 6)], []).rate, 75); // known from the steps, also before
+  assert.equal(boxFigures(box("cart"), [], []).people, 0);
+  assert.ok(isPress("kit-otp")); assert.ok(!isPress("toString")); assert.ok(!isPress(null));
+  assert.equal(new Set(SLIDE_BOXES.map(b => b.id)).size, 13);
+  pressed("cart-checkout"); pressed("mobile-otp");
+  const list = takePresses(); assert.deepEqual(list.map(p => p.press), ["cart-checkout", "mobile-otp"]); assert.deepEqual(takePresses(), []);
+  pressed("mobile-verify"); returnPresses(list);
+  assert.deepEqual(takePresses().map(p => p.press), ["cart-checkout", "mobile-otp", "mobile-verify"]);
+});
+
 test("the policies tell about the journey, also when they were saved in Admin before", () => {
   const old = { legal: { cookiesIntro: "Short version: no advertising or tracking cookies. We only keep what makes the shop work, and a random number to count visits.", privacy: [{ title: "What we collect", body: "- Your mobile number.\n- What you type into the sample kit form on our home page." }, { title: "How we use it", body: "To make and deliver your pouches, send order updates, fill in your details when you order again and ring you back when you ask us to. Nothing else." }] } };
   const legal = mergeContent(old).legal, again = mergeContent({ legal }).legal;
   assert.match(legal.privacy[0].body, /How you use our shop/);
   assert.match(legal.privacy[0].body, /what you choose while you design a pouch/);
   const before = { legal: { privacy: [{ title: "x", body: "- How you use our shop: which steps you open, when and for how long, and whether you use a phone, tablet or computer." }] } };
-  assert.match(mergeContent(before).legal.privacy[0].body, /for how long, what you choose while you design a pouch/);
+  assert.match(mergeContent(before).legal.privacy[0].body, /which buttons you press, when and for how long, what you choose while you design a pouch/);
+  assert.match(legal.privacy[0].body, /which buttons you press/);
+  const saved = { legal: { privacy: [{ title: "x", body: "- How you use our shop: which steps you open, when and for how long, what you choose while you design a pouch." }] } };
+  assert.match(mergeContent(saved).legal.privacy[0].body, /which steps you open, which buttons you press, when and for how long, what you choose/);
   assert.match(legal.privacy[1].body, /record of your visits/);
   assert.doesNotMatch(legal.privacy[1].body, /ring you back/);
   assert.ok(!legal.cookiesIntro.includes("advertising or tracking"));

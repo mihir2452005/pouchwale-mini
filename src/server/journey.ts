@@ -3,6 +3,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_JOURNEY, VISIT_GAP_MIN, type JourneySettings, type Step } from "@/lib/journey";
 import { DESIGN_PROBLEMS, MAX_PATH, MAX_PAUSES } from "@/lib/design-look";
+import type { Press } from "@/lib/slide-map";
 import type { Admin } from "./auth";
 import { audit } from "./audit";
 import { getDb, schema } from "./db";
@@ -14,7 +15,9 @@ import type { Tx } from "./store";
  */
 export type StepBeat = { visitorId: string; step: Step; ms: number; device: string | null; at: number };
 
-const j = schema.journeySteps, d = schema.designLooks, l = schema.visitorLinks, s = schema.settings;
+export type PressBeat = { visitorId: string; press: Press; device: string | null; at: number };
+
+const j = schema.journeySteps, d = schema.designLooks, p = schema.presses, l = schema.visitorLinks, s = schema.settings;
 const KEY = "journey";
 /** a report may say a little more than the clock: it travelled a different time than the one before it */
 const SLACK_MS = 2_000;
@@ -89,11 +92,22 @@ export async function saveLooks(beats: LookBeat[]) {
   }
 }
 
+/** A press told twice (the answer got lost) has the same time and is kept once. */
+export async function savePresses(beats: PressBeat[]) {
+  if (!beats.length || !(await journeySettings()).on) return;
+  const now = Date.now();
+  await getDb().insert(p).values(beats.map(b => ({
+    visitorId: b.visitorId, press: b.press, device: b.device, at: new Date(Math.max(now - 864e5, Math.min(now, b.at))),
+    mobile: sql<string | null>`(select v.mobile from visitor_links v where v.visitor_id = ${b.visitorId})`,
+  }))).onConflictDoNothing();
+}
+
 /** This browser belongs to this mobile now; the steps taken before it was known go to the customer too. */
 export const linkVisitorTo = (visitorId: string, mobile: string) => inTurn(visitorId, async tx => {
   await tx.insert(l).values({ visitorId, mobile }).onConflictDoUpdate({ target: l.visitorId, set: { mobile, linkedAt: sql`now()` } });
   await tx.update(j).set({ mobile }).where(and(eq(j.visitorId, visitorId), isNull(j.mobile)));
   await tx.update(d).set({ mobile }).where(and(eq(d.visitorId, visitorId), isNull(d.mobile)));
+  await tx.update(p).set({ mobile }).where(and(eq(p.visitorId, visitorId), isNull(p.mobile)));
 });
 /** After a log out the next person on this browser is a stranger again. */
 export const unlinkVisitor = (visitorId: string) => getDb().delete(l).where(eq(l.visitorId, visitorId));

@@ -6,14 +6,17 @@ import { readBodyLimited, route } from "@/server/http";
 import { clientIpFrom } from "@/server/client-ip";
 import { deviceOf, isVisitorId, VISITOR_COOKIE } from "@/server/store";
 import { LookSchema } from "@/server/journey";
+import { PRESSES } from "@/lib/slide-map";
 import { countsVisitorsHere, countVisit, isBot } from "@/server/visits";
 
 /**
- * POST /api/v1/journey — the steps of the shop just used in a real browser, with the time each was used, and what
- * happened on the screens of the pouch designer (see components/layout/JourneyTime.tsx). The visitor is the random number /api/v1/visit gave this browser; 409 while it has
+ * POST /api/v1/journey — the steps of the shop just used in a real browser, with the time each was used, the
+ * buttons pressed, and what happened on the screens of the pouch designer (see components/layout/JourneyTime.tsx). The visitor is the random number /api/v1/visit gave this browser; 409 while it has
  * none yet, so the browser tells it again. Kept only when Admin → Customers has it switched on.
  */
-const Body = z.object({ steps: z.array(z.object({ step: z.enum(SHOWN_STEPS), ms: z.number().int().min(0).max(120_000) })).max(20), design: z.array(LookSchema).max(4).default([]) });
+const Body = z.object({ steps: z.array(z.object({ step: z.enum(SHOWN_STEPS), ms: z.number().int().min(0).max(120_000) })).max(20), design: z.array(LookSchema).max(4).default([]),
+  // which buttons were pressed, each that many milliseconds ago
+  presses: z.array(z.object({ press: z.enum(PRESSES), ago: z.number().int().min(0).max(864e5) })).max(30).default([]) });
 const PER_IP = 900, WINDOW_MS = 10 * 60_000; // a report at least every 20 seconds, for an office behind one connection
 
 const g = globalThis as unknown as { __pwmJourneyIps?: { since: number; seen: Map<string, number> } };
@@ -42,6 +45,8 @@ export const POST = route(async req => {
     at += ms;
     await countVisit({ type: "step", visitorId, step, ms, device: deviceOf(ua ?? ""), at });
   }
+  const heard = Date.now();
+  for (const { press, ago } of body.presses) await countVisit({ type: "press", visitorId, press, device: deviceOf(ua ?? ""), at: heard - ago });
   for (const look of body.design) await countVisit({ type: "look", visitorId, device: deviceOf(ua ?? ""), at: Date.now(), ...look });
   return done();
 });

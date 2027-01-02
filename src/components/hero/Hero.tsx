@@ -86,8 +86,8 @@ export default function Hero() {
               {fill(hero.copy)}
             </p>
             <div className="mt-[min(16px,calc(2*var(--svh)))] grid gap-2.5 sm:mt-[min(32px,calc(3.5*var(--svh)))] side:mt-3 side:gap-y-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-[18px] sm:gap-y-4">
-              <a href="#order" onClick={glide("order")} data-move="hero.ctaPrimary" className="loud-btn loud-btn-pop side:!min-h-11 max-sm:justify-center"><span data-edit="hero.ctaPrimary">{hero.ctaPrimary}</span> <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
-              <a href="#sample-kit" onClick={glide("sample-kit")} data-move="hero.ctaSecondary" className="loud-btn loud-btn-orange max-[319px]:!px-3 side:!min-h-11 max-sm:justify-center"><span data-edit="hero.ctaSecondary">{hero.ctaSecondary}</span> <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
+              <a href="#order" onClick={glide("order")} data-move="hero.ctaPrimary" data-press="intro-order" className="loud-btn loud-btn-pop side:!min-h-11 max-sm:justify-center"><span data-edit="hero.ctaPrimary">{hero.ctaPrimary}</span> <ArrowRight size={18} strokeWidth={2.4} aria-hidden className="pw-nudge" /></a>
+              <a href="#sample-kit" onClick={glide("sample-kit")} data-move="hero.ctaSecondary" data-press="intro-kit" className="loud-btn loud-btn-orange max-[319px]:!px-3 side:!min-h-11 max-sm:justify-center"><span data-edit="hero.ctaSecondary">{hero.ctaSecondary}</span> <ArrowDown size={16} strokeWidth={2.4} aria-hidden className="pw-dip" /></a>
             </div>
           </div>
         </div>

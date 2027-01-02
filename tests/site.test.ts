@@ -382,6 +382,17 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   await until("the newer report did not count", async () => (await looksOf(id))[0].screen === 4);
   assert.deepEqual((await looksOf(id)).map(r => [r.look, r.added, r.data.ms[3], r.data.pauses.length]), [["look-abcdef12", false, 9000, 1]]);
 
+  // the buttons pressed: kept once, also when told twice, and only those of our own list
+  const pressesOf = async (v: string) => (await pool.query("select press, mobile, device from presses where visitor_id = $1 order by at", [v])).rows;
+  const press = (list: object[]) => fetch(`${SHOP}/api/v1/journey`, { method: "POST", headers: { ...browser, cookie }, body: JSON.stringify({ steps: [{ step: "kit", ms: 12_000 }], presses: list }) });
+  assert.equal((await press([{ press: "kit-start", ago: 9000 }, { press: "kit-otp", ago: 2000 }])).status, 204);
+  await press([{ press: "made-up", ago: 0 }]);
+  await until("the presses did not reach v1", async () => (await pressesOf(id)).length === 2);
+  assert.deepEqual(await pressesOf(id), [{ press: "kit-start", mobile: null, device: "mobile" }, { press: "kit-otp", mobile: null, device: "mobile" }]);
+  const checkout = { type: "press", visitorId: two, press: "cart-checkout", device: "mobile", at: now - 2 * 3600_000 + 21_000 };
+  await send([checkout]); await send([checkout]);
+  assert.equal((await pressesOf(two)).length, 1);
+
   // a batch sent twice adds nothing, two tabs don't count double, and half an hour later is a new visit
   const at = now - 2 * 3600_000;
   const batch = [step(two, "site", 10_000, at), step(two, "cart", 20_000, at + 20_000)];
@@ -397,6 +408,7 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   const { result: placed } = await order("9876500072");
   assert.equal(placed.ok, true, placed.error);
   await until("the browser was not linked", async () => (await rows(two)).every(r => r.mobile === "9876500072") && (await rows(two)).some(r => r.step === "order"));
+  assert.equal((await pressesOf(two))[0].mobile, "9876500072");
   // somebody else orders on the same browser: the first customer's steps stay theirs
   assert.equal((await order("9876500073")).result.ok, true);
   await until("the second customer was not linked", async () => (await pool.query("select mobile from visitor_links where visitor_id = $1", [two])).rows[0]?.mobile === "9876500073");
@@ -435,12 +447,16 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   // where customers stop: the step, the customers behind it, and everybody worth a call
   await pool.query("update journey_steps set last_at = last_at - interval '10 minutes', first_at = first_at - interval '10 minutes' where mobile = '9876500074'");
   const kpis = await open("/admin/where-stop?days=7");
-  assert.match(kpis, /We lose the most at/); assert.match(kpis, /To call back/);
-  const atAddress = await open("/admin/where-stop?days=7&at=address");
+  assert.match(kpis, /Slide 2: Sample kit/); assert.match(kpis, /To call back/);
+  const atAddress = await open("/admin/where-stop?days=7&box=address&list=box");
   assert.match(atAddress, /Stopped Early/); assert.ok(!atAddress.includes("9876500072"));
-  assert.match(await open("/admin/where-stop?days=7&at=call"), /9876500074/);
-  assert.match(kpis, /On which screen of the designer/); assert.match(kpis, /Most leave here/);
-  assert.match(await open("/admin/where-stop?days=7&at=design"), /Designing the pouch: Quantity|Designing the pouch<!-- -->: Quantity/);
+  assert.match(await open("/admin/where-stop?days=7&list=call"), /9876500074/);
+  const kitBox = await open("/admin/where-stop?days=7&box=kit&device=phone");
+  assert.match(kitBox, /How long they stayed/); assert.match(kitBox, /Send OTP/);
+  for (const q of ["box=site&device=laptop", "box=kit&list=box", "box=kit&list=box&device=phone", "box=design", "box=design-5", "box=pay&from=2027-01-01", "box=none&list=none&device=tv"]) await open(`/admin/where-stop?${q}`);
+  assert.match(await open("/admin/where-stop?days=7&box=design-4&list=box"), /Designed Only/);
+  assert.ok(!(await open("/admin/where-stop?days=7&box=design-2&list=box")).includes("Designed Only"));
+  assert.match(await open("/admin/where-stop?days=7&box=design&list=box"), /Designing the pouch: Quantity|Designing the pouch<!-- -->: Quantity/);
   const designer = await person("9876500075");
   assert.match(designer, /Left at Quantity/); assert.match(designer, /₹123 on screen/);
   await open("/admin/where-stop?from=2027-13-45&to=x&at=nothing");

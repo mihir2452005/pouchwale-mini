@@ -649,6 +649,16 @@ export const designLooks = pgTable("design_looks", {
 }, t => [uniqueIndex("design_looks_visitor_look_uq").on(t.visitorId, t.look),
   index("design_looks_mobile_idx").on(t.mobile, t.lastAt).where(sql`${t.mobile} is not null`), index("design_looks_first_idx").on(t.firstAt)]);
 
+/** Every press of a button in the shop (src/lib/slide-map.ts). */
+export const presses = pgTable("presses", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  visitorId: text("visitor_id").notNull(),
+  press: text("press").notNull(),
+  mobile: text("mobile"),
+  device: text("device"),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+}, t => [uniqueIndex("presses_visitor_press_at_uq").on(t.visitorId, t.press, t.at), index("presses_at_idx").on(t.at)]);
+
 /** Whose browser it is, from the moment a mobile was given until the log out. */
 export const visitorLinks = pgTable("visitor_links", {
   visitorId: text("visitor_id").primaryKey(),

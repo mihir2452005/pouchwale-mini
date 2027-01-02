@@ -8,13 +8,14 @@ import { log } from "./errors";
  * only the one that gets the lock does the work each time.
  *  - Anonymous visit counts older than 400 days go (the dashboard shows at most a year).
  *  - The customer journey goes after the same time: its steps, the pouches designed, and whose browser it was once no step of it is left.
+ *  - The single presses of buttons in the shop go after 90 days.
  *  - The OTP history and ended customer logins older than 400 days go.
  *  - Old rate-limit windows and expired admin sessions go.
  */
 
 /** Written on an order closed by src/server/missed-payments.ts; a later payment opens it again. */
 export const AUTO_CANCEL_NOTE = "Not paid within 48 hours; closed automatically";
-const EVENT_DAYS = 400;
+const EVENT_DAYS = 400, PRESS_DAYS = 90;
 
 export async function housekeeping() {
   if (!hasDatabase()) return;
@@ -25,6 +26,7 @@ export async function housekeeping() {
       const events = await tx.execute(sql`delete from events where created_at < now() - make_interval(days => ${EVENT_DAYS})`);
       const steps = await tx.execute(sql`delete from journey_steps where last_at < now() - make_interval(days => ${EVENT_DAYS})`);
       await tx.execute(sql`delete from design_looks where last_at < now() - make_interval(days => ${EVENT_DAYS})`);
+      await tx.execute(sql`delete from presses where at < now() - make_interval(days => ${PRESS_DAYS})`);
       await tx.execute(sql`delete from visitor_links v where linked_at < now() - make_interval(days => ${EVENT_DAYS}) and not exists (select 1 from journey_steps j where j.visitor_id = v.visitor_id)`);
       const otps = await tx.execute(sql`delete from customer_otps where created_at < now() - make_interval(days => ${EVENT_DAYS})`);
       const logins = await tx.execute(sql`delete from customer_sessions where expires_at < now() - make_interval(days => ${EVENT_DAYS})`);
