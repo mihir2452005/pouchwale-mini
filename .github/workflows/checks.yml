@@ -33,6 +33,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:rules
+      - run: npm run test:payments
       - name: npm run test:gst
         shell: bash
         run: |

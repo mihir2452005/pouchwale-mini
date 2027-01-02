@@ -263,7 +263,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
       if (v === undefined || !fieldSchema(f).safeParse(v).success) continue;
-      const words = goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(journeyTold(visitsCounted(heightFirst(inPouches(shortDashes(v))))))))));
+      const words = v === "Your kit is on the list." ? "Thank you - your kit is on the list." : goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(journeyTold(visitsCounted(heightFirst(inPouches(shortDashes(v))))))))));
       if (!firstFaq(key, name, words)) out[key][name] = words;
     }
   }

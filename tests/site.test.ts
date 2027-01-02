@@ -294,7 +294,20 @@ test("the Excel files open, with the same rows as the lists, and nothing of them
   assert.equal((await open(`orders.xlsx?q=${orders[0].code}`)).worksheets[0].rowCount, 2);
   const { rows: [{ n }] } = await pool.query("select count(*)::int n from customers");
   assert.equal((await open("customers.xlsx")).worksheets[0].rowCount, n + 1);
-  const pay = (await open("payments.xlsx")).worksheets[0];
+  // three payments: kept, sent back in part, sent back in full
+  const paid = orders.slice(0, 3).map((o, i) => ({ ...o, rzp: `order_Refund${i}`, back: [0, 100, o.total][i], word: ["Paid", "Part refunded", "Refunded"][i] }));
+  assert.equal(paid.length, 3);
+  for (const p of paid) await pool.query("update orders set payment_status = 'paid', paid_at = now(), razorpay_order_id = $2, refunded = $3 where code = $1", [p.code, p.rzp, p.back]);
+  const pay = (await open("payments.xlsx")).worksheets[0], col = (h: string) => (pay.getRow(1).values as string[]).indexOf(h);
+  const words = new Map<unknown, unknown>();
+  pay.eachRow(r => words.set(r.getCell(col("Razorpay order ID")).value, r.getCell(col("Payment")).value));
+  for (const p of paid) assert.equal(words.get(p.rzp), p.word);
+  assert.equal(pay.lastRow!.getCell(col("Amount")).value, paid.reduce((n, p) => n + p.total - p.back, 0) / 100);
+  const list = async (status: string) => (await fetch(`${V1}/admin/payments?status=${status}`, { headers: { cookie: `pwm_admin=${token}` } })).text();
+  const back = await list("refunded");
+  assert.deepEqual(paid.map(p => back.includes(p.rzp)), [false, true, true]);
+  assert.match(back, />part refunded</);
+  assert.ok((await list("paid")).includes(paid[2].rzp));
   assert.deepEqual([pay.lastRow!.getCell(1).value, pay.lastRow!.font?.bold], ["Total received, less refunds", true]);
   for (let i = 0; i < 20 && readdirSync(files).some(f => f.startsWith("pwm-export-")); i++) await new Promise(r => setTimeout(r, 100));
   assert.deepEqual(readdirSync(files).filter(f => f.startsWith("pwm-export-")), []);

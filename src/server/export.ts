@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
-import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, type ListParams } from "./queries";
+import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, paymentState, type ListParams } from "./queries";
 import { linePieces } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
 import { STEP_LABEL } from "@/lib/journey";
@@ -142,10 +142,11 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
   }
 
   if (kind === "payments") {
+    const PAYMENT_WORD = { unpaid: "Not paid", paid: "Paid", refunded: "Refunded", part_refunded: "Part refunded" };
     const ws = sheet(wb, "Payments", [
       { header: "Customer name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 }, { header: "GST number", key: "gstin", width: 19 },
       { header: "Razorpay order ID", key: "rzpOrder", width: 26 }, { header: "Razorpay payment ID", key: "rzpPayment", width: 26 },
-      { header: "Amount", key: "amount", width: 15, style: money }, { header: "Refunded", key: "refunded", width: 15, style: money }, { header: "Payment", key: "paid", width: 11 },
+      { header: "Amount", key: "amount", width: 15, style: money }, { header: "Refunded", key: "refunded", width: 15, style: money }, { header: "Payment", key: "paid", width: 14 },
       { header: "Date", key: "at", width: 18, style: date }, { header: "Paid for", key: "kind", width: 20 },
       { header: "Order / reference", key: "ref", width: 18 }, { header: "Mobile", key: "mobile", width: 14 },
     ]);
@@ -156,7 +157,7 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
         if (r.paid) sum += r.amount - r.refunded;
         ws.addRow({
           name: r.name, id: r.customerId ? customerNo(r.customerId) : "", gstin: r.gstin ?? "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
-          amount: rupees(r.amount), refunded: r.refunded ? rupees(r.refunded) : "", paid: r.paid ? "Paid" : "Not paid", at: ist(r.at), kind: PAID_FOR[r.kind],
+          amount: rupees(r.amount), refunded: r.refunded ? rupees(r.refunded) : "", paid: PAYMENT_WORD[paymentState(r)], at: ist(r.at), kind: PAID_FOR[r.kind],
           ref: r.orderCode && r.orderCode !== r.ref ? `${r.orderCode} / ${r.ref}` : r.ref, mobile: r.mobile,
         }).commit();
       }
