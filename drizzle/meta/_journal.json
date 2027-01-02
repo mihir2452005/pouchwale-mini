@@ -281,6 +281,13 @@
       "when": 1799340000000,
       "tag": "0040_order_series",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1799350000000,
+      "tag": "0041_chat_cleared",
+      "breakpoints": true
     }
   ]
 }
