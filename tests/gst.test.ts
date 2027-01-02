@@ -264,3 +264,23 @@ test("a number used elsewhere is not taken over", async () => {
 test("the registered name and address are read from the GST records", async () => {
   assert.deepEqual(await inv.businessOf(BUYER), { status: "Active", party: { name: "CHECK FOODS PRIVATE LIMITED", address: "2nd floor, 12, Test Road", city: "Mumbai", pincode: "400001", state: "27" } });
 });
+
+test("order and sample kit numbers: one after the other, none twice, none lost", async () => {
+  const { takeCode, saveCodeFormat, getCodeFormats } = await import("../src/server/order-codes");
+  const take = (kind: "order" | "kit") => db.transaction(tx => takeCode(tx, kind));
+  assert.deepEqual((await Promise.all(Array.from({ length: 8 }, () => take("order")))).sort(), Array.from({ length: 8 }, (_, i) => `ORD-000${i + 1}`));
+  assert.equal(await take("kit"), "DG-KIT-0001");
+  // an order that could not be saved gives its number back
+  await assert.rejects(db.transaction(async tx => { assert.equal(await takeCode(tx, "order"), "ORD-0009"); throw new Error("not saved"); }));
+  assert.equal(await take("order"), "ORD-0009");
+  // a number that is already on a request is skipped, and can't be the next one
+  await db.insert(schema.leads).values([2, 3].map(i => ({ ref: `DG-KIT-000${i}`, kind: "sampleKit", name: "Asha Test", phone: "9876543210" })));
+  const was = (await getCodeFormats()).kit;
+  await assert.rejects(saveCodeFormat("kit", { ...was, next: 3 }, was, admin.id), /already used/);
+  assert.equal(await take("kit"), "DG-KIT-0004");
+  // a new format, typed in small letters
+  const now = (await getCodeFormats()).order;
+  await assert.rejects(saveCodeFormat("order", { ...now, format: "dg-kit-{number}" }, now, admin.id), /different formats/);
+  await saveCodeFormat("order", { format: "pouch-{yy}-{number}", digits: 3, next: 1 }, now, admin.id);
+  assert.match(await take("order"), /^POUCH-\d\d-001$/);
+});

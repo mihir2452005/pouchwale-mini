@@ -1,4 +1,5 @@
 import "server-only";
+import { CODE_SHAPE } from "@/lib/order-code";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHAT_MAX, chatOpen, firstName, type ChatView } from "@/lib/chat";
@@ -66,7 +67,7 @@ async function customersOrder(code: string) {
   return mobile && order ? { ...order, mobile } : null;
 }
 
-const Code = z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i);
+const Code = z.string().regex(CODE_SHAPE);
 export const CustomerLook = Look.extend({ code: Code });
 export const CustomerSend = z.object({ code: Code, text: z.string().trim().min(1).max(CHAT_MAX), key: z.uuid() });
 

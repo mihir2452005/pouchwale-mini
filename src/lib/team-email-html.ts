@@ -39,7 +39,7 @@ function rowsOf(line: string): Row[] | null {
   if (sum) return ["Subtotal", "GST", "Shipping", "Total"].map((label, i) => ({ label, value: sum[i + 1], money: true }));
   const row = rowOf(line);
   if (!row) return null;
-  const order = row.label === "Order" && /^(PWM-\w+), (.+)$/.exec(row.value);
+  const order = row.label === "Order" && /^([A-Z][A-Z0-9-]*\d[A-Z0-9-]*), (.+)$/.exec(row.value);
   if (order) return [{ label: "Order", value: order[1] }, { label: "Customer", value: order[2] }];
   const variant = row.label === "Make" && /^(.+) \(variant (\d+ of \d+)\)$/.exec(row.value);
   if (variant) {
@@ -143,7 +143,7 @@ function rowHtml(r: Row, i: number, moneyBox: boolean) {
 function itemHtml(item: string, i: number) {
   const late = /^- LATE: /.test(item), text = item.replace(/^- (LATE: )?/, "");
   const priced = /^(\d+\. .+?)(?: · ([\d,]+ (?:pouches|pcs)\b.*?))?: (₹[\d,.]+)$/.exec(text);
-  const coded = /^((?:Order )?(?:DG \S+?|PWM-\w+|(?:INV|CN)\S*?)), (.+)$/.exec(text);
+  const coded = /^((?:Order )?(?:DG \S+?|[A-Z][A-Z0-9-]*\d[A-Z0-9-]*|(?:INV|CN)\S*?)), (.+)$/.exec(text);
   const [bold, rest, price] = priced ? [priced[1], priced[2]?.replace(/^(\S+ \w+), /, "$1, ") ?? "", priced[3]] : coded ? [coded[1], coded[2], ""] : ["", text, ""];
   const cell = `valign="top" style="${line(i)}padding:9px 0;${FONT};font-size:15px;line-height:1.45`;
   return `<tr><td ${cell};word-break:break-word"${price ? "" : ` colspan="2"`}>${late ? `<span style="display:inline-block;background:#FE4587;border-radius:6px;padding:1px 7px;margin-right:6px;font-size:13px;font-weight:700">LATE</span>` : ""}${bold ? `<b>${esc(bold)}</b>` : ""}${bold && rest ? "<br>" : ""}${esc(rest)}</td>${price ? `<td align="right" ${cell};white-space:nowrap">${esc(price)}</td>` : ""}</tr>`;

@@ -12,6 +12,8 @@ import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { doneToday, workOf } from "../src/lib/my-day";
+import { parcelProblem } from "../src/lib/kit";
+import { CODE_SHAPE, DEFAULT_CODES, codeProblem, makeCode } from "../src/lib/order-code";
 import { designStops, type DesignRow } from "../src/lib/design-look";
 import { designAdded, designPaused, designProblem, designResumed, designUsed, returnDesign, setDesign, takeDesign } from "../src/store/design-look";
 import { currentJourney, seenState, spent, stopsOf, track, visitsOf, type StepRow } from "../src/lib/journey";
@@ -239,9 +241,9 @@ test("My day: one job counts once, and not when it was taken back", () => {
     { action: "stage.printing", key: "job1", actor: "ravi" }, { action: "undo.printing", key: "job1", actor: "ravi" }, { action: "stage.printing", key: "job1", actor: "anna" },
     { action: "stage.printing", key: "job2", actor: "ravi" }, { action: "undo.printing", key: "job2", actor: "ravi" }, { action: "stage.lamination", key: "job1", actor: "ravi" },
     { action: "order.artwork_changes", key: "PWM-1", actor: "a" }, { action: "artwork.to_designer", key: "PWM-1", actor: "a" },
-    { action: "lead.update", key: "K1", actor: "s", before: "new", after: "contacted" }, { action: "lead.update", key: "K1", actor: "s", before: "contacted", after: "sent" },
+    { action: "lead.update", key: "K1", actor: "s", before: "new", after: "sent" }, { action: "lead.update", key: "K1", actor: "s", before: "sent", after: "sent" },
     { action: "lead.update", key: "K2", actor: "s", before: "new", after: "sent" }, { action: "lead.update", key: "K2", actor: "s", before: "sent", after: "new" },
-    { action: "lead.update", key: "K3", actor: "s", before: "contacted", after: "closed" }, { action: "lead.update", key: "K4", actor: "s", before: "new", after: "new" },
+    { action: "lead.update", key: "K3", actor: "s", before: "sent", after: "cancelled" }, { action: "lead.update", key: "K4", actor: "s", before: "new", after: "new" },
   ]);
   assert.deepEqual([...done.printing], [["job1", "anna"]]);
   assert.deepEqual([done.lamination.size, done.artwork.size, done.enquiries.size, done.design.size], [1, 1, 1, 0]);
@@ -350,4 +352,36 @@ test("every email ends with the same name: Pouchwale Mini team", () => {
   for (const name of ["Pouchwale team", "Team PouchWale", "- Gujarat Printpack Publication", "Gujarat Print Pack Publications Pvt. Ltd.", "Pouchwale Mini"]) assert.equal(signed(`Hello\n\n${name}\n`), `Hello\n\n${EMAIL_TEAM}`, name);
   // only a line that is our name: not a sentence with it, nor a customer's own name
   assert.equal(signed("Ask the Pouchwale team about it.\nName: Gujarat Foods"), `Ask the Pouchwale team about it.\nName: Gujarat Foods\n\n${EMAIL_TEAM}`);
+});
+
+test("order and sample kit codes: the format, what is refused, and the codes from before", () => {
+  const at = new Date("2026-12-31T20:00:00Z"); // already 2027 in India
+  assert.equal(makeCode(DEFAULT_CODES.order, 1, at), "ORD-0001");
+  assert.equal(makeCode(DEFAULT_CODES.kit, 12, at), "DG-KIT-0012");
+  assert.equal(makeCode(DEFAULT_CODES.order, 12345, at), "ORD-12345");
+  assert.equal(makeCode({ format: "pw{yy}{mm}-{number}", digits: 3 }, 7, at), "PW2701-007");
+  for (const code of ["ORD-0001", "DG-KIT-0001", "PWM-123456", "PWM-KIT-12345"]) assert.match(code, CODE_SHAPE);
+  for (const code of ["../admin", "ORD 1", "1", ""]) assert.doesNotMatch(code, CODE_SHAPE);
+  for (const k of ["order", "kit"] as const) assert.equal(codeProblem(DEFAULT_CODES[k]), null);
+  for (const format of ["ORD-", "{number}{number}", "{number}", "ORD/{number}", "ORD {number}", "PAY-{number}", "ORD-{size}{number}", "ORD-{number"]) assert.ok(codeProblem({ format, digits: 4, next: 1 }), format);
+  assert.ok(codeProblem({ ...DEFAULT_CODES.order, next: 0 }));
+});
+
+test("a sample kit is sent only with a courier name in letters and a tracking number", () => {
+  assert.equal(parcelProblem("Blue Dart", "1234567890"), null);
+  for (const [courier, tracking] of [["", ""], ["Delhivery", ""], ["", "123"], ["1234", "123"], ["DTDC 2", "123"]]) assert.ok(parcelProblem(courier, tracking), courier);
+});
+
+test("team emails show the order and the customer apart, whatever the code looks like", () => {
+  for (const code of ["ORD-0001", "PWM-123456", "PW27-001-A"]) {
+    const html = teamEmailHtml({ subject: "New order", text: `Order: ${code}, Asha Test\n` }, "Orders", "cid:logo", null);
+    assert.ok(html.includes(`>${code}</td>`) && html.includes(">Asha Test</td>"), code);
+  }
+});
+
+test("a quantity that is booked says Not available, also when the old words were saved in Admin", () => {
+  const shown = (qtyFull: string) => mergeContent({ order: { qtyFull } }).order.qtyFull;
+  assert.equal(defaultContent().order.qtyFull, "Not available");
+  assert.equal(shown("Full today"), "Not available");
+  assert.equal(shown("Sold out"), "Sold out");
 });

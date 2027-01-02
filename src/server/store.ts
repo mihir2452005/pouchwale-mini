@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
+import { takeCode } from "./order-codes";
 import { bridgeContext } from "./bridge";
 import { journeySettings, linkVisitorTo, unlinkVisitor } from "./journey";
 import { countsVisitorsHere, countVisit } from "./visits";
@@ -113,22 +114,16 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
 
   return getDb().transaction(async tx => {
     const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", input.email, phoneChecked);
-    // retry on the rare clash of a random order number
-    for (let attempt = 0; ; attempt++) {
-      const code = shortRef("PWM");
-      const inserted = await tx.insert(schema.orders).values({
-        code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
-        subtotal: sum("subtotal"), gst: sum("gst"), shipping, total: sum("total") + shipping,
-        contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
-        gstin: input.gst || null, email: input.email || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked, attempt: input.attempt ?? null,
-      }).onConflictDoNothing({ target: schema.orders.code }).returning();
-      if (inserted[0]) {
-        await tx.insert(schema.orderEvents).values({ orderId: inserted[0].id, status: "placed",
-          note: paymentStatus === "pending" ? "Placed on the website, waiting for the Razorpay payment" : "Placed on the website (demo, no payment taken)" });
-        return inserted[0];
-      }
-      if (attempt > 5) throw new Error("Could not allocate an order number");
-    }
+    const code = await takeCode(tx, "order");
+    const [order] = await tx.insert(schema.orders).values({
+      code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
+      subtotal: sum("subtotal"), gst: sum("gst"), shipping, total: sum("total") + shipping,
+      contactName: input.name, mobile: input.mobile, address: input.address, city: input.city, pincode: input.pincode,
+      gstin: input.gst || null, email: input.email || null, acks: input.acks, paymentStatus, whatsappUpdates: input.whatsapp !== false, phoneVerified: phoneChecked, attempt: input.attempt ?? null,
+    }).returning();
+    await tx.insert(schema.orderEvents).values({ orderId: order.id, status: "placed",
+      note: paymentStatus === "pending" ? "Placed on the website, waiting for the Razorpay payment" : "Placed on the website (demo, no payment taken)" });
+    return order;
   });
 }
 
@@ -144,7 +139,7 @@ export async function createLead(input: LeadInput) {
   return getDb().transaction(async tx => {
     const customerId = await upsertCustomer(tx, input.phone, input.name, isKit ? "sample_kit" : "callback", input.email, input.phoneVerified === true);
     for (let attempt = 0; ; attempt++) {
-      const ref = shortRef(isKit ? "PWM-KIT" : "PWM-CB", 5);
+      const ref = isKit ? await takeCode(tx, "kit") : shortRef("PWM-CB", 5);
       const [row] = await tx.insert(schema.leads).values({
         ref, kind: input.kind, customerId, name: input.name, phone: input.phone,
         topic: isKit ? "Free sample kit" : input.topic ?? null, message: input.message || null,

@@ -16,7 +16,7 @@ export type CustomerEmail = CustomerWording & { on: boolean; /** artwork approve
 type Detail = { label: string; sample: string };
 const COMMON: Record<string, Detail> = {
   name: { label: "Customer name", sample: "Test Customer" },
-  order: { label: "Order number", sample: "PWM-123456" },
+  order: { label: "Order number", sample: "ORD-0001" },
   items: { label: "What was ordered", sample: "1. Stand-Up · Medium · Matte · 1,000 pouches" },
   total: { label: "Order total", sample: "₹6,844" },
   address: { label: "Delivery address", sample: "12 Sample Road, Ahmedabad 380001" },
@@ -179,14 +179,14 @@ export const CUSTOMER_EMAILS: Record<CustomerEmailKey, Kind> = {
     },
   },
   kitSent: {
-    label: "Sample kit sent", when: "When your team sets a sample kit to Sent, and again when its courier or AWB number is corrected.", on: true, color: BLUE, step: null, kit: true,
+    label: "Sample kit sent", when: "When your team sets a sample kit to Sent, and again when its courier or tracking number is corrected.", on: true, color: BLUE, step: null, kit: true,
     details: {
-      courier: { label: "Courier", sample: "Delhivery" }, awb: { label: "Tracking (AWB) number", sample: "1234567890" },
-      name: COMMON.name, ref: { label: "Request number", sample: "PWM-KIT-12345" }, items: { label: "What was sent", sample: "Free sample kit" }, address: COMMON.address,
+      courier: { label: "Courier", sample: "Delhivery" }, awb: { label: "Tracking number", sample: "1234567890" },
+      name: COMMON.name, ref: { label: "Request number", sample: "DG-KIT-0001" }, items: { label: "What was sent", sample: "Free sample kit" }, address: COMMON.address,
     },
     wording: {
       subject: "Your sample kit {ref} is on its way", headline: "Your sample kit is on the way", button: "",
-      text: "Hello {name},\n\nWe have posted your free sample kit.\n\nCourier: {courier}\nTracking (AWB) number: {awb}\nGoing to: {address}\n\nWhen it arrives, feel the materials and check the sizes with your product. If you have a question, just reply to this email.",
+      text: "Hello {name},\n\nWe have posted your free sample kit.\n\nCourier: {courier}\nTracking number: {awb}\nGoing to: {address}\n\nWhen it arrives, feel the materials and check the sizes with your product. If you have a question, just reply to this email.",
     },
   },
 };

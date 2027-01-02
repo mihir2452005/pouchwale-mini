@@ -2,7 +2,7 @@ import type { FinishId, ProductId, SizeId } from "./catalog";
 
 /**
  * Item codes: every variant of an order gets its own when the customer approves it, e.g. DG 1001 and DG 1002. The number counts on from order to
- * order and never starts again; the rest of the code follows the format set in Admin → Item codes. Shared by the
+ * order and never starts again; the rest of the code follows the format set in Admin → Codes. Shared by the
  * screen (preview) and the server.
  */
 export type ItemCodeFormat = {

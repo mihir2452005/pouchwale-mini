@@ -153,6 +153,7 @@ test("an order is saved with the server's own price", async () => {
   const { result, again } = await order("9876500001", { shownTotal: total });
   assert.equal(result.ok, true, result.error);
   assert.equal(result.total, total);
+  assert.match(result.id, /^ORD-\d{4}$/);
   const { rows } = await pool.query("select total, status from orders where code = $1", [result.id]);
   assert.deepEqual(rows, [{ total, status: "placed" }]);
   // the same sealed message can't be used twice, so nobody can repeat an order by copying it

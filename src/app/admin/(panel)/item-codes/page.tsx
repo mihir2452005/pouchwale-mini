@@ -3,23 +3,29 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { can, requireAdminPage } from "@/server/auth";
 import { getItemCodeView } from "@/server/item-codes";
-import { ItemCodeEditor } from "@/components/admin/ItemCodeEditor";
+import { getCodeFormats } from "@/server/order-codes";
+import { ItemCodeEditor, OrderCodeEditor } from "@/components/admin/ItemCodeEditor";
 import { Card, PageHeader, Table, fmtDateTime } from "@/components/admin/ui";
 
-export const metadata: Metadata = { title: "Item codes" };
+export const metadata: Metadata = { title: "Codes" };
 
 export default async function ItemCodesPage() {
   const admin = await requireAdminPage("catalog.edit");
   await connection(); // fresh on every visit: the next number moves with every order
-  const { format, recent } = await getItemCodeView();
+  const [{ format, recent }, codes] = await Promise.all([getItemCodeView(), getCodeFormats()]);
+  const now = new Date().toISOString();
   const seesOrders = can(admin, "orders.view");
   return (
     <>
-      <PageHeader eyebrow="Orders" title="Item codes" intro="Every variant of an order gets its own item code when the customer approves its design. The number counts on from order to order and never starts again." />
+      <PageHeader eyebrow="Orders" title="Codes" intro="How order numbers, sample kit numbers and item codes look. Each one counts on by itself. A change is for new codes only: the ones already given stay as they are." />
       <div className="grid gap-8">
-        <Card className="max-w-[760px]"><h2 className="pw-h4 mb-4">Format</h2><ItemCodeEditor initial={format} now={new Date().toISOString()} /></Card>
+        <div className="grid gap-8 xl:grid-cols-2">
+          <Card><h2 className="pw-h4 mb-2">Order number</h2><p className="meta mb-4">Every order gets one when the customer presses Pay, also when the payment is not finished.</p><OrderCodeEditor kind="order" initial={codes.order} now={now} /></Card>
+          <Card><h2 className="pw-h4 mb-2">Sample kit number</h2><p className="meta mb-4">Every sample kit request gets one.</p><OrderCodeEditor kind="kit" initial={codes.kit} now={now} /></Card>
+          <Card><h2 className="pw-h4 mb-2">Item code</h2><p className="meta mb-4">Every variant of an order gets its own when the customer approves its design.</p><ItemCodeEditor initial={format} now={now} /></Card>
+        </div>
         <section className="min-w-0">
-          <h2 className="pw-h4 mb-3">Latest codes</h2>
+          <h2 className="pw-h4 mb-3">Latest item codes</h2>
           {recent.length ? (
             <Table head={["Item code", "Variant", "Order"]}>
               {recent.map(r => (
@@ -29,7 +35,7 @@ export default async function ItemCodesPage() {
                 </tr>
               ))}
             </Table>
-          ) : <p className="meta">No codes given yet. The first approved variant gets the first one.</p>}
+          ) : <p className="meta">No item codes given yet. The first approved variant gets the first one.</p>}
         </section>
       </div>
     </>

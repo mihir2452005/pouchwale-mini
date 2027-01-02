@@ -14,7 +14,7 @@ export default async function ProductionSetupPage() {
   return (
     <>
       <PageHeader eyebrow="Production" title="Production setup"
-        intro={<>What is printed on a new production order. Codes like DG 1001 are set in <Link className="link-line font-bold" href="/admin/item-codes">Item codes</Link>, and who gets the PO by email in {can(admin, "integrations.manage") ? <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link> : "Team emails (by a superadmin)"}.</>} />
+        intro={<>What is printed on a new production order. Codes like DG 1001 are set in <Link className="link-line font-bold" href="/admin/item-codes">Codes</Link>, and who gets the PO by email in {can(admin, "integrations.manage") ? <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link> : "Team emails (by a superadmin)"}.</>} />
       <ProductionSetupEditor initial={await getSetupView()} />
     </>
   );

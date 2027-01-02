@@ -1,5 +1,6 @@
 "use server";
 
+import { CODE_SHAPE } from "@/lib/order-code";
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
 import { after } from "next/server";
@@ -99,7 +100,7 @@ async function placeOrderHere(input: unknown) {
       }
       // a developer's computer without a database: a demo order, nothing saved, no money taken
       const quote = await quoteCart(data.items);
-      const id = "PWM-" + Math.floor(100000 + Math.random() * 900000);
+      const id = "ORD-" + Math.floor(1000 + Math.random() * 9000);
       return { ok: true as const, mode: "demo" as const, id, total: quote.total, placedAt: new Date().toISOString() };
     }
     // the browser shows the OTP box again for this number (reverify)
@@ -175,7 +176,7 @@ async function placeOrderHere(input: unknown) {
 }
 
 const ConfirmSchema = z.object({
-  code: z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i),
+  code: z.string().regex(CODE_SHAPE),
   mobile: z.string().regex(/^[6-9]\d{9}$/),
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
   razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
@@ -220,7 +221,7 @@ async function confirmPaymentHere(input: unknown) {
   }
 }
 
-const TrackSchema = z.object({ code: z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i), mobile: z.string().regex(/^[6-9]\d{9}$/) });
+const TrackSchema = z.object({ code: z.string().regex(CODE_SHAPE), mobile: z.string().regex(/^[6-9]\d{9}$/) });
 
 /** Server Function: live status of one order for the shop's tracker (order number + the mobile it was placed with). */
 async function trackOrderHere(input: unknown) {

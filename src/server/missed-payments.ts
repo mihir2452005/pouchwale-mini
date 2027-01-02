@@ -81,7 +81,7 @@ export async function closeUnpaid() {
   const kits = await db.select({ id: l.id, rzp: l.razorpayOrderId, amount: l.amount }).from(l)
     .where(and(eq(l.paymentStatus, "pending"), eq(l.status, "new"), sql`${l.createdAt} < now() - make_interval(hours => ${PENDING_HOURS})`)).limit(PER_RUN);
   for (const k of kits) {
-    if (await unpaid(k.rzp, k.amount)) await db.update(l).set({ status: "closed", updatedAt: new Date() }).where(and(eq(l.id, k.id), eq(l.paymentStatus, "pending")));
+    if (await unpaid(k.rzp, k.amount)) await db.update(l).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(l.id, k.id), eq(l.paymentStatus, "pending")));
   }
   if (closed || kits.length) log("info", "closed for not being paid", { orders: closed, kits: kits.length });
 }

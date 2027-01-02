@@ -22,7 +22,7 @@ type Asked = { phone: string; name: string; email?: string; address?: string; pi
  */
 export async function findSameKit(d: Asked, amount: number) {
   const rows = await getDb().select().from(l)
-    .where(and(eq(l.kind, "sampleKit"), eq(l.phone, d.phone), eq(l.amount, amount), inArray(l.paymentStatus, ["pending", "paid"]), ne(l.status, "closed"), gt(l.createdAt, sql`now() - interval '48 hours'`)))
+    .where(and(eq(l.kind, "sampleKit"), eq(l.phone, d.phone), eq(l.amount, amount), inArray(l.paymentStatus, ["pending", "paid"]), ne(l.status, "cancelled"), gt(l.createdAt, sql`now() - interval '48 hours'`)))
     .orderBy(desc(l.createdAt)).limit(10);
   const same = rows.filter(r => r.name === d.name && (r.email ?? "") === (d.email ?? "") && r.address === d.address && r.pincode === d.pincode && (r.product ?? "") === (d.product ?? ""));
   return same.find(r => r.paymentStatus === "paid" && Date.now() - (r.paidAt?.getTime() ?? 0) < 10 * 60_000)
@@ -41,7 +41,7 @@ export async function findKitForPayment(ref: string, phone: string) {
   return row ?? null;
 }
 
-/** Marks the kit's shipping paid (once). Returns the request if this call changed it. A request closed for not being paid is new again. */
+/** Marks the kit's shipping paid (once). Returns the request if this call changed it. A request cancelled for not being paid is new again. */
 export async function markKitPaid(razorpayOrderId: string, paymentId: string) {
   const [row] = await getDb().update(l).set({ paymentStatus: "paid", razorpayPaymentId: paymentId, paidAt: sql`now()`, status: "new", updatedAt: new Date() })
     .where(and(eq(l.razorpayOrderId, razorpayOrderId), ne(l.paymentStatus, "paid"))).returning();

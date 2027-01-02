@@ -1,5 +1,6 @@
 "use server";
 
+import { CODE_SHAPE } from "@/lib/order-code";
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
 import { revalidatePath } from "next/cache";
@@ -23,7 +24,7 @@ import { tellApproved } from "@/server/team-steps";
  * `pass` is the upload pass the browser got with its order; a signed-in customer needs none.
  */
 
-const Code = z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i);
+const Code = z.string().regex(CODE_SHAPE);
 const Pass = z.string().max(2000).nullish();
 
 async function getArtworkStateHere(code: unknown, pass: unknown) {

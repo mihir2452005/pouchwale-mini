@@ -130,8 +130,8 @@ export const CONTENT = {
       finishTitle: text("Step 3 title", "Choose a finish"),
       finishSub: textarea("Step 3 text", "Matte or gloss - both are the same price."),
       qtyTitle: text("Step 4 title", "How many pouches?"),
-      qtyFull: text("Quantity full for today (step 4)", "Full today", "On a quantity that is closed because the machine capacity in Prices & sizes is used up."),
-      qtyFullNote: textarea("Note when a quantity is full (step 4)", "Our machines are almost booked for today. The full quantities open again tomorrow."),
+      qtyFull: text("Quantity full for today (step 4)", "Not available", "On a quantity that is closed because the machine capacity in Prices & sizes is used up."),
+      qtyFullNote: textarea("Note when a quantity is full (step 4)", "Our machines are almost booked for today. The other quantities open again tomorrow."),
       qtyAllFull: textarea("Note when every quantity is full (step 4)", "Our machines are fully booked for today. You can order again tomorrow."),
       // not "qtySub": wording saved under that name says "each order", but the allowance is for each variant
       variantQtyNote: textarea("Quantity note (step 4, review and cart)", "Each variant will be + or - {tolerance} pouches.", "Not shown when the allowance in Prices & sizes is 0."),

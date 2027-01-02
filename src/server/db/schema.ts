@@ -544,7 +544,7 @@ export const invoiceFiles = pgTable("invoice_files", {
   createdAt: created(),
 });
 
-export const LEAD_STATUSES = ["new", "contacted", "sent", "closed"] as const;
+export const LEAD_STATUSES = ["new", "sent", "cancelled"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 export const leads = pgTable("leads", {

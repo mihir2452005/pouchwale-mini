@@ -117,7 +117,7 @@ export function sampleOrder(count: number) {
   });
   const sum = (k: "subtotal" | "gst" | "total") => items.reduce((a, i) => a + i[k], 0);
   return {
-    code: "PWM-000000", razorpayPaymentId: "pay_SAMPLE00000000", placedAt: new Date(), contactName: "Sample Customer", mobile: "9800000000",
+    code: "ORD-0000", razorpayPaymentId: "pay_SAMPLE00000000", placedAt: new Date(), contactName: "Sample Customer", mobile: "9800000000",
     address: "12 Sample Street, Navrangpura", city: "Ahmedabad", pincode: "380009", gstin: "24ABCDE1234F1Z5",
     items, subtotal: sum("subtotal"), gst: sum("gst"), shipping: 0, total: sum("total"),
   };
@@ -379,7 +379,7 @@ type Lead = typeof schema.leads.$inferSelect;
 const uncheckedKit = (lead: Lead, cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>) =>
   !lead.phoneVerified && lead.paymentStatus !== "paid" && !cfg.everyone.some(a => a.toLowerCase() === lead.email?.toLowerCase());
 
-/** "Your sample kit is on its way", with the courier and AWB number (worded in Admin → Customer emails). Never throws. */
+/** "Your sample kit is on its way", with the courier and tracking number (worded in Admin → Customer emails). Never throws. */
 export async function mailKitSent(leadId: string, actorId: string) {
   try {
     const [cfg, { emails }] = await Promise.all([getEmailConfig(), getCustomerEmails({ fresh: false })]);
