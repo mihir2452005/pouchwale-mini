@@ -69,7 +69,7 @@ export default function AskPouch({ orders, code, onOpen, onClose, onRead }: {
           <X size={18} strokeWidth={2.8} aria-hidden />
         </button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain p-4 max-sm:p-3 [&_[role=log]]:max-h-[calc(34*var(--svh))] max-sm:[&_[role=log]]:max-h-[calc(24*var(--svh))] max-sm:[&_[role=log]]:min-h-[84px] max-sm:[&_textarea]:!h-[60px] max-sm:[&_textarea]:!min-h-0">
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-4 max-sm:p-3 [&_[role=log]]:max-h-[calc(44*var(--svh))] max-sm:[&_[role=log]]:max-h-[calc(38*var(--svh))] max-sm:[&_[role=log]]:min-h-[84px] max-sm:[&_textarea]:!h-[60px] max-sm:[&_textarea]:!min-h-0">
         {orders.length > 1 && (
           <label className="mb-3 block"><span className="field-label">{t.askChoose}</span>
             <select className="field" value={now.code} onChange={e => onOpen(e.target.value)}>
@@ -79,6 +79,7 @@ export default function AskPouch({ orders, code, onOpen, onClose, onRead }: {
         )}
         <p className="mb-3 text-[14px] font-semibold leading-[1.5]">{now.designer ? fill(t.chatLead, { name: now.designer }) : t.chatLeadNoName}</p>
         <ChatBox key={now.code} id={now.code} url="/api/v1/chat" ask={{ code: now.code }} send={(text, key) => sendChat({ code: now.code, text, key })} onRead={onRead}
+          helper={{ hello: fill(t.askHello), from: t.askFrom, auto: t.askAuto, title: t.askCommon, questions: t.askQuestions.map(q => ({ question: fill(q.question), answer: fill(q.answer) })) }}
           words={{
             label: t.chatLabel, send: t.chatSend, sending: t.chatSending, empty: t.chatEmpty, loading: t.chatLoading, you: t.chatYou, closed: t.chatClosedNote,
             rules: t.chatRules, loadFailed: m.chatLoadFailed, sendFailed: m.chatFailed,

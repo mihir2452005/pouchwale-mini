@@ -314,9 +314,9 @@ test("customer IDs: the customers there are get C-0001, C-0002, … in the order
   const c = schema.customers, { customerNo } = await import("../src/lib/customer-no"), { upsertCustomer } = await import("../src/server/store"), { listCustomers, listPayments } = await import("../src/server/queries");
   const all = () => db.select({ id: c.id, number: c.number }).from(c).orderBy(c.createdAt, c.id);
   const before = await all();
-  // drizzle/0042 on a database that has customers already, and a second time
+  // drizzle/0043 on a database that has customers already, and a second time
   await db.execute('DROP TRIGGER customers_number ON customers; ALTER TABLE customers DROP COLUMN number');
-  const migrate = async () => { for (const s of readFileSync("drizzle/0042_customer_numbers.sql", "utf8").split("--> statement-breakpoint")) await db.execute(s); };
+  const migrate = async () => { for (const s of readFileSync("drizzle/0043_customer_numbers.sql", "utf8").split("--> statement-breakpoint")) await db.execute(s); };
   await migrate(); await migrate();
   assert.ok(before.length > 5);
   assert.deepEqual(await all(), before.map((x, i) => ({ id: x.id, number: i + 1 })));
