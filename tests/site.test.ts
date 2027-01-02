@@ -159,6 +159,22 @@ test("an order is saved with the server's own price", async () => {
   assert.equal((await again()).status, 404);
 });
 
+test("machines overbooked: 500 pouches can still be ordered in many variants, a bigger quantity can't", async () => {
+  await pool.query("insert into settings (key, value) values ('machine-capacity', '{\"perDay\": 1}')");
+  try {
+    const item = (qty: number, variants: number) => ({ items: [{ product: "standup-zipper", size: "s", finish: "matte", qty, variants }] });
+    const { result } = await order("9876500003", item(500, 7));
+    assert.equal(result.ok, true, result.error);
+    const { rows } = await pool.query("select pieces from orders where code = $1", [result.id]);
+    assert.deepEqual(rows, [{ pieces: 3500 }]);
+    const { result: bigger } = await order("9876500004", item(1000, 1));
+    assert.equal(bigger.ok, false);
+    assert.match(bigger.error ?? "", /fully booked/);
+  } finally {
+    await pool.query("delete from settings where key = 'machine-capacity'");
+  }
+});
+
 test("artwork goes into the database and comes back unchanged", async () => {
   const { result: placed } = await order("9876500002");
   assert.equal(placed.ok, true, placed.error);

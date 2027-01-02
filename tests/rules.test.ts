@@ -33,12 +33,13 @@ test("GST numbers: a mistyped one is refused", () => {
   assert.equal(isValidGstin(""), false);
 });
 
-test("machine capacity: a quantity closes when it is bigger than what is left today", () => {
+test("machine capacity: a quantity closes when it is bigger than what is left today, the smallest one never", () => {
   const q = [500, 1000, 2000];
   assert.deepEqual(fullQuantities(q, 10_000, 9_000), [2000]);
   assert.deepEqual(fullQuantities(q, 10_000, 8_000), []);
   assert.deepEqual(fullQuantities(q, 10_000, 9_500), [1000, 2000]);
-  assert.deepEqual(fullQuantities(q, 10_000, 12_000), q); // over: many variants of a quantity that still fitted
+  assert.deepEqual(fullQuantities(q, 10_000, 12_000), [1000, 2000]); // over: many variants of a quantity that still fitted
+  assert.deepEqual(fullQuantities([2000, 500, 1000], 100, 0), [2000, 1000]); // whatever the order of the list
   assert.deepEqual(fullQuantities(q, null, 99_000), []); // no limit set
 });
 
