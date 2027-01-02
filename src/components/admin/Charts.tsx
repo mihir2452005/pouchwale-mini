@@ -55,8 +55,8 @@ export function ColumnChart({ data, color, format, title }: { data: Point[]; col
 }
 
 /** Horizontal bars with the label and value written out (funnel, top sizes): the bar only shows the proportion. */
-export function BarList({ rows, color, format, total }: { rows: { label: string; value: number; note?: string }[]; color: string; format: (v: number) => string; total?: number }) {
-  const max = total || Math.max(...rows.map(r => r.value), 1);
+export function BarList({ rows, color, format }: { rows: { label: string; value: number; note?: string }[]; color: string; format: (v: number) => string }) {
+  const max = Math.max(...rows.map(r => r.value), 1);
   return (
     <ul className="grid gap-3">
       {rows.map(r => (

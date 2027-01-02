@@ -69,3 +69,24 @@ export function visitsOf<R extends StepRow>(rows: R[]) {
     ms: steps.reduce((a, s) => a + s.ms, 0), steps: steps.sort((a, b) => a.firstAt.getTime() - b.firstAt.getTime() || rank(a.step) - rank(b.step)),
   })).sort((a, b) => b.at.getTime() - a.at.getTime());
 }
+
+/** People by the furthest step they reached (1 = the first of MAIN_STEPS); `here` of them are on the site at this moment. */
+export type Furthest = { n: number; people: number; here: number };
+export type StopRow = { step: MainStep; reached: number; continued: number; here: number; stopped: number; lost: number };
+const share = (part: number, of: number) => (of > 0 ? (part / of) * 100 : 0);
+
+/**
+ * Where customers stop: everybody counts once, at the furthest step they reached. Somebody still on the site has not
+ * stopped. `lost` is the share of those who reached a step and did not go on.
+ */
+export function stopsOf(rows: Furthest[]) {
+  const sum = (ok: (r: Furthest) => boolean, of: "people" | "here") => rows.filter(ok).reduce((a, r) => a + r[of], 0);
+  const steps: StopRow[] = MAIN_STEPS.map((step, i) => {
+    const reached = sum(r => r.n > i, "people"), continued = sum(r => r.n > i + 1, "people");
+    const here = step === "order" ? 0 : sum(r => r.n === i + 1, "here"), stopped = step === "order" ? 0 : reached - continued - here;
+    return { step, reached, continued, here, stopped, lost: share(stopped, reached) };
+  });
+  const most = (list: StopRow[]) => list.reduce<StopRow | null>((a, r) => (r.stopped > (a?.stopped ?? 0) ? r : a), null);
+  const visitors = steps[0].reached, orders = steps[steps.length - 1].reached;
+  return { steps, visitors, orders, rate: share(orders, visitors), worst: most(steps), worstAfterCart: most(steps.slice(rank("cart"))) };
+}
