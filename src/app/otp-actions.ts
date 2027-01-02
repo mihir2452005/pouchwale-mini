@@ -1,11 +1,13 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
 import { clientInfo } from "@/server/auth";
 import { AppError, log } from "@/server/errors";
 import { fieldMessage, message, visitorMessage } from "@/server/messages";
 import { finishPhoneCheck, startPhoneCheck } from "@/server/otp";
+import { linkVisitor } from "@/server/store";
 import { OTP_PURPOSES, type OtpPurpose } from "@/server/db/schema";
 
 export type OtpReply<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -37,7 +39,10 @@ async function requestOtpHere(mobile: unknown, purpose?: unknown) {
 async function verifyOtpHere(ticket: unknown, code: unknown) {
   return reply(async () => {
     const v = z.object({ ticket: z.string().min(1).max(2000), code: z.string().regex(/^\d{4,8}$/) }).parse({ ticket, code });
-    return finishPhoneCheck(v.ticket, v.code);
+    const { proof, mobile } = await finishPhoneCheck(v.ticket, v.code);
+    // a demo check proves no number
+    if (mobile) after(() => linkVisitor(mobile, true));
+    return { proof };
   });
 }
 

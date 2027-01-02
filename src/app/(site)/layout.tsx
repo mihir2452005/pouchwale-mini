@@ -9,6 +9,7 @@ import Footer from "@/components/layout/Footer";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import SiteUpdates from "@/components/layout/SiteUpdates";
 import CountVisit from "@/components/layout/CountVisit";
+import JourneyTime from "@/components/layout/JourneyTime";
 import PouchStage from "@/components/three/PouchStage";
 import { SiteProvider } from "@/content/SiteProvider";
 import { getContent, getPricing, rulesOf, siteVersion } from "@/server/site";
@@ -70,6 +71,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <PouchStage />
         <SiteUpdates />
         <CountVisit />
+        <JourneyTime />
         <VisualEditGate />
         </SiteProvider>
         <Suspense fallback={null}><PreviewBanner /></Suspense>

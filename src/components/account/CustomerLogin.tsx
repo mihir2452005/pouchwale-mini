@@ -1,5 +1,6 @@
 "use client";
 
+import RichText from "@/content/RichText";
 import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CircleAlert, Smartphone } from "lucide-react";
@@ -93,6 +94,7 @@ export default function CustomerLogin({ open }: { open: boolean }) {
             </p>
           )}
           <p className="meta border-t-2 border-ink/10 pt-4">{fill(t.signInNote)}</p>
+          <RichText text={fm.visitNote} className="meta" />
         </form>
       )}
     </div>

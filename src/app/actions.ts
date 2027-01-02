@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
 import { priceFor, ConfigSchema, orderShipping, withoutShipping, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
-import { createOrder, findOrderForPayment, findRecentSameOrder, ordersOfAttempt, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
+import { createOrder, findOrderForPayment, findRecentSameOrder, linkVisitor, ordersOfAttempt, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid, paymentFor } from "@/server/payments";
 import { announceOrderPaid, settlePayment } from "@/server/settle";
@@ -147,7 +147,7 @@ async function placeOrderHere(input: unknown) {
       if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
       const order = await createOrder(data, "demo_unpaid", phoneChecked);
       const link = await adminLink(`/admin/orders/${order.code}`);
-      after(() => trackStep("order_placed"));
+      after(async () => { await linkVisitor(data.mobile); await trackStep("order_placed"); });
       afterInTurn(() => tellTeamOrder(order, link));
       afterInTurn(() => notifyCustomer("orderConfirmed", order.id));
       afterInTurn(() => mailOrderConfirmed(order.id));
@@ -155,6 +155,7 @@ async function placeOrderHere(input: unknown) {
     }
     if (!phoneChecked) await limitUncheckedOrder(ip, data.mobile);
     const order = await createOrder(data, "pending", phoneChecked);
+    after(() => linkVisitor(data.mobile));
     const rzpOrderId = await createRazorpayOrder(pay, { amountPaise: order.total, receipt: order.code, notes: { order: order.code } })
       .catch(async err => { await setRazorpayOrder(order.id, null); throw err; });
     if (!rzpOrderId) {

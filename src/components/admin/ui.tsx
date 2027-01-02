@@ -59,8 +59,9 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
 }
 
 /** GET filter bar: keeps filters in the address, so a filtered view can be bookmarked or shared, and exports match it. */
-export function Filters({ q, status, statuses, from, to, placeholder, exportHref }: {
+export function Filters({ q, status, statuses, from, to, placeholder, exportHref, more = [] }: {
   q?: string; status?: string; statuses?: readonly string[]; from?: string; to?: string; placeholder: string; exportHref?: string;
+  more?: { name: string; label: string; value?: string; options: [string, string][] }[];
 }) {
   return (
     <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
@@ -80,6 +81,15 @@ export function Filters({ q, status, statuses, from, to, placeholder, exportHref
           </select>
         </label>
       )}
+      {more.map(m => (
+        <label key={m.name}>
+          <span className="field-label">{m.label}</span>
+          <select name={m.name} defaultValue={m.value ?? ""} className="field min-w-[170px]">
+            <option value="">All</option>
+            {m.options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+          </select>
+        </label>
+      ))}
       <label><span className="field-label">From</span><input type="date" name="from" defaultValue={from} className="field" /></label>
       <label><span className="field-label">To</span><input type="date" name="to" defaultValue={to} className="field" /></label>
       <button className="btn btn-ink">Apply</button>
@@ -110,6 +120,6 @@ export async function readParams(sp: Promise<Record<string, string | string[] | 
   const raw = await sp;
   const get = (k: string) => { const v = raw[k]; return cleanText(Array.isArray(v) ? v[0] : v); };
   const qs = new URLSearchParams();
-  for (const k of ["q", "status", "from", "to", "sort", "days"]) { const v = get(k); if (v) qs.set(k, v); }
+  for (const k of ["q", "status", "step", "seen", "from", "to", "sort", "days"]) { const v = get(k); if (v) qs.set(k, v); }
   return { get, qs, offset: offsetFrom(get("offset")) };
 }

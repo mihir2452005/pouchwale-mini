@@ -82,9 +82,11 @@ afterEach(t => {
   shown = output.length;
 });
 
+/** the browser the shop actions come from, for the customer journey */
+let visitorId: string | null = null;
 /** A shop action, sent to v1 exactly as the public shop sends it. */
 async function shop<T>(action: string, ...args: unknown[]) {
-  const visitor = { ip: "203.0.113.7", userAgent: "checks", customer: null };
+  const visitor = { ip: "203.0.113.7", userAgent: "checks", customer: null, visitorId };
   const msg = sealRequest("POST", "/api/v1/bridge", { visitor, call: { action, args } });
   const send = () => fetch(`${V1}/api/v1/bridge`, { method: "POST", headers: msg.headers, body: new Uint8Array(msg.body) });
   const res = await send();
@@ -284,6 +286,88 @@ test("Customer updates: the bot's fields are there, the old WhatsApp address is 
   assert.match(html, /Bot address/); assert.match(html, /Check connection/); assert.match(html, /mini_order_confirmed/);
   assert.ok(!/Phone number ID|Verify token|Access token/.test(html));
   assert.equal((await fetch(`${V1}/api/v1/whatsapp/webhook`)).status, 404);
+});
+
+test("the customer journey: from the live shop to Admin, only while it is switched on", async () => {
+  const until = async (what: string, ok: () => Promise<boolean>) => {
+    for (let i = 0; i < 60; i++) { if (await ok()) return; await new Promise(r => setTimeout(r, 500)); }
+    assert.fail(what);
+  };
+  const rows = async (id: string) => (await pool.query("select step, mobile, ms, visit_at from journey_steps where visitor_id = $1 order by first_at, id", [id])).rows;
+  const send = async (visits: object[]) => {
+    const msg = sealRequest("POST", "/api/v1/visits", { visits });
+    assert.equal((await fetch(`${V1}/api/v1/visits`, { method: "POST", headers: msg.headers, body: new Uint8Array(msg.body) })).status, 200);
+  };
+  const step = (id: string, name: string, ms: number, at: number) => ({ type: "step", visitorId: id, step: name, ms, device: "mobile", at });
+  const now = Date.now(), one = "visitor-journey-one", two = "visitor-journey-two";
+
+  // switched off, as it is at first: nothing is kept and nobody is linked
+  visitorId = one;
+  await send([step(one, "site", 5_000, now)]);
+  assert.equal((await order("9876500071")).result.ok, true);
+  assert.equal((await rows(one)).length, 0);
+  assert.equal((await pool.query("select 1 from visitor_links")).rowCount, 0);
+
+  await pool.query("insert into settings (key, value) values ('journey', '{\"on\":true,\"days\":7}')");
+  // a real browser on the live shop; before it has its number it is told to try again
+  const browser = { "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", "sec-fetch-site": "same-origin", "content-type": "application/json" };
+  const report = (headers: object, steps: object[]) => fetch(`${SHOP}/api/v1/journey`, { method: "POST", headers: { ...browser, ...headers }, body: JSON.stringify({ steps }) });
+  assert.equal((await report({}, [{ step: "site", ms: 1000 }])).status, 409);
+  const hello = await fetch(`${SHOP}/api/v1/visit`, { method: "POST", headers: browser, body: JSON.stringify({ path: "/" }) });
+  const cookie = hello.headers.get("set-cookie")?.split(";")[0] ?? "", id = cookie.split("=")[1];
+  assert.match(cookie, /^pwm_vid=/);
+  assert.equal((await report({ cookie }, [{ step: "site", ms: 20_000 }, { step: "design", ms: 30_000 }])).status, 204);
+  await report({ cookie, "sec-fetch-site": "cross-site", origin: "https://example.com" }, [{ step: "pay", ms: 1000 }]);
+  await report({ cookie }, [{ step: "order", ms: 0 }]); // a browser cannot say that it ordered
+  await until("the steps did not reach v1", async () => (await rows(id)).length === 2);
+  assert.deepEqual((await rows(id)).map(r => [r.step, r.ms, r.mobile]), [["site", 20_000, null], ["design", 30_000, null]]);
+
+  // a batch sent twice adds nothing, two tabs don't count double, and half an hour later is a new visit
+  const at = now - 2 * 3600_000;
+  const batch = [step(two, "site", 10_000, at), step(two, "cart", 20_000, at + 20_000)];
+  await send(batch); await send(batch);
+  assert.deepEqual((await rows(two)).map(r => [r.step, r.ms]), [["site", 10_000], ["cart", 20_000]]);
+  await send([step(two, "cart", 20_000, at + 21_000)]);
+  assert.ok((await rows(two))[1].ms <= 23_000, "the same seconds were counted twice");
+  await send([step(two, "mobile", 1_000, at + 3600_000)]);
+  assert.equal(new Set((await rows(two)).map(r => String(r.visit_at))).size, 2);
+
+  // the order gives the steps before it a name, and is itself a step
+  visitorId = two;
+  const { result: placed } = await order("9876500072");
+  assert.equal(placed.ok, true, placed.error);
+  await until("the browser was not linked", async () => (await rows(two)).every(r => r.mobile === "9876500072") && (await rows(two)).some(r => r.step === "order"));
+  // somebody else orders on the same browser: the first customer's steps stay theirs
+  assert.equal((await order("9876500073")).result.ok, true);
+  await until("the second customer was not linked", async () => (await pool.query("select mobile from visitor_links where visitor_id = $1", [two])).rows[0]?.mobile === "9876500073");
+  assert.ok((await rows(two)).filter(r => ["site", "cart"].includes(r.step)).every(r => r.mobile === "9876500072"));
+  await send([step(two, "cart", 4_000, Date.now())]);
+  assert.ok((await rows(two)).some(r => r.step === "cart" && r.mobile === "9876500073"), "the second customer has no visit of their own");
+  visitorId = null;
+
+  // somebody who stopped at the address, in Admin
+  await pool.query("insert into customers (mobile, name, source) values ('9876500074', 'Stopped Early', 'sign_in')");
+  await pool.query("insert into visitor_links (visitor_id, mobile) values ('visitor-journey-three', '9876500074')");
+  await send([step("visitor-journey-three", "site", 30_000, now - 9_000), step("visitor-journey-three", "address", 60_000, now)]);
+  const token = secret();
+  const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('journey@example.com', 'Journey', 'none', true) returning id");
+  await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin.id]);
+  const open = async (p: string) => { const r = await fetch(`${V1}${p}`, { headers: { cookie: `pwm_admin=${token}` } }); assert.equal(r.status, 200, p); return r.text(); };
+  const stopped = await open("/admin/customers?step=address&seen=now");
+  assert.match(stopped, /Stopped Early/); assert.ok(!stopped.includes("9876500072"));
+  assert.ok(!(await open("/admin/customers?step=order")).includes("Stopped Early"));
+  assert.ok(!(await open("/admin/customers?seen=inactive")).includes("Stopped Early"));
+  const person = async (mobile: string) => open(`/admin/customers/${(await pool.query("select id from customers where mobile = $1", [mobile])).rows[0].id}`);
+  assert.match(await person("9876500074"), /Now at/);
+  const ordered = await person("9876500072");
+  assert.match(ordered, /Placed an order/); assert.match(ordered, /After the order/);
+  assert.match(await person("9876500071"), /No visit recorded/);
+  assert.match(await open("/admin?more=1"), /Where people stop/);
+  const excel = new ExcelJS.Workbook();
+  await excel.xlsx.load(await (await fetch(`${V1}/api/v1/admin/export/customers?step=address`, { headers: { cookie: `pwm_admin=${token}` } })).arrayBuffer());
+  const sheet = excel.worksheets[0], titles = (sheet.getRow(1).values as string[]);
+  assert.equal(sheet.rowCount, 2);
+  assert.equal(sheet.getRow(2).getCell(titles.indexOf("Stopped at")).value, "Delivery address");
 });
 
 test("the invoice setup page opens, with the government login in it", async () => {

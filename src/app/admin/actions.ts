@@ -34,6 +34,7 @@ import {
   PoSheetInput, ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, refreshPoSetup, savePoSheet as savePoSheetHere, saveSetup, sendToDesigner, setAwb, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { getClosed, saveHolidays as saveHolidaysHere, setDispatchDate as setDispatchDateHere, startTimer, stopTimer, type OrderMove } from "@/server/order-timer";
+import { saveJourneySettings } from "@/server/journey";
 import { TargetsInput, saveTargets } from "@/server/my-day";
 import { adminLink, cancelledMail, teamLook, tellTeam } from "@/server/team-mail";
 import { tellApproved, tellDispatchAddress, tellNotReady, tellSales, tellStage, tellWorkers } from "@/server/team-steps";
@@ -1213,6 +1214,11 @@ export async function updateCustomer(id: string, data: unknown): Promise<Result>
     });
     return {};
   });
+}
+
+/** Admin → Customers: the customer journey on or off, and after how many days somebody counts as inactive. */
+export async function saveJourney(data: unknown): Promise<Result> {
+  return act("customers.update", async admin => { await saveJourneySettings(admin, data); return {}; });
 }
 
 /** Ends every login of this customer on Your orders (a lost phone, a shared device, anything odd). */

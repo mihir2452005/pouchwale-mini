@@ -267,6 +267,13 @@
       "when": 1799310000000,
       "tag": "0037_whatsapp_bot",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1799320000000,
+      "tag": "0038_customer_journey",
+      "breakpoints": true
     }
   ]
 }

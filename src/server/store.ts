@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
 import { bridgeContext } from "./bridge";
+import { journeySettings, linkVisitorTo, unlinkVisitor } from "./journey";
 import { countsVisitorsHere, countVisit } from "./visits";
 import { log } from "./errors";
 import { priceFor, withoutShipping } from "@/lib/pricing";
@@ -18,7 +19,8 @@ import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 /** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
 
 export type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
-type Source = "order" | "callback" | "sample_kit";
+/** sign_in: only the mobile is known so far, from an OTP typed in on the shop */
+type Source = "order" | "callback" | "sample_kit" | "sign_in";
 
 /**
  * Finds the customer by mobile or creates them, and bumps their last activity. When the mobile was checked by OTP
@@ -34,6 +36,7 @@ export async function upsertCustomer(tx: Tx, mobile: string, name: string | null
       set: {
         name: verified ? sql`coalesce(${name}, ${c.name})` : sql`coalesce(${c.name}, ${name})`,
         email: verified ? sql`coalesce(${email || null}, ${c.email})` : sql`coalesce(${c.email}, ${email || null})`,
+        source: sql`case when ${c.source} = 'sign_in' then excluded.source else ${c.source} end`,
         lastActivityAt: sql`now()`, updatedAt: sql`now()`,
       },
     })
@@ -159,18 +162,50 @@ export const VISITOR_COOKIE = "pwm_vid";
 export const isVisitorId = (v: string | undefined): v is string => !!v && /^[\w-]{8,64}$/.test(v);
 export const deviceOf = (ua: string) => (/iPad|Tablet/i.test(ua) ? "tablet" : /Mobi|Android|iPhone/i.test(ua) ? "mobile" : "desktop");
 
+/** The visitor making this request, when they are one of the shop's. */
+async function visitorHere() {
+  const call = bridgeContext();
+  if (!call && !countsVisitorsHere()) return null;
+  const visitorId = call ? call.visitorId ?? undefined : (await cookies()).get(VISITOR_COOKIE)?.value;
+  if (!isVisitorId(visitorId)) return null;
+  return { visitorId, device: deviceOf((call ? call.userAgent : (await headers()).get("user-agent")) ?? "") };
+}
+
+/**
+ * The customer journey gets a name: this browser's steps belong to this mobile (Admin → Customers has to be switched on).
+ * `proven`: an OTP showed the number is theirs, so somebody who never ordered is a customer in the list too. Never throws.
+ */
+export async function linkVisitor(mobile: string, proven = false) {
+  try {
+    if (!hasDatabase() || !(await journeySettings()).on) return;
+    const v = await visitorHere();
+    if (!v) return;
+    if (proven) await getDb().transaction(tx => upsertCustomer(tx, mobile, null, "sign_in"));
+    await linkVisitorTo(v.visitorId, mobile);
+  } catch (err) {
+    log("warn", "linkVisitor failed", { err: String(err) });
+  }
+}
+/** Logged out: what happens next in this browser belongs to nobody. Never throws. */
+export async function forgetVisitor() {
+  try {
+    const v = hasDatabase() ? await visitorHere() : null;
+    if (v) await unlinkVisitor(v.visitorId);
+  } catch (err) {
+    log("warn", "forgetVisitor failed", { err: String(err) });
+  }
+}
+
 /**
  * From a Server Function: counts a funnel step for the visitor making this request. Never throws. On the live website the
  * step goes to v1; an action that already runs on v1 for the live website carries the visitor's number with it.
  */
 export async function trackStep(type: FunnelEvent) {
   try {
-    const call = bridgeContext();
-    if (!call && !countsVisitorsHere()) return;
-    const visitorId = call ? call.visitorId ?? undefined : (await cookies()).get(VISITOR_COOKIE)?.value;
-    if (!isVisitorId(visitorId)) return;
-    const ua = call ? call.userAgent : (await headers()).get("user-agent");
-    await countVisit({ type, visitorId, path: "/", referrer: null, device: deviceOf(ua ?? ""), at: Date.now() });
+    const v = await visitorHere();
+    if (!v) return;
+    await countVisit({ type, ...v, path: "/", referrer: null, at: Date.now() });
+    if (type === "order_placed") await countVisit({ type: "step", step: "order", ms: 0, ...v, at: Date.now() });
   } catch (err) {
     log("warn", "trackStep failed", { type, err: String(err) });
   }

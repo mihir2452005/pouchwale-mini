@@ -600,6 +600,31 @@ export const events = pgTable("events", {
   // "counted once every 30 minutes" looks up one visitor's recent steps
   index("events_visitor_type_created_idx").on(t.visitorId, t.type, t.createdAt)]);
 
+/**
+ * The customer journey: one row per visitor, visit and step (src/lib/journey.ts). `mobile` is filled once the customer
+ * gave it; `countedTo` is up to when this visit's time was added, so a report sent twice counts once.
+ */
+export const journeySteps = pgTable("journey_steps", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  visitorId: text("visitor_id").notNull(),
+  visitAt: timestamp("visit_at", { withTimezone: true }).notNull(),
+  step: text("step").notNull(),
+  mobile: text("mobile"),
+  device: text("device"),
+  ms: integer("ms").notNull().default(0),
+  firstAt: timestamp("first_at", { withTimezone: true }).notNull(),
+  lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
+  countedTo: timestamp("counted_to", { withTimezone: true }),
+}, t => [uniqueIndex("journey_steps_visit_step_uq").on(t.visitorId, t.visitAt, t.step),
+  index("journey_steps_mobile_idx").on(t.mobile, t.firstAt).where(sql`${t.mobile} is not null`), index("journey_steps_last_idx").on(t.lastAt)]);
+
+/** Whose browser it is, from the moment a mobile was given until the log out. */
+export const visitorLinks = pgTable("visitor_links", {
+  visitorId: text("visitor_id").primaryKey(),
+  mobile: text("mobile").notNull(),
+  linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").notNull(),
   windowStart: timestamp("window_start", { withTimezone: true }).notNull(),

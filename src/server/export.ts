@@ -8,6 +8,7 @@ import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
 import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, type ListParams } from "./queries";
 import { linePieces } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
+import { STEP_LABEL } from "@/lib/journey";
 
 /**
  * Excel downloads from the admin panel. Each export applies the same filters as the screen it was started from,
@@ -70,13 +71,13 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
       { header: "First seen via", key: "source", width: 14 }, { header: "Orders", key: "orders", width: 9 },
       { header: "Total spent", key: "spent", width: 14, style: money }, { header: "Last order", key: "lastOrderAt", width: 18, style: date },
       { header: "Call-backs", key: "enquiries", width: 10 }, { header: "Times signed in", key: "signIns", width: 15 }, { header: "OTPs sent", key: "otpsSent", width: 11 }, { header: "First seen", key: "createdAt", width: 18, style: date },
-      { header: "Last activity", key: "lastActivityAt", width: 18, style: date }, { header: "Notes", key: "notes", width: 40 },
+      { header: "Last seen", key: "lastSeen", width: 18, style: date }, { header: "Stopped at", key: "at", width: 24 }, { header: "Minutes on site", key: "minutes", width: 15 }, { header: "Notes", key: "notes", width: 40 },
     ]);
     for await (const r of rowsOf(ids, listCustomers)) {
       ws.addRow({
         name: r.customer.name ?? "", id: customerNo(r.customer.id), mobile: r.customer.mobile, email: r.customer.email ?? "", source: r.customer.source,
         orders: r.orders, spent: rupees(r.spent), lastOrderAt: ist(r.lastOrderAt ? new Date(r.lastOrderAt) : null),
-        enquiries: r.enquiries, signIns: r.signIns, otpsSent: r.otpsSent, createdAt: ist(r.customer.createdAt), lastActivityAt: ist(r.customer.lastActivityAt), notes: r.customer.notes,
+        enquiries: r.enquiries, signIns: r.signIns, otpsSent: r.otpsSent, createdAt: ist(r.customer.createdAt), lastSeen: ist(new Date(r.lastSeen)), at: r.at ? STEP_LABEL[r.at] : "", minutes: Math.round(r.siteMs / 6000) / 10, notes: r.customer.notes,
       }).commit();
     }
   }

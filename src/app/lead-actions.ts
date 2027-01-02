@@ -5,7 +5,7 @@ import { bridgeContext, bridged } from "@/server/bridge";
 import { sendAdminToLogin, shopAction, shopClosedHere, viaV1 } from "@/server/v1-client";
 import { after } from "next/server";
 import { CALLBACK_TOPICS } from "@/lib/forms";
-import { createLead, trackStep } from "@/server/store";
+import { createLead, linkVisitor, trackStep } from "@/server/store";
 import { clientInfo } from "@/server/auth";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
@@ -125,6 +125,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
       email: d.email, address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
       ...(fee ? { amount: fee, paymentStatus: pay ? "pending" as const : "demo_unpaid" as const } : {}),
     });
+    after(() => linkVisitor(d.phone!));
     // nobody is told about a kit until its shipping is paid
     if (pay) return await startKitPayment(pay, lead.id, lead.ref, fee, null);
     if (kind === "sampleKit") after(() => trackStep("sample_kit"));
