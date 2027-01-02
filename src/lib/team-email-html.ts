@@ -1,5 +1,5 @@
 import { STAGES, STAGE_LABEL, type Stage } from "@/lib/production";
-import type { TeamEvent } from "@/lib/team-emails";
+import { EMAIL_TEAM, teamNamed, type TeamEvent } from "@/lib/team-emails";
 
 /**
  * The look of every email to the team: its plain text, laid out in coloured boxes with the details in rows. It is
@@ -155,7 +155,7 @@ function box(title: string, inner: string, n: number, top: number) {
 
 /** `kind`: what the email is about, in a word or two; `logo`: the address of the logo inside the email. */
 export function teamEmailHtml(mail: { subject: string; text: string }, kind: string, logo: string, base: string | null) {
-  const { stage, tag, head } = headOf(mail.subject, kind), blocks = teamEmailBlocks(mail.text, base);
+  const { stage, tag, head } = headOf(mail.subject, kind), blocks = teamEmailBlocks(teamNamed(mail.text), base);
   // a job that went back is at the stage before the one that is told
   const at = stage && (/is ready for you/.test(head) ? stage : /is not ready yet/.test(head) ? STAGES[STAGES.indexOf(stage) - 1] : null);
   let n = 0;
@@ -173,7 +173,7 @@ export function teamEmailHtml(mail: { subject: string; text: string }, kind: str
 <tr><td style="padding:16px 24px"><table ${TABLE} width="100%"><tr><td><img src="${logo}" height="40" alt="Pouchwale Mini" style="display:block;height:40px;width:auto;border:0"></td><td align="right" style="${FONT};font-size:13px;font-weight:700">${esc(tag)}</td></tr></table></td></tr>
 <tr><td bgcolor="#FE4587" style="background:#FE4587;border-top:2px solid ${INK};border-bottom:2px solid ${INK};padding:20px 24px;font-family:Mada,'Arial Black',Arial,sans-serif;font-weight:900;font-size:25px;line-height:1.1;text-transform:uppercase;color:#FFFFFF;word-break:break-word">${esc(head)}</td></tr>${at ? steps(at) : ""}
 <tr><td style="padding:20px 24px 24px">${body}</td></tr>
-<tr><td style="border-top:2px solid ${INK};padding:12px 24px;${FONT};color:#4A4A4A;font-size:12px;line-height:1.5">Pouchwale Mini team email</td></tr>
+<tr><td style="border-top:2px solid ${INK};padding:12px 24px;${FONT};color:#4A4A4A;font-size:12px;line-height:1.5">${EMAIL_TEAM}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 

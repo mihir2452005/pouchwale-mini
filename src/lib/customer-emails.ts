@@ -1,4 +1,4 @@
-import { fillWording } from "./team-emails";
+import { EMAIL_TEAM, fillWording, teamNamed } from "./team-emails";
 
 /**
  * The emails a customer gets as their order moves along (Admin → Customer emails): which ones go out and what they say.
@@ -211,7 +211,6 @@ export type EmailFrame = {
   link: string;
   /** the four order steps, as named in Website content → Order tracking; empty: none shown */
   steps: string[];
-  company: string;
 };
 
 /** The finished email: the subject, the same words as plain text, and the designed version (tables and inline styles, as mail apps need). */
@@ -219,9 +218,9 @@ export function renderCustomerEmail(k: CustomerEmailKey, w: CustomerWording, val
   const kind = CUSTOMER_EMAILS[k];
   const line = (s: string) => fillWording({ subject: s, text: "" }, values).subject;
   const subject = line(w.subject), headline = line(w.headline), button = line(w.button);
-  const body = fillWording({ subject: "", text: w.text }, values).text.replace(/\n{3,}/g, "\n\n");
+  const body = teamNamed(fillWording({ subject: "", text: w.text }, values).text.replace(/\n{3,}/g, "\n\n"));
   const about = kind.kit ? `Request ${values.ref}` : `Order ${values.order}`;
-  const text = [body, button && `${button}: ${f.link}`, `${about}\n${values.items}${kind.kit ? "" : `\nTotal: ${values.total}`}`, f.company].filter(Boolean).join("\n\n");
+  const text = [body, button && `${button}: ${f.link}`, `${about}\n${values.items}${kind.kit ? "" : `\nTotal: ${values.total}`}`, EMAIL_TEAM].filter(Boolean).join("\n\n");
 
   const font = "font-family:Mulish,Arial,Helvetica,sans-serif;color:#111111";
   const link = escapeHtml(f.link);
@@ -239,7 +238,7 @@ export function renderCustomerEmail(k: CustomerEmailKey, w: CustomerWording, val
 <tr><td style="padding:24px 24px 4px;${font};font-size:16px;line-height:1.5;word-break:break-word">${words}</td></tr>${button ? `
 <tr><td style="padding:20px 24px 4px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#F3E33F" style="background:#F3E33F;border:2px solid #111111;border-radius:999px"><a href="${link}" style="display:inline-block;padding:13px 26px;${font};font-size:15px;font-weight:800;text-decoration:none">${escapeHtml(button)}</a></td></tr></table></td></tr>` : ""}
 <tr><td style="padding:22px 24px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #111111;border-radius:12px;border-collapse:separate"><tr><td style="padding:14px 16px;${font};font-size:14px;line-height:1.5"><b>${escapeHtml(about)}</b><br>${escapeHtml(values.items).replace(/\n/g, "<br>")}${kind.kit ? "" : `<br><b>Total ${escapeHtml(values.total)}</b>`}</td></tr></table></td></tr>
-<tr><td style="border-top:2px solid #111111;padding:14px 24px;${font};font-size:13px;line-height:1.5">${escapeHtml(f.company)}<br>Questions? Just reply to this email.</td></tr>
+<tr><td style="border-top:2px solid #111111;padding:14px 24px;${font};font-size:13px;line-height:1.5"><b>${EMAIL_TEAM}</b><br>Questions? Just reply to this email.</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }
