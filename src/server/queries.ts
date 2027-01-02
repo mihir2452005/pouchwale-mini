@@ -74,10 +74,6 @@ export type PaymentRow = {
   razorpayOrderId: string | null; razorpayPaymentId: string | null; amount: number; /** sent back to the customer */ refunded: number; paid: boolean; at: Date;
 };
 
-/** The word for a payment in Admin → Payments and its Excel file. */
-export const paymentState = (r: Pick<PaymentRow, "paid" | "amount" | "refunded">) =>
-  !r.paid ? "unpaid" : r.refunded <= 0 ? "paid" : r.refunded < r.amount ? "part_refunded" : "refunded";
-
 /** One row per Razorpay payment. status "paid" = money received, also when some or all of it went back since; "refunded" = only those; "unpaid" = started and not finished. The date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
   const sources = [sql`(

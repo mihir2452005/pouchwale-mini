@@ -24,7 +24,7 @@ import { InvoiceAgain, MakeInvoice } from "@/components/admin/InvoiceActions";
 import { jobsOfOrder } from "@/server/production";
 import { ART_LABEL, STAGE_LABEL, orderStatusOf } from "@/lib/production";
 import { getPricingForAdmin } from "@/server/site";
-import { fmtDate, indiaDate, linePieces, variantsOf } from "@/lib/catalog";
+import { fmtDate, indiaDate, linePieces, PAYMENT_WORD, paymentState, variantsOf } from "@/lib/catalog";
 import { ADDRESS_CHANGED } from "@/lib/address";
 import { codedItemsOf, indiaToday, poOf } from "@/server/item-codes";
 import { GiveItemCodes, PurchaseOrderForm } from "@/components/admin/PurchaseOrder";
@@ -99,7 +99,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               <div className="flex justify-between gap-4 pt-2 text-[18px] font-extrabold"><dt>Total</dt><dd className="tabular-nums">{inr(o.total)}</dd></div>
             </dl>
             <dl className="mt-4 border-t-2 border-ink pt-3 text-[15px]">
-              {row("Payment", PAYMENT_LABEL[o.paymentStatus] ?? o.paymentStatus)}
+              {row("Payment", o.paymentStatus === "paid" && o.refunded > 0 ? PAYMENT_WORD[paymentState({ paid: true, amount: o.total, refunded: o.refunded })] : PAYMENT_LABEL[o.paymentStatus] ?? o.paymentStatus)}
               {o.phoneVerified === false && row("Mobile", "Not checked by OTP (demo order): it may not be the customer's. No WhatsApp updates go to it unless you press Send.")}
               {o.paidAt && row("Paid at", fmtDateTime(o.paidAt))}
               {o.refunded > 0 && row("Refunded", o.refunded >= o.total ? `${inr(o.refunded)} (in full)` : inr(o.refunded))}
