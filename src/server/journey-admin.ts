@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { inr } from "@/lib/catalog";
-import { DEFAULT_JOURNEY, MAIN_STEPS, NOW_MIN, currentJourney, seenState, track, visitsOf, type MainStep } from "@/lib/journey";
+import { DEFAULT_JOURNEY, MAIN_STEPS, NOW_MIN, currentJourney, seenState, stopsOf, track, visitsOf, type Furthest, type MainStep } from "@/lib/journey";
 import { artworkStates } from "./artwork";
 import { getDb, schema } from "./db";
 import { journeySettings } from "./journey";
@@ -69,11 +69,38 @@ async function afterOrder(orders: Order[]) {
   });
 }
 
-/** Dashboard: the furthest step of each visitor in this period, and the average time on the site. */
+/** Everybody in this period once, by mobile number or else by browser, with the furthest step they reached. */
+const people = (from: Date, to: Date) => sql`(
+  select coalesce(mobile, visitor_id) as who, max(mobile) as mobile, coalesce(max(array_position(${main}, step)), 1) as n, max(last_at) as last, sum(ms)::float8 as ms
+  from journey_steps where first_at >= ${from} and first_at < ${to} group by 1)`;
+const hereNow = sql`(p.n < ${MAIN_STEPS.length} and p.last > now() - make_interval(mins => ${NOW_MIN}))`;
+/** Gave their mobile number, had a pouch in the cart and did not order: worth a call. */
+const toCall = sql`(p.mobile is not null and p.n between 3 and ${MAIN_STEPS.length - 1} and not ${hereNow})`;
+
+/** Admin → Where customers stop: the figures of one period. */
 export async function getStops(from: Date, to: Date) {
-  const { rows } = await getDb().execute<{ n: number; visitors: number; ms: number }>(sql`
-    select n, count(*)::int as visitors, sum(ms)::float8 as ms from (
-      select visitor_id, coalesce(max(array_position(${main}, step)), 1) as n, sum(ms) as ms from journey_steps where first_at between ${from} and ${to} group by visitor_id) v group by n`);
-  const visitors = rows.reduce((a, r) => a + r.visitors, 0);
-  return { visitors, averageMs: visitors ? rows.reduce((a, r) => a + r.ms, 0) / visitors : 0, steps: MAIN_STEPS.map((step, i) => ({ step, visitors: rows.find(r => r.n === i + 1)?.visitors ?? 0 })) };
+  const db = getDb();
+  const [furthest, times] = await Promise.all([
+    db.execute<Furthest & { ms: number; call: number }>(sql`
+      select p.n, count(*)::int as people, count(*) filter (where ${hereNow})::int as here, count(*) filter (where ${toCall})::int as call, sum(p.ms)::float8 as ms from ${people(from, to)} p group by p.n`),
+    db.execute<{ step: string; ms: number }>(sql`
+      select step, avg(ms)::float8 as ms from (select coalesce(mobile, visitor_id) as who, step, sum(ms) as ms from journey_steps where first_at >= ${from} and first_at < ${to} group by 1, 2) t group by step`),
+  ]);
+  const stops = stopsOf(furthest.rows), sum = (k: "ms" | "call") => furthest.rows.reduce((a, r) => a + r[k], 0);
+  return { ...stops, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, time: Object.fromEntries(times.rows.map(r => [r.step, r.ms])) as Record<string, number> };
+}
+export type Stops = Awaited<ReturnType<typeof getStops>>;
+
+/** The customers behind a figure, latest first: those who stopped at one step, or everybody worth a call. */
+export async function stoppedCustomers(from: Date, to: Date, at: MainStep | "call") {
+  const { rows } = await getDb().execute<{ id: string | null; name: string | null; mobile: string; n: number; last: string; ms: number }>(sql`
+    select c.id, c.name, p.mobile, p.n, p.last, p.ms from ${people(from, to)} p left join customers c on c.mobile = p.mobile
+    where p.mobile is not null and ${at === "call" ? toCall : sql`p.n = ${MAIN_STEPS.indexOf(at) + 1} and not ${hereNow}`} order by p.last desc limit 200`);
+  return rows;
+}
+
+/** Since when steps are recorded: a period before that can't be compared with. */
+export async function journeySince() {
+  const { rows } = await getDb().execute<{ at: string | null }>(sql`select min(first_at) as at from journey_steps`);
+  return rows[0]?.at ? new Date(rows[0].at) : null;
 }

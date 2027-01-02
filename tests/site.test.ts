@@ -362,7 +362,14 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   const ordered = await person("9876500072");
   assert.match(ordered, /Placed an order/); assert.match(ordered, /After the order/);
   assert.match(await person("9876500071"), /No visit recorded/);
-  assert.match(await open("/admin?more=1"), /Where people stop/);
+  // where customers stop: the step, the customers behind it, and everybody worth a call
+  await pool.query("update journey_steps set last_at = last_at - interval '10 minutes', first_at = first_at - interval '10 minutes' where mobile = '9876500074'");
+  const kpis = await open("/admin/where-stop?days=7");
+  assert.match(kpis, /We lose the most at/); assert.match(kpis, /To call back/);
+  const atAddress = await open("/admin/where-stop?days=7&at=address");
+  assert.match(atAddress, /Stopped Early/); assert.ok(!atAddress.includes("9876500072"));
+  assert.match(await open("/admin/where-stop?days=7&at=call"), /9876500074/);
+  await open("/admin/where-stop?from=2027-13-45&to=x&at=nothing");
   const excel = new ExcelJS.Workbook();
   await excel.xlsx.load(await (await fetch(`${V1}/api/v1/admin/export/customers?step=address`, { headers: { cookie: `pwm_admin=${token}` } })).arrayBuffer());
   const sheet = excel.worksheets[0], titles = (sheet.getRow(1).values as string[]);

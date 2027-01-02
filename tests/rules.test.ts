@@ -11,7 +11,7 @@ import { isWorkingDay, moveDay, planAfterHold, planFrom, stepsDue, workingDayNum
 import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
-import { currentJourney, seenState, spent, track, visitsOf, type StepRow } from "../src/lib/journey";
+import { currentJourney, seenState, spent, stopsOf, track, visitsOf, type StepRow } from "../src/lib/journey";
 import { fullQuantities } from "../src/lib/capacity";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
@@ -224,6 +224,15 @@ test("the customer journey: where somebody stopped, also after an order", () => 
   assert.deepEqual(visitsOf([...first, ...look]).map(v => [v.steps.length, v.ms]), [[2, 2000], [6, 360_000]]);
   assert.deepEqual([seenState(t(8), t(8), t(12), 7), seenState(t(0), t(0), t(40), 7), seenState(null, t(0), new Date(t(0).getTime() + 8 * 864e5), 7)], ["now", "left", "inactive"]);
   assert.deepEqual([spent(400), spent(45_000), spent(380_000), spent(600_000), spent(3_720_000)], ["0 s", "45 s", "6 min 20 s", "10 min", "1 h 2 min"]);
+});
+
+test("where customers stop: everybody once, and nobody still on the site", () => {
+  const s = stopsOf([{ n: 1, people: 50, here: 2 }, { n: 3, people: 30, here: 0 }, { n: 5, people: 12, here: 1 }, { n: 8, people: 8, here: 0 }]);
+  assert.deepEqual([s.visitors, s.orders, s.rate], [100, 8, 8]);
+  assert.deepEqual(s.steps.map(x => [x.reached, x.continued, x.here, x.stopped]), [[100, 50, 2, 48], [50, 50, 0, 0], [50, 20, 0, 30], [20, 20, 0, 0], [20, 8, 1, 11], [8, 8, 0, 0], [8, 8, 0, 0], [8, 0, 0, 0]]);
+  assert.equal(s.steps.reduce((a, x) => a + x.stopped + x.here, s.orders), s.visitors);
+  assert.deepEqual([s.worst?.step, s.worstAfterCart?.step, s.steps[2].lost], ["site", "cart", 60]);
+  assert.deepEqual([stopsOf([]).worst, stopsOf([]).rate, stopsOf([]).visitors], [null, 0, 0]);
 });
 
 test("the policies tell about the journey, also when they were saved in Admin before", () => {
