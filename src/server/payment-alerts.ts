@@ -6,6 +6,7 @@ import { fillWording } from "@/lib/team-emails";
 import { getDb, hasDatabase, schema } from "./db";
 import { AppError, log } from "./errors";
 import { checkRazorpayKeys, getEmailConfig, getPaymentConfig, teamWording } from "./integrations";
+import { hasCode } from "./order-code";
 import { rateLimit } from "./rate-limit";
 import { adminLink, tellTeam } from "./team-mail";
 
@@ -74,7 +75,7 @@ async function first(key: string, seconds: number, max = 1) {
 async function whose({ razorpayOrderId, code }: About) {
   if (!razorpayOrderId && !code) return null;
   const db = getDb(), o = schema.orders, r = schema.paymentRequests, l = schema.leads;
-  const [order] = await db.select().from(o).where(razorpayOrderId ? eq(o.razorpayOrderId, razorpayOrderId) : eq(o.code, code!)).limit(1);
+  const [order] = await db.select().from(o).where(razorpayOrderId ? eq(o.razorpayOrderId, razorpayOrderId) : hasCode(code!)).limit(1);
   if (order) return { orderId: order.id, code: order.code, what: `Order ${order.code}`, name: order.contactName, mobile: order.mobile, amount: order.total, paid: order.paymentStatus === "paid", path: `/admin/orders/${order.code}` };
   const [extra] = await db.select({ r, order: { code: o.code, name: o.contactName, mobile: o.mobile } }).from(r).innerJoin(o, eq(r.orderId, o.id))
     .where(razorpayOrderId ? eq(r.razorpayOrderId, razorpayOrderId) : eq(r.code, code!)).limit(1);

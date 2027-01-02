@@ -16,7 +16,7 @@ export type CustomerEmail = CustomerWording & { on: boolean; /** artwork approve
 type Detail = { label: string; sample: string };
 const COMMON: Record<string, Detail> = {
   name: { label: "Customer name", sample: "Test Customer" },
-  order: { label: "Order number", sample: "PWM-123456" },
+  order: { label: "Order number", sample: "ORD-0123" },
   items: { label: "What was ordered", sample: "1. Stand-Up · Medium · Matte · 1,000 pouches" },
   total: { label: "Order total", sample: "₹6,844" },
   address: { label: "Delivery address", sample: "12 Sample Road, Ahmedabad 380001" },

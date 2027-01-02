@@ -2,6 +2,7 @@ import "server-only";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHAT_MAX, chatOpen, firstName, type ChatView } from "@/lib/chat";
+import { ORDER_CODE } from "@/lib/order-code";
 import type { Admin } from "./auth";
 import { getCustomerMobile } from "./customer";
 import { mailCustomer } from "./customer-mail";
@@ -9,6 +10,7 @@ import { getDb, hasDatabase, schema } from "./db";
 import { badRequest, notFound } from "./errors";
 import { designerOf, mustWorkOn } from "./designers";
 import { limit } from "./limits";
+import { hasCode } from "./order-code";
 import { ShopError } from "./messages";
 import { rateLimit } from "./rate-limit";
 import { adminLink, tellTeam } from "./team-mail";
@@ -62,11 +64,11 @@ const keep = (orderId: string, key: string, who: { fromCustomer: boolean; adminI
 async function customersOrder(code: string) {
   const mobile = hasDatabase() ? await getCustomerMobile() : null;
   const [order] = mobile ? await getDb().select({ id: o.id, status: o.status, name: o.contactName, started: c.orderId }).from(o)
-    .leftJoin(c, eq(c.orderId, o.id)).where(and(eq(o.code, code.toUpperCase()), eq(o.mobile, mobile), eq(o.paymentStatus, "paid"))).limit(1) : [];
+    .leftJoin(c, eq(c.orderId, o.id)).where(and(hasCode(code), eq(o.mobile, mobile), eq(o.paymentStatus, "paid"))).limit(1) : [];
   return mobile && order ? { ...order, mobile } : null;
 }
 
-const Code = z.string().regex(/^PWM-[A-Z0-9-]{3,40}$/i);
+const Code = z.string().regex(ORDER_CODE);
 export const CustomerLook = Look.extend({ code: Code });
 export const CustomerSend = z.object({ code: Code, text: z.string().trim().min(1).max(CHAT_MAX), key: z.uuid() });
 

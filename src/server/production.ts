@@ -22,6 +22,7 @@ import { productionOrderPdf } from "./po-pdf";
 import { assignDesigner, designerOf, mustWorkOn } from "./designers";
 import { OTHERS_KEPT, Was, keepOthers } from "./merge";
 import { ShopError } from "./messages";
+import { codeLike } from "./order-code";
 import { getPricing } from "./site";
 import type { Tx } from "./store";
 import { adminLink, tellTeam, wordedMail } from "./team-mail";
@@ -526,7 +527,7 @@ async function lockPo(tx: Tx, jobId: string) {
 }
 
 const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
-const matching = (q?: string) => (q ? or(ilike(o.code, like(q)), ilike(o.contactName, like(q)), sql`(${j.poYear} || '/' || ${j.poSeq}) ilike ${like(q)}`,
+const matching = (q?: string) => (q ? or(codeLike(like(q)), ilike(o.contactName, like(q)), sql`(${j.poYear} || '/' || ${j.poSeq}) ilike ${like(q)}`,
   exists(getDb().select({ id: schema.itemCodes.id }).from(schema.itemCodes).where(and(eq(schema.itemCodes.orderId, j.orderId), eq(schema.itemCodes.slot, j.slot), ilike(schema.itemCodes.code, like(q)))))) : undefined);
 
 async function listJobs(where: SQL | undefined, order: SQL[], limit: number, offset: number) {

@@ -16,6 +16,7 @@ import { artworkStates, type ArtworkState } from "./artwork";
 import type { InvoiceKind } from "@/lib/invoice";
 import { waitsForIrn } from "./invoices";
 import { customerChats } from "./chat";
+import { hasCode } from "./order-code";
 import { inr } from "@/lib/catalog";
 import type { OrderTimer } from "@/lib/holidays";
 import { getCalendar, timerOf } from "./order-timer";
@@ -202,7 +203,7 @@ export async function savedDetailsOf(mobile: string): Promise<SavedDetails[]> {
 export async function setDeliveryAddress(code: string, mobile: string, to: { address: string; city: string; pincode: string }) {
   const o = schema.orders;
   return getDb().transaction(async tx => {
-    const [before] = await tx.select().from(o).where(and(eq(o.code, code.toUpperCase()), eq(o.mobile, mobile))).limit(1).for("update");
+    const [before] = await tx.select().from(o).where(and(hasCode(code), eq(o.mobile, mobile))).limit(1).for("update");
     if (!before || !addressOpen(before.status)) return null;
     if (before.address === to.address && before.city === to.city && before.pincode === to.pincode) return { order: before, from: null };
     const [order] = await tx.update(o).set({ ...to, updatedAt: new Date() }).where(eq(o.id, before.id)).returning();

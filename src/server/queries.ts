@@ -3,6 +3,7 @@ import { cleanText } from "@/lib/params";
 import { and, desc, eq, gte, ilike, isNull, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { notFound } from "./errors";
+import { codeLike, hasCode } from "./order-code";
 import { rankOf } from "@/lib/pipeline";
 import { SEEN_LABEL, isMain } from "@/lib/journey";
 import { atStep, journeyStats, seenIs } from "./journey-admin";
@@ -29,7 +30,7 @@ export async function lateOrdersCount() {
 function ordersWhere(p: ListParams) {
   const o = schema.orders;
   const where: SQL[] = [];
-  if (p.q) where.push(or(ilike(o.code, like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.email, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
+  if (p.q) where.push(or(codeLike(like(p.q)), ilike(o.contactName, like(p.q)), ilike(o.mobile, like(p.q)), ilike(o.email, like(p.q)), ilike(o.pincode, like(p.q)), ilike(o.poNumber, like(p.q)),
     sql`exists (select 1 from production_jobs j where j.order_id = orders.id and (j.po_year || '/' || j.po_seq) ilike ${like(p.q)})`,
     sql`exists (select 1 from item_codes where item_codes.order_id = ${o.id} and item_codes.code ilike ${like(p.q)})`)!);
   if (p.status) where.push(p.status === "late" ? isLate() : eq(o.status, p.status as OrderStatus));
@@ -52,7 +53,7 @@ export async function getOrder(codeOrId: string) {
   const db = getDb();
   const isUuid = /^[0-9a-f-]{36}$/i.test(codeOrId);
   const [order] = await db.select().from(schema.orders)
-    .where(isUuid ? eq(schema.orders.id, codeOrId) : eq(schema.orders.code, codeOrId.toUpperCase())).limit(1);
+    .where(isUuid ? eq(schema.orders.id, codeOrId) : hasCode(codeOrId)).limit(1);
   if (!order) throw notFound("No order with that number.");
   const [events, [customer], requests] = await Promise.all([
     db.select().from(schema.orderEvents).where(eq(schema.orderEvents.orderId, order.id)).orderBy(desc(schema.orderEvents.createdAt)),
@@ -92,7 +93,7 @@ export async function listPayments(p: ListParams = {}) {
   const where: SQL[] = [sql`true`];
   if (p.q) {
     const q = like(p.q);
-    where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or gstin ilike ${q} or ${customerNoSql(sql`customer_id`)} ilike ${q})`);
+    where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or order_code in (select code from orders where old_code ilike ${q}) or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or gstin ilike ${q} or ${customerNoSql(sql`customer_id`)} ilike ${q})`);
   }
   if (p.status === "paid") where.push(sql`paid`);
   if (p.status === "unpaid") where.push(sql`not paid`);
