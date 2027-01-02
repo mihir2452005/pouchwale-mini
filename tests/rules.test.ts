@@ -13,7 +13,7 @@ import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { doneToday, workOf } from "../src/lib/my-day";
 import { parcelProblem } from "../src/lib/kit";
-import { CODE_SHAPE, DEFAULT_CODES, codeProblem, makeCode } from "../src/lib/order-code";
+import { ORDER_CODE, DEFAULT_CODES, codeProblem, makeCode } from "../src/lib/order-code";
 import { designStops, type DesignRow } from "../src/lib/design-look";
 import { designAdded, designPaused, designProblem, designResumed, designUsed, returnDesign, setDesign, takeDesign } from "../src/store/design-look";
 import { currentJourney, seenState, spent, stopsOf, track, visitsOf, type StepRow } from "../src/lib/journey";
@@ -211,7 +211,7 @@ test("team emails: the design loses no word of the text, and a customer can put 
   const admin = "https://admin.example.com/admin";
   const seen = (html: string) => html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ");
   for (const kind of WORDED) {
-    const samples = { ...samplesFor(kind), link: `${admin}/orders/PWM-123456` };
+    const samples = { ...samplesFor(kind), link: `${admin}/orders/ORD-0123` };
     const mail = fillWording(TEAM_EMAILS[kind].wording, samples), html = teamEmailHtml(mail, "Orders", "cid:logo", admin);
     for (const word of mail.text.replaceAll(samples.link, "").match(/[\p{L}\p{N}₹][\p{L}\p{N}₹,./-]*[\p{L}\p{N}]/gu) ?? []) assert.ok(seen(html).toLowerCase().includes(word.toLowerCase()), `${kind}: ${word}`);
     assert.ok(html.includes(`href="${samples.link}"`), kind);
@@ -360,8 +360,8 @@ test("order and sample kit codes: the format, what is refused, and the codes fro
   assert.equal(makeCode(DEFAULT_CODES.kit, 12, at), "DG-KIT-0012");
   assert.equal(makeCode(DEFAULT_CODES.order, 12345, at), "ORD-12345");
   assert.equal(makeCode({ format: "pw{yy}{mm}-{number}", digits: 3 }, 7, at), "PW2701-007");
-  for (const code of ["ORD-0001", "DG-KIT-0001", "PWM-123456", "PWM-KIT-12345"]) assert.match(code, CODE_SHAPE);
-  for (const code of ["../admin", "ORD 1", "1", ""]) assert.doesNotMatch(code, CODE_SHAPE);
+  for (const code of ["ORD-0001", "DG-KIT-0001", "PWM-123456", "PWM-KIT-12345"]) assert.match(code, ORDER_CODE);
+  for (const code of ["../admin", "ORD 1", "1", ""]) assert.doesNotMatch(code, ORDER_CODE);
   for (const k of ["order", "kit"] as const) assert.equal(codeProblem(DEFAULT_CODES[k]), null);
   for (const format of ["ORD-", "{number}{number}", "{number}", "ORD/{number}", "ORD {number}", "PAY-{number}", "ORD-{size}{number}", "ORD-{number"]) assert.ok(codeProblem({ format, digits: 4, next: 1 }), format);
   assert.ok(codeProblem({ ...DEFAULT_CODES.order, next: 0 }));

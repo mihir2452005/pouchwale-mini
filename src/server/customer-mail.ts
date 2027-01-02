@@ -369,7 +369,7 @@ export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent>
   const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
   if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
   const pdf = k === "artworkApproved" && emails[k].pdf ? await sampleApprovalPdf(1, await getContent(), rulesOf(await getPricing())) : null;
-  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf: pdf && approvalFile("PWM-123456", pdf) });
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf: pdf && approvalFile("ORD-0123", pdf) });
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 

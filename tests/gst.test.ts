@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -265,14 +265,39 @@ test("the registered name and address are read from the GST records", async () =
   assert.deepEqual(await inv.businessOf(BUYER), { status: "Active", party: { name: "CHECK FOODS PRIVATE LIMITED", address: "2nd floor, 12, Test Road", city: "Mumbai", pincode: "400001", state: "27" } });
 });
 
-test("order and sample kit numbers: one after the other, none twice, none lost", async () => {
-  const { takeCode, saveCodeFormat, getCodeFormats } = await import("../src/server/order-codes");
+test("order numbers: the old orders join the ORD series in the order they came in, and it goes on without gaps or doubles", async () => {
+  const o = schema.orders, { hasCode, takeCode, saveCodeFormat, getCodeFormats } = await import("../src/server/order-code");
+  const all = () => db.select().from(o).orderBy(o.placedAt, o.id);
+  const before = await all(), number = (n: number) => `ORD-${String(n).padStart(4, "0")}`;
+  assert.ok(before.length > 5 && before.every(x => x.code.startsWith("PWM-")));
+  // the renumbering of drizzle/0040, run again on these orders
+  const renumber = readFileSync("drizzle/0040_order_series.sql", "utf8").split("--> statement-breakpoint").at(-1)!;
+  await db.execute(renumber);
+  await db.execute(renumber); // a second time changes nothing
+  assert.deepEqual((await all()).map(x => [x.id, x.code, x.oldCode]), before.map((x, i) => [x.id, number(i + 1), x.code]));
+  // found by the new number and by the old one
+  for (const code of [number(1), before[0].code.toLowerCase()]) assert.deepEqual((await db.select({ id: o.id }).from(o).where(hasCode(code))).map(x => x.id), [before[0].id]);
+
+  // eight orders at the same moment, two of which fail
+  const { id: _, oldCode: __, ...copy } = before[0];
+  const made = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => db.transaction(async tx => {
+    const code = await takeCode(tx, "order");
+    await tx.insert(o).values({ ...copy, code });
+    if (i % 4 === 1) throw new Error("this order fails");
+    return code;
+  })));
+  assert.deepEqual(made.flatMap(r => (r.status === "fulfilled" ? [r.value] : [])).sort(), [1, 2, 3, 4, 5, 6].map(i => number(before.length + i)));
+  // the series goes on after 9999
+  const was = (await getCodeFormats()).order;
+  await saveCodeFormat("order", { ...was, next: 9999 }, was, admin.id);
+  const take = () => db.transaction(tx => takeCode(tx, "order"));
+  assert.deepEqual([await take(), await take()], ["ORD-9999", "ORD-10000"]);
+});
+
+test("sample kit numbers, and a new format typed in Admin", async () => {
+  const { takeCode, saveCodeFormat, getCodeFormats } = await import("../src/server/order-code");
   const take = (kind: "order" | "kit") => db.transaction(tx => takeCode(tx, kind));
-  assert.deepEqual((await Promise.all(Array.from({ length: 8 }, () => take("order")))).sort(), Array.from({ length: 8 }, (_, i) => `ORD-000${i + 1}`));
   assert.equal(await take("kit"), "DG-KIT-0001");
-  // an order that could not be saved gives its number back
-  await assert.rejects(db.transaction(async tx => { assert.equal(await takeCode(tx, "order"), "ORD-0009"); throw new Error("not saved"); }));
-  assert.equal(await take("order"), "ORD-0009");
   // a number that is already on a request is skipped, and can't be the next one
   await db.insert(schema.leads).values([2, 3].map(i => ({ ref: `DG-KIT-000${i}`, kind: "sampleKit", name: "Asha Test", phone: "9876543210" })));
   const was = (await getCodeFormats()).kit;

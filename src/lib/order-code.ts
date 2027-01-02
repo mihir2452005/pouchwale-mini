@@ -17,8 +17,8 @@ export const DEFAULT_CODES: Record<CodeKind, CodeFormat> = {
 };
 export const ORDER_CODE_DETAILS = { number: "Running number", yy: "Year (27)", mm: "Month (01)" } as const;
 
-/** What an order or sample kit code can look like, in any format: also those given before (PWM-123456, PWM-KIT-12345). */
-export const CODE_SHAPE = /^[A-Z][A-Z0-9-]{2,39}$/i;
+/** What an order or sample kit code can look like, in any format. PWM-482913 and PWM-KIT-12345 are from before the series. */
+export const ORDER_CODE = /^[A-Z][A-Z0-9-]{2,39}$/i;
 
 /** Always in capitals: a code is looked up that way, however it was typed. */
 export function makeCode(f: Pick<CodeFormat, "format" | "digits">, number: number, at: Date) {
@@ -40,6 +40,6 @@ export function codeProblem(f: CodeFormat): string | null {
   if (f.format.length > 30) return "Make the format shorter.";
   if (!Number.isInteger(f.digits) || f.digits < 1 || f.digits > 8) return "Use 1 to 8 digits.";
   if (!Number.isInteger(f.next) || f.next < 1 || f.next > 99_999_999) return "The next number must be between 1 and 99999999.";
-  if (!CODE_SHAPE.test(makeCode(f, f.next, new Date()))) return "Make the code at least 3 characters long.";
+  if (!ORDER_CODE.test(makeCode(f, f.next, new Date()))) return "Make the code at least 3 characters long.";
   return null;
 }

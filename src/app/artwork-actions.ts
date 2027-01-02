@@ -1,6 +1,5 @@
 "use server";
 
-import { CODE_SHAPE } from "@/lib/order-code";
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
 import { revalidatePath } from "next/cache";
@@ -11,6 +10,7 @@ import { limit } from "@/server/limits";
 import { message, visitorMessage } from "@/server/messages";
 import { artworkStateFor, artworkToAttach, finishUpload, mb, startUpload } from "@/server/artwork";
 import { isApproveWord } from "@/lib/approve-word";
+import { ORDER_CODE } from "@/lib/order-code";
 import { ATTACH_MAX_BYTES } from "@/server/integrations";
 import { adminLink, tellTeam, wordedMail } from "@/server/team-mail";
 import { tellCustomer } from "@/server/customer-mail";
@@ -24,7 +24,7 @@ import { tellApproved } from "@/server/team-steps";
  * `pass` is the upload pass the browser got with its order; a signed-in customer needs none.
  */
 
-const Code = z.string().regex(CODE_SHAPE);
+const Code = z.string().regex(ORDER_CODE);
 const Pass = z.string().max(2000).nullish();
 
 async function getArtworkStateHere(code: unknown, pass: unknown) {

@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
-import { takeCode } from "./order-codes";
+import { hasCode, takeCode } from "./order-code";
 import { bridgeContext } from "./bridge";
 import { journeySettings, linkVisitorTo, unlinkVisitor } from "./journey";
 import { countsVisitorsHere, countVisit } from "./visits";
@@ -217,13 +217,13 @@ export async function getOrderTracking(code: string, mobile: string) {
   if (!hasDatabase()) return null; // the live site keeps no orders: the tracker shows what the browser saved
   const db = getDb();
   const o = schema.orders;
-  const [order] = await db.select().from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
+  const [order] = await db.select().from(o).where(and(hasCode(code), eq(o.mobile, mobile))).limit(1);
   if (!order) return null;
   const e = schema.orderEvents;
   const [approved] = await db.select({ at: e.createdAt }).from(e)
     .where(sql`${e.orderId} = ${order.id} and ${e.status} = 'artwork_approved'`).orderBy(e.createdAt).limit(1);
   return {
-    status: order.status, paymentStatus: order.paymentStatus as string, courier: order.courier, awb: order.awb,
+    code: order.code, status: order.status, paymentStatus: order.paymentStatus as string, courier: order.courier, awb: order.awb,
     approvedAt: (approved?.at.toISOString() ?? null) as string | null,
     // the dispatch date promised at approval and whether it is guaranteed (none on orders approved before these were saved)
     placedAt: order.placedAt.toISOString() as string | null, dispatchDueAt: (order.dispatchDueAt?.toISOString() ?? null) as string | null, guaranteed: order.dispatchGuaranteed as boolean | null,
@@ -246,6 +246,6 @@ export async function setRazorpayOrder(orderId: string, razorpayOrderId: string 
 /** The order a payment belongs to: order number and the mobile it was placed with must both match. */
 export async function findOrderForPayment(code: string, mobile: string) {
   const o = schema.orders;
-  const [row] = await getDb().select().from(o).where(sql`${o.code} = ${code.toUpperCase()} and ${o.mobile} = ${mobile}`).limit(1);
+  const [row] = await getDb().select().from(o).where(and(hasCode(code), eq(o.mobile, mobile))).limit(1);
   return row ?? null;
 }

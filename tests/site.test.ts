@@ -153,7 +153,7 @@ test("an order is saved with the server's own price", async () => {
   const { result, again } = await order("9876500001", { shownTotal: total });
   assert.equal(result.ok, true, result.error);
   assert.equal(result.total, total);
-  assert.match(result.id, /^ORD-\d{4}$/);
+  assert.equal(result.id, "ORD-0001"); // the refused one took no number
   const { rows } = await pool.query("select total, status from orders where code = $1", [result.id]);
   assert.deepEqual(rows, [{ total, status: "placed" }]);
   // the same sealed message can't be used twice, so nobody can repeat an order by copying it
@@ -177,8 +177,14 @@ test("machines overbooked: 500 pouches can still be ordered in many variants, a 
 });
 
 test("artwork goes into the database and comes back unchanged", async () => {
+  const { rows: [{ last }] } = await pool.query("select max(code) as last from orders");
   const { result: placed } = await order("9876500002");
   assert.equal(placed.ok, true, placed.error);
+  assert.equal(Number(placed.id.slice(4)), Number(last.slice(4)) + 1); // the next number of the series
+  // a number from before the ORD series still finds the order
+  await pool.query("update orders set old_code = 'PWM-482913' where code = $1", [placed.id]);
+  const track = async (code: string) => (await shop<{ code: string } | null>("trackOrder", { code, mobile: "9876500002" })).result?.code;
+  assert.deepEqual([await track("PWM-482913"), await track(placed.id), await track("PWM-482914")], [placed.id, placed.id, undefined]);
   const file = pdf(9 * MB + 123); // three pieces, the last one short
   const announce = (code: string, pass: string, size: number) =>
     shop<Started>("startArtworkUpload", { code, pass, slot: 1, files: [{ name: "front.pdf", size, mime: "application/pdf" }] });

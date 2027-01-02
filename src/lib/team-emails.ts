@@ -29,7 +29,7 @@ export type Wording = { subject: string; text: string };
 
 type Detail = { label: string; sample: string };
 const ORDER: Record<string, Detail> = {
-  order: { label: "Order number", sample: "ORD-0001" },
+  order: { label: "Order number", sample: "ORD-0123" },
   name: { label: "Customer name", sample: "Test Customer" },
   mobile: { label: "Customer mobile", sample: "9000000000" },
   address: { label: "Delivery address", sample: "12 Sample Road, Ahmedabad 380001" },
@@ -40,7 +40,7 @@ const ORDER: Record<string, Detail> = {
   amounts: { label: "Price with GST and shipping", sample: "Subtotal ₹5,800 + GST ₹1,044 + shipping ₹0 = ₹6,844" },
   payment: { label: "Payment", sample: "Paid online" },
   paid: { label: "Paid or not paid", sample: "paid" },
-  link: { label: "Link to the order", sample: "https://example.com/admin/orders/ORD-0001" },
+  link: { label: "Link to the order", sample: "https://example.com/admin/orders/ORD-0123" },
 };
 
 /** The original wordings of before: a saved copy of exactly one of these gets today's (a wording the admin wrote is kept). */
@@ -75,7 +75,7 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
       layers: { label: "Layers", sample: "Layer 1: Matt BOPP, 20 micron\nLayer 2: White METPET, 23 micron\nLayer 3: Natural LowSIT LDPE, 50 micron" },
       pouches: { label: "Pouches", sample: "1,000" },
       itemcodes: { label: "Item code with what to make", sample: "DG 1001: Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
-      link: { label: "Link to the PO", sample: "https://example.com/admin/purchase-orders/ORD-0001" },
+      link: { label: "Link to the PO", sample: "https://example.com/admin/purchase-orders/ORD-0123" },
     },
     wording: {
       subject: "PO {po}: {codes}, order {order}",
@@ -89,8 +89,8 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
       order: ORDER.order, name: ORDER.name,
       note: { label: "Note to the designer, or what the customer wants changed", sample: "Please move the barcode to the back." },
       variants: { label: "Variants to make", sample: "- Stand-Up · Medium · Matte · 1,000 pouches (variant 1 of 2)" },
-      files: { label: "List of files", sample: "- ORD-0001-front.pdf (2.4 MB)" },
-      link: { label: "Link to upload the design", sample: "https://example.com/admin/artwork/ORD-0001" },
+      files: { label: "List of files", sample: "- ORD-0123-front.pdf (2.4 MB)" },
+      link: { label: "Link to upload the design", sample: "https://example.com/admin/artwork/ORD-0123" },
     },
     wording: {
       subject: "{what}: order {order} ({name})",
@@ -102,7 +102,7 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
     details: {
       update: { label: "Artwork received / New artwork version", sample: "Artwork received" },
       artwork: { label: "What was sent", sample: "the artwork" },
-      files: { label: "List of files", sample: "- ORD-0001-front.pdf (2.4 MB)" },
+      files: { label: "List of files", sample: "- ORD-0123-front.pdf (2.4 MB)" },
       ...ORDER,
     },
     wording: {
@@ -117,14 +117,14 @@ export const TEAM_EMAILS: Record<Worded, { label: string; when: string; details:
       problem: { label: "What the problem is", sample: "Payment failed" },
       reason: { label: "Reason", sample: "Payment was declined by the customer's bank." },
       todo: { label: "What to do", sample: "The customer can try again from the same page. If they don't, call them and offer help." },
-      what: { label: "What was being paid", sample: "Order ORD-0001" },
-      order: { label: "Order number", sample: "ORD-0001" },
+      what: { label: "What was being paid", sample: "Order ORD-0123" },
+      order: { label: "Order number", sample: "ORD-0123" },
       name: { label: "Customer name", sample: "Test Customer" },
       mobile: { label: "Customer mobile", sample: "9000000000" },
       amount: { label: "Amount", sample: "₹6,844" },
       payment: { label: "Razorpay payment id", sample: "pay_SAMPLE00000000" },
       time: { label: "Time", sample: "24 Dec 2026, 1:15 pm" },
-      link: { label: "Link to open it", sample: "https://example.com/admin/orders/ORD-0001" },
+      link: { label: "Link to open it", sample: "https://example.com/admin/orders/ORD-0123" },
     },
     wording: {
       subject: "Payment alert: {problem} {order}",

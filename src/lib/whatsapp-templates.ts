@@ -34,7 +34,7 @@ export const WHATSAPP_TEMPLATES: Record<UpdateEvent, Template> = {
 
 /** WATI asks for an example of every {{1}}, {{2}}… */
 const EXAMPLES: Record<string, string> = {
-  name: "Rahul", order: "ORD-0001", items: "Stand-Up · Medium · Matte · 1,000 pouches", total: "₹6,844", dispatchBy: "Tue, 12 Jan",
+  name: "Rahul", order: "ORD-0123", items: "Stand-Up · Medium · Matte · 1,000 pouches", total: "₹6,844", dispatchBy: "Tue, 12 Jan",
   courier: "Delhivery", awb: "1234567890", amount: "₹1,160", reason: "200 extra pouches", note: "Please send the back side in CMYK",
 };
 

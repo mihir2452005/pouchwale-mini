@@ -1,12 +1,12 @@
 "use server";
 
-import { CODE_SHAPE } from "@/lib/order-code";
 import { z } from "zod";
 import { shopAction } from "@/server/v1-client";
 import { after } from "next/server";
 import { isValidGstin } from "@/lib/gstin";
 import { priceFor, ConfigSchema, orderShipping, withoutShipping, type Quote } from "@/lib/pricing";
 import { DEFAULT_CONFIG } from "@/lib/catalog";
+import { ORDER_CODE } from "@/lib/order-code";
 import { createOrder, findOrderForPayment, findRecentSameOrder, linkVisitor, ordersOfAttempt, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
 import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid, paymentFor } from "@/server/payments";
@@ -100,7 +100,7 @@ async function placeOrderHere(input: unknown) {
       }
       // a developer's computer without a database: a demo order, nothing saved, no money taken
       const quote = await quoteCart(data.items);
-      const id = "ORD-" + Math.floor(1000 + Math.random() * 9000);
+      const id = "ORD-" + Math.floor(100000 + Math.random() * 900000);
       return { ok: true as const, mode: "demo" as const, id, total: quote.total, placedAt: new Date().toISOString() };
     }
     // the browser shows the OTP box again for this number (reverify)
@@ -176,7 +176,7 @@ async function placeOrderHere(input: unknown) {
 }
 
 const ConfirmSchema = z.object({
-  code: z.string().regex(CODE_SHAPE),
+  code: z.string().regex(ORDER_CODE),
   mobile: z.string().regex(/^[6-9]\d{9}$/),
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
   razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
@@ -221,7 +221,7 @@ async function confirmPaymentHere(input: unknown) {
   }
 }
 
-const TrackSchema = z.object({ code: z.string().regex(CODE_SHAPE), mobile: z.string().regex(/^[6-9]\d{9}$/) });
+const TrackSchema = z.object({ code: z.string().regex(ORDER_CODE), mobile: z.string().regex(/^[6-9]\d{9}$/) });
 
 /** Server Function: live status of one order for the shop's tracker (order number + the mobile it was placed with). */
 async function trackOrderHere(input: unknown) {

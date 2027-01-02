@@ -24,7 +24,7 @@ const STAGE_OF: Record<string, number> = {
 export default function OrderCard({ order, defaultOpen = false, tracking: given, placedLine, badge, stageLabel, hideCancelled = false, children }: {
   order: DemoOrder; defaultOpen?: boolean;
   /** Your orders: the status is already known from the server, so it isn't fetched again */
-  tracking?: Tracking;
+  tracking?: Omit<Tracking, "code">;
   /** replaces the "Placed … · Paid …" line */
   placedLine?: string;
   /** replaces the stage name beside the order number (e.g. when the order isn't paid yet) */
@@ -91,7 +91,7 @@ export default function OrderCard({ order, defaultOpen = false, tracking: given,
       <div className="grid gap-5 p-6 md:grid-cols-[1fr_auto] md:items-center md:p-8">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-3">
-            <span className="h-display text-[30px]">{order.id}</span>
+            <span className="h-display text-[30px]">{fetched?.code ?? order.id}</span>
             <span className={`chip ${cancelled ? "!bg-white" : "!bg-yellow"}`}>{cancelled ? tracking.cancelled : stageLabel ?? (CURRENT < 0 ? tracking.notPaid : STAGES[CURRENT].title)}</span>
             {badge}
             {counting && tick > 0 && (

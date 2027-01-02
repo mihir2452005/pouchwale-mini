@@ -22,7 +22,7 @@ import { act } from "@/server/act";
 import { audit } from "@/server/audit";
 import { draftWhenReady, tellCreditNeeded } from "@/server/invoices";
 import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
-import { saveCodeFormat } from "@/server/order-codes";
+import { saveCodeFormat } from "@/server/order-code";
 import { parcelProblem } from "@/lib/kit";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_PERMISSIONS, ALL_SCOPES, API_KEY_DAYS, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, accessOf, isPermission, managedLogin, type ApiScope } from "@/server/permissions";

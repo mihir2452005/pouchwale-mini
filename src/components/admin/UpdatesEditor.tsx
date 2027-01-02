@@ -188,7 +188,7 @@ export function UpdatesForm({ initial, moments, variables, ordersUrl }: {
                           onClick={() => test.run(() => testWhatsApp(m.key, testMobile), "")}>{test.pending ? "Sending…" : "Send a test"}</button>
                       </div>
                       <test.Notice />
-                      <span className="meta">Uses the saved settings (press Save first after a change), with sample values: Test Customer, ORD-0001…</span>
+                      <span className="meta">Uses the saved settings (press Save first after a change), with sample values: Test Customer, ORD-0123…</span>
                     </div>
                   </div>
                 )}

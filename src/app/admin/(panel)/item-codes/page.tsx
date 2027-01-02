@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { can, requireAdminPage } from "@/server/auth";
 import { getItemCodeView } from "@/server/item-codes";
-import { getCodeFormats } from "@/server/order-codes";
+import { getCodeFormats } from "@/server/order-code";
 import { ItemCodeEditor, OrderCodeEditor } from "@/components/admin/ItemCodeEditor";
 import { Card, PageHeader, Table, fmtDateTime } from "@/components/admin/ui";
 

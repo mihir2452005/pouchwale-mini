@@ -20,6 +20,7 @@ import { NoAnswer, getPortal, lookupBusiness, noAnswerAs, openPortal, portalOn, 
 import { invoicePdf, type Copy } from "./invoice-pdf";
 import { codedItems, itemCodesByOrder } from "./item-codes";
 import { OTHERS_KEPT, mergeForm } from "./merge";
+import { codeLike } from "./order-code";
 import { findPincode } from "./pincodes";
 import { getContent } from "./site";
 import type { Tx } from "./store";
@@ -741,7 +742,7 @@ export const isMonth = (s: string | undefined): s is string => /^20\d\d-(0[1-9]|
 export async function listInvoices(p: { tab: InvoiceTab; q?: string; month?: string; limit: number; offset: number }) {
   const db = getDb();
   const like = p.q ? `%${p.q.replace(/[\\%_]/g, "\\$&")}%` : null;
-  const byOrder = like ? or(ilike(o.code, like), ilike(o.contactName, like), ilike(o.gstin, like)) : undefined;
+  const byOrder = like ? or(codeLike(like), ilike(o.contactName, like), ilike(o.gstin, like)) : undefined;
   const found = like ? or(byOrder, ilike(v.number, like), sql`coalesce(${v.final}, ${v.draft}) -> 'buyer' ->> 'name' ilike ${like}`) : undefined;
   const issued = p.month && (p.tab === "sent" || p.tab === "credits") ? and(gte(v.issuedAt, monthRange(p.month)[0]), lt(v.issuedAt, monthRange(p.month)[1])) : undefined;
   const count = async (t: Exclude<InvoiceTab, "none">, w?: SQL) => {

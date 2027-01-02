@@ -187,7 +187,10 @@ export type OrderItem = {
 
 export const orders = pgTable("orders", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** ORD-0001, ORD-0002, … in the order they came in; the format is set in Admin → Codes (src/server/order-code.ts) */
   code: text("code").notNull().unique(),
+  /** The random PWM number the order had before the ORD series; only on orders from before it. */
+  oldCode: text("old_code"),
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
   status: text("status").$type<OrderStatus>().notNull().default("placed"),
   /** demo_unpaid (payments switched off), pending (Razorpay opened), paid (signature or webhook verified), failed */
@@ -258,6 +261,7 @@ export const orders = pgTable("orders", {
   index("orders_mobile_idx").on(t.mobile),
   index("orders_light_idx").on(t.id, t.status, t.paymentStatus, t.poNumber),
   uniqueIndex("orders_razorpay_order_uq").on(t.razorpayOrderId),
+  uniqueIndex("orders_old_code_uq").on(t.oldCode),
   index("orders_payments_idx").on(sql`(coalesce(${t.paidAt}, ${t.placedAt}))`, t.code, t.id, t.paymentStatus, t.total, t.refunded, t.paidAt, t.placedAt).where(sql`${t.razorpayOrderId} is not null`),
   uniqueIndex("orders_po_number_uq").on(sql`lower(${t.poNumber})`),
 ]);

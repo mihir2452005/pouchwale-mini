@@ -1,6 +1,6 @@
 "use server";
 
-import { CODE_SHAPE } from "@/lib/order-code";
+import { ORDER_CODE } from "@/lib/order-code";
 import { z } from "zod";
 import { bridgeContext, bridged } from "@/server/bridge";
 import { sendAdminToLogin, shopAction, shopClosedHere, viaV1 } from "@/server/v1-client";
@@ -149,7 +149,7 @@ async function startKitPayment(pay: { keyId: string; keySecret: string }, id: st
 }
 
 const ConfirmKit = z.object({
-  ref: z.string().regex(CODE_SHAPE),
+  ref: z.string().regex(ORDER_CODE),
   mobile: z.string().regex(/^[6-9]\d{9}$/),
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
   razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
