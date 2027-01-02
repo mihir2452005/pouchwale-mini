@@ -9,7 +9,8 @@ import { customerNo } from "@/lib/customer-no";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { CustomerEditor, CustomerLogins } from "@/components/admin/SmallEditors";
-import { AccessHistory, deviceOf } from "@/components/admin/AccessHistory";
+import { browserOf } from "@/lib/device";
+import { AccessHistory } from "@/components/admin/AccessHistory";
 import { customerSessionsOf } from "@/server/customer";
 import { accessHistory } from "@/server/otp-history";
 import { journeyOf } from "@/server/journey-admin";
@@ -27,7 +28,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const p = c.customer;
   const [open, history, journey] = await Promise.all([customerSessionsOf(p.mobile), accessHistory(p.mobile), journeyOf(p.mobile, c.orderList, new Date(c.lastSeen))]);
   const logins = open.map(s => ({
-    id: s.id, createdAt: fmtDateTime(s.createdAt), lastSeenAt: fmtDateTime(s.lastSeenAt), ip: s.ip, device: deviceOf(s.userAgent),
+    id: s.id, createdAt: fmtDateTime(s.createdAt), lastSeenAt: fmtDateTime(s.lastSeenAt), ip: s.ip, device: browserOf(s.userAgent),
   }));
   const box = "rounded-[16px] border-2 border-ink bg-white p-4 shadow-pw-md";
   const stat = (label: string, value: string, jump?: string) => {
@@ -40,7 +41,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <Link href="/admin/customers" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All customers</Link>
-      <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${customerNo(p.number)} · ${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : p.source === "sign_in" ? "verifying their mobile number" : "a call-back request"}`} />
+      <PageHeader eyebrow={`Customer since ${fmtDateTime(p.createdAt)}`} title={p.name || p.mobile} intro={`${customerNo(p.number)} · ${p.mobile}${p.email ? ` · ${p.email}` : ""} · first came through ${p.source === "order" ? "an order" : p.source === "sample_kit" ? "a sample kit request" : p.source === "sign_in" ? "verifying their mobile number" : "a call-back request"}`}
+        actions={<Link href={`/admin/customer-logs/${p.id}`} className="btn btn-yellow">See everything they did</Link>} />
       <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-4">
         {stat("Orders", String(c.orders))}{stat("Spent", inr(c.spent))}{stat("Kit requests", String(c.enquiries))}{stat("Times signed in", history.totals.signIns.toLocaleString("en-IN"), "#sign-ins")}{stat("OTPs sent", history.totals.sent.toLocaleString("en-IN"), "#otps")}{stat("Last order", c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "-")}
       </div>

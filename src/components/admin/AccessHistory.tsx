@@ -1,16 +1,7 @@
 import type { ReactNode } from "react";
 import type { AccessHistory as History } from "@/server/otp-history";
+import { browserOf } from "@/lib/device";
 import { Card, fmtDateTime } from "./ui";
-
-/** "Chrome on Android" from a browser's user agent; enough to tell a customer's devices apart. */
-export function deviceOf(ua: string | null) {
-  if (!ua) return "Unknown device";
-  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung Internet"
-    : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "A browser";
-  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Windows/.test(ua) ? "Windows"
-    : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "an unknown system";
-  return `${browser} on ${os}`;
-}
 
 const FIRST = 8;
 const PURPOSE = { sign_in: "To sign in to Your orders", checkout: "At checkout", form: "Sample kit form" } as const;
@@ -61,7 +52,7 @@ function otpBadge(o: History["otps"][number]) {
 export function AccessHistory({ h }: { h: History }) {
   const { totals: t } = h;
   const allOtps = t.sent + t.failed + t.blocked;
-  const from = (ip: string | null, ua: string | null) => `${deviceOf(ua)}${ip ? ` · IP ${ip}` : ""}`;
+  const from = (ip: string | null, ua: string | null) => `${browserOf(ua)}${ip ? ` · IP ${ip}` : ""}`;
   return (
     <div className="mt-6 grid items-start gap-6 xl:grid-cols-2">
       <Card>

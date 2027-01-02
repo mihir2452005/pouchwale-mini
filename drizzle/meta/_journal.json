@@ -314,7 +314,14 @@
       "idx": 44,
       "version": "7",
       "when": 1799380000000,
-      "tag": "0044_email_pictures",
+      "tag": "0044_customer_logs",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1799390000000,
+      "tag": "0045_email_pictures",
       "breakpoints": true
     }
   ]

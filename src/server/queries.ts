@@ -16,7 +16,7 @@ import { ORDER_STATUSES, type LeadStatus, type OrderStatus } from "./db/schema";
 
 export type ListParams = { q?: string; status?: string; /** customers: the step they stopped at, and whether they are still around */ step?: string; seen?: string; from?: Date; to?: Date; limit?: number; offset?: number; /** the Excel files: these rows, chosen by matchingIds(), and no counting */ ids?: string[] };
 const page = (p: ListParams) => ({ limit: Math.min(p.limit ?? 25, 5000), offset: p.offset ?? 0 });
-const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
+export const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 
 /* ---------- Orders ---------- */
 
@@ -66,7 +66,7 @@ export async function getOrder(codeOrId: string) {
 /* ---------- Payments through Razorpay (orders, extra payments, sample kit shipping) ---------- */
 
 /** customerNo() from src/lib/customer-no.ts, in SQL, so it can be searched */
-const customerNoSql = (number: SQL) => sql`('C-' || lpad(${number}::text, greatest(4, length(${number}::text)), '0'))`;
+export const customerNoSql = (number: SQL) => sql`('C-' || lpad(${number}::text, greatest(4, length(${number}::text)), '0'))`;
 
 export const PAID_FOR = { order: "Order", extra: "Extra payment", kit: "Sample kit shipping" } as const;
 export type PaymentRow = {

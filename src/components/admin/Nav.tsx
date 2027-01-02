@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Barcode, CalendarOff, ListTodo, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, TrendingDown, UserCog, Users,
+  Barcode, CalendarOff, History, ListTodo, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, TrendingDown, UserCog, Users,
 } from "lucide-react";
 import { WORK_PERMS } from "@/lib/my-day";
 
@@ -23,6 +23,7 @@ export const NAV = [
   { href: "/admin/invoices", label: "Invoices", icon: FileCheck, perm: "invoices.view" },
   { href: "/admin/payments", label: "Payments", icon: IndianRupee, perm: "orders.view" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
+  { href: "/admin/customer-logs", label: "Customer logs", icon: History, perm: "customers.view" },
   { href: "/admin/enquiries", label: "Sample kits", icon: PhoneCall, perm: "leads.view" },
   { href: "/admin/content", label: "Website content", icon: FileText, perm: "content.edit" },
   { href: "/admin/order-pdf", label: "Order PDF", icon: ReceiptText, perm: "content.edit" },
