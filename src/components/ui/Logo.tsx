@@ -8,6 +8,8 @@ import { useContent } from "@/content/SiteProvider";
  * tilted, beside "WALE" and just over the foot of the H.
  *  - default: pink wordmark, for white and yellow surfaces
  *  - onColor: white wordmark, for pink, blue, orange and ink surfaces
+ * Wordmark and stamp are one file (public/brand/logo-full-*.svg, traced from the official PNG), so they always appear
+ * together. Only an uploaded logo or another stamp text in Admin is still put together from two parts.
  * Size it by height through className (the wordmark); the stamp scales with it and the whole logo is 3 times as wide.
  * `alt` is empty by default because the logo usually sits inside a link that already names itself.
  * An uploaded logo (Admin → Website content → Logo) replaces the built-in file; the stamp text is editable there too.
@@ -19,6 +21,14 @@ export default function Logo({ onColor = false, className = "h-11", alt = "", pr
   const { brand } = useContent();
   const uploaded = onColor ? brand.logoOnColor : brand.logo;
   const tag = brand.tag.trim();
+  if (!uploaded && tag.toUpperCase() === "MINI") {
+    return (
+      <span className={`inline-flex ${className}`}>
+        <Image src={onColor ? "/brand/logo-full-white.svg" : "/brand/logo-full-pink.svg"} width={387} height={130} alt={alt} preload={preload} unoptimized
+          className="block h-full w-auto max-w-none select-none" draggable={false} />
+      </span>
+    );
+  }
   return (
     <span className={`inline-flex ${className}`}>
       {uploaded ? (

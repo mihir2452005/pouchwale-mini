@@ -72,6 +72,10 @@ const nextConfig: NextConfig = {
       source: "/:page(|privacy|cookies|terms)",
       headers: [{ key: "Cache-Control", value: "private, no-cache" }],
     }, {
+      // the logo is on every page: a browser keeps it for a day, then checks for a newer one while showing it
+      source: "/brand/logo-full-:name.svg",
+      headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+    }, {
       // ... and page data fetched ahead (links) is never kept after the tab is closed
       source: "/:path*",
       has: [{ type: "query", key: "_rsc" }],
