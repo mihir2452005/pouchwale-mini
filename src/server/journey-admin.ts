@@ -2,12 +2,13 @@ import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { inr } from "@/lib/catalog";
 import { DEFAULT_JOURNEY, MAIN_STEPS, NOW_MIN, currentJourney, seenState, stopsOf, track, visitsOf, type Furthest, type MainStep } from "@/lib/journey";
+import { designStops, type DesignData } from "@/lib/design-look";
 import { artworkStates } from "./artwork";
 import { getDb, schema } from "./db";
 import { journeySettings } from "./journey";
 
 /** The customer journey as Admin shows it: in the customers list, on a customer's page and on the dashboard. */
-const j = schema.journeySteps;
+const j = schema.journeySteps, looks = schema.designLooks;
 const main = sql.raw(`array['${MAIN_STEPS.join("','")}']`);
 const bought = sql`orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed')`;
 const lastOrder = sql`(select max(coalesce(orders.paid_at, orders.placed_at)) from orders where orders.customer_id = customers.id and ${bought})`;
@@ -30,18 +31,19 @@ export function seenIs(seen: string) {
 }
 
 type Order = typeof schema.orders.$inferSelect;
-const HISTORY = 2_000;
+const HISTORY = 2_000, DESIGNS = 6;
 
 /** One customer: the journey now, every visit, and who is waiting for whom on the latest orders. */
 export async function journeyOf(mobile: string, orders: Order[], lastActivityAt: Date) {
   const now = new Date();
-  const [settings, rows, after] = await Promise.all([
-    journeySettings(), getDb().select().from(j).where(eq(j.mobile, mobile)).orderBy(desc(j.firstAt)).limit(HISTORY), afterOrder(orders.filter(o => o.status !== "cancelled").slice(0, 5)),
+  const [settings, rows, designs, after] = await Promise.all([
+    journeySettings(), getDb().select().from(j).where(eq(j.mobile, mobile)).orderBy(desc(j.firstAt)).limit(HISTORY),
+    getDb().select().from(looks).where(eq(looks.mobile, mobile)).orderBy(desc(looks.lastAt)).limit(DESIGNS), afterOrder(orders.filter(o => o.status !== "cancelled").slice(0, 5)),
   ]);
   const paid = orders.filter(o => o.status !== "cancelled" && o.paymentStatus !== "pending" && o.paymentStatus !== "failed").map(o => o.paidAt ?? o.placedAt);
   const current = currentJourney(rows, paid), site = rows.length ? new Date(Math.max(...rows.map(r => r.lastAt.getTime()))) : null;
   const last = new Date(Math.max(lastActivityAt.getTime(), site?.getTime() ?? 0));
-  return { settings, at: current.at, steps: track(current.rows, current.at), visits: visitsOf(rows), ms: rows.reduce((a, r) => a + r.ms, 0), last, seen: seenState(site, last, now, settings.days), after };
+  return { settings, looks: designs.map(d => ({ ...d, now: !d.added && now.getTime() - d.lastAt.getTime() < NOW_MIN * 60_000 })), at: current.at, steps: track(current.rows, current.at), visits: visitsOf(rows), ms: rows.reduce((a, r) => a + r.ms, 0), last, seen: seenState(site, last, now, settings.days), after };
 }
 export type Journey = Awaited<ReturnType<typeof journeyOf>>;
 
@@ -77,24 +79,32 @@ const hereNow = sql`(p.n < ${MAIN_STEPS.length} and p.last > now() - make_interv
 /** Gave their mobile number, had a pouch in the cart and did not order: worth a call. */
 const toCall = sql`(p.mobile is not null and p.n between 3 and ${MAIN_STEPS.length - 1} and not ${hereNow})`;
 
+const MAX_LOOKS = 20_000;
+
 /** Admin → Where customers stop: the figures of one period. */
 export async function getStops(from: Date, to: Date) {
   const db = getDb();
-  const [furthest, times] = await Promise.all([
+  const [furthest, times, designs] = await Promise.all([
     db.execute<Furthest & { ms: number; call: number; named: number }>(sql`
       select p.n, count(*)::int as people, count(*) filter (where ${hereNow})::int as here, count(*) filter (where ${toCall})::int as call, count(*) filter (where p.mobile is not null and p.n < ${MAIN_STEPS.length} and not ${hereNow})::int as named, sum(p.ms)::float8 as ms from ${people(from, to)} p group by p.n`),
     db.execute<{ step: string; ms: number }>(sql`
       select step, avg(ms)::float8 as ms from (select coalesce(mobile, visitor_id) as who, step, sum(ms) as ms from journey_steps where first_at >= ${from} and first_at < ${to} group by 1, 2) t group by step`),
+    db.execute<{ who: string; n: number; here: boolean; data: DesignData }>(sql`
+      select p.who, p.n, ${hereNow} as here, d.data from design_looks d join ${people(from, to)} p on p.who = coalesce(d.mobile, d.visitor_id)
+      where d.first_at >= ${from} and d.first_at < ${to} order by d.last_at desc limit ${MAX_LOOKS}`),
   ]);
+  const atDesign = MAIN_STEPS.indexOf("design") + 1;
+  const design = designs.rows.length ? designStops(designs.rows.map(r => ({ ...r.data, who: r.who, left: r.n === atDesign && !r.here, here: r.n === atDesign && r.here }))) : null;
   const stops = stopsOf(furthest.rows), sum = (k: "ms" | "call") => furthest.rows.reduce((a, r) => a + r[k], 0);
-  return { ...stops, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, named: Object.fromEntries(furthest.rows.map(r => [MAIN_STEPS[r.n - 1], r.named])) as Record<string, number>, time: Object.fromEntries(times.rows.map(r => [r.step, r.ms])) as Record<string, number> };
+  return { ...stops, design, call: sum("call"), averageMs: stops.visitors ? sum("ms") / stops.visitors : 0, named: Object.fromEntries(furthest.rows.map(r => [MAIN_STEPS[r.n - 1], r.named])) as Record<string, number>, time: Object.fromEntries(times.rows.map(r => [r.step, r.ms])) as Record<string, number> };
 }
 export type Stops = Awaited<ReturnType<typeof getStops>>;
 
 /** The customers behind a figure, latest first: those who stopped at one step, or everybody worth a call. */
 export async function stoppedCustomers(from: Date, to: Date, at: MainStep | "call") {
-  const { rows } = await getDb().execute<{ id: string | null; name: string | null; mobile: string; n: number; last: string; ms: number }>(sql`
-    select c.id, c.name, p.mobile, p.n, p.last, p.ms from ${people(from, to)} p left join customers c on c.mobile = p.mobile
+  const { rows } = await getDb().execute<{ id: string | null; name: string | null; mobile: string; n: number; last: string; ms: number; screen: number | null }>(sql`
+    select c.id, c.name, p.mobile, p.n, p.last, p.ms,
+      (select d.screen from design_looks d where d.mobile = p.mobile order by d.last_at desc limit 1) as screen from ${people(from, to)} p left join customers c on c.mobile = p.mobile
     where p.mobile is not null and ${at === "call" ? toCall : sql`p.n = ${MAIN_STEPS.indexOf(at) + 1} and not ${hereNow}`} order by p.last desc limit 200`);
   return rows;
 }

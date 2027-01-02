@@ -322,6 +322,17 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   await until("the steps did not reach v1", async () => (await rows(id)).length === 2);
   assert.deepEqual((await rows(id)).map(r => [r.step, r.ms, r.mobile]), [["site", 20_000, null], ["design", 30_000, null]]);
 
+  // inside the designer: each report holds the whole look, so the newest one counts; one that makes no sense is dropped
+  const look = { look: "look-abcdef12", added: false, path: [1, 2], ms: [4000, 6000, 0, 0, 0], pauses: [], problems: [], choice: { product: "standup", size: "m", finish: "matte", qty: 1000, variants: 1, total: 123_00 } };
+  const say = (design: object[]) => fetch(`${SHOP}/api/v1/journey`, { method: "POST", headers: { ...browser, cookie }, body: JSON.stringify({ steps: [], design }) });
+  const looksOf = async (v: string) => (await pool.query("select look, screen, added, mobile, data from design_looks where visitor_id = $1 order by id", [v])).rows;
+  assert.equal((await say([look])).status, 204);
+  await until("the designer's report did not reach v1", async () => (await looksOf(id)).length === 1);
+  await say([{ ...look, path: [9] }]); await say([{ ...look, look: "look-other-12", choice: { ...look.choice, qty: -5 } }]);
+  await say([{ ...look, path: [1, 2, 3, 4], ms: [4000, 6000, 3000, 9000, 0], pauses: [{ screen: 4, ms: 65_000, back: false }] }]);
+  await until("the newer report did not count", async () => (await looksOf(id))[0].screen === 4);
+  assert.deepEqual((await looksOf(id)).map(r => [r.look, r.added, r.data.ms[3], r.data.pauses.length]), [["look-abcdef12", false, 9000, 1]]);
+
   // a batch sent twice adds nothing, two tabs don't count double, and half an hour later is a new visit
   const at = now - 2 * 3600_000;
   const batch = [step(two, "site", 10_000, at), step(two, "cart", 20_000, at + 20_000)];
@@ -349,6 +360,16 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   await pool.query("insert into customers (mobile, name, source) values ('9876500074', 'Stopped Early', 'sign_in')");
   await pool.query("insert into visitor_links (visitor_id, mobile) values ('visitor-journey-three', '9876500074')");
   await send([step("visitor-journey-three", "site", 30_000, now - 9_000), step("visitor-journey-three", "address", 60_000, now)]);
+  // somebody who stopped in the designer, and gave a number for a sample kit
+  await pool.query("insert into customers (mobile, name, source) values ('9876500075', 'Designed Only', 'sample_kit')");
+  const four = "visitor-journey-four", lookOf = { ...look, type: "look", visitorId: four, device: "mobile", path: [1, 2, 3, 4], at: now - 20 * 60_000 };
+  await send([step(four, "design", 20_000, now - 20 * 60_000), lookOf]);
+  await send([lookOf, { ...lookOf, path: [1], at: now - 40 * 60_000 }]); // told again, and one that arrives too late
+  assert.deepEqual((await looksOf(four)).map(r => [r.screen, r.mobile]), [[4, null]]);
+  await pool.query("insert into visitor_links (visitor_id, mobile) values ($1, '9876500075')", [four]);
+  await pool.query("update journey_steps set mobile = '9876500075' where visitor_id = $1", [four]);
+  await send([lookOf]);
+  assert.equal((await looksOf(four))[0].mobile, "9876500075");
   const token = secret();
   const { rows: [admin] } = await pool.query("insert into admin_users (email, name, password_hash, is_superadmin) values ('journey@example.com', 'Journey', 'none', true) returning id");
   await pool.query("insert into admin_sessions (token_hash, admin_id, expires_at) values ($1, $2, now() + interval '1 hour')", [createHash("sha256").update(token).digest("hex"), admin.id]);
@@ -369,6 +390,10 @@ test("the customer journey: from the live shop to Admin, only while it is switch
   const atAddress = await open("/admin/where-stop?days=7&at=address");
   assert.match(atAddress, /Stopped Early/); assert.ok(!atAddress.includes("9876500072"));
   assert.match(await open("/admin/where-stop?days=7&at=call"), /9876500074/);
+  assert.match(kpis, /On which screen of the designer/); assert.match(kpis, /Most leave here/);
+  assert.match(await open("/admin/where-stop?days=7&at=design"), /Designing the pouch: Quantity|Designing the pouch<!-- -->: Quantity/);
+  const designer = await person("9876500075");
+  assert.match(designer, /Left at Quantity/); assert.match(designer, /₹123 on screen/);
   await open("/admin/where-stop?from=2027-13-45&to=x&at=nothing");
   const excel = new ExcelJS.Workbook();
   await excel.xlsx.load(await (await fetch(`${V1}/api/v1/admin/export/customers?step=address`, { headers: { cookie: `pwm_admin=${token}` } })).arrayBuffer());

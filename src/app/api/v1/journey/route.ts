@@ -5,14 +5,15 @@ import { SHOWN_STEPS } from "@/lib/journey";
 import { readBodyLimited, route } from "@/server/http";
 import { clientIpFrom } from "@/server/client-ip";
 import { deviceOf, isVisitorId, VISITOR_COOKIE } from "@/server/store";
+import { LookSchema } from "@/server/journey";
 import { countsVisitorsHere, countVisit, isBot } from "@/server/visits";
 
 /**
- * POST /api/v1/journey — the steps of the shop just used in a real browser, with the time each was used (see
- * components/layout/JourneyTime.tsx). The visitor is the random number /api/v1/visit gave this browser; 409 while it has
+ * POST /api/v1/journey — the steps of the shop just used in a real browser, with the time each was used, and what
+ * happened on the screens of the pouch designer (see components/layout/JourneyTime.tsx). The visitor is the random number /api/v1/visit gave this browser; 409 while it has
  * none yet, so the browser tells it again. Kept only when Admin → Customers has it switched on.
  */
-const Body = z.object({ steps: z.array(z.object({ step: z.enum(SHOWN_STEPS), ms: z.number().int().min(0).max(120_000) })).min(1).max(20) });
+const Body = z.object({ steps: z.array(z.object({ step: z.enum(SHOWN_STEPS), ms: z.number().int().min(0).max(120_000) })).max(20), design: z.array(LookSchema).max(4).default([]) });
 const PER_IP = 900, WINDOW_MS = 10 * 60_000; // a report at least every 20 seconds, for an office behind one connection
 
 const g = globalThis as unknown as { __pwmJourneyIps?: { since: number; seen: Map<string, number> } };
@@ -32,7 +33,7 @@ export const POST = route(async req => {
   if (req.headers.get("sec-fetch-site") !== "same-origin" && new URL(req.headers.get("origin") ?? "http://none").host !== req.headers.get("host")) return done();
   if (!countsVisitorsHere() || isBot(ua) || tooMany(clientIpFrom(req.headers))) return done();
   let body: z.infer<typeof Body>;
-  try { body = Body.parse(JSON.parse((await readBodyLimited(req, 2_000)).toString("utf8"))); } catch { return done(); }
+  try { body = Body.parse(JSON.parse((await readBodyLimited(req, 8_000)).toString("utf8"))); } catch { return done(); }
   const visitorId = (await cookies()).get(VISITOR_COOKIE)?.value;
   if (!isVisitorId(visitorId)) return done(409);
   // the steps follow each other: each ended when the next began
@@ -41,5 +42,6 @@ export const POST = route(async req => {
     at += ms;
     await countVisit({ type: "step", visitorId, step, ms, device: deviceOf(ua ?? ""), at });
   }
+  for (const look of body.design) await countVisit({ type: "look", visitorId, device: deviceOf(ua ?? ""), at: Date.now(), ...look });
   return done();
 });

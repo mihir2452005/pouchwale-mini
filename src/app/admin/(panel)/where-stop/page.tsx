@@ -6,6 +6,8 @@ import { MAIN_STEPS, STEP_LABEL, isMain, spent } from "@/lib/journey";
 import { can, requireAdminPage } from "@/server/auth";
 import { journeySettings } from "@/server/journey";
 import { getStops, journeySince, stoppedCustomers } from "@/server/journey-admin";
+import { DesignScreens } from "@/components/admin/DesignScreens";
+import { DESIGN_SCREENS } from "@/lib/design-look";
 import { Card, Empty, PageHeader, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Where customers stop" };
@@ -128,6 +130,7 @@ export default async function WhereStop({ searchParams }: { searchParams: Promis
                       <span>{n(x.reached)} reached{!end && ` · ${n(x.continued)} continued`}{x.here > 0 && ` · ${n(x.here)} here now`}{!end && s.time[x.step] > 0 && ` · ${spent(s.time[x.step])} on average`}</span>
                       {href && <Link href={href} className="inline-flex items-center gap-1 font-bold underline underline-offset-4">See {n(named)} with a mobile number <ArrowRight size={15} strokeWidth={2.4} aria-hidden /></Link>}
                     </p>
+                    {x.step === "design" && s.design && <DesignScreens d={s.design} />}
                   </li>
                 );
               })}
@@ -146,7 +149,7 @@ export default async function WhereStop({ searchParams }: { searchParams: Promis
                 <tr key={p.mobile} className="hover:bg-yellow-tint">
                   <td>{p.id ? <Link href={`/admin/customers/${p.id}`} className="link-line font-extrabold">{p.name || "No name yet"}</Link> : "No name yet"}</td>
                   <td className="whitespace-nowrap"><a href={`tel:+91${p.mobile}`} className="link-line">{p.mobile}</a></td>
-                  <td className="font-bold">{STEP_LABEL[MAIN_STEPS[p.n - 1]]}</td>
+                  <td className="font-bold">{STEP_LABEL[MAIN_STEPS[p.n - 1]]}{MAIN_STEPS[p.n - 1] === "design" && p.screen ? `: ${DESIGN_SCREENS[p.screen - 1]}` : ""}</td>
                   <td className="whitespace-nowrap">{fmtDateTime(p.last)}</td>
                   <td className="whitespace-nowrap tabular-nums">{spent(p.ms)}</td>
                 </tr>

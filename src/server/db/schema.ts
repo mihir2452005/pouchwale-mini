@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn, bigint, bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
+import type { DesignData } from "../../lib/design-look";
 import type { FinalInvoice, InvoiceDraft, InvoiceKind, InvoiceStatus } from "../../lib/invoice";
 import type { PoSheet } from "../../lib/po-sheet";
 import type { ArtStep, JobStage, Layer, Stage } from "../../lib/production";
@@ -617,6 +618,21 @@ export const journeySteps = pgTable("journey_steps", {
   countedTo: timestamp("counted_to", { withTimezone: true }),
 }, t => [uniqueIndex("journey_steps_visit_step_uq").on(t.visitorId, t.visitAt, t.step),
   index("journey_steps_mobile_idx").on(t.mobile, t.firstAt).where(sql`${t.mobile} is not null`), index("journey_steps_last_idx").on(t.lastAt)]);
+
+/** The pouches somebody designed, screen by screen (src/lib/design-look.ts); `screen` is the last one they were on, 1 to 5. */
+export const designLooks = pgTable("design_looks", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  visitorId: text("visitor_id").notNull(),
+  look: text("look").notNull(),
+  mobile: text("mobile"),
+  device: text("device"),
+  screen: integer("screen").notNull(),
+  added: boolean("added").notNull().default(false),
+  data: jsonb("data").$type<DesignData>().notNull(),
+  firstAt: timestamp("first_at", { withTimezone: true }).notNull(),
+  lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
+}, t => [uniqueIndex("design_looks_visitor_look_uq").on(t.visitorId, t.look),
+  index("design_looks_mobile_idx").on(t.mobile, t.lastAt).where(sql`${t.mobile} is not null`), index("design_looks_first_idx").on(t.firstAt)]);
 
 /** Whose browser it is, from the moment a mobile was given until the log out. */
 export const visitorLinks = pgTable("visitor_links", {

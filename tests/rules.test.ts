@@ -12,6 +12,8 @@ import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { doneToday, workOf } from "../src/lib/my-day";
+import { designStops, type DesignRow } from "../src/lib/design-look";
+import { designAdded, designPaused, designProblem, designResumed, designUsed, returnDesign, setDesign, takeDesign } from "../src/store/design-look";
 import { currentJourney, seenState, spent, stopsOf, track, visitsOf, type StepRow } from "../src/lib/journey";
 import { fullQuantities } from "../src/lib/capacity";
 import { defaultContent } from "../src/content/registry";
@@ -273,10 +275,52 @@ test("where customers stop: everybody once, and nobody still on the site", () =>
   assert.deepEqual([stopsOf([]).worst, stopsOf([]).rate, stopsOf([]).visitors], [null, 0, 0]);
 });
 
+test("the pouch designer: on which screen customers leave, pause and go back", () => {
+  const choice = { product: "standup", size: "m", finish: "matte", qty: 1000, variants: 1, total: 100_00 };
+  const row = (who: string, path: number[], more: Partial<DesignRow> = {}): DesignRow => ({ who, left: true, here: false, path, ms: [0, 0, 0, 0, 0].map((_, i) => (path.includes(i + 1) ? 10_000 : 0)), pauses: [], choice, problems: [], ...more });
+  const d = designStops([
+    row("a", [1, 2, 3, 4], { pauses: [{ screen: 4, ms: 90_000, back: false }], problems: ["price"], choice: { ...choice, size: "l", total: 300_00 } }),
+    row("b", [1, 2, 3, 4, 3, 4], { pauses: [{ screen: 4, ms: 70_000, back: true }] }),
+    row("c", [1, 2, 3, 4, 5], { left: false, problems: ["price"] }),
+    row("d", [1, 2], { left: false, here: true }),
+    row("a", [1]), // an older pouch of the same customer
+  ]);
+  assert.deepEqual([d.people, d.left, d.worst?.name], [4, 2, "Quantity"]);
+  assert.deepEqual(d.screens.map(s => [s.opened, s.left, s.here]), [[4, 0, 0], [4, 0, 1], [3, 0, 0], [3, 2, 0], [1, 0, 0]]);
+  const q = d.screens[3];
+  assert.deepEqual([q.paused, q.cameBack, q.back, q.ms, Math.round(q.lost)], [2, 1, 1, 10_000, 67]);
+  assert.deepEqual(d.choices.size, [{ value: "l", people: 1 }, { value: "m", people: 1 }]);
+  assert.equal(d.choices.price, 200_00);
+  assert.deepEqual(d.problems, [{ problem: "price", people: 2, left: 1 }]);
+  assert.equal(designStops([]).worst, null);
+});
+
+test("the pouch designer's report: the whole look each time, and a new one after the cart", () => {
+  const c = { product: "standup", size: "m", finish: "matte", qty: 1000, variants: 1, total: null };
+  setDesign(1, c); assert.deepEqual(takeDesign(), [], "nobody saw the designer yet");
+  assert.equal(designUsed(0), true); assert.equal(designUsed(1000), false);
+  setDesign(2, c); designUsed(500); designProblem("price"); designProblem("price");
+  const [first] = takeDesign();
+  assert.deepEqual([first.path, first.ms, first.problems, first.added], [[1, 2], [1000, 500, 0, 0, 0], ["price"], false]);
+  assert.deepEqual(takeDesign(), []); returnDesign([first]); assert.equal(takeDesign()[0].look, first.look);
+  assert.equal(designPaused(Date.now() - 90_000), true); assert.equal(designPaused(Date.now()), false);
+  assert.equal(takeDesign()[0].pauses[0].back, false);
+  designResumed(); setDesign(5, c); designUsed(100); designAdded();
+  const [done] = takeDesign();
+  assert.deepEqual([done.added, done.look, done.pauses.length, done.pauses[0].back], [true, first.look, 1, true]);
+  setDesign(1, c); assert.equal(designUsed(1000), false); assert.deepEqual(takeDesign(), [], "back at the first screen is not a new pouch");
+  setDesign(2, c); designUsed(200);
+  const [next] = takeDesign();
+  assert.ok(next.look !== first.look); assert.deepEqual([next.path, next.pauses, next.problems], [[2], [], []]);
+});
+
 test("the policies tell about the journey, also when they were saved in Admin before", () => {
   const old = { legal: { cookiesIntro: "Short version: no advertising or tracking cookies. We only keep what makes the shop work, and a random number to count visits.", privacy: [{ title: "What we collect", body: "- Your mobile number.\n- What you type into the sample kit form on our home page." }, { title: "How we use it", body: "To make and deliver your pouches, send order updates, fill in your details when you order again and ring you back when you ask us to. Nothing else." }] } };
   const legal = mergeContent(old).legal, again = mergeContent({ legal }).legal;
   assert.match(legal.privacy[0].body, /How you use our shop/);
+  assert.match(legal.privacy[0].body, /what you choose while you design a pouch/);
+  const before = { legal: { privacy: [{ title: "x", body: "- How you use our shop: which steps you open, when and for how long, and whether you use a phone, tablet or computer." }] } };
+  assert.match(mergeContent(before).legal.privacy[0].body, /for how long, what you choose while you design a pouch/);
   assert.match(legal.privacy[1].body, /record of your visits/);
   assert.ok(!legal.cookiesIntro.includes("advertising or tracking"));
   assert.deepEqual(again, legal); // nothing is added twice

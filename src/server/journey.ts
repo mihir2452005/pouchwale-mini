@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_JOURNEY, VISIT_GAP_MIN, type JourneySettings, type Step } from "@/lib/journey";
+import { DESIGN_PROBLEMS, MAX_PATH, MAX_PAUSES } from "@/lib/design-look";
 import type { Admin } from "./auth";
 import { audit } from "./audit";
 import { getDb, schema } from "./db";
@@ -13,7 +14,7 @@ import type { Tx } from "./store";
  */
 export type StepBeat = { visitorId: string; step: Step; ms: number; device: string | null; at: number };
 
-const j = schema.journeySteps, l = schema.visitorLinks, s = schema.settings;
+const j = schema.journeySteps, d = schema.designLooks, l = schema.visitorLinks, s = schema.settings;
 const KEY = "journey";
 /** a report may say a little more than the clock: it travelled a different time than the one before it */
 const SLACK_MS = 2_000;
@@ -66,10 +67,33 @@ export async function saveSteps(beats: StepBeat[]) {
   }
 }
 
+const Screen = z.number().int().min(1).max(5), Ms = z.number().int().min(0).max(864e5), Id = z.string().max(40);
+/** What a browser may say about a pouch being designed. */
+export const LookSchema = z.object({
+  look: z.string().regex(/^[\w-]{8,64}$/), added: z.boolean(), path: z.array(Screen).min(1).max(MAX_PATH), ms: z.array(Ms).length(5),
+  pauses: z.array(z.object({ screen: Screen, ms: Ms, back: z.boolean() })).max(MAX_PAUSES), problems: z.array(z.enum(DESIGN_PROBLEMS)).max(DESIGN_PROBLEMS.length),
+  choice: z.object({ product: Id, size: Id, finish: Id, qty: z.number().int().min(0).max(1e7), variants: z.number().int().min(1).max(1000), total: z.number().int().min(0).max(1e12).nullable() }),
+});
+export type LookBeat = z.infer<typeof LookSchema> & { visitorId: string; device: string | null; at: number };
+
+/** A report holds the whole look so far, so the newest one replaces the one before it and a report sent twice changes nothing. */
+export async function saveLooks(beats: LookBeat[]) {
+  if (!beats.length || !(await journeySettings()).on) return;
+  for (const { visitorId, device, at, look, added, ...data } of beats) {
+    const now = Date.now(), when = new Date(Math.max(now - 864e5, Math.min(now, at))), screen = data.path[data.path.length - 1];
+    await inTurn(visitorId, async tx => {
+      const [link] = await tx.select({ mobile: l.mobile }).from(l).where(eq(l.visitorId, visitorId)).limit(1);
+      await tx.insert(d).values({ visitorId, look, mobile: link?.mobile ?? null, device, screen, added, data, firstAt: new Date(when.getTime() - data.ms.reduce((a, b) => a + b, 0)), lastAt: when })
+        .onConflictDoUpdate({ target: [d.visitorId, d.look], set: { screen, added, data, lastAt: when, mobile: sql`coalesce(${d.mobile}, excluded.mobile)` }, setWhere: sql`${d.lastAt} <= excluded.last_at` });
+    });
+  }
+}
+
 /** This browser belongs to this mobile now; the steps taken before it was known go to the customer too. */
 export const linkVisitorTo = (visitorId: string, mobile: string) => inTurn(visitorId, async tx => {
   await tx.insert(l).values({ visitorId, mobile }).onConflictDoUpdate({ target: l.visitorId, set: { mobile, linkedAt: sql`now()` } });
   await tx.update(j).set({ mobile }).where(and(eq(j.visitorId, visitorId), isNull(j.mobile)));
+  await tx.update(d).set({ mobile }).where(and(eq(d.visitorId, visitorId), isNull(d.mobile)));
 });
 /** After a log out the next person on this browser is a stranger again. */
 export const unlinkVisitor = (visitorId: string) => getDb().delete(l).where(eq(l.visitorId, visitorId));

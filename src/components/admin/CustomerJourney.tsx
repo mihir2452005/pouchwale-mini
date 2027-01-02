@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Check, Clock, MapPin, Minus } from "lucide-react";
 import type { Journey } from "@/server/journey-admin";
 import { SEEN_LABEL, STEP_LABEL, spent, type Seen, type Step } from "@/lib/journey";
+import { CustomerDesigns } from "./DesignScreens";
 import { Card, fmtDateTime, statusLabel } from "./ui";
 
 const SEEN_TONE: Record<Seen, string> = { now: "bg-blue-tint", left: "bg-yellow", inactive: "bg-orange-tint" };
@@ -49,6 +50,8 @@ export function CustomerJourney({ j }: { j: Journey }) {
           </ol>
         </>
       ) : <p className="meta mt-3">{j.settings.on ? "No visit recorded with this mobile number yet." : "Recording is switched off. Switch it on in Admin → Customers."}</p>}
+
+      <CustomerDesigns looks={j.looks} />
 
       {j.after.length > 0 && (
         <>
