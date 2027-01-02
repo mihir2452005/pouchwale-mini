@@ -117,7 +117,7 @@ export function sampleOrder(count: number) {
   });
   const sum = (k: "subtotal" | "gst" | "total") => items.reduce((a, i) => a + i[k], 0);
   return {
-    code: "PWM-000000", razorpayPaymentId: "pay_SAMPLE00000000", placedAt: new Date(), contactName: "Sample Customer", mobile: "9800000000",
+    code: "ORD-0000", razorpayPaymentId: "pay_SAMPLE00000000", placedAt: new Date(), contactName: "Sample Customer", mobile: "9800000000",
     address: "12 Sample Street, Navrangpura", city: "Ahmedabad", pincode: "380009", gstin: "24ABCDE1234F1Z5",
     items, subtotal: sum("subtotal"), gst: sum("gst"), shipping: 0, total: sum("total"),
   };
@@ -369,7 +369,7 @@ export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent>
   const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
   if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
   const pdf = k === "artworkApproved" && emails[k].pdf ? await sampleApprovalPdf(1, await getContent(), rulesOf(await getPricing())) : null;
-  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf: pdf && approvalFile("PWM-123456", pdf) });
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf: pdf && approvalFile("ORD-0123", pdf) });
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 

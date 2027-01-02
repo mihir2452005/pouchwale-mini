@@ -7,6 +7,7 @@ import { designsOf } from "./artwork";
 import { getDb, schema } from "./db";
 import { badRequest } from "./errors";
 import { OTHERS_KEPT, mergeForm } from "./merge";
+import { codeLike, hasCode } from "./order-code";
 import type { Tx } from "./store";
 
 /**
@@ -135,7 +136,7 @@ const inTab = (t: PoTab) => (t === "todo" ? and(isNull(o.poNumber), ne(o.status,
 export async function listPoOrders(p: { tab: PoTab; q?: string; limit: number; offset: number }) {
   const db = getDb(), c = schema.itemCodes;
   const like = p.q ? `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
-  const found = like ? or(ilike(o.code, like), ilike(o.contactName, like), ilike(o.poNumber, like),
+  const found = like ? or(codeLike(like), ilike(o.contactName, like), ilike(o.poNumber, like),
     exists(db.select({ id: c.id }).from(c).where(and(eq(c.orderId, o.id), ilike(c.code, like))))) : undefined;
   const count = async (t: PoTab) => (await db.select({ n: sql<number>`count(*)::int` }).from(o).where(and(inTab(t), found)))[0].n;
   const [rows, todo, done] = await Promise.all([
@@ -169,7 +170,7 @@ export async function poOrder(code: string) {
   const [r] = await getDb().select({
     id: o.id, code: o.code, name: o.contactName, items: o.items, pieces: o.pieces, status: o.status, paymentStatus: o.paymentStatus, placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt,
     poNumber: o.poNumber, poDate: o.poDate, poNote: o.poNote, poSavedAt: o.poSavedAt, poSavedBy: o.poSavedBy,
-  }).from(o).where(eq(o.code, code.toUpperCase())).limit(1);
+  }).from(o).where(hasCode(code)).limit(1);
   if (!r) return null;
   const { items, ...rest } = r;
   return { ...rest, designs: await codedItemsOf({ id: r.id, items }), po: await poOf(r) };

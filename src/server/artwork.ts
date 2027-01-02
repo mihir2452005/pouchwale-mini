@@ -15,6 +15,7 @@ import { givenTo, unreadByDesigner } from "./designers";
 import { checkPdf } from "./pdf-check";
 import { clientInfo } from "./auth";
 import { spendAllowance } from "./rate-limit";
+import { codeLike, hasCode } from "./order-code";
 
 /**
  * Artwork the customer sends after paying (Your orders, and the thank-you screen right after checkout).
@@ -78,11 +79,11 @@ type Order = typeof schema.orders.$inferSelect;
 export async function orderFor(code: string, pass: string | null | undefined): Promise<Order> {
   if (!hasDatabase()) throw new ShopError("artworkNoAccess", {}, 403);
   const o = schema.orders;
-  const [order] = await getDb().select().from(o).where(eq(o.code, code.toUpperCase())).limit(1);
+  const [order] = await getDb().select().from(o).where(hasCode(code)).limit(1);
   if (!order) throw new ShopError("artworkNoAccess", {}, 403);
   // the pass names the order and the mobile it was placed with: if the team changes the order's mobile, old passes stop
   const p = openToken<{ c: string; m?: string }>(PASS, pass);
-  if (p?.c === order.code && p.m === order.mobile) return order;
+  if ((p?.c === order.code || (p && p.c === order.oldCode)) && p.m === order.mobile) return order;
   if ((await getCustomerMobile()) === order.mobile) return order;
   throw new ShopError("artworkNoAccess", {}, 403);
 }
@@ -462,7 +463,7 @@ export async function listArtworkOrders(p: { tab: ArtworkTab; designerId?: strin
   const o = schema.orders;
   const db = getDb();
   const like = p.q ? `%${p.q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
-  const found = and(p.designerId ? givenTo(p.designerId) : undefined, like ? or(ilike(o.code, like), ilike(o.contactName, like)) : undefined);
+  const found = and(p.designerId ? givenTo(p.designerId) : undefined, like ? or(codeLike(like), ilike(o.contactName, like)) : undefined);
   const count = async (t: ArtworkTab) => [t, (await db.select({ n: sql<number>`count(*)::int` }).from(o).where(and(inTab[t](), found)))[0].n] as const;
   const [rows, ...counts] = await Promise.all([
     db.select({
@@ -490,7 +491,7 @@ export async function artworkOrder(code: string) {
   const [order] = await getDb().select({
     id: o.id, code: o.code, name: o.contactName, items: o.items, status: o.status, paymentStatus: o.paymentStatus, artworkFeedback: o.artworkFeedback,
     placedAt: o.placedAt, dispatchDueAt: o.dispatchDueAt, dispatchGuaranteed: o.dispatchGuaranteed,
-  }).from(o).where(eq(o.code, code.toUpperCase())).limit(1);
+  }).from(o).where(hasCode(code)).limit(1);
   return order ?? null;
 }
 

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ORDER_CODE } from "@/lib/order-code";
 import { badRequest, forbidden, notFound, tooMany } from "@/server/errors";
 import { route, json, errorPayload, readBodyLimited } from "@/server/http";
 import { clientIpFrom } from "@/server/client-ip";
@@ -67,7 +68,7 @@ export const PUT = route<{ params: Promise<{ fileId: string; part: string }> }>(
 });
 
 async function receive(fileId: string, part: string, code: string, pass: string | null, body: Buffer) {
-  if (!/^PWM-[A-Z0-9-]{3,40}$/i.test(code)) throw badRequest();
+  if (!ORDER_CODE.test(code)) throw badRequest();
   const { ip } = await clientInfo();
   await rateLimit(`artwork-part:${ip}`, 400, 3600);
   if (body.length > PART_BYTES) throw badRequest("Each piece is at most 4 MB.");

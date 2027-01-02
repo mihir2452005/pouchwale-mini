@@ -209,7 +209,7 @@ test("team emails: the design loses no word of the text, and a customer can put 
   const admin = "https://admin.example.com/admin";
   const seen = (html: string) => html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ");
   for (const kind of WORDED) {
-    const samples = { ...samplesFor(kind), link: `${admin}/orders/PWM-123456` };
+    const samples = { ...samplesFor(kind), link: `${admin}/orders/ORD-0123` };
     const mail = fillWording(TEAM_EMAILS[kind].wording, samples), html = teamEmailHtml(mail, "Orders", "cid:logo", admin);
     for (const word of mail.text.replaceAll(samples.link, "").match(/[\p{L}\p{N}₹][\p{L}\p{N}₹,./-]*[\p{L}\p{N}]/gu) ?? []) assert.ok(seen(html).toLowerCase().includes(word.toLowerCase()), `${kind}: ${word}`);
     assert.ok(html.includes(`href="${samples.link}"`), kind);
