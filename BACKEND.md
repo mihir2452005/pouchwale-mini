@@ -280,16 +280,16 @@ and the log says why the main sender failed (`email sent with the backup, the ma
   `POST /api/v1/pipeline` on its own address every 5 minutes; after a sleep or a restart it catches up. Hold on the order page stops them. Each
   working morning the people ticked for "Dispatch reminder" get one email about orders that are due, on hold, late or without an AWB number.
   On Render's free plan v1 sleeps without visitors, so steps and the morning email then wait until it is woken.
-- **Customer emails** (Admin → Customer emails): which emails a customer gets as the order moves along, with the wording and a preview of
-  each (`src/lib/customer-emails.ts` draws them, `src/server/customer-mail.ts` sends them). All are on to start with. Only orders with an email address get them, and never an unpaid order whose
+- **Customer emails** (Admin → Customer emails): which emails a customer gets as the order moves along, with the wording, the moving picture and a preview of
+  each (`src/lib/customer-emails.ts` lays them out, `src/server/customer-mail.ts` sends them). The coloured boxes are made from the text itself.
+  The picture is drawn by `src/lib/email-picture.ts`, in the browser for the editor and as a GIF on the server, which is kept in `email_pictures`
+  and drawn again when it changes. If it can't be made, the email goes with its headline as words. All are on to start with. Only orders with an email address get them, and never an unpaid order whose
   mobile was not checked by OTP. Each one is listed on its order, where the ones that also exist for WhatsApp can be sent by hand.
 - **Reminders** (`src/server/reminders.ts`, on the same 5-minute timer): payment failed (15 minutes later, once), and artwork not sent or design not
   answered (after 2 days, again 3 days later, then no more). Nothing is sent for something that has waited over 14 days.
 - **Fixed team emails:** people ticked for "New order" also hear when an order is cancelled or an extra payment comes in.
-- **Order confirmation PDF:** once an order is paid, the customer's confirmation email carries a PDF of it (`src/server/order-pdf.ts`) and
-  an animated header. Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or
-  JPEG; other types fall back to the built-in logo). Fonts and the header picture are in `assets/pdf`; the header is a fixed
-  picture. If the PDF can't be made, the email goes without it and the log says `order confirmation PDF not made`.
+- **Order confirmation PDF:** once an order is paid, the customer's confirmation email carries a PDF of it (`src/server/order-pdf.ts`). Words and colours: Admin → Order PDF, with a live preview (`POST /api/v1/admin/order-pdf`, sample order); logo and stamp: Logo & company details (PNG or
+  JPEG; other types fall back to the built-in logo). Fonts are in `assets/pdf`. If the PDF can't be made, the email goes without it and the log says `order confirmation PDF not made`.
 - **Artwork approved PDF:** attached to the artwork approved email unless "Attach the approval PDF" is unticked in Admin → Customer emails.
   It lists the approved designs and files, without prices. Words: Admin → Order PDF → Artwork approved PDF; colours: those of the order PDF.
 - **Sample kit PDF:** attached to the "we have your request" email (`src/server/kit-pdf.ts`; both PDFs are drawn with `src/server/pdf-pouch.ts`).

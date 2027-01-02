@@ -4,35 +4,28 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { saveCustomerEmailSettings, testCustomerEmail } from "@/app/admin/actions";
 import {
-  CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerSamples, customerWordingProblem, renderCustomerEmail,
-  type CustomerEmail, type CustomerEmailKey, type EmailFrame,
+  CUSTOMER_EMAILS, EMAIL_GROUPS, EMAIL_KEYS, customerSamples, customerWordingProblem, renderCustomerEmail,
+  type CustomerEmail, type EmailFrame, type EmailKey,
 } from "@/lib/customer-emails";
+import { MovingPicture } from "./MovingPicture";
 import { useForm } from "./useForm";
 import { useSave } from "./useSave";
 
-type View = { emails: Record<CustomerEmailKey, CustomerEmail>; confirmation: boolean; kit: boolean; enabled: boolean; ready: boolean };
+type View = { emails: Record<EmailKey, CustomerEmail>; enabled: boolean; ready: boolean };
 
-const keyOf = (v: Pick<View, "emails" | "confirmation" | "kit">) => JSON.stringify([v.confirmation, v.kit, CUSTOMER_EMAIL_KEYS.map(k => {
-  const e = v.emails[k];
-  return [e.on, !!e.pdf, e.subject.trim(), e.headline.trim(), e.text.trim(), e.button.trim()];
-})]);
+const keyOf = (v: Pick<View, "emails">) => JSON.stringify(EMAIL_KEYS.map(k => {
+  const e = v.emails[k], p = e.picture;
+  return [e.on, !!e.pdf, e.subject.trim(), e.text.trim(), e.button.trim(), p.line1.trim(), p.line2.trim(), p.badge.trim(), p.text, p.tag, p.speed, p.pouch, p.back];
+}));
 
 const TICK = "size-5 shrink-0 accent-[var(--pw-pink)]";
 
-/** Admin → Customer emails: a tick for each email a customer can get, with its wording and the real email beside it. */
-export function CustomerEmailsForm({ initial, frame, me }: { initial: View; frame: EmailFrame; me: string }) {
-  const { v, setV, was, saved } = useForm({ emails: initial.emails, confirmation: initial.confirmation, kit: initial.kit });
+/** Admin → Customer emails: a tick for each email a customer can get, with its wording, its moving picture and the real email beside it. */
+export function CustomerEmailsForm({ initial, frame, logo, me }: { initial: View; frame: Omit<EmailFrame, "picture">; logo: string; me: string }) {
+  const { v, setV, was, saved } = useForm({ emails: initial.emails });
   const save = useSave();
   const changed = keyOf(v) !== keyOf(initial);
-  const setEmail = (k: CustomerEmailKey, patch: Partial<CustomerEmail>) => setV(o => ({ ...o, emails: { ...o.emails, [k]: { ...o.emails[k], ...patch } } }));
-
-  const older = (key: "confirmation" | "kit", label: string, when: string, section: string) => (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-2 border-ink bg-white p-4">
-      <label className="flex items-center gap-3 font-bold"><input type="checkbox" className={TICK} checked={v[key]} onChange={e => setV(o => ({ ...o, [key]: e.target.checked }))} />{label}</label>
-      <span className="meta">{when}</span>
-      <Link className="link-line font-bold sm:ml-auto" href={`/admin/content/${section}`}>Change the wording</Link>
-    </li>
-  );
+  const setEmail = (k: EmailKey, patch: Partial<CustomerEmail>) => setV(o => ({ ...o, emails: { ...o.emails, [k]: { ...o.emails[k], ...patch } } }));
 
   return (
     <form className="grid gap-6" onSubmit={e => { e.preventDefault(); save.run(() => saveCustomerEmailSettings(v, was), "Saved.", () => saved(v)); }}>
@@ -42,14 +35,14 @@ export function CustomerEmailsForm({ initial, frame, me }: { initial: View; fram
           <Link className="link-line" href="/admin/integrations">Payments, OTP &amp; email</Link>. You can fill in this page before that.
         </p>
       )}
-      <section className="stamp grid gap-4 p-5 md:p-6">
-        <h2 className="pw-h4">Which emails customers get</h2>
-        <ul className="grid gap-3">
-          {older("confirmation", "Order confirmed", "When the order is paid, with the order PDF.", "orderEmail")}
-          {CUSTOMER_EMAIL_KEYS.map(k => <EmailCard key={k} kind={k} e={v.emails[k]} set={p => setEmail(k, p)} frame={frame} me={me} canTest={initial.ready && !changed} />)}
-          {older("kit", "Sample kit request received", "When someone asks for a free sample kit, with the kit PDF.", "kitEmail")}
-        </ul>
-      </section>
+      {Object.entries(EMAIL_GROUPS).map(([group, name]) => (
+        <section key={group} className="stamp grid gap-4 p-5 md:p-6">
+          <h2 className="pw-h4">{name}</h2>
+          <ul className="grid gap-3">
+            {EMAIL_KEYS.filter(k => CUSTOMER_EMAILS[k].group === group).map(k => <EmailCard key={k} kind={k} e={v.emails[k]} set={p => setEmail(k, p)} frame={frame} logo={logo} me={me} canTest={initial.ready && !changed} />)}
+          </ul>
+        </section>
+      ))}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="btn btn-pink" disabled={save.pending}>{save.pending ? "Saving…" : "Save"}</button>
         {changed && !save.pending && <span className="meta">You have changes that are not saved.</span>}
@@ -59,9 +52,10 @@ export function CustomerEmailsForm({ initial, frame, me }: { initial: View; fram
   );
 }
 
-function EmailCard({ kind, e, set, frame, me, canTest }: { kind: CustomerEmailKey; e: CustomerEmail; set: (p: Partial<CustomerEmail>) => void; frame: EmailFrame; me: string; canTest: boolean }) {
+function EmailCard({ kind, e, set, frame, logo, me, canTest }: { kind: EmailKey; e: CustomerEmail; set: (p: Partial<CustomerEmail>) => void; frame: Omit<EmailFrame, "picture">; logo: string; me: string; canTest: boolean }) {
   const { label, when, details, wording } = CUSTOMER_EMAILS[kind];
   const [open, setOpen] = useState(false);
+  const [still, setStill] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const test = useSave();
   const problem = customerWordingProblem(kind, e);
@@ -74,7 +68,7 @@ function EmailCard({ kind, e, set, frame, me, canTest }: { kind: CustomerEmailKe
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(from + text.length, from + text.length); });
   };
 
-  const shown = open ? renderCustomerEmail(kind, e, customerSamples(kind), frame) : null;
+  const shown = open ? renderCustomerEmail(kind, e, customerSamples(kind), { ...frame, picture: still }) : null;
   return (
     <li className="rounded-xl border-2 border-ink bg-white p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -89,15 +83,24 @@ function EmailCard({ kind, e, set, frame, me, canTest }: { kind: CustomerEmailKe
           <Link className="link-line font-bold sm:ml-auto" href="/admin/order-pdf/artwork">See and change the PDF</Link>
         </div>
       )}
+      {(kind === "orderConfirmed" || kind === "kitRequested") && (
+        <p className="mt-2"><Link className="link-line font-bold" href={kind === "kitRequested" ? "/admin/kit-pdf" : "/admin/order-pdf"}>See and change the PDF</Link></p>
+      )}
       {shown && (
         <div className="mt-4 grid gap-5 border-t-2 border-ink pt-4 lg:grid-cols-2">
           <div className="grid min-w-0 content-start gap-3">
             <label className="grid gap-1"><span className="field-label">Subject</span>
               <input className="field" maxLength={200} value={e.subject} onChange={x => set({ subject: x.target.value })} /></label>
-            <label className="grid gap-1"><span className="field-label">Headline</span>
-              <input className="field" maxLength={80} value={e.headline} onChange={x => set({ headline: x.target.value })} /></label>
+            <MovingPicture p={e.picture} set={x => set({ picture: { ...e.picture, ...x } })} logo={logo} label={label} onStill={setStill} />
             <label className="grid gap-1"><span className="field-label">Email</span>
               <textarea ref={box} className="field min-h-[280px] !text-[15px]" maxLength={5000} value={e.text} onChange={x => set({ text: x.target.value })} /></label>
+            <details className="text-[15px]"><summary className="cursor-pointer font-bold">How to make the coloured boxes</summary>
+              <ul className="mt-2 grid list-disc gap-1 pl-5">
+                <li>An empty line starts a new part.</li>
+                <li>End the first line of a part with a colon, like &ldquo;What to do now:&rdquo;, and the lines under it go in a box with that name.</li>
+                <li>Lines like &ldquo;Courier: Delhivery&rdquo; become rows.</li>
+                <li>A line whose detail is not known for an order is left out, and so is a box with nothing in it.</li>
+              </ul></details>
             <p className="field-label">Add a detail</p>
             <div className="flex flex-wrap gap-2">
               {Object.entries(details).map(([k, d]) => (
@@ -108,12 +111,12 @@ function EmailCard({ kind, e, set, frame, me, canTest }: { kind: CustomerEmailKe
               <input className="field" maxLength={40} value={e.button} onChange={x => set({ button: x.target.value })} />
               <span className="meta">Opens Your orders on the website. Leave empty for no button.</span></label>
             {problem && <p role="alert" className="text-[14px] font-bold">{problem}</p>}
-            <button type="button" className="link-line justify-self-start font-bold" onClick={() => set(wording)}>Put back the original wording</button>
+            <button type="button" className="link-line justify-self-start font-bold" onClick={() => set(wording)}>Put back the original email</button>
           </div>
           <div className="grid min-w-0 content-start gap-2">
             <span className="field-label">What the customer gets (sample details)</span>
             <p className="break-words rounded-xl border-2 border-ink bg-blue-tint px-4 py-2 text-[15px]"><b>Subject:</b> {shown.subject}</p>
-            <iframe title={`Preview: ${label}`} srcDoc={shown.html} sandbox="" className="h-[720px] w-full rounded-xl border-2 border-ink bg-white" />
+            <iframe title={`Preview: ${label}`} srcDoc={shown.html} sandbox="" className="h-[1000px] w-full rounded-xl border-2 border-ink bg-white" />
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className="btn btn-outline" disabled={!canTest || test.pending} onClick={() => test.run(() => testCustomerEmail(kind), "")}>{test.pending ? "Sending…" : "Send me this sample"}</button>
               <test.Notice />

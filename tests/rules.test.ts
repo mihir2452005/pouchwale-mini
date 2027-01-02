@@ -20,7 +20,9 @@ import { currentJourney, seenState, spent, stopsOf, track, visitsOf, type StepRo
 import { fullQuantities } from "../src/lib/capacity";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
-import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerSamples, renderCustomerEmail } from "../src/lib/customer-emails";
+import { CUSTOMER_EMAILS, EMAIL_KEYS, customerSamples, customerWordingProblem, renderCustomerEmail } from "../src/lib/customer-emails";
+import { makeGif } from "../src/server/email-picture";
+import { olderWording, upgradeWording } from "../src/server/email-wording";
 import { ALL_PERMISSIONS, accessOf, managedLogin, withTicks } from "../src/server/permissions";
 import { openToken, signToken } from "../src/server/secrets";
 import { teamEmailHtml } from "../src/lib/team-email-html";
@@ -341,11 +343,12 @@ test("the FAQ: its files exist, and an FAQ changed in Admin is kept", () => {
 });
 
 test("every email ends with the same name: Pouchwale Mini team", () => {
-  const frame = { logo: "cid:logo", link: "https://example.com/account", steps: [] };
-  for (const k of CUSTOMER_EMAIL_KEYS) {
+  const frame = { picture: "cid:picture", link: "https://example.com/account", steps: [] };
+  for (const k of EMAIL_KEYS) {
     const w = CUSTOMER_EMAILS[k].wording, mail = renderCustomerEmail(k, { ...w, text: `${w.text}\n\nPouchWale Team\nGujarat Print Pack Publications Pvt Ltd` }, customerSamples(k), frame);
     assert.ok(mail.text.endsWith(`\n\n${EMAIL_TEAM}`), k);
-    assert.ok(mail.html.includes(`<b>${EMAIL_TEAM}</b><br>Questions?`), k);
+    assert.ok(mail.html.includes(`<b>${EMAIL_TEAM}</b></td>`), k);
+    assert.equal(mail.text.split(EMAIL_TEAM).length, 2, k);
     assert.doesNotMatch(mail.text + mail.html, /pouchwale team|gujarat/i, k);
   }
   const { orderEmail, kitEmail } = defaultContent();
@@ -353,6 +356,47 @@ test("every email ends with the same name: Pouchwale Mini team", () => {
   for (const name of ["Pouchwale team", "Team PouchWale", "- Gujarat Printpack Publication", "Gujarat Print Pack Publications Pvt. Ltd.", "Pouchwale Mini"]) assert.equal(signed(`Hello\n\n${name}\n`), `Hello\n\n${EMAIL_TEAM}`, name);
   // only a line that is our name: not a sentence with it, nor a customer's own name
   assert.equal(signed("Ask the Pouchwale team about it.\nName: Gujarat Foods"), `Ask the Pouchwale team about it.\nName: Gujarat Foods\n\n${EMAIL_TEAM}`);
+});
+
+test("the emails to customers: laid out from their text, without asking for a reply", () => {
+  const frame = { picture: "cid:picture", link: "https://example.com/account", steps: ["a", "b", "c", "d"] };
+  for (const k of EMAIL_KEYS) {
+    const w = CUSTOMER_EMAILS[k].wording, mail = renderCustomerEmail(k, w, customerSamples(k), frame);
+    assert.equal(customerWordingProblem(k, w), null, k);
+    assert.doesNotMatch(mail.text + mail.html, /\breply\b|\{\w+\}|undefined/i, k);
+    assert.ok(mail.html.includes('src="cid:picture"'), k);
+  }
+  // what the team typed arrives as it was typed, in its own order
+  const note = "Front: make the logo bigger\nUse 3 mm more bleed\n\nBack: the barcode is cut <off>";
+  const changes = renderCustomerEmail("artworkChanges", CUSTOMER_EMAILS.artworkChanges.wording, { ...customerSamples("artworkChanges"), note }, frame);
+  assert.ok(changes.text.includes("Please change this:\nFront: make the logo bigger\nUse 3 mm more bleed\nBack: the barcode is cut <off>\n"));
+  assert.ok(changes.html.includes("Front: make the logo bigger<br>Use 3 mm more bleed<br>Back: the barcode is cut &#60;off&#62;"));
+  assert.doesNotMatch(changes.text, /CMYK/);
+  // a box with nothing to say is left out
+  const quiet = renderCustomerEmail("artworkReminder", CUSTOMER_EMAILS.artworkReminder.wording, { ...customerSamples("artworkReminder"), note: "" }, frame);
+  assert.doesNotMatch(quiet.text + quiet.html, /What to check/);
+  // without its picture the headline is there as words
+  assert.match(renderCustomerEmail("delivered", CUSTOMER_EMAILS.delivered.wording, customerSamples("delivered"), { ...frame, picture: null }).html, /Your pouches have arrived<\/td>/);
+  const w = CUSTOMER_EMAILS.delivered.wording;
+  assert.match(customerWordingProblem("delivered", { ...w, picture: { ...w.picture, line1: "Hi {name}" } })!, /same for every customer/);
+});
+
+test("customer emails saved before they had a moving picture: our old words change, the admin's own stay", () => {
+  const old = "Hello {name},\n\nYour order {order} is marked as delivered. Thank you for choosing us.\n\nIf the parcel has not reached you or anything is not right, just reply to this email.";
+  const ours = CUSTOMER_EMAILS.delivered.wording;
+  assert.deepEqual(upgradeWording("delivered", { on: false, subject: "S", headline: "Your pouches have arrived", button: "B", text: old }), { on: false, subject: "S", button: "B", picture: ours.picture, text: ours.text });
+  const own = upgradeWording("delivered", { headline: "Your parcel is at your door now", text: `Namaste {name}! It is here. ${old.split("\n\n")[2]}` });
+  assert.deepEqual([own.text, own.picture!.line1, own.picture!.line2], ["Namaste {name}! It is here.", "Your parcel is at", "your door now"]);
+  const c = defaultContent();
+  assert.deepEqual(olderWording("orderConfirmed", c.orderEmail, c), {});
+  assert.deepEqual(olderWording("kitRequested", { subject: "Kit {ref}", body: "Hi {name}, {pdf}\n\nA question? Just reply to this email." }, c), { subject: "Kit {ref}", text: "Hi {name}, {pdf}" });
+});
+
+test("the moving picture of an email is a GIF that starts and ends finished", async () => {
+  const gif = await makeGif(CUSTOMER_EMAILS.orderConfirmed.wording.picture, null);
+  assert.equal(gif.subarray(0, 6).toString("latin1"), "GIF89a");
+  assert.deepEqual([gif.readUInt16LE(6), gif.readUInt16LE(8)], [600, 280]);
+  assert.ok(gif.length < 300_000, `${gif.length} bytes`);
 });
 
 test("order and sample kit codes: the format, what is refused, and the codes from before", () => {

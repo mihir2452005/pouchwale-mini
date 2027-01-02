@@ -1,18 +1,12 @@
 import { z } from "zod";
 import { parseSection } from "@/content/validate";
-import { confirmationPdf, sampleApprovalPdf, sampleKitPdf, sampleOrder } from "@/server/customer-mail";
+import { confirmationPdf, sampleApprovalPdf, sampleKit, sampleKitPdf, sampleOrder } from "@/server/customer-mail";
 import { badRequest, forbidden, unauthorized } from "@/server/errors";
 import { resolveCaller, route } from "@/server/http";
 import { rateLimit } from "@/server/rate-limit";
 import { getContentForAdmin, getPricing, rulesOf } from "@/server/site";
 
 const Body = z.object({ section: z.enum(["orderPdf", "artworkPdf", "kitPdf"]), values: z.record(z.string(), z.unknown()), items: z.number().int().min(1).max(20) });
-
-/** A made-up sample kit request: with free shipping (1), or with its shipping paid (2). */
-const sampleKit = (kind: number, shipping: number) => ({
-  ref: "DG-KIT-0000", createdAt: new Date(), name: "Sample Customer", phone: "9800000000", address: "12 Sample Street, Navrangpura, Ahmedabad", pincode: "380009",
-  product: "Coffee beans", ...(kind === 1 ? { amount: null, paymentStatus: null } : { amount: shipping || 9900, paymentStatus: "paid" as const }),
-});
 
 /**
  * POST /api/v1/admin/order-pdf — the preview in Admin → Order PDF and Sample kit PDF: the order confirmation, artwork

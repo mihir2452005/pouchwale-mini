@@ -54,8 +54,8 @@ import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
 import { STATUS_EVENT, WhatsAppInput, checkBot, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate } from "@/server/whatsapp";
-import { mailAddressChanged, mailCustomerNow, mailKitSent, mailSample, tellCustomer } from "@/server/customer-mail";
-import { CUSTOMER_EMAIL_KEYS, isCustomerEmail } from "@/lib/customer-emails";
+import { drawEmailPictures, mailAddressChanged, mailCustomerNow, mailKitSent, mailSample, tellCustomer } from "@/server/customer-mail";
+import { EMAIL_KEYS, isCustomerEmail } from "@/lib/customer-emails";
 import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
 import { CustomerEmailsInput, IntegrationsInput, TeamEmailsInput, buildIntegrations, saveCustomerEmails, getTeamEmails, saveTeamEmails, sendEmail, forgetIntegrations, checkOtp, checkRazorpayKeys, getEmailConfig, getOtpConfig, getPaymentConfig, sendOtp, sendWith } from "@/server/integrations";
 
@@ -707,6 +707,7 @@ export async function saveCustomerEmailSettings(data: unknown, was: unknown): Pr
   return act("integrations.manage", async admin => {
     const { before, after: saved, ...kept } = await saveCustomerEmails(CustomerEmailsInput.parse(data), was, admin.id);
     await audit(admin, "customer_emails.update", "integrations", before, saved);
+    after(drawEmailPictures);
     return kept;
   });
 }
@@ -714,7 +715,7 @@ export async function saveCustomerEmailSettings(data: unknown, was: unknown): Pr
 /** One of the saved emails, with sample details, to the admin's own address. */
 export async function testCustomerEmail(kind: unknown): Promise<Result<{ message: string }>> {
   return act("integrations.manage", async admin => {
-    const k = z.enum(CUSTOMER_EMAIL_KEYS).parse(kind);
+    const k = z.enum(EMAIL_KEYS).parse(kind);
     await visitorLimit(`email-test:${admin.id}`, 10, 600);
     const r = await mailSample(k, admin.email);
     if (!r.ok) throw badRequest(r.error);

@@ -13,7 +13,7 @@ import { CUSTOMER_EMAILS, isCustomerEmail } from "@/lib/customer-emails";
 
 export const metadata: Metadata = { title: "Customer emails" };
 
-const labelOf = (event: string) => (isCustomerEmail(event) ? CUSTOMER_EMAILS[event].label : event === "orderConfirmed" ? "Order confirmed" : event === "sampleKit" ? "Sample kit" : event);
+const labelOf = (event: string) => (isCustomerEmail(event) ? CUSTOMER_EMAILS[event].label : event === "orderConfirmed" ? CUSTOMER_EMAILS.orderConfirmed.label : event === "sampleKit" ? CUSTOMER_EMAILS.kitRequested.label : event);
 
 export default async function CustomerEmailsPage() {
   const admin = await requireAdminPage("integrations.manage");
@@ -27,9 +27,9 @@ export default async function CustomerEmailsPage() {
   return (
     <>
       <PageHeader eyebrow="Connections" title="Customer emails"
-        intro="Tick the emails your customers should get. They go out by themselves when your team moves an order forward, to customers who gave an email address at checkout." />
+        intro="Tick the emails your customers should get, and press See and edit to change the words, the moving picture and the button. They go out by themselves when your team moves an order forward, to customers who gave an email address at checkout." />
       <CustomerEmailsForm initial={view} me={admin.email}
-        frame={{ ...emailFrame(content, rulesOf(pricing)), logo: content.brand.logo ? `/api/v1/media/${content.brand.logo}` : "/brand/logo-email.png" }} />
+        frame={emailFrame(content, rulesOf(pricing))} logo={content.brand.logo ? `/api/v1/media/${content.brand.logo}` : "/brand/logo-full-pink.svg"} />
       <section className="mt-8">
         <h2 className="pw-h4 mb-3">Latest emails</h2>
         {recent.length ? (

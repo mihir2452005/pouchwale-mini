@@ -33,7 +33,7 @@ export default async function ContentIndex() {
         </p>
       )}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Object.entries(CONTENT).map(([key, s]) => (
+        {Object.entries(CONTENT).filter(([key]) => key !== "orderEmail" && key !== "kitEmail").map(([key, s]) => ( // those two are in Customer emails
           <li key={key}>
             <Link href={`/admin/content/${key}`} className="stamp group flex h-full items-center justify-between gap-4 p-5 transition-transform hover:-translate-y-0.5">
               <span><span className="block text-[17px] font-extrabold">{s.label}</span><span className="meta">{Object.keys(s.fields).length} fields</span>

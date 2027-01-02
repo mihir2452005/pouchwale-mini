@@ -8,7 +8,7 @@ import { EMAIL_TEAM, teamNamed, type TeamEvent } from "@/lib/team-emails";
  */
 
 type Row = { label: string; value: string; money?: boolean };
-type Block =
+export type EmailBlock =
   | { kind: "text"; text: string }
   | { kind: "rows"; title: string; rows: Row[] }
   | { kind: "list"; title: string; items: string[] }
@@ -26,15 +26,15 @@ const GROUPS: [title: string, labels: RegExp][] = [
 ];
 const MONEY = /^(subtotal|gst|shipping|total|total with gst|received|amount)$/i;
 
-const ITEM = /^(?:- |\d+\. )/;
+export const EMAIL_ITEM = /^(?:- |\d+\. )/;
 /** "Mobile: 90000 00000". A warning in capitals ("STORAGE IS NEARLY FULL: ...") is a sentence. */
 function rowOf(line: string): Row | null {
-  const m = !ITEM.test(line) && /^([^:\n]{1,32}):\s+(\S.*)$/.exec(line);
+  const m = !EMAIL_ITEM.test(line) && /^([^:\n]{1,32}):\s+(\S.*)$/.exec(line);
   return m && !/^[A-Z ]{8,}$/.test(m[1]) ? { label: m[1].trim(), value: m[2].trim() } : null;
 }
 
 /** One line of the text as the rows it holds: an order with its customer, a pouch with its variant, the sum of an order. */
-function rowsOf(line: string): Row[] | null {
+export function emailRow(line: string): Row[] | null {
   const sum = /^Subtotal (\S+) \+ GST (\S+) \+ shipping (\S+) = (\S+)$/.exec(line);
   if (sum) return ["Subtotal", "GST", "Shipping", "Total"].map((label, i) => ({ label, value: sum[i + 1], money: true }));
   const row = rowOf(line);
@@ -57,17 +57,17 @@ const OPENS = [["/production/", "Open the job"], ["/orders/", "Open the order"],
 const sentence = (s: string) => (/^[A-Z ]+$/.test(s) ? s[0] + s.slice(1).toLowerCase() : s);
 
 /** `base`: only links into our own admin panel become a button; any other address stays words (a customer may have typed it). */
-export function teamEmailBlocks(text: string, base: string | null): Block[] {
-  const out: Block[] = [];
+export function teamEmailBlocks(text: string, base: string | null): EmailBlock[] {
+  const out: EmailBlock[] = [];
   for (const part of text.replace(/\r/g, "").split(/\n\s*\n/)) {
     const lines = part.split("\n").map(l => l.trim()).filter(Boolean);
     if (!lines.length) continue;
     let title = "";
     // a first line above a list or details, or one that ends in a colon, is the name of the box
-    if (lines.length > 1 && !ITEM.test(lines[0]) && !rowsOf(lines[0]) && (lines[0].endsWith(":") || ITEM.test(lines[1]) || /^[A-Z ]+$/.test(lines[0]))) title = sentence(lines.shift()!.replace(/:$/, ""));
-    else if (lines.length > 1 && /^LATE: /.test(lines[0]) && ITEM.test(lines[1])) title = lines.shift()!;
+    if (lines.length > 1 && !EMAIL_ITEM.test(lines[0]) && !emailRow(lines[0]) && (lines[0].endsWith(":") || EMAIL_ITEM.test(lines[1]) || /^[A-Z ]+$/.test(lines[0]))) title = sentence(lines.shift()!.replace(/:$/, ""));
+    else if (lines.length > 1 && /^LATE: /.test(lines[0]) && EMAIL_ITEM.test(lines[1])) title = lines.shift()!;
     // a message or an address stays together, whatever is in it
-    if (title && !ITEM.test(lines[0]) && (title === "Message" || !rowsOf(lines[0]))) { out.push({ kind: "words", title, text: lines.join("\n") }); continue; }
+    if (title && !EMAIL_ITEM.test(lines[0]) && (title === "Message" || !emailRow(lines[0]))) { out.push({ kind: "words", title, text: lines.join("\n") }); continue; }
     const named = title;
     let words: string[] = [];
     const flush = () => { if (words.length) out.push(title ? { kind: "words", title, text: words.join("\n") } : { kind: "text", text: words.join("\n") }); if (words.length) title = ""; words = []; };
@@ -82,20 +82,20 @@ export function teamEmailBlocks(text: string, base: string | null): Block[] {
         out.push({ kind: "button", label: short && label !== "Open it" ? label : OPENS.find(([path]) => link.includes(path))?.[1] ?? "Open it", link });
         continue;
       }
-      if (ITEM.test(line)) {
+      if (EMAIL_ITEM.test(line)) {
         flush();
         const last = out.at(-1);
         if (last?.kind === "list" && last.title === named && line !== lines[0]) last.items.push(line);
         else out.push({ kind: "list", title: named, items: [line] });
         continue;
       }
-      const rows = rowsOf(line);
+      const rows = emailRow(line);
       if (!rows) { words.push(line); continue; }
       flush();
       for (const row of rows) {
         const note = /^Note( from \w+)?$/.test(row.label);
         const group = named || (note ? row.label : GROUPS.find(([, labels]) => labels.test(row.label))?.[0] ?? "Details");
-        const box = out.find((b): b is Extract<Block, { kind: "rows" }> => b.kind === "rows" && b.title === group);
+        const box = out.find((b): b is Extract<EmailBlock, { kind: "rows" }> => b.kind === "rows" && b.title === group);
         const shown = note ? { ...row, label: "Note" } : row;
         if (box) box.rows.push(shown); else out.push({ kind: "rows", title: group, rows: [shown] });
       }
@@ -103,7 +103,7 @@ export function teamEmailBlocks(text: string, base: string | null): Block[] {
     flush();
   }
   // only the customer's name: it goes with the order
-  const isBox = (title: string) => (b: Block): b is Extract<Block, { kind: "rows" }> => b.kind === "rows" && b.title === title;
+  const isBox = (title: string) => (b: EmailBlock): b is Extract<EmailBlock, { kind: "rows" }> => b.kind === "rows" && b.title === title;
   const job = out.find(isBox("Job")), who = out.find(isBox("Customer"));
   if (job && who?.rows.length === 1 && who.rows[0].label === "Customer") {
     job.rows.splice(job.rows.findIndex(r => r.label === "Order") + 1, 0, who.rows[0]);
@@ -153,13 +153,10 @@ function box(title: string, inner: string, n: number, top: number) {
   return `<table ${TABLE} width="100%" style="border:2px solid ${INK};border-radius:12px;border-collapse:separate;overflow:hidden;margin-top:${top}px">${title ? `<tr><td bgcolor="${BOXES[n % 3]}" style="background:${BOXES[n % 3]};border-bottom:2px solid ${INK};padding:8px 14px;${FONT};font-size:14px;line-height:1.35;font-weight:700">${esc(title)}</td></tr>` : ""}<tr><td style="padding:3px 14px">${inner}</td></tr></table>`;
 }
 
-/** `kind`: what the email is about, in a word or two; `logo`: the address of the logo inside the email. */
-export function teamEmailHtml(mail: { subject: string; text: string }, kind: string, logo: string, base: string | null) {
-  const { stage, tag, head } = headOf(mail.subject, kind), blocks = teamEmailBlocks(teamNamed(mail.text), base);
-  // a job that went back is at the stage before the one that is told
-  const at = stage && (/is ready for you/.test(head) ? stage : /is not ready yet/.test(head) ? STAGES[STAGES.indexOf(stage) - 1] : null);
+/** The boxes, sentences and buttons under the headline; the emails to customers use them too (customer-emails.ts). */
+export function boxesHtml(blocks: EmailBlock[]) {
   let n = 0;
-  const body = blocks.map((b, i) => {
+  return blocks.map((b, i) => {
     if (b.kind === "text") return `<p style="margin:${i ? 16 : 0}px 0 0;${FONT};font-size:15px;line-height:1.5;word-break:break-word">${esc(b.text).replace(/\n/g, "<br>").replace(/\b(\d{4} \d{4})\b(?=\. It works)/, `<b style="font-size:22px">$1</b>`)}</p>`;
     if (b.kind === "button") return `<table ${TABLE} style="margin-top:20px"><tr><td bgcolor="#F3E33F" style="background:#F3E33F;border:2px solid ${INK};border-radius:999px"><a href="${esc(b.link)}" style="display:inline-block;padding:12px 24px;${FONT};font-size:15px;font-weight:700;text-decoration:none">${esc(b.label)}</a></td></tr></table>`;
     const color = b.title ? n++ : n;
@@ -167,6 +164,14 @@ export function teamEmailHtml(mail: { subject: string; text: string }, kind: str
     const inner = b.kind === "list" ? b.items.map(itemHtml).join("") : b.rows.map((r, j) => rowHtml(r, j, b.rows.filter(x => x.money).length > 1)).join("");
     return box(b.title, `<table ${TABLE} width="100%">${inner}</table>`, color, i ? 14 : 0);
   }).join("");
+}
+
+/** `kind`: what the email is about, in a word or two; `logo`: the address of the logo inside the email. */
+export function teamEmailHtml(mail: { subject: string; text: string }, kind: string, logo: string, base: string | null) {
+  const { stage, tag, head } = headOf(mail.subject, kind), blocks = teamEmailBlocks(teamNamed(mail.text), base);
+  // a job that went back is at the stage before the one that is told
+  const at = stage && (/is ready for you/.test(head) ? stage : /is not ready yet/.test(head) ? STAGES[STAGES.indexOf(stage) - 1] : null);
+  const body = boxesHtml(blocks);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(mail.subject)}</title></head>
 <body style="margin:0;padding:0;background:#FFFFFF"><table ${TABLE} width="100%"><tr><td align="center" style="padding:20px 12px">
 <table ${TABLE} width="100%" style="max-width:600px;border:2px solid ${INK};border-radius:16px;border-collapse:separate;overflow:hidden;background:#FFFFFF">

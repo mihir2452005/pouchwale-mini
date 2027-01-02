@@ -21,7 +21,7 @@ export default async function OrderPdfPage() {
         intro="The PDF customers get by email once their order is paid. Change the words and colours and watch the preview; customers get your changes once you publish them."
         actions={<>
           <Link href="/admin/order-pdf/artwork" className="btn btn-outline">Artwork approved PDF</Link>
-          <Link href="/admin/content/orderEmail" className="btn btn-outline">Edit the email text</Link>
+          {can(admin, "integrations.manage") && <Link href="/admin/customer-emails" className="btn btn-outline">Edit the email</Link>}
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />
       <StagingBar target={{ section: "orderPdf" }} drafted={drafted.includes("orderPdf")} goesLive={sends} preview={false} />

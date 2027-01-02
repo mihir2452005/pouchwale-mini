@@ -309,6 +309,13 @@
       "when": 1799370000000,
       "tag": "0043_customer_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1799380000000,
+      "tag": "0044_email_pictures",
+      "breakpoints": true
     }
   ]
 }

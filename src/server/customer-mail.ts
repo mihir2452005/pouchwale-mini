@@ -1,16 +1,14 @@
 import "server-only";
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { fmtDate, inr, linePieces, variantsOf, type ShopRules } from "@/lib/catalog";
 import { fillTokens, namesFrom } from "@/content/text";
 import type { Content } from "@/content/registry";
-import { CUSTOMER_EMAILS, customerSamples, isCustomerEmail, renderCustomerEmail, type CustomerEmailKey, type CustomerWording, type EmailFrame } from "@/lib/customer-emails";
+import { CUSTOMER_EMAILS, customerSamples, isCustomerEmail, renderCustomerEmail, type CustomerEmailKey, type CustomerWording, type EmailFrame, type EmailKey } from "@/lib/customer-emails";
 import { artworkForAdmin, currentBySlot, designsOf } from "./artwork";
 import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerEmails, getEmailConfig, keepMail, sendEmail } from "./integrations";
 import { notifyCustomer, type UpdateEvent } from "./whatsapp";
-import { EMAIL_TEAM, signed } from "@/lib/team-emails";
+import { emailPicture, readyPictures } from "./email-picture";
 import { addressOpen } from "@/lib/address";
 import { getContent, getPricing, rulesOf } from "./site";
 import { log } from "./errors";
@@ -18,10 +16,9 @@ import { kitPdf } from "./kit-pdf";
 import { orderPdf } from "./order-pdf";
 
 /**
- * Emails to customers: "your order is confirmed", to the address they gave at checkout, and "we have your request"
- * for a free sample kit (both worded in Admin → Website content), and the updates as an order moves along (worded in
- * Admin → Customer emails, where all of them are switched on or off). Sent with the team's email settings; each one is
- * logged with the customer messages.
+ * Emails to customers: "your order is confirmed", to the address they gave at checkout, "we have your request" for a
+ * free sample kit, and the updates as an order moves along. All are worded, drawn and switched on or off in Admin →
+ * Customer emails. Sent with the team's email settings; each one is logged with the customer messages.
  * Sent after the customer's answer, and never fails what the customer did.
  */
 
@@ -152,6 +149,12 @@ export async function confirmationPdf(o: PdfOrder, content: Content, rules: Shop
 
 export type PdfKit = Pick<typeof schema.leads.$inferSelect, "ref" | "createdAt" | "name" | "phone" | "address" | "pincode" | "product" | "amount" | "paymentStatus">;
 
+/** A made-up sample kit request: with free shipping (1), or with its shipping paid (2). */
+export const sampleKit = (kind: number, shipping: number) => ({
+  ref: "DG-KIT-0000", createdAt: new Date(), name: "Sample Customer", phone: "9800000000", address: "12 Sample Street, Navrangpura, Ahmedabad", pincode: "380009",
+  product: "Coffee beans", ...(kind === 1 ? { amount: null, paymentStatus: null } : { amount: shipping || 9900, paymentStatus: "paid" as const }),
+});
+
 /** The PDF of a sample kit request, worded and coloured in Admin → Sample kit PDF. */
 export async function sampleKitPdf(l: PdfKit, content: Content, rules: ShopRules) {
   const t = content.kitPdf;
@@ -169,15 +172,6 @@ export async function sampleKitPdf(l: PdfKit, content: Content, rules: ShopRules
     text: { ...t, headline: fill(t.headline), note: fill(t.note), steps: parts(t.steps) },
   });
 }
-
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-
-/** The words of an email under the animated header (a picture inside the email, so nothing loads from elsewhere). */
-const withHeader = (body: string, alt: string) => `<!doctype html><html><body style="margin:0;padding:16px;background:#ffffff">
-<div style="max-width:600px;margin:0 auto;font:500 16px/1.5 Mulish,Arial,sans-serif;color:#111111">
-<img src="cid:order-confirmed" width="600" alt="${escapeHtml(alt)}" style="display:block;width:100%;height:auto;border:0">
-<p style="margin:24px 0">${escapeHtml(body).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" style="color:#111111;font-weight:800">${u}</a>`).replace(/\n/g, "<br>")}</p>
-</div></body></html>`;
 
 type Sent = { ok: true } | { ok: false; error: string };
 const no = (error: string): Sent => ({ ok: false, error });
@@ -207,39 +201,23 @@ export async function mailOrderConfirmed(orderId: string, { force = false, actor
       .where(and(eq(m.orderId, o.id), eq(m.channel, "email"), eq(m.event, "orderConfirmed"), eq(m.status, "sent"))).limit(1);
     if (already && !force) return no("Already sent.");
 
-    const [content, pricing] = await Promise.all([getContent(), getPricing()]);
-    const t = content.orderEmail;
-    const vars = {
-      name: o.contactName,
-      order: o.code,
-      items: o.items.map((it, i) => `${i + 1}. ${it.description}: ${inr(it.total)}`).join("\n"),
-      total: inr(o.total),
-      payment: o.paymentStatus === "paid" ? t.paid : t.unpaid,
-      address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
-      link: accountLink(),
-    };
-    const rules = rulesOf(pricing);
-    // paid orders get the PDF and the animated header; the others the plain email, as nothing is paid yet
-    const paid = o.paymentStatus === "paid";
-    const [pdf, header] = paid ? await Promise.all([
-      confirmationPdf(o, content, rules).catch(err => {
-        log("warn", "order confirmation PDF not made, the email goes without it", { order: o.code, err: String(err) });
-        return null;
-      }),
-      readFile(join(process.cwd(), "assets/pdf/order-confirmed.gif")).catch(() => null),
-    ]) : [null, null];
-    const fill = (s: string) => fillTokens(s, content, { ...vars, company: EMAIL_TEAM, pdf: pdf ? t.pdf : "" }, rules);
-    const subject = fill(t.subject).replace(/\s+/g, " ").trim();
-    const text = signed(fill(t.body).replace(/\n{3,}/g, "\n\n"));
-    // replies go to the team, not to the sending mailbox only
-    const mail = {
-      subject, text, replyTo: cfg.to[0], ...(header && { html: withHeader(text, subject) }),
-      attachments: [
-        ...(header ? [{ filename: "order-confirmed.gif", content: header, cid: "order-confirmed" }] : []),
-        ...(pdf ? [{ filename: `Pouchwale-Mini-${o.code}.pdf`, content: pdf }] : []),
-      ],
-    };
-    const r = await sendEmail(cfg, { ...mail, to: [o.email] });
+    const [content, pricing, { emails }] = await Promise.all([getContent(), getPricing(), getCustomerEmails({ fresh: false })]);
+    const rules = rulesOf(pricing), paid = o.paymentStatus === "paid", saved = emails.orderConfirmed;
+    // the PDF and "Paid" are for paid orders only
+    const pdf = paid ? await confirmationPdf(o, content, rules).catch(err => {
+      log("warn", "order confirmation PDF not made, the email goes without it", { order: o.code, err: String(err) });
+      return null;
+    }) : null;
+    const w = paid ? saved : { ...saved, picture: { ...saved.picture, line1: "Your order", line2: "is confirmed", badge: "" } };
+    // with the sum below it, each pouch is shown without GST and shipping
+    const priceOf = (it: typeof o.items[number]) => (w.text.includes("{sums}") ? it.subtotal : it.total);
+    const { r, subject, mail } = await deliver(cfg, "orderConfirmed", w, {
+      name: o.contactName, order: o.code, total: inr(o.total), link: accountLink(),
+      items: o.items.map((it, i) => `${i + 1}. ${it.description}: ${inr(priceOf(it))}`).join("\n"),
+      sums: `Subtotal ${inr(o.subtotal)} + GST ${inr(o.gst)} + shipping ${inr(o.shipping)} = ${inr(o.total)}`,
+      payment: capital(paid ? content.orderEmail.paid : content.orderEmail.unpaid), address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
+      days: fillTokens("{days}", content, {}, rules), pdf: pdf ? content.orderEmail.pdf : "",
+    }, o.email, { paid, pdf: pdf && { filename: `Pouchwale-Mini-${o.code}.pdf`, content: pdf } });
     const [line] = await db.insert(m).values({
       orderId: o.id, channel: "email", event: "orderConfirmed", to: o.email, template: "Order confirmation email", params: [subject], actorId,
       status: r.ok ? "sent" : "failed", error: r.ok ? null : r.message.slice(0, 500),
@@ -254,13 +232,12 @@ export async function mailOrderConfirmed(orderId: string, { force = false, actor
   }
 }
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const approvalFile = (order: string, content: Buffer): MailFile => ({ filename: `Artwork-approved-${order}.pdf`, content });
 
-/** The logo inside the email: the one uploaded in the admin, else ours. */
-const emailLogo = async (content: Content) => (await uploadedLogo(content)) ?? readFile(join(process.cwd(), "public/brand/logo-email.png"));
-
 /** The parts of the email that are the same whatever happened: link and order steps. */
-export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame, "logo"> {
+export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame, "picture"> {
   const s = content.tracking.stages;
   // paid, artwork approved, in production, dispatched (the quality check in between is not a status)
   return { link: accountLink(), steps: [s[0], s[1], s[2], s[4]].map(x => fillTokens(x.title, content, {}, rules)) };
@@ -268,17 +245,32 @@ export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame,
 
 type MailFile = { filename: string; content: Buffer };
 
-/** Sends one finished order update to `to` with the wording given. */
-async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: CustomerEmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true, pdf = null as MailFile | null } = {}) {
+/** The logo on the moving pictures: the one uploaded in the admin, or null for ours. */
+async function pictureLogo(content: Content) {
+  const data = await uploadedLogo(content);
+  return data && { id: content.brand.logo!, data };
+}
+
+/** Draws the moving pictures of all emails ahead, so the first email does not wait for its own. Never throws. */
+export async function drawEmailPictures() {
+  try {
+    const [{ emails }, content] = await Promise.all([getCustomerEmails(), getContent()]);
+    await readyPictures(Object.values(emails).map(e => e.picture), await pictureLogo(content));
+  } catch (err) { log("warn", "email pictures not drawn ahead", { err: String(err) }); }
+}
+
+/** Sends one finished email to `to` with the wording given. */
+async function deliver(cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>, k: EmailKey, w: CustomerWording, values: Record<string, string>, to: string, { prefix = "", paid = true, pdf = null as MailFile | null, replyTo = cfg.to[0] } = {}) {
   const [content, pricing] = await Promise.all([getContent(), getPricing()]);
-  const logo = await emailLogo(content);
+  const picture = await emailPicture(w.picture, await pictureLogo(content));
   // the first step is "Payment received": an unpaid order shows no steps
   const frame = emailFrame(content, rulesOf(pricing));
-  const made = renderCustomerEmail(k, w, values, { ...frame, link: values.link, logo: "cid:logo", steps: paid ? frame.steps : [] });
+  const made = renderCustomerEmail(k, w, values, { ...frame, link: values.link, picture: picture && "cid:picture", steps: paid ? frame.steps : [] });
   const subject = `${prefix}${made.subject}`;
   const mail = {
-    subject, text: made.text, html: made.html, replyTo: cfg.to[0],
-    attachments: [{ filename: "logo.png", content: logo, cid: "logo" }, ...(pdf ? [pdf] : [])],
+    // replies go to the team, not to the sending mailbox only
+    subject, text: made.text, html: made.html, replyTo,
+    attachments: [...(picture ? [{ filename: "pouchwale-mini.gif", content: picture, cid: "picture" }] : []), ...(pdf ? [pdf] : [])],
   };
   return { r: await sendEmail(cfg, { ...mail, to: [to] }), subject, mail };
 }
@@ -316,7 +308,7 @@ async function mailUpdate(k: CustomerEmailKey, orderId: string, extra: Record<st
     }
     const values = {
       name: o.contactName, order: o.code, total: inr(o.total), link: linkFor(k),
-      items: o.items.map((it, i) => `${i + 1}. ${it.description}`).join("\n"),
+      items: o.items.map((it, i) => `${i + 1}. ${it.description}: ${inr(it.total)}`).join("\n"),
       address: `${o.address}, ${o.city} ${o.pincode}`.replace(/\s+,/g, ","),
       courier: o.courier ?? "", awb: o.awb ?? "", dispatchBy: o.dispatchDueAt ? fmtDate(o.dispatchDueAt) : "", ...extra,
     };
@@ -365,11 +357,16 @@ export const mailCustomerNow = (event: UpdateEvent, orderId: string, actorId: st
   (isCustomerEmail(event) ? mailUpdate(event, orderId, {}, { force: true, actorId }) : mailOrderConfirmed(orderId, { force: true, actorId }));
 
 /** One saved email with sample details, to the admin who asked for it. */
-export async function mailSample(k: CustomerEmailKey, to: string): Promise<Sent> {
+export async function mailSample(k: EmailKey, to: string): Promise<Sent> {
   const [cfg, { emails }] = await Promise.all([getEmailConfig({ requireEnabled: false }), getCustomerEmails()]);
   if (!cfg) return no("Set up the sending mailbox in Payments, OTP & email first.");
-  const pdf = k === "artworkApproved" && emails[k].pdf ? await sampleApprovalPdf(1, await getContent(), rulesOf(await getPricing())) : null;
-  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link: linkFor(k) }, to, { prefix: "Sample: ", pdf: pdf && approvalFile("ORD-0123", pdf) });
+  const [content, rules] = [await getContent(), rulesOf(await getPricing())];
+  const file = async (filename: string, made: Promise<Buffer>) => ({ filename, content: await made });
+  const pdf = k === "artworkApproved" && emails[k].pdf ? approvalFile("ORD-0001", await sampleApprovalPdf(1, content, rules))
+    : k === "orderConfirmed" ? await file("Pouchwale-Mini-ORD-0001.pdf", confirmationPdf(sampleOrder(1), content, rules))
+    : k === "kitRequested" ? await file("Pouchwale-Mini-Sample-Kit-DG-KIT-0001.pdf", sampleKitPdf(sampleKit(1, 0), content, rules)) : null;
+  const link = k === "orderConfirmed" || k === "kitRequested" ? accountLink() : linkFor(k);
+  const { r } = await deliver(cfg, k, emails[k], { ...customerSamples(k), link }, to, { prefix: "Sample: ", pdf });
   return r.ok ? r : no(`Not sent. ${r.message}`);
 }
 
@@ -411,25 +408,16 @@ export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
     const cfg = await getEmailConfig({ event: "customerKit" });
     if (!cfg) return;
     if (uncheckedKit(lead, cfg)) return;
-    const [content, pricing, team] = await Promise.all([getContent(), getPricing(), getEmailConfig({ event: "sampleKit" })]);
-    const t = content.kitEmail;
-    const vars = {
-      name: lead.name, ref: lead.ref, phone: lead.phone, product: lead.product ?? "",
-      address: [lead.address, lead.pincode].filter(Boolean).join(" "),
-      shipping: lead.amount ? `${inr(lead.amount)}, ${lead.paymentStatus === "paid" ? content.orderEmail.paid : content.orderEmail.unpaid}` : content.orderPdf.free,
-    };
-    const rules = rulesOf(pricing);
-    const pdf = await sampleKitPdf(lead, content, rules).catch(err => {
+    const [content, pricing, team, { emails }] = await Promise.all([getContent(), getPricing(), getEmailConfig({ event: "sampleKit" }), getCustomerEmails({ fresh: false })]);
+    const pdf = await sampleKitPdf(lead, content, rulesOf(pricing)).catch(err => {
       log("warn", "sample kit PDF not made, the email goes without it", { ref: lead.ref, err: String(err) });
       return null;
     });
-    const fill = (s: string) => fillTokens(s, content, { ...vars, company: EMAIL_TEAM, pdf: pdf ? t.pdf : "" }, rules);
-    const subject = fill(t.subject).replace(/\s+/g, " ").trim();
-    const mail = {
-      subject, text: signed(fill(t.body).replace(/\n{3,}/g, "\n\n")), replyTo: (team ?? cfg).to[0],
-      attachments: pdf ? [{ filename: `Pouchwale-Mini-Sample-Kit-${lead.ref}.pdf`, content: pdf }] : [],
-    };
-    const r = await sendEmail(cfg, { ...mail, to: [lead.email] });
+    const { r, subject, mail } = await deliver(cfg, "kitRequested", emails.kitRequested, {
+      name: lead.name, ref: lead.ref, phone: lead.phone, product: lead.product ?? "", items: "Free sample kit", link: accountLink(),
+      address: [lead.address, lead.pincode].filter(Boolean).join(" "), pdf: pdf ? content.kitEmail.pdf : "",
+      shipping: lead.amount ? `${inr(lead.amount)}, ${lead.paymentStatus === "paid" ? content.orderEmail.paid : content.orderEmail.unpaid}` : content.orderPdf.free,
+    }, lead.email, { paid: false, replyTo: team?.to[0], pdf: pdf && { filename: `Pouchwale-Mini-Sample-Kit-${lead.ref}.pdf`, content: pdf } });
     if (!r.ok) log("warn", "sample kit email not sent", { ref: lead.ref, httpStatus: r.httpStatus, message: r.message });
     const [line] = await getDb().insert(schema.customerMessages).values({
       channel: "email", event: "sampleKit", to: lead.email, template: "Sample kit email", params: [lead.ref, subject],

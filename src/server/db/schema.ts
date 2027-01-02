@@ -123,6 +123,13 @@ export const media = pgTable("media", {
   createdAt: created(),
 }, t => [index("media_created_idx").on(t.createdAt)]);
 
+/** The moving pictures of the customer emails (src/server/email-picture.ts), drawn once; made again when one is missing. */
+export const emailPictures = pgTable("email_pictures", {
+  id: text("id").primaryKey(),
+  data: bytea("data").notNull(),
+  createdAt: created(),
+});
+
 /* ---------- Customers, orders and enquiries ---------- */
 
 export const customers = pgTable("customers", {

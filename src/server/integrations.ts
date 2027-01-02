@@ -1,6 +1,10 @@
 import "server-only";
 import { OLD_WORDINGS, TEAM_EMAILS, TEAM_EVENTS, WORDED, signed, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
-import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerWordingProblem, type CustomerEmail, type CustomerEmailKey } from "@/lib/customer-emails";
+import type { Content } from "@/content/registry";
+import { CUSTOMER_EMAILS, EMAIL_KEYS, customerWordingProblem, type CustomerEmail, type EmailKey } from "@/lib/customer-emails";
+import { MAX_BADGE, MAX_LINE, PICTURE_CHOICES } from "@/lib/email-picture";
+import { olderWording, upgradeWording } from "./email-wording";
+import { getContent } from "./site";
 import { createHash } from "node:crypto";
 import { createTransport } from "nodemailer";
 import { eq, sql } from "drizzle-orm";
@@ -54,7 +58,7 @@ type Stored = {
     people?: TeamPerson[];
     wording?: Partial<Record<Worded, Wording>>;
     /** Admin → Customer emails: which order updates are emailed to the customer, and what they say */
-    customer?: Partial<Record<CustomerEmailKey, CustomerEmail>>;
+    customer?: Partial<Record<EmailKey, CustomerEmail>>;
   };
 };
 
@@ -375,35 +379,46 @@ export const saveTeamEmails = (typed: z.infer<typeof TeamEmailsInput>, was: unkn
 
 /* ---------- Admin → Customer emails: ticks and wording ---------- */
 
-/** The approval PDF goes with the artwork approved email until an admin unticks it. */
-const customerOf = (e: Stored["email"]) => Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, { on: CUSTOMER_EMAILS[k].on, ...(k === "artworkApproved" && { pdf: true }), ...CUSTOMER_EMAILS[k].wording, ...e.customer?.[k] }])) as Record<CustomerEmailKey, CustomerEmail>;
-
-export async function getCustomerEmails({ fresh = true } = {}) {
-  const { email: e } = await readStored({ fresh });
-  return { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit, enabled: e.enabled, ready: !!e.from && sendersOf(e).length > 0 };
+/**
+ * What is saved, over what we wrote. A wording from before the moving pictures (it has none) is brought into the new
+ * layout, and the first answers to an order and to a sample kit were worded in Website content until then.
+ */
+function customerOf(e: Stored["email"], content: Content) {
+  const on: Partial<Record<EmailKey, boolean>> = { orderConfirmed: e.notify.customerOrder, kitRequested: e.notify.customerKit };
+  return Object.fromEntries(EMAIL_KEYS.map(k => {
+    const { on: ticked, wording } = CUSTOMER_EMAILS[k], saved = e.customer?.[k];
+    // the approval PDF goes with the artwork approved email until an admin unticks it
+    const own = saved?.picture ? saved : saved ? upgradeWording(k, saved) : k === "orderConfirmed" ? olderWording(k, content.orderEmail, content) : k === "kitRequested" ? olderWording(k, content.kitEmail, content) : {};
+    return [k, { on: ticked, ...(k === "artworkApproved" && { pdf: true }), ...wording, ...own, ...(k in on && { on: on[k] }) }];
+  })) as Record<EmailKey, CustomerEmail>;
 }
 
+export async function getCustomerEmails({ fresh = true } = {}) {
+  const [{ email: e }, content] = await Promise.all([readStored({ fresh }), getContent()]);
+  return { emails: customerOf(e, content), enabled: e.enabled, ready: !!e.from && sendersOf(e).length > 0 };
+}
+
+const oneOf = <T extends object>(choices: T) => z.enum(Object.keys(choices) as [keyof T & string, ...(keyof T & string)[]]);
 const CustomerEmailInput = z.object({
-  on: z.boolean(), pdf: z.boolean().optional(), subject: z.string().trim().max(200), headline: z.string().trim().max(80), text: z.string().trim().max(5000), button: z.string().trim().max(40),
+  on: z.boolean(), pdf: z.boolean().optional(), subject: z.string().trim().max(200), text: z.string().trim().max(5000), button: z.string().trim().max(40),
+  picture: z.object({
+    line1: z.string().trim().max(MAX_LINE), line2: z.string().trim().max(MAX_LINE), badge: z.string().trim().max(MAX_BADGE),
+    text: oneOf(PICTURE_CHOICES.text), tag: oneOf(PICTURE_CHOICES.tag), speed: oneOf(PICTURE_CHOICES.speed), pouch: oneOf(PICTURE_CHOICES.pouch), back: oneOf(PICTURE_CHOICES.back),
+  }, { error: "This page is out of date. Copy what you typed, then reload the page." }),
 });
 export const CustomerEmailsInput = z.object({
-  confirmation: z.boolean(), kit: z.boolean(),
-  emails: z.object(Object.fromEntries(CUSTOMER_EMAIL_KEYS.map(k => [k, CustomerEmailInput]))) as unknown as z.ZodType<Record<CustomerEmailKey, CustomerEmail>>,
+  emails: z.object(Object.fromEntries(EMAIL_KEYS.map(k => [k, CustomerEmailInput]))) as unknown as z.ZodType<Record<EmailKey, CustomerEmail>>,
 });
 
 export const saveCustomerEmails = (typed: z.infer<typeof CustomerEmailsInput>, was: unknown, adminId: string) => oneAtATime("integrations", async tx => {
-  const { email: e } = await readStored({ fresh: true });
-  const { value: { emails, confirmation, kit }, others } = mergeForm(typed, was, { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit },
-    k => (k === "confirmation" ? "“Order confirmed”" : k === "kit" ? "“Sample kit request received”" : `“${CUSTOMER_EMAILS[k.split(".")[1] as CustomerEmailKey].label}”`));
-  for (const k of CUSTOMER_EMAIL_KEYS) {
+  const [{ email: e }, content] = await Promise.all([readStored({ fresh: true }), getContent()]), before = customerOf(e, content);
+  const { value: { emails }, others } = mergeForm(typed, was, { emails: before }, k => `“${CUSTOMER_EMAILS[k.split(".")[1] as EmailKey].label}”`);
+  for (const k of EMAIL_KEYS) {
     const problem = customerWordingProblem(k, emails[k]);
     if (problem) throw badRequest(`${CUSTOMER_EMAILS[k].label}: ${problem}`);
   }
-  await saveEmailFields(tx, { customer: emails, notify: { ...e.notify, customerOrder: confirmation, customerKit: kit } }, adminId);
-  return {
-    before: { emails: customerOf(e), confirmation: e.notify.customerOrder, kit: e.notify.customerKit },
-    after: { emails, confirmation, kit }, ...(others && { note: OTHERS_KEPT }),
-  };
+  await saveEmailFields(tx, { customer: emails, notify: { ...e.notify, customerOrder: emails.orderConfirmed.on, customerKit: emails.kitRequested.on } }, adminId);
+  return { before: { emails: before }, after: { emails }, ...(others && { note: OTHERS_KEPT }) };
 }).finally(forgetIntegrations);
 
 /** Changes only these email fields; the keys and passwords beside them are not touched. */

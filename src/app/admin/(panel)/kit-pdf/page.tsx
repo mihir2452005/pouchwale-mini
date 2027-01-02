@@ -20,7 +20,7 @@ export default async function KitPdfPage() {
       <PageHeader eyebrow="Sample kits" title="Sample kit PDF"
         intro="The PDF customers get by email when they ask for a free sample kit. Change the words and colours and watch the preview; customers get your changes once you publish them."
         actions={<>
-          <Link href="/admin/content/kitEmail" className="btn btn-outline">Edit the email text</Link>
+          {can(admin, "integrations.manage") && <Link href="/admin/customer-emails" className="btn btn-outline">Edit the email</Link>}
           <Link href="/admin/content/sampleKit" className="btn btn-outline">Edit what is in the kit</Link>
           <Link href="/admin/content/brand" className="btn btn-outline">Change the logo</Link>
         </>} />
