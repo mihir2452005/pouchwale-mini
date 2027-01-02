@@ -5,7 +5,7 @@ import { listLeads, listParamsFrom } from "@/server/queries";
 import { LEAD_STATUSES } from "@/server/db/schema";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 import { kitEmails, kitEmailsOn } from "@/server/kit-payment";
-import { inr } from "@/lib/catalog";
+import { inr, PAYMENT_WORD, paymentState } from "@/lib/catalog";
 import { LeadEditor } from "@/components/admin/SmallEditors";
 
 export const metadata: Metadata = { title: "Sample kits" };
@@ -42,7 +42,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
                 {l.email && <a href={`mailto:${l.email}`} className="link-line mt-1 block break-all text-[14px]">{l.email}</a>}
                 {l.message && <span className="mt-1 block whitespace-pre-line text-[14px] text-fg2">{l.message}</span>}</td>
               <td><Status value={l.status} />
-                {l.amount && <span className="mt-2 block text-[14px]"><span className="font-bold">Shipping {inr(l.amount)}: {l.paymentStatus === "paid" ? "Paid" : l.paymentStatus === "pending" ? "Not paid yet" : "Not paid online"}</span>
+                {l.amount && <span className="mt-2 block text-[14px]"><span className="font-bold">Shipping {inr(l.amount)}: {l.paymentStatus === "paid" ? PAYMENT_WORD[paymentState({ paid: true, amount: l.amount, refunded: l.refunded })] : l.paymentStatus === "pending" ? "Not paid yet" : "Not paid online"}</span>
                   {l.refunded > 0 && <span className="block">Refunded {inr(l.refunded)}</span>}
                   {l.razorpayPaymentId && <span className="meta block">{l.razorpayPaymentId}</span>}</span>}
                 {emails.has(l.ref) && l.paymentStatus !== "pending" && <span className="mt-2 block text-[14px]">

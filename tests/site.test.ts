@@ -308,6 +308,19 @@ test("the Excel files open, with the same rows as the lists, and nothing of them
   assert.deepEqual(paid.map(p => back.includes(p.rzp)), [false, true, true]);
   assert.match(back, />part refunded</);
   assert.ok((await list("paid")).includes(paid[2].rzp));
+  // the orders and the sample kits say the same, on their pages and in their Excel files
+  const html = async (path: string) => (await (await fetch(`${V1}/admin/${path}`, { headers: { cookie: `pwm_admin=${token}` } })).text()).replaceAll("<!-- -->", "");
+  const cells = async (name: string, head: string) => { const ws = (await open(name)).worksheets[0]; return ws.getRow(2).getCell((ws.getRow(1).values as string[]).indexOf(head)).value; };
+  for (const p of paid) {
+    assert.match(await html(`orders?q=${p.code}`), new RegExp(`font-bold">${p.word.toLowerCase()}</td>`));
+    assert.match(await html(`orders/${p.code}`), new RegExp(`>${p.word === "Paid" ? "Paid \\(verified with Razorpay\\)" : p.word}</dd>`));
+    assert.equal(await cells(`orders.xlsx?q=${p.code}`, "Payment"), p.word.toLowerCase());
+  }
+  for (const [i, [refunded, word]] of ([[0, "Paid"], [100, "Part refunded"], [19900, "Refunded"]] as const).entries()) {
+    await pool.query("insert into leads (ref, kind, name, phone, topic, payment_status, amount, refunded) values ($1, 'sampleKit', 'Kit', $2, 'Sample kit', 'paid', 19900, $3)", [`PWM-KIT-9000${i}`, `987650090${i}`, refunded]);
+    assert.match(await html(`enquiries?q=PWM-KIT-9000${i}`), new RegExp(`Shipping ₹199: ${word}<`));
+    assert.equal(await cells(`leads.xlsx?q=PWM-KIT-9000${i}`, "Shipping payment"), word);
+  }
   assert.deepEqual([pay.lastRow!.getCell(1).value, pay.lastRow!.font?.bold], ["Total received, less refunds", true]);
   for (let i = 0; i < 20 && readdirSync(files).some(f => f.startsWith("pwm-export-")); i++) await new Promise(r => setTimeout(r, 100));
   assert.deepEqual(readdirSync(files).filter(f => f.startsWith("pwm-export-")), []);
