@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test:rules": "node --conditions=react-server --import tsx --test tests/rules.test.ts",
+    "test:payments": "node --conditions=react-server --import tsx --test tests/payments.test.ts",
     "test:site": "node --conditions=react-server --import tsx --test tests/site.test.ts",
     "test:wa": "node --conditions=react-server --import tsx --test tests/wa-bot.test.ts",
     "test:gst": "node --conditions=react-server --import tsx --test tests/gst.test.ts",

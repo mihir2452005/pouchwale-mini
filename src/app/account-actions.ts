@@ -17,7 +17,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getPaymentConfig } from "@/server/integrations";
 import { alertPayment } from "@/server/payment-alerts";
 import { mobileFromLoginProof, shopOtpConfig } from "@/server/otp";
-import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
+import { checkPayment, createRazorpayOrder } from "@/server/payments";
 import { CUSTOMER_COOKIE, endCustomerSession, findRequestForCustomer, getCustomerMobile, markRequestPaid, savedDetailsOf, setDeliveryAddress, startCustomerSession, type SavedDetails } from "@/server/customer";
 import { announceExtraPaid } from "@/server/payment-mail";
 import { announceOrderPaid } from "@/server/settle";
@@ -159,18 +159,15 @@ async function confirmExtraPaymentHere(input: unknown) {
     const mobile = await getCustomerMobile();
     const found = mobile ? await findRequestForCustomer(v.code, mobile) : null;
     const pay = await getPaymentConfig({ requireEnabled: false });
-    if (!found || !pay || found.request.razorpayOrderId !== v.razorpay_order_id
-      || !checkoutSignatureOk(pay.keySecret, v.razorpay_order_id, v.razorpay_payment_id, v.razorpay_signature)) {
-      log("warn", "extra payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
-      if (pay && found?.request.razorpayOrderId === v.razorpay_order_id) alertPayment("rejected", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id });
+    if (!found?.request.razorpayOrderId || !pay) {
+      log("warn", "extra payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id, why: pay ? "no such request" : "no Razorpay keys" });
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
-    if (found.request.status !== "paid") {
-      // Razorpay itself must say the payment is ours, for this amount, and captured
-      const money = await capturedPayment(pay, v.razorpay_payment_id, v.razorpay_order_id, found.request.amount);
-      if (money === "mismatch") return { ok: false as const, error: await message("payRejected", { id: v.code }) };
-      if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
-    }
+    // Razorpay itself must say the payment is ours, for this amount, and captured
+    const { request } = found;
+    const money = await checkPayment(pay, { ref: v.code, razorpayOrderId: found.request.razorpayOrderId, amount: request.amount, paid: request.status === "paid", paymentId: request.razorpayPaymentId }, v);
+    if (money === "mismatch") return { ok: false as const, error: await message("payRejected", { id: v.code }) };
+    if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }) };
     const paid = await markRequestPaid(v.razorpay_order_id, v.razorpay_payment_id, "checkout");
     // null: the webhook was first, and sends the emails
     if (paid) await (paid.orderPaid ? announceOrderPaid(paid.orderPaid) : announceExtraPaid(paid));
