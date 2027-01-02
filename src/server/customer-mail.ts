@@ -10,6 +10,7 @@ import { artworkForAdmin, currentBySlot, designsOf } from "./artwork";
 import { getDb, hasDatabase, schema } from "./db";
 import { getCustomerEmails, getEmailConfig, keepMail, sendEmail } from "./integrations";
 import { notifyCustomer, type UpdateEvent } from "./whatsapp";
+import { EMAIL_TEAM, signed } from "@/lib/team-emails";
 import { addressOpen } from "@/lib/address";
 import { getContent, getPricing, rulesOf } from "./site";
 import { log } from "./errors";
@@ -227,9 +228,9 @@ export async function mailOrderConfirmed(orderId: string, { force = false, actor
       }),
       readFile(join(process.cwd(), "assets/pdf/order-confirmed.gif")).catch(() => null),
     ]) : [null, null];
-    const fill = (s: string) => fillTokens(s, content, { ...vars, pdf: pdf ? t.pdf : "" }, rules);
+    const fill = (s: string) => fillTokens(s, content, { ...vars, company: EMAIL_TEAM, pdf: pdf ? t.pdf : "" }, rules);
     const subject = fill(t.subject).replace(/\s+/g, " ").trim();
-    const text = fill(t.body).replace(/\n{3,}/g, "\n\n");
+    const text = signed(fill(t.body).replace(/\n{3,}/g, "\n\n"));
     // replies go to the team, not to the sending mailbox only
     const mail = {
       subject, text, replyTo: cfg.to[0], ...(header && { html: withHeader(text, subject) }),
@@ -258,11 +259,11 @@ const approvalFile = (order: string, content: Buffer): MailFile => ({ filename: 
 /** The logo inside the email: the one uploaded in the admin, else ours. */
 const emailLogo = async (content: Content) => (await uploadedLogo(content)) ?? readFile(join(process.cwd(), "public/brand/logo-email.png"));
 
-/** The parts of the email that are the same whatever happened: link, order steps and company. */
+/** The parts of the email that are the same whatever happened: link and order steps. */
 export function emailFrame(content: Content, rules: ShopRules): Omit<EmailFrame, "logo"> {
   const s = content.tracking.stages;
   // paid, artwork approved, in production, dispatched (the quality check in between is not a status)
-  return { link: accountLink(), company: content.brand.legal, steps: [s[0], s[1], s[2], s[4]].map(x => fillTokens(x.title, content, {}, rules)) };
+  return { link: accountLink(), steps: [s[0], s[1], s[2], s[4]].map(x => fillTokens(x.title, content, {}, rules)) };
 }
 
 type MailFile = { filename: string; content: Buffer };
@@ -422,10 +423,10 @@ export async function mailKitRequested(lead: typeof schema.leads.$inferSelect) {
       log("warn", "sample kit PDF not made, the email goes without it", { ref: lead.ref, err: String(err) });
       return null;
     });
-    const fill = (s: string) => fillTokens(s, content, { ...vars, pdf: pdf ? t.pdf : "" }, rules);
+    const fill = (s: string) => fillTokens(s, content, { ...vars, company: EMAIL_TEAM, pdf: pdf ? t.pdf : "" }, rules);
     const subject = fill(t.subject).replace(/\s+/g, " ").trim();
     const mail = {
-      subject, text: fill(t.body).replace(/\n{3,}/g, "\n\n"), replyTo: (team ?? cfg).to[0],
+      subject, text: signed(fill(t.body).replace(/\n{3,}/g, "\n\n")), replyTo: (team ?? cfg).to[0],
       attachments: pdf ? [{ filename: `Pouchwale-Mini-Sample-Kit-${lead.ref}.pdf`, content: pdf }] : [],
     };
     const r = await sendEmail(cfg, { ...mail, to: [lead.email] });

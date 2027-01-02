@@ -46,7 +46,7 @@ const refuse = (code: string, text: string) => ({ code: 200, data: { Data: null,
 const reply = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input)), h = new Headers(init?.headers), body = init?.body ? JSON.parse(String(init.body)) : null;
-  if (url.host === "api.resend.com") { mails.push(body); return reply({ id: "1" }); }
+  if (url.host === "api.resend.com") { mails.push(body); assert.match(body.text, /\nPouchwale Mini team$/); assert.doesNotMatch(body.html ?? "", /Gujarat Print|Pouchwale team/i); return reply({ id: "1" }); }
   assert.equal(url.origin, "https://api.sandbox.co.in", `nothing else may be called: ${url}`);
   assert.equal(h.get("x-api-key"), "key_live_check");
   if (url.pathname === "/authenticate") return h.get("x-api-secret") === "secret_live_check" ? reply({ code: 200, data: { access_token: "api-token" } }) : reply({ code: 401, message: "Invalid credentials" }, 401);

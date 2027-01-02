@@ -358,8 +358,8 @@ export const CONTENT = {
     description: "The email a customer gets when their order is confirmed (paid online, or placed while online payments are off), if they gave an email at checkout. Switch it on or off in Admin → Customer emails.",
     fields: {
       subject: text("Subject", "Your order {order} is confirmed", "{order} is the order number."),
-      body: textarea("Text", "Hello {name},\n\nThank you for your order with Pouchwale Mini. Your order {order} is confirmed.\n\n{items}\n\nTotal: {total} ({payment})\nDeliver to: {address}\n\nWhat happens next: send us your artwork. Our team checks it, and your pouches are dispatched within {days} working days of the artwork being approved.\n\n{pdf}\n\nSee your order, send your artwork and follow it here: {link}\n\nIf anything is not right, just reply to this email.\n\n{company}",
-        "{name} {order} {items} {total} {payment} {address} {link} are filled in, with {days} and {company} as everywhere. {pdf} is the line about the attached PDF (paid orders only)."),
+      body: textarea("Text", "Hello {name},\n\nThank you for your order with Pouchwale Mini. Your order {order} is confirmed.\n\n{items}\n\nTotal: {total} ({payment})\nDeliver to: {address}\n\nWhat happens next: send us your artwork. Our team checks it, and your pouches are dispatched within {days} working days of the artwork being approved.\n\n{pdf}\n\nSee your order, send your artwork and follow it here: {link}\n\nIf anything is not right, just reply to this email.\n\nPouchwale Mini team",
+        "{name} {order} {items} {total} {payment} {address} {link} are filled in, with {days} as everywhere. {pdf} is the line about the attached PDF (paid orders only)."),
       pdf: text("Line about the attached PDF", "Your order confirmation is attached as a PDF."),
       paid: text("Payment line: paid online", "paid online"),
       unpaid: text("Payment line: not paid online", "not paid online yet"),
@@ -435,8 +435,8 @@ export const CONTENT = {
     description: "The email a customer gets when they ask for a free sample kit. Switch it on or off in Admin → Customer emails.",
     fields: {
       subject: text("Subject", "We've received your sample kit request", "You can add {ref}, the reference of the request."),
-      body: textarea("Text", "Hello {name},\n\nThank you for asking for a free sample kit from Pouchwale Mini. We've received your request.\n\nReference: {ref}\nDeliver to: {address}\nShipping: {shipping}\n\nWe'll pack your kit and send it to this address. The kit is free.\n\n{pdf}\n\nIf the address is not right, or you have a question, just reply to this email.\n\n{company}",
-        "{name} {ref} {address} {phone} {product} {shipping} are filled in, with {company} as everywhere. {pdf} is the line about the attached PDF."),
+      body: textarea("Text", "Hello {name},\n\nThank you for asking for a free sample kit from Pouchwale Mini. We've received your request.\n\nReference: {ref}\nDeliver to: {address}\nShipping: {shipping}\n\nWe'll pack your kit and send it to this address. The kit is free.\n\n{pdf}\n\nIf the address is not right, or you have a question, just reply to this email.\n\nPouchwale Mini team",
+        "{name} {ref} {address} {phone} {product} {shipping} are filled in. {pdf} is the line about the attached PDF."),
       pdf: text("Line about the attached PDF", "Your kit details are attached as a PDF."),
     },
   },
