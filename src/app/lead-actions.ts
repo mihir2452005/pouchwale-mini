@@ -14,7 +14,7 @@ import { message, visitorMessage, type MessageKey } from "@/server/messages";
 import { announceKit, findKitForPayment, findSameKit, markKitPaid, setKitRazorpayOrder } from "@/server/kit-payment";
 import { getPaymentConfig } from "@/server/integrations";
 import { alertPayment } from "@/server/payment-alerts";
-import { capturedPayment, checkoutSignatureOk, createRazorpayOrder } from "@/server/payments";
+import { checkPayment, createRazorpayOrder } from "@/server/payments";
 import { pricingForOrder } from "@/server/site";
 import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
@@ -165,13 +165,11 @@ async function confirmKitPaymentHere(input: unknown): Promise<KitConfirmed> {
     const { ip } = await clientInfo();
     await rateLimit(`pay-confirm:${ip}`, limit("PAY_PER_VISITOR"), 600);
     const [pay, kit] = await Promise.all([getPaymentConfig({ requireEnabled: false }), findKitForPayment(v.ref, v.mobile)]);
-    if (!pay || !kit?.razorpayOrderId || !kit.amount || kit.razorpayOrderId !== v.razorpay_order_id
-      || !checkoutSignatureOk(pay.keySecret, kit.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
-      log("warn", "sample kit payment confirmation rejected", { ref: v.ref, paymentId: v.razorpay_payment_id });
-      if (pay && kit?.razorpayOrderId === v.razorpay_order_id) alertPayment("rejected", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id });
+    if (!pay || !kit?.razorpayOrderId || !kit.amount) {
+      log("warn", "sample kit payment confirmation rejected", { ref: v.ref, paymentId: v.razorpay_payment_id, why: pay ? "no such request" : "no Razorpay keys" });
       return { ok: false, error: await message("payRejected", { id: v.ref }) };
     }
-    const money = kit.paymentStatus === "paid" ? "captured" : await capturedPayment(pay, v.razorpay_payment_id, kit.razorpayOrderId, kit.amount);
+    const money = await checkPayment(pay, { ref: kit.ref, razorpayOrderId: kit.razorpayOrderId, amount: kit.amount, paid: kit.paymentStatus === "paid", paymentId: kit.razorpayPaymentId }, v);
     if (money === "mismatch") return { ok: false, error: await message("payRejected", { id: v.ref }) };
     if (money === "unknown") return { ok: false, error: await message("payUpdateFailed", { id: v.ref }), paidPending: true };
     const paid = await markKitPaid(kit.razorpayOrderId, v.razorpay_payment_id);

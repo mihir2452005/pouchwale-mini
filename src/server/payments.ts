@@ -14,6 +14,7 @@ import { alertPayment, problemOf } from "./payment-alerts";
  *  3. The order becomes "paid" only after OUR server checks a signature made with our secret:
  *     the checkout's reply (confirmPayment → checkoutSignatureOk) or Razorpay's webhook (webhookSignatureOk).
  *     Either one is enough; both arriving is fine (markOrderPaid only acts once).
+ *     A reply whose signature is not right is not refused at once: Razorpay itself is asked (checkPayment).
  */
 
 const API = "https://api.razorpay.com/v1";
@@ -53,13 +54,15 @@ export async function createRazorpayOrder(cfg: { keyId: string; keySecret: strin
  *  - "captured": the money is ours
  *  - "mismatch": not our order or not the right amount: refuse it
  *  - "unknown": Razorpay didn't answer or the payment isn't captured yet: leave the order pending, the webhook finishes it
+ * `signed: false` when nothing but the browser says there is a payment: one Razorpay doesn't know, or that did not go through, is then a "mismatch".
  */
-export async function capturedPayment(cfg: { keyId: string; keySecret: string }, paymentId: string, razorpayOrderId: string, amountPaise: number) {
+export async function capturedPayment(cfg: { keyId: string; keySecret: string }, paymentId: string, razorpayOrderId: string, amountPaise: number, { signed = true } = {}) {
   const auth = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
   type P = { id?: string; order_id?: string; amount?: number; currency?: string; status?: string };
   const unknown = (reason: string) => { alertPayment("unconfirmed", { razorpayOrderId, paymentId, reason }); return "unknown" as const; };
   try {
     const res = await fetch(`${API}/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(15_000) });
+    if (!signed && (res.status === 400 || res.status === 404)) return "mismatch" as const;
     if (!res.ok) { log("warn", "razorpay payment fetch failed", { httpStatus: res.status, paymentId }); return unknown(`Razorpay answered ${res.status} when asked about the payment`); }
     let p = await res.json() as P;
     if (p.order_id !== razorpayOrderId || p.amount !== amountPaise || p.currency !== "INR") {
@@ -79,6 +82,7 @@ export async function capturedPayment(cfg: { keyId: string; keySecret: string },
         if (again.ok) p = await again.json() as P;
       }
     }
+    if (!signed && p.status !== "captured" && p.status !== "authorized") return "mismatch" as const;
     return p.status === "captured" ? "captured" as const : unknown(`The payment is "${p.status}" at Razorpay, not captured`);
   } catch (err) {
     log("warn", "razorpay payment check failed", { paymentId, err: String(err) });
@@ -122,6 +126,32 @@ export async function failedReason(cfg: { keyId: string; keySecret: string }, pa
 export function checkoutSignatureOk(keySecret: string, razorpayOrderId: string, paymentId: string, signature: string) {
   const want = createHmac("sha256", keySecret).update(`${razorpayOrderId}|${paymentId}`).digest("hex");
   return safeEqualHex(want, signature);
+}
+
+/**
+ * The browser says something of ours was paid: is it? `due` is our own record of it, never what the browser sent.
+ * Razorpay signs its reply with the account's newest Key Secret. If another one is saved in the admin the signature
+ * is wrong although the customer paid, so then Razorpay's own answer about the payment decides.
+ */
+export async function checkPayment(cfg: { keyId: string; keySecret: string },
+  due: { ref: string; razorpayOrderId: string; amount: number; paid: boolean; paymentId: string | null },
+  reply: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) {
+  const id = reply.razorpay_payment_id;
+  const refuse = (why: string) => {
+    log("warn", "payment confirmation rejected", { ref: due.ref, paymentId: id, why });
+    return "mismatch" as const;
+  };
+  if (reply.razorpay_order_id !== due.razorpayOrderId) return refuse("another Razorpay order");
+  const signed = checkoutSignatureOk(cfg.keySecret, due.razorpayOrderId, id, reply.razorpay_signature);
+  if (!signed) log("warn", "payment signature is not right: asking Razorpay (enter the newest Key Secret in Admin → Payments, OTP & email)", { ref: due.ref, paymentId: id });
+  // already paid, and proven by the signature or by being the very payment the webhook told us about
+  if (due.paid && (signed || due.paymentId === id)) return "captured" as const;
+  const money = await capturedPayment(cfg, id, due.razorpayOrderId, due.amount, { signed });
+  if (money === "mismatch" && !signed) {
+    alertPayment("rejected", { razorpayOrderId: due.razorpayOrderId, paymentId: id });
+    return refuse("signature, and Razorpay does not confirm it");
+  }
+  return money;
 }
 
 /** Webhook: HMAC-SHA256 of the raw request body with the Webhook Secret, sent as X-Razorpay-Signature. */
