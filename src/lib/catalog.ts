@@ -105,6 +105,11 @@ export const sizeOf = (id: SizeId) => SIZES.find(s => s.id === id)!;
 export const describe = (c: Config) =>
   `${productOf(c.product).short} · ${sizeOf(c.size).name} · ${finishOf(c.finish).name} · ${c.qty.toLocaleString("en-IN")} pouches${variantsOf(c) > 1 ? ` × ${variantsOf(c)} variants` : ""}`;
 
+/** What became of a payment, and its word in Admin and the Excel files. */
+export const paymentState = (r: { paid: boolean; amount: number; refunded: number }) =>
+  !r.paid ? "unpaid" : r.refunded <= 0 ? "paid" : r.refunded < r.amount ? "part_refunded" : "refunded";
+export const PAYMENT_WORD = { unpaid: "Not paid", paid: "Paid", refunded: "Refunded", part_refunded: "Part refunded" };
+
 export const inr = (paise: number) => {
   const whole = paise % 100 === 0;
   return "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
