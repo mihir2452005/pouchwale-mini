@@ -130,6 +130,9 @@ export const CONTENT = {
       finishTitle: text("Step 3 title", "Choose a finish"),
       finishSub: textarea("Step 3 text", "Matte or gloss - both are the same price."),
       qtyTitle: text("Step 4 title", "How many pouches?"),
+      qtyFull: text("Quantity full for today (step 4)", "Full today", "On a quantity that is closed because the machine capacity in Prices & sizes is used up."),
+      qtyFullNote: textarea("Note when a quantity is full (step 4)", "Our machines are almost booked for today. The full quantities open again tomorrow."),
+      qtyAllFull: textarea("Note when every quantity is full (step 4)", "Our machines are fully booked for today. You can order again tomorrow."),
       // not "qtySub": wording saved under that name says "each order", but the allowance is for each variant
       variantQtyNote: textarea("Quantity note (step 4, review and cart)", "Each variant will be + or - {tolerance} pouches.", "Not shown when the allowance in Prices & sizes is 0."),
       variantQtyExample: textarea("Quantity note: example (step 4)", "If you order {qty}, you will get {min} to {max} pouches of each variant.", "{qty}, {min} and {max} are filled in."),
@@ -687,6 +690,7 @@ export const CONTENT = {
       verifyMobile: text("Mobile not verified", "Verify your mobile number with the OTP."),
       verifyAgain: text("OTP check expired", "Verify your mobile number with the OTP again."),
       tooMany: text("Too many tries", "Too many attempts. Try again in {wait}.", "{wait} is the time left, such as 8 minutes."),
+      qtyFull: text("Quantity full for today", "{qty} is fully booked for today. Pick another quantity, or order it tomorrow.", "{qty} is filled in. Shown when the machine capacity in Prices & sizes is used up."),
       qtyGone: text("Quantity no longer offered", "That quantity is no longer offered. Pick one of the quantities shown."),
       artworkDesign: text("Artwork: design not found", "That variant isn't on this order. Reload the page and try again."),
       payStartFailed: text("Payment could not start", "We couldn't start the payment just now. Please try again in a minute."),

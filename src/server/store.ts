@@ -6,6 +6,7 @@ import { shortRef } from "./crypto";
 import { bridgeContext } from "./bridge";
 import { countsVisitorsHere, countVisit } from "./visits";
 import { log } from "./errors";
+import { fullToday } from "./capacity";
 import { priceFor, withoutShipping } from "@/lib/pricing";
 import { piecesOf, variantsOf, type Config } from "@/lib/catalog";
 import type { OrderTimer } from "@/lib/holidays";
@@ -91,7 +92,9 @@ export async function findRecentSameOrder(input: OrderInput, paymentStatus: Paym
 export async function createOrder(input: OrderInput, paymentStatus: PaymentStatus = "demo_unpaid", phoneChecked = true) {
   // the item wording the customer saw (Admin → Website content → Pouches, finishes & sizes)
   const [content, { dims, shippingPaise }] = await Promise.all([getContent(), pricingForOrder()]);
-  const { describe } = namesFrom(content);
+  const { describe, pcs } = namesFrom(content);
+  const full = await fullToday(), booked = input.items.find(i => full.includes(i.qty));
+  if (booked) throw new ShopError("qtyFull", { qty: pcs(booked.qty) }, 409);
   const lines: OrderItem[] = [];
   for (const it of input.items) {
     const q = withoutShipping(await priceFor(it)); // shipping once per order, below

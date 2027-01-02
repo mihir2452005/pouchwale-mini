@@ -12,6 +12,7 @@ import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { doneToday, workOf } from "../src/lib/my-day";
+import { fullQuantities } from "../src/lib/capacity";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
 import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerSamples, renderCustomerEmail } from "../src/lib/customer-emails";
@@ -30,6 +31,15 @@ test("GST numbers: a mistyped one is refused", () => {
   assert.equal(isValidGstin("27AAPFU0939F1ZW"), false); // wrong check character
   assert.equal(isValidGstin("55AAPFU0939F1ZV"), false); // no such state
   assert.equal(isValidGstin(""), false);
+});
+
+test("machine capacity: a quantity closes when it is bigger than what is left today", () => {
+  const q = [500, 1000, 2000];
+  assert.deepEqual(fullQuantities(q, 10_000, 9_000), [2000]);
+  assert.deepEqual(fullQuantities(q, 10_000, 8_000), []);
+  assert.deepEqual(fullQuantities(q, 10_000, 9_500), [1000, 2000]);
+  assert.deepEqual(fullQuantities(q, 10_000, 12_000), q); // over: many variants of a quantity that still fitted
+  assert.deepEqual(fullQuantities(q, null, 99_000), []); // no limit set
 });
 
 test("artwork: only real PDF, CDR and AI files", () => {
