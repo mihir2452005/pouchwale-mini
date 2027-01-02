@@ -227,7 +227,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Card className="mt-6">
           <h3 className="pw-h4">Where people stop</h3>
           <p className="meta mt-1 mb-5">The furthest step each visitor reached. They used the site for {spent(stops.averageMs)} on average.</p>
-          <BarList color="var(--pw-blue)" format={n} rows={stops.steps.map(x => ({ label: STEP_LABEL[x.step], value: x.visitors, note: `${Math.round((x.visitors / stops.visitors) * 100)}%` }))} />
+          <BarList color="var(--pw-blue)" format={n} total={stops.visitors} rows={stops.steps.map(x => ({ label: STEP_LABEL[x.step], value: x.visitors, note: `${Math.round((x.visitors / stops.visitors) * 100)}%` }))} />
         </Card>
       )}
       <div className="mt-6 grid gap-6 *:min-w-0 md:grid-cols-2">
