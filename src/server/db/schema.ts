@@ -182,7 +182,7 @@ export type OrderItem = {
 
 export const orders = pgTable("orders", {
   id: uuid("id").primaryKey().defaultRandom(),
-  /** ORD-0001, ORD-0002, … in the order they came in (src/server/order-code.ts) */
+  /** ORD-0001, ORD-0002, … in the order they came in; the format is set in Admin → Codes (src/server/order-code.ts) */
   code: text("code").notNull().unique(),
   /** The random PWM number the order had before the ORD series; only on orders from before it. */
   oldCode: text("old_code"),
@@ -543,7 +543,7 @@ export const invoiceFiles = pgTable("invoice_files", {
   createdAt: created(),
 });
 
-export const LEAD_STATUSES = ["new", "contacted", "sent", "closed"] as const;
+export const LEAD_STATUSES = ["new", "sent", "cancelled"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 export const leads = pgTable("leads", {

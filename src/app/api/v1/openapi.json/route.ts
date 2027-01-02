@@ -51,7 +51,7 @@ const spec = {
         kind: { type: "string", enum: ["sampleKit", "callback"] }, email: { type: ["string", "null"] }, address: { type: ["string", "null"] },
         pincode: { type: ["string", "null"] }, product: { type: ["string", "null"] }, phoneVerified: { type: "boolean" },
         amount: { type: ["integer", "null"] }, paymentStatus: { type: ["string", "null"] }, paidAt: { type: ["string", "null"] },
-        message: { type: ["string", "null"] }, status: { type: "string", enum: ["new", "contacted", "sent", "closed"] },
+        message: { type: ["string", "null"] }, status: { type: "string", enum: ["new", "sent", "cancelled"] },
         courier: { type: ["string", "null"] }, awb: { type: ["string", "null"] }, sentAt: { type: ["string", "null"] }, createdAt: { type: "string" },
       } },
     },

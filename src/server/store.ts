@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
 import { shortRef } from "./crypto";
-import { hasCode, nextOrderCode } from "./order-code";
+import { hasCode, takeCode } from "./order-code";
 import { bridgeContext } from "./bridge";
 import { journeySettings, linkVisitorTo, unlinkVisitor } from "./journey";
 import { countsVisitorsHere, countVisit } from "./visits";
@@ -114,7 +114,7 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
 
   return getDb().transaction(async tx => {
     const customerId = await upsertCustomer(tx, input.mobile, input.name, "order", input.email, phoneChecked);
-    const code = await nextOrderCode(tx);
+    const code = await takeCode(tx, "order");
     const [order] = await tx.insert(schema.orders).values({
       code, customerId, items: lines, itemCount: lines.length, pieces: lines.reduce((a, l) => a + piecesOf(l), 0),
       subtotal: sum("subtotal"), gst: sum("gst"), shipping, total: sum("total") + shipping,
@@ -139,7 +139,7 @@ export async function createLead(input: LeadInput) {
   return getDb().transaction(async tx => {
     const customerId = await upsertCustomer(tx, input.phone, input.name, isKit ? "sample_kit" : "callback", input.email, input.phoneVerified === true);
     for (let attempt = 0; ; attempt++) {
-      const ref = shortRef(isKit ? "PWM-KIT" : "PWM-CB", 5);
+      const ref = isKit ? await takeCode(tx, "kit") : shortRef("PWM-CB", 5);
       const [row] = await tx.insert(schema.leads).values({
         ref, kind: input.kind, customerId, name: input.name, phone: input.phone,
         topic: isKit ? "Free sample kit" : input.topic ?? null, message: input.message || null,

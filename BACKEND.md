@@ -13,7 +13,7 @@ root layout without the shop's header, cart and 3D pouch.
 
 | Shop action | Saved as | Seen in the admin |
 |---|---|---|
-| Free sample kit form | Enquiry `PWM-KIT-…` with name, mobile (OTP-checked flag), email, address, pincode, what they will pack | Sample kits |
+| Free sample kit form | Enquiry `DG-KIT-0001`, `DG-KIT-0002`, … with name, mobile (OTP-checked flag), email, address, pincode, what they will pack | Sample kits |
 | Checkout | Order `ORD-0001`, `ORD-0002`, … (one continuous series), re-priced on the server, with address, city, pincode, GST number and the four ticked boxes | Orders |
 | Both | Customer, matched by mobile number | Customers |
 | Prices in the designer and cart | Read from the price list | Prices |

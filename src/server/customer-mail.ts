@@ -379,7 +379,7 @@ type Lead = typeof schema.leads.$inferSelect;
 const uncheckedKit = (lead: Lead, cfg: NonNullable<Awaited<ReturnType<typeof getEmailConfig>>>) =>
   !lead.phoneVerified && lead.paymentStatus !== "paid" && !cfg.everyone.some(a => a.toLowerCase() === lead.email?.toLowerCase());
 
-/** "Your sample kit is on its way", with the courier and AWB number (worded in Admin → Customer emails). Never throws. */
+/** "Your sample kit is on its way", with the courier and tracking number (worded in Admin → Customer emails). Never throws. */
 export async function mailKitSent(leadId: string, actorId: string) {
   try {
     const [cfg, { emails }] = await Promise.all([getEmailConfig(), getCustomerEmails({ fresh: false })]);

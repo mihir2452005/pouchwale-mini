@@ -192,6 +192,8 @@ const GRAMMAR: [string, string][] = [
 ];
 /** Short texts: only when they are the whole text, never inside another sentence. */
 const GRAMMAR_WHOLE: Record<string, string> = {
+  "Full today": "Not available",
+  "Our machines are almost booked for today. The full quantities open again tomorrow.": "Our machines are almost booked for today. The other quantities open again tomorrow.",
   "Draft - pending legal review": "",
   "We approve and print": "You approve, we print",
   "Artwork approved within {approvalDays} days of ordering: dispatch time guaranteed.": "Approve your artwork within {approvalDays} days of ordering, and the dispatch time is guaranteed.",

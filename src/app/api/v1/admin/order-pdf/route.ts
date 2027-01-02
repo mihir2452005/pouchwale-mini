@@ -10,7 +10,7 @@ const Body = z.object({ section: z.enum(["orderPdf", "artworkPdf", "kitPdf"]), v
 
 /** A made-up sample kit request: with free shipping (1), or with its shipping paid (2). */
 const sampleKit = (kind: number, shipping: number) => ({
-  ref: "PWM-KIT-000000", createdAt: new Date(), name: "Sample Customer", phone: "9800000000", address: "12 Sample Street, Navrangpura, Ahmedabad", pincode: "380009",
+  ref: "DG-KIT-0000", createdAt: new Date(), name: "Sample Customer", phone: "9800000000", address: "12 Sample Street, Navrangpura, Ahmedabad", pincode: "380009",
   product: "Coffee beans", ...(kind === 1 ? { amount: null, paymentStatus: null } : { amount: shipping || 9900, paymentStatus: "paid" as const }),
 });
 

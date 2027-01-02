@@ -54,9 +54,9 @@ export function LeadEditor({ id, statuses, initial, canEdit }: { id: string; sta
         <button className="btn btn-ink !py-2" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
       </div>
       {v.status === "sent" && <>
-        <label><span className="field-label">Courier</span><input className="field !py-2" value={v.courier} onChange={e => setV(s => ({ ...s, courier: e.target.value }))} maxLength={300} required /></label>
-        <label><span className="field-label">AWB number</span><input className="field !py-2" value={v.awb} onChange={e => setV(s => ({ ...s, awb: e.target.value }))} maxLength={300} /></label>
-        <p className="meta">Saving a new parcel emails it to the customer.</p>
+        <label><span className="field-label">Courier name</span><input className="field !py-2" value={v.courier} onChange={e => setV(s => ({ ...s, courier: e.target.value.replace(/[^\p{L} ]/gu, "") }))} maxLength={300} placeholder="Letters only" required /></label>
+        <label><span className="field-label">Tracking number</span><input className="field !py-2" value={v.awb} onChange={e => setV(s => ({ ...s, awb: e.target.value }))} maxLength={300} required /></label>
+        <p className="meta">Both are needed. Saving emails them to the customer.</p>
       </>}
       <label className="sr-only" htmlFor={`nt-${id}`}>Internal notes</label>
       <textarea id={`nt-${id}`} className="field min-h-[64px] !py-2 text-[14px]" placeholder="Notes for the team" value={v.internalNotes}

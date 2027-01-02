@@ -1,5 +1,6 @@
 "use server";
 
+import { ORDER_CODE } from "@/lib/order-code";
 import { z } from "zod";
 import { bridgeContext, bridged } from "@/server/bridge";
 import { sendAdminToLogin, shopAction, shopClosedHere, viaV1 } from "@/server/v1-client";
@@ -87,7 +88,7 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
       return { status: "error", errors: { form: [text], phone: [text] } };
     }
     // a developer's computer without a database: checked, then answered with a reference; nothing is stored
-    return { status: "ok", ref: `PWM-${kind === "sampleKit" ? "KIT" : "CB"}-${Math.floor(10000 + Math.random() * 90000)}` };
+    return { status: "ok", ref: `${kind === "sampleKit" ? "DG-KIT" : "PWM-CB"}-${Math.floor(1000 + Math.random() * 9000)}` };
   }
   try {
     // the sample kit needs a verified mobile: a signed proof from the OTP check (once OTP is switched on in the admin)
@@ -148,7 +149,7 @@ async function startKitPayment(pay: { keyId: string; keySecret: string }, id: st
 }
 
 const ConfirmKit = z.object({
-  ref: z.string().regex(/^PWM-KIT-[A-Z0-9-]{3,40}$/i),
+  ref: z.string().regex(ORDER_CODE),
   mobile: z.string().regex(/^[6-9]\d{9}$/),
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
   razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),

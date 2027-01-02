@@ -266,7 +266,7 @@ test("the registered name and address are read from the GST records", async () =
 });
 
 test("order numbers: the old orders join the ORD series in the order they came in, and it goes on without gaps or doubles", async () => {
-  const o = schema.orders, { hasCode, nextOrderCode } = await import("../src/server/order-code");
+  const o = schema.orders, { hasCode, takeCode, saveCodeFormat, getCodeFormats } = await import("../src/server/order-code");
   const all = () => db.select().from(o).orderBy(o.placedAt, o.id);
   const before = await all(), number = (n: number) => `ORD-${String(n).padStart(4, "0")}`;
   assert.ok(before.length > 5 && before.every(x => x.code.startsWith("PWM-")));
@@ -281,13 +281,31 @@ test("order numbers: the old orders join the ORD series in the order they came i
   // eight orders at the same moment, two of which fail
   const { id: _, oldCode: __, ...copy } = before[0];
   const made = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => db.transaction(async tx => {
-    const code = await nextOrderCode(tx);
+    const code = await takeCode(tx, "order");
     await tx.insert(o).values({ ...copy, code });
     if (i % 4 === 1) throw new Error("this order fails");
     return code;
   })));
   assert.deepEqual(made.flatMap(r => (r.status === "fulfilled" ? [r.value] : [])).sort(), [1, 2, 3, 4, 5, 6].map(i => number(before.length + i)));
   // the series goes on after 9999
-  await db.update(o).set({ code: "ORD-9999" }).where(eq(o.id, before[0].id));
-  assert.equal(await db.transaction(nextOrderCode), "ORD-10000");
+  const was = (await getCodeFormats()).order;
+  await saveCodeFormat("order", { ...was, next: 9999 }, was, admin.id);
+  const take = () => db.transaction(tx => takeCode(tx, "order"));
+  assert.deepEqual([await take(), await take()], ["ORD-9999", "ORD-10000"]);
+});
+
+test("sample kit numbers, and a new format typed in Admin", async () => {
+  const { takeCode, saveCodeFormat, getCodeFormats } = await import("../src/server/order-code");
+  const take = (kind: "order" | "kit") => db.transaction(tx => takeCode(tx, kind));
+  assert.equal(await take("kit"), "DG-KIT-0001");
+  // a number that is already on a request is skipped, and can't be the next one
+  await db.insert(schema.leads).values([2, 3].map(i => ({ ref: `DG-KIT-000${i}`, kind: "sampleKit", name: "Asha Test", phone: "9876543210" })));
+  const was = (await getCodeFormats()).kit;
+  await assert.rejects(saveCodeFormat("kit", { ...was, next: 3 }, was, admin.id), /already used/);
+  assert.equal(await take("kit"), "DG-KIT-0004");
+  // a new format, typed in small letters
+  const now = (await getCodeFormats()).order;
+  await assert.rejects(saveCodeFormat("order", { ...now, format: "dg-kit-{number}" }, now, admin.id), /different formats/);
+  await saveCodeFormat("order", { format: "pouch-{yy}-{number}", digits: 3, next: 1 }, now, admin.id);
+  assert.match(await take("order"), /^POUCH-\d\d-001$/);
 });

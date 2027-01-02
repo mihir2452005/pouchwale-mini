@@ -27,7 +27,7 @@ export const NAV = [
   { href: "/admin/kit-pdf", label: "Sample kit PDF", icon: Gift, perm: "content.edit" },
   { href: "/admin/visual", label: "Visual editor", icon: MousePointerClick, perm: "content.edit" },
   { href: "/admin/catalog", label: "Prices & sizes", icon: Tags, perm: "catalog.edit" },
-  { href: "/admin/item-codes", label: "Item codes", icon: Barcode, perm: "catalog.edit" },
+  { href: "/admin/item-codes", label: "Codes", icon: Barcode, perm: "catalog.edit" },
   { href: "/admin/production-setup", label: "Production setup", icon: SlidersHorizontal, perm: "catalog.edit" },
   { href: "/admin/invoice-setup", label: "Invoice setup", icon: FilePen, perm: "invoices.setup" },
   { href: "/admin/live", label: "Live website", icon: Globe, perm: "live.publish" },

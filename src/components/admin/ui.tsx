@@ -34,7 +34,7 @@ export function Empty({ title, body }: { title: string; body?: string }) {
 const TONES: Record<string, string> = {
   placed: "bg-yellow", artwork_pending: "bg-orange-tint", artwork_approved: "bg-blue-tint", in_production: "bg-blue-tint", quality_check: "bg-blue-tint",
   queued: "bg-yellow-tint", dispatched: "bg-pink-tint", delivered: "bg-ink text-white", cancelled: "bg-white line-through",
-  new: "bg-pink text-white", contacted: "bg-yellow", sent: "bg-blue-tint", closed: "bg-white", paid: "bg-blue-tint",
+  new: "bg-pink text-white", sent: "bg-blue-tint", paid: "bg-blue-tint",
 };
 const LABELS: Record<string, string> = { artwork_pending: "artwork pending", quality_check: "quality checked", queued: "waiting", unpaid: "not paid" };
 export const statusLabel = (s: string) => LABELS[s] ?? s.replace(/_/g, " ");

@@ -90,7 +90,7 @@ export function codedItems(items: Items, codes: Map<number, string> | undefined)
 
 export const codedItemsOf = async (o: Pick<Order, "id" | "items">) => codedItems(o.items, (await itemCodesByOrder([o.id])).get(o.id));
 
-/* ---------- Admin → Item codes ---------- */
+/* ---------- Admin → Codes ---------- */
 
 export async function getItemCodeView() {
   const c = schema.itemCodes, o = schema.orders, db = getDb();

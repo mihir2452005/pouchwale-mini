@@ -22,6 +22,8 @@ import { act } from "@/server/act";
 import { audit } from "@/server/audit";
 import { draftWhenReady, tellCreditNeeded } from "@/server/invoices";
 import { assignItemCodes, saveItemCodeFormat } from "@/server/item-codes";
+import { saveCodeFormat } from "@/server/order-code";
+import { parcelProblem } from "@/lib/kit";
 import { needsSetup, recoveryFingerprint, recoveryOpen, recoveryTokenOk, RECOVERY_KEY, setupTokenOk } from "@/server/admin-state";
 import { ALL_PERMISSIONS, ALL_SCOPES, API_KEY_DAYS, ARTWORK_PERMS, DESIGN_PERMS, SCOPE_NEEDS, isPermission, managedLogin, type ApiScope } from "@/server/permissions";
 import { PricingSchema, TAGS, getContentForAdmin, getPricingForAdmin } from "@/server/site";
@@ -1065,7 +1067,18 @@ export async function giveItemCodes(orderId: string): Promise<Result> {
   });
 }
 
-/** Admin → Item codes: the format of new codes and the next number. Codes already given stay as they are. */
+/** Admin → Codes: the format of new order numbers or sample kit numbers, and the next number. */
+export async function saveOrderCodes(kind: unknown, data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
+  return act("catalog.edit", async admin => {
+    const k = z.enum(["order", "kit"]).parse(kind);
+    const v = z.object({ format: z.string().trim(), digits: z.number(), next: z.number() }).parse(data);
+    const { before, after: saved, ...kept } = await saveCodeFormat(k, v, was, admin.id);
+    await audit(admin, k === "order" ? "order_codes.update" : "kit_codes.update", "codes", before, saved);
+    return kept;
+  });
+}
+
+/** Admin → Codes: the format of new item codes and the next number. Codes already given stay as they are. */
 export async function saveItemCodes(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("catalog.edit", async admin => {
     const v = z.object({ format: z.string().trim(), digits: z.number(), next: z.number() }).parse(data);
@@ -1166,12 +1179,11 @@ function mergeTyped<T extends Record<string, string>>(typed: T, was: Record<keyo
   return out;
 }
 
-/** A sample kit request or call-back. A kit marked sent, or whose courier or AWB number is corrected after that, emails the customer. */
+/** A sample kit request or call-back. A kit marked sent, or whose courier or tracking number is corrected after that, emails the customer. */
 export async function updateLead(id: string, data: unknown): Promise<Result> {
   return act("leads.update", async admin => {
-    const parcel = z.string().trim().max(300);
     const v = z.object({
-      status: z.enum(LEAD_STATUSES), internalNotes: z.string().max(5000), courier: parcel, awb: parcel,
+      status: z.enum(LEAD_STATUSES), internalNotes: z.string().max(5000), courier: z.string().trim().max(300), awb: z.string().trim().max(300),
       was: z.object({ status: z.string(), internalNotes: z.string(), courier: z.string(), awb: z.string() }),
     }).parse(data);
     const l = schema.leads;
@@ -1183,7 +1195,8 @@ export async function updateLead(id: string, data: unknown): Promise<Result> {
       const nowSent = next.status === "sent" && old.status !== "sent";
       if (nowSent && before.kind !== "sampleKit") throw badRequest("Only a sample kit can be marked sent.");
       if (nowSent && before.paymentStatus === "pending") throw badRequest("The shipping of this kit is not paid yet, so it can't be marked sent.");
-      if (next.status === "sent" && !next.courier) throw badRequest("Write the courier, for example: Delhivery.");
+      const missing = next.status === "sent" ? parcelProblem(next.courier, next.awb) : null;
+      if (missing) throw badRequest(missing);
       await tx.update(l).set({ ...next, courier: next.courier || null, awb: next.awb || null, ...(nowSent && { sentAt: new Date() }), updatedAt: new Date() }).where(eq(l.id, before.id));
       await audit(admin, "lead.update", before.ref, old, next);
       if (nowSent || (next.status === "sent" && (next.courier !== old.courier || next.awb !== old.awb))) after(() => mailKitSent(before.id, admin.id));
