@@ -6,8 +6,8 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
 import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, type ListParams } from "./queries";
-import { listCustomerLogs, type LogParams } from "./customer-logs";
-import { LOG_KINDS } from "@/lib/customer-logs";
+import { listCustomerLogs, listPeople, type LogParams } from "./customer-logs";
+import { LOG_KINDS, said } from "@/lib/customer-logs";
 import { linePieces, PAYMENT_WORD, paymentState } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
 import { STEP_LABEL } from "@/lib/journey";
@@ -144,14 +144,24 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams & LogP
   }
 
   if (kind === "logs") {
-    const ws = sheet(wb, "Customer logs", [
+    const to = params.to ?? new Date(); // entries that come in meanwhile would move the pages
+    const people = sheet(wb, "Customers", [
+      { header: "Customer", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 13 }, { header: "Mobile", key: "mobile", width: 14 }, { header: "Last did", key: "last", width: 34 }, { header: "When", key: "at", width: 18, style: date },
+      { header: "Orders", key: "orders", width: 9 }, { header: "Payments", key: "paid", width: 10 }, { header: "Failed payments", key: "failed", width: 16 }, { header: "Messages", key: "messages", width: 10 }, { header: "Sample kits", key: "kits", width: 12 }, { header: "Times signed in", key: "signIns", width: 15 },
+    ]);
+    for (let offset = 0; offset < MAX_ROWS; offset += PAYMENTS_PAGE) {
+      const { rows } = await listPeople({ ...params, to, limit: PAYMENTS_PAGE, offset });
+      for (const r of rows) people.addRow({ name: r.name ?? "", id: customerNo(r.customerNumber), mobile: r.mobile, last: said(r.kind, r.what), at: ist(r.at), orders: r.orders, paid: r.paid, failed: r.failed, messages: r.messages, kits: r.kits, signIns: r.signIns }).commit();
+      if (rows.length < PAYMENTS_PAGE) break;
+    }
+    people.commit();
+    const ws = sheet(wb, "Everything they did", [
       { header: "Date and time", key: "at", width: 18, style: date }, { header: "Customer", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 13 }, { header: "Mobile", key: "mobile", width: 14 },
       { header: "Type", key: "kind", width: 20 }, { header: "What happened", key: "what", width: 32 }, { header: "Details", key: "detail", width: 70 }, { header: "Order", key: "order", width: 13 },
     ]);
-    const to = params.to ?? new Date(); // entries that come in meanwhile would move the pages
     for (let offset = 0; offset < MAX_ROWS; offset += PAYMENTS_PAGE) {
       const { rows } = await listCustomerLogs({ ...params, to, limit: PAYMENTS_PAGE, offset });
-      for (const r of rows) ws.addRow({ at: ist(r.at), name: r.name ?? "", id: r.customerNumber ? customerNo(r.customerNumber) : "", mobile: r.mobile, kind: LOG_KINDS[r.kind], what: r.what, detail: r.detail, order: r.orderCode ?? "" }).commit();
+      for (const r of rows) ws.addRow({ at: ist(r.at), name: r.name ?? "", id: customerNo(r.customerNumber), mobile: r.mobile, kind: LOG_KINDS[r.kind], what: said(r.kind, r.what), detail: r.detail, order: r.orderCode ?? "" }).commit();
       if (rows.length < PAYMENTS_PAGE) break;
     }
   }

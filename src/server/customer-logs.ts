@@ -3,7 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { ADDRESS_CHANGED } from "@/lib/address";
 import { inr } from "@/lib/catalog";
 import { CUSTOMER_EMAILS, isCustomerEmail } from "@/lib/customer-emails";
-import { isLogKind, type LogKind } from "@/lib/customer-logs";
+import { LOG_GROUPS, isLogGroup, isLogKind, type LogGroup, type LogKind } from "@/lib/customer-logs";
 import { browserOf } from "@/lib/device";
 import { STEP_LABEL, spent, type Step } from "@/lib/journey";
 import type { Admin } from "./auth";
@@ -18,7 +18,7 @@ import { UPDATE_EVENTS, isUpdateEvent } from "./whatsapp";
  */
 type Raw = { key: string; at: string | Date; kind: LogKind; what: string; detail: string | null; n: number | null; ua: string | null; device: string | null; orderCode: string | null; mobile: string; name: string | null; customerId: string | null; customerNumber: number | null };
 export type LogRow = Pick<Raw, "key" | "kind" | "what" | "orderCode" | "mobile" | "name" | "customerId" | "customerNumber"> & { at: Date; detail: string };
-export type LogParams = Pick<ListParams, "q" | "from" | "to" | "limit" | "offset"> & { kind?: string; /** only this customer */ mobile?: string; /** without what belongs to orders: for a role that can't open them */ noOrders?: boolean };
+export type LogParams = Pick<ListParams, "q" | "from" | "to" | "limit" | "offset"> & { kind?: string; /** only this customer */ mobile?: string; /** only customers of this group (LOG_GROUPS) */ did?: string; /** without what belongs to orders: for a role that can't open them */ noOrders?: boolean };
 export const logParamsFor = (admin: Pick<Admin, "permissions">) => ({ noOrders: !admin.permissions.includes("orders.view") });
 
 /** From an order's history only what the customer did, or what happened to their money. The team's own notes stay on the order. */
@@ -49,7 +49,7 @@ const SOURCES: { kinds: LogKind[]; ofOrders?: boolean; rows: SQL }[] = [
   { kinds: ["site"], rows: pick({ key: sql`'step-' || g.id`, at: sql`g.first_at`, kind: sql`'site'`, what: sql`g.step`, mobile: sql`g.mobile`, n: sql`g.ms::float8`, device: sql`g.device` },
     sql`journey_steps g where g.mobile is not null and g.step <> 'order'`) },
   { kinds: ["order", "payment", "artwork", "address"], ofOrders: true, rows: pick({ key: sql`'event-' || e.id`, at: sql`e.created_at`, kind: EVENT_KIND, what: EVENT_WHAT, mobile: sql`o.mobile`, order: sql`o.code`, detail: sql`e.note`,
-    n: sql`case when e.note like 'Placed on the website%' then o.total::float8 end` }, sql`order_events e join orders o on o.id = e.order_id where (${EVENT_KIND}) is not null`) },
+    n: sql`case when e.note like 'Placed on the website%' or e.note like 'Payment received:%' then o.total::float8 end` }, sql`order_events e join orders o on o.id = e.order_id where (${EVENT_KIND}) is not null`) },
   { kinds: ["chat"], ofOrders: true, rows: pick({ key: sql`'chat-' || m.id`, at: sql`m.created_at`, kind: sql`'chat'`, what: sql`case when m.from_customer then 'Message from the customer' else 'Answer from ' || m.author end`, mobile: sql`o.mobile`, order: sql`o.code`, detail: sql`left(m.body, 500)` },
     sql`order_messages m join orders o on o.id = m.order_id`) },
   { kinds: ["kit"], rows: pick({ key: sql`'kit-' || l.id`, at: sql`l.created_at`, kind: sql`'kit'`, what: sql`case when l.kind = 'sampleKit' then 'Sample kit asked for' else 'Call-back asked for' end`, mobile: sql`l.phone`,
@@ -78,20 +78,25 @@ function readable(r: Raw): LogRow {
   return { key, at: new Date(r.at), kind, what, detail: parts.filter(Boolean).join(" · "), orderCode, mobile, name, customerId, customerNumber };
 }
 
+/** A search by name, mobile, email or customer ID (c: customers), or by an order. A whole customer ID means that customer only: C-1000 is not C-10001. */
+function found(search: string, mobile: SQL, order: SQL) {
+  const q = like(search), id = customerNoSql(sql`c.number`);
+  return /^c-\d{4,}$/i.test(search) ? sql`${id} = ${search.toUpperCase()}` : sql`(${mobile} ilike ${q} or c.name ilike ${q} or c.email ilike ${q} or ${id} ilike ${q} or ${order})`;
+}
+
+const sourcesFor = (p: LogParams, kind?: LogKind) => SOURCES.filter(s => (!kind || s.kinds.includes(kind)) && !(p.noOrders && s.ofOrders));
+
 export async function listCustomerLogs(p: LogParams = {}) {
   const kind = isLogKind(p.kind) ? p.kind : undefined;
-  const sources = SOURCES.filter(s => (!kind || s.kinds.includes(kind)) && !(p.noOrders && s.ofOrders));
+  const sources = sourcesFor(p, kind);
   if (!sources.length) return { rows: [] as LogRow[], total: 0 };
   const where: SQL[] = [sql`true`];
   if (kind) where.push(sql`x.kind = ${kind}`);
   if (p.mobile) where.push(sql`x.mobile = ${p.mobile}`);
+  if (isLogGroup(p.did)) where.push(sql`x.mobile in (select g.mobile from ${grouped(p)} g where ${GROUP[p.did]})`);
   if (p.from) where.push(sql`x.at >= ${p.from.toISOString()}::timestamptz`);
   if (p.to) where.push(sql`x.at <= ${p.to.toISOString()}::timestamptz`);
-  if (p.q) {
-    const q = like(p.q), id = customerNoSql(sql`c.number`);
-    // a whole customer ID means that customer only: C-1000 is not C-10001
-    where.push(/^c-\d{4,}$/i.test(p.q) ? sql`${id} = ${p.q.toUpperCase()}` : sql`(x.mobile ilike ${q} or c.name ilike ${q} or c.email ilike ${q} or ${id} ilike ${q} or x.order_code ilike ${q})`);
-  }
+  if (p.q) where.push(found(p.q, sql`x.mobile`, sql`x.order_code ilike ${like(p.q)}`));
   const cond = sql.join(where, sql` and `), limit = Math.min(p.limit ?? 50, 5000), offset = p.offset ?? 0, db = getDb();
   // the name is needed for a search only: otherwise each source is cut to its newest rows before customers are looked up
   const from = (s: { rows: SQL }) => sql`${s.rows} x ${p.q ? sql`left join customers c on c.mobile = x.mobile` : sql``} where ${cond}`;
@@ -103,4 +108,55 @@ export async function listCustomerLogs(p: LogParams = {}) {
     db.execute<{ total: number }>(sql`select sum(n)::int as total from (${counts}) t`),
   ]);
   return { rows: list.rows.map(readable), total: count.rows[0].total };
+}
+
+/* ---------- one line per customer ---------- */
+
+/** isOurs() from src/lib/customer-logs.ts, the other way round */
+const THEIRS = sql`(x.kind <> 'message' and x.what not like 'Answer from %' and x.what not in ('Order cancelled', 'Sample kit sent', 'Signed out by the team'))`;
+const many = (what: SQL) => sql`(count(*) filter (where ${what}))::int`;
+/** Everybody who did something in the period, once, with what they did. */
+function grouped(p: LogParams) {
+  const all = sql.join(sourcesFor(p).filter(s => !s.kinds.includes("message")).map(s => sql`select * from ${s.rows} s where s.mobile <> ''${p.from ? sql` and s.at >= ${p.from.toISOString()}::timestamptz` : sql``}${p.to ? sql` and s.at <= ${p.to.toISOString()}::timestamptz` : sql``}`), sql` union all `);
+  return sql`(select x.mobile, max(x.at) as at, (array_agg(x.key order by x.at desc, x.key desc))[1] as key, (array_agg(x.kind order by x.at desc, x.key desc))[1] as kind, (array_agg(x.what order by x.at desc, x.key desc))[1] as what,
+      ${many(sql`x.what = 'Order placed'`)} as orders, ${many(sql`x.what in ('Payment received', 'Extra payment received')`)} as paid, ${many(sql`x.what = 'Payment failed'`)} as failed,
+      coalesce(max(x.at) filter (where x.what = 'Payment failed') > coalesce(max(x.at) filter (where x.what = 'Payment received'), '-infinity'), false) as unpaid,
+      ${many(sql`x.kind = 'artwork'`)} as artwork, ${many(sql`x.kind = 'chat'`)} as messages, ${many(sql`x.what = 'Sample kit asked for'`)} as kits, ${many(sql`x.what = 'Signed in'`)} as "signIns",
+      ${many(sql`x.kind = 'otp'`)} as otps, coalesce(bool_or(x.kind = 'otp' and x.detail like '%Used'), false) as used, array_agg(distinct x.order_code) filter (where x.order_code is not null) as codes
+    from (${all}) x where ${THEIRS} group by x.mobile)`;
+}
+const GROUP: Record<LogGroup, SQL> = {
+  order: sql`g.orders > 0`, failed: sql`g.unpaid`, artwork: sql`g.artwork > 0`, chat: sql`g.messages > 0`, kit: sql`g.kits > 0`, noentry: sql`(g.otps > 0 and not g.used and g."signIns" = 0)`,
+};
+export type PersonRow = { mobile: string; at: Date; key: string; kind: LogKind; what: string; orders: number; paid: number; failed: number; unpaid: boolean; artwork: number; messages: number; kits: number; signIns: number; otps: number; used: boolean; name: string | null; customerId: string | null; customerNumber: number | null };
+
+/** The customers of the period, whoever did something last on top, and how many are in each group (the search counts, the group doesn't). */
+export async function listPeople(p: LogParams = {}) {
+  const db = getDb(), groups = (Object.keys(LOG_GROUPS) as LogGroup[]).filter(g => !(p.noOrders && LOG_GROUPS[g].orders));
+  const did = isLogGroup(p.did) && groups.includes(p.did) ? p.did : undefined;
+  const from = sql`${grouped(p)} g left join customers c on c.mobile = g.mobile where ${p.q ? found(p.q, sql`g.mobile`, sql`exists (select 1 from unnest(g.codes) o where o ilike ${like(p.q)})`) : sql`true`}`;
+  const [list, count] = await Promise.all([
+    db.execute<Omit<PersonRow, "at"> & { at: string | Date }>(sql`select g.mobile, g.at, g.key, g.kind, g.what, g.orders, g.paid, g.failed, g.unpaid, g.artwork, g.messages, g.kits, g."signIns", g.otps, g.used, c.name, c.id as "customerId", c.number as "customerNumber"
+      from ${from} and ${did ? GROUP[did] : sql`true`} order by g.at desc, g.mobile limit ${Math.min(p.limit ?? 25, 5000)} offset ${p.offset ?? 0}`),
+    db.execute<Record<LogGroup | "everybody", number>>(sql`select count(*)::int as everybody, ${sql.join(groups.map(k => sql`${many(GROUP[k])} as ${sql.raw(k)}`), sql`, `)} from ${from}`),
+  ]);
+  const counts = count.rows[0];
+  return { rows: list.rows.map(r => ({ ...r, what: r.kind === "site" ? STEP_LABEL[r.what as Step] ?? r.what : r.what, at: new Date(r.at) }) as PersonRow), groups, did, counts, total: did ? counts[did] : counts.everybody };
+}
+
+/** How many entries of each kind one customer has. */
+export async function kindsOf(p: LogParams & { mobile: string }) {
+  const rows = sql.join(sourcesFor(p).map(s => sql`select x.kind from ${s.rows} x where x.mobile = ${p.mobile}`), sql` union all `);
+  const r = await getDb().execute<{ kind: LogKind; n: number }>(sql`select kind, count(*)::int as n from (${rows}) t group by kind`);
+  return Object.fromEntries(r.rows.map(x => [x.kind, x.n])) as Partial<Record<LogKind, number>>;
+}
+
+/** Whose logs an address names: a customer's id, or, for a mobile that never became a customer, one of its OTPs (so no mobile number is in the address). */
+export async function personOf(who: string) {
+  const id = /^(?:otp-)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(who)?.[1];
+  if (!id) return null;
+  const r = await getDb().execute<{ mobile: string; id: string | null; name: string | null; number: number | null }>(who.startsWith("otp-")
+    ? sql`select t.mobile, c.id, c.name, c.number from customer_otps t left join customers c on c.mobile = t.mobile where t.id = ${id}`
+    : sql`select mobile, id, name, number from customers where id = ${id}`);
+  return r.rows[0] ?? null;
 }

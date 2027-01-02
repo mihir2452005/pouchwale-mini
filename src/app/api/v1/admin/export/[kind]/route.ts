@@ -3,6 +3,7 @@ import { rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { cleanText } from "@/lib/params";
 import { buildExport, EXPORT_KINDS, type ExportKind } from "@/server/export";
+import { logPeriod, periodStart } from "@/lib/customer-logs";
 import { logParamsFor } from "@/server/customer-logs";
 import { listParamsFrom } from "@/server/queries";
 import { audit } from "@/server/audit";
@@ -27,7 +28,8 @@ export const GET = route<{ params: Promise<{ kind: string }> }>(async (req, { pa
   await rateLimit(`export:${admin.id}`, 20, 600);
 
   const url = new URL(req.url);
-  const filters = { ...listParamsFrom(k => url.searchParams.get(k)), kind: cleanText(url.searchParams.get("kind")) || undefined, ...logParamsFor(admin) };
+  const filters = { ...listParamsFrom(k => url.searchParams.get(k)), ...logParamsFor(admin), did: url.searchParams.get("did") ?? undefined };
+  if (kind === "logs") filters.from = periodStart(logPeriod(url.searchParams.get("days") ?? undefined, filters.q));
   await audit(admin, `export.${kind}`, undefined, undefined, { filters: Object.fromEntries([...url.searchParams].map(([k, v]) => [cleanText(k), cleanText(v)])) });
   const file = await buildExport(kind, filters);
 

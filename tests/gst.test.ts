@@ -347,7 +347,7 @@ test("Team emails: a saved tick for call-backs, which are gone, is left out and 
 });
 
 test("Customer logs: everything one customer did in one list, without the team's own notes and emails", async () => {
-  const { listCustomerLogs } = await import("../src/server/customer-logs"), { ADDRESS_CHANGED } = await import("../src/lib/address"), { buildExport } = await import("../src/server/export");
+  const { listCustomerLogs, listPeople, kindsOf, personOf } = await import("../src/server/customer-logs"), { ADDRESS_CHANGED } = await import("../src/lib/address"), { buildExport } = await import("../src/server/export");
   const mobile = "9000022222", at = (min: number) => new Date(Date.UTC(2026, 11, 1, 6, min)), s = schema;
   const [c] = await db.insert(s.customers).values({ mobile, name: "Log Test" }).returning({ id: s.customers.id });
   const customer = (await db.select().from(s.customers).where(eq(s.customers.id, c.id)))[0];
@@ -396,7 +396,25 @@ test("Customer logs: everything one customer did in one list, without the team's
   // somebody who only asked for an OTP is listed by the number
   assert.deepEqual((await listCustomerLogs({ q: "9000033333" })).rows.map(r => [r.what, r.customerId]), [["OTP not sent: limit reached", null]]);
 
-  const file = await buildExport("logs", { mobile, kind: "payment" }), wb = new (await import("exceljs")).default.Workbook();
+  // one line per customer: the last thing they did themselves, and the groups
+  const person = async (p: object) => (await listPeople({ q: mobile, ...p }));
+  const one = await person({});
+  assert.deepEqual(one.rows.map(r => [r.what, r.orders, r.paid, r.failed, r.unpaid, r.messages, r.kits, r.signIns, r.used, r.customerId]), [["Signed out", 1, 2, 1, false, 1, 1, 1, true, customer.id]]);
+  assert.deepEqual(one.counts, { everybody: 1, order: 1, failed: 0, artwork: 1, chat: 1, kit: 1, noentry: 0 });
+  assert.equal((await listPeople({ q: id })).total, 1);
+  assert.equal((await listPeople({ q: "ord-log1", did: "chat" })).total, 1);
+  assert.equal((await person({ did: "failed" })).total, 0);
+  // until the payment came in they belonged to the customers whose payment failed
+  assert.deepEqual([(await person({ did: "failed", to: at(6) })).total, (await person({ to: at(6) })).rows[0].what], [1, "Payment failed"]);
+  assert.deepEqual((await person({ noOrders: true })).groups, ["kit", "noentry"]);
+  const stranger = (await listPeople({ q: "9000033333", did: "noentry" })).rows[0];
+  assert.deepEqual([await personOf(stranger.key), (await personOf(customer.id))?.mobile, await personOf("x' or 1=1")], [{ mobile: "9000033333", id: null, name: null, number: null }, mobile, null]);
+  const kinds = await kindsOf({ mobile });
+  assert.deepEqual([kinds.payment, kinds.chat, Object.values(kinds).reduce((a, n) => a + n, 0)], [4, 2, 20]);
+
+  const file = await buildExport("logs", { mobile, q: mobile, did: "order", kind: "payment" }), wb = new (await import("exceljs")).default.Workbook();
   await wb.xlsx.readFile(file); rmSync(file, { force: true });
-  assert.deepEqual([wb.worksheets[0].rowCount, wb.worksheets[0].getRow(2).getCell(3).value, wb.worksheets[0].getRow(2).getCell(6).value], [5, id, "Payment received"]);
+  const [people, entries] = wb.worksheets;
+  assert.deepEqual([people.rowCount, people.getRow(2).getCell(2).value, people.getRow(2).getCell(4).value], [2, id, "Signed out"]);
+  assert.deepEqual([entries.rowCount, entries.getRow(2).getCell(3).value, entries.getRow(2).getCell(6).value], [5, id, "Paid"]);
 });
