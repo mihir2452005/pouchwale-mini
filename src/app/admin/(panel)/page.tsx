@@ -6,6 +6,8 @@ import { getSummary, rangeFromDays } from "@/server/analytics";
 import { requireAdminPage, can } from "@/server/auth";
 import { liveWaitingCount } from "@/server/live";
 import { lateOrdersCount } from "@/server/queries";
+import { getStops } from "@/server/journey-admin";
+import { STEP_LABEL, spent } from "@/lib/journey";
 import { finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
 import { PERMISSIONS, isPermission } from "@/server/permissions";
 import { STAGES as PRODUCTION, stagePerm } from "@/lib/production";
@@ -101,6 +103,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     can(admin, "orders.view") ? lateOrdersCount() : 0,
     can(admin, "live.publish") ? liveWaitingCount().catch(() => 0) : 0,
   ]);
+  const more = get("more") === "1";
+  const { from, to } = rangeFromDays(days), stops = more ? await getStops(from, to) : null;
   const k = s.kpis;
   const change = (now: number, before: number) => {
     const pct = before ? Math.round(((now - before) / before) * 100) : 0;
@@ -114,7 +118,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const pouchName = (t: { product: string; finish: string; size: string }) =>
     `${productOf(t.product as ProductId)?.short ?? t.product} · ${finishOf(t.finish as FinishId)?.name ?? t.finish} · ${sizeOf(t.size as SizeId)?.name ?? t.size}`;
   const best = s.topConfigs[0], pin = s.topPincodes[0];
-  const more = get("more") === "1";
   const ref = (d: number, m = more) => `?days=${d}${m ? "&more=1" : ""}`;
   const dayLabel = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
@@ -224,6 +227,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div className="mt-4"><ColumnChart title="Visitors per day" color="var(--pw-blue)" format={v => n(Math.round(v))}
             data={s.daily.map(d => ({ label: dayLabel(d.day), value: d.visitors, tip: `${dayLabel(d.day)}: ${n(d.visitors)} visitors` }))} /></div>
         </Card>
+      {stops && stops.visitors > 0 && (
+        <Card className="mt-6">
+          <h3 className="pw-h4">Where people stop</h3>
+          <p className="meta mt-1 mb-5">The furthest step each visitor reached. They used the site for {spent(stops.averageMs)} on average.</p>
+          <BarList color="var(--pw-blue)" format={n} total={stops.visitors} rows={stops.steps.map(x => ({ label: STEP_LABEL[x.step], value: x.visitors, note: `${Math.round((x.visitors / stops.visitors) * 100)}%` }))} />
+        </Card>
+      )}
       <div className="mt-6 grid gap-6 *:min-w-0 md:grid-cols-2">
         <Card>
           <h3 className="pw-h4">Best-selling pouches</h3>

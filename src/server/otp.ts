@@ -97,7 +97,7 @@ export async function finishPhoneCheck(ticket: string, code: string) {
     // a demo ticket only works while OTP is switched off
     if (cfg || !demoCheckAllowed()) throw new OtpError("otpSendAgain");
     if (!/^\d{6}$/.test(code)) throw new OtpError("otpSixDigits");
-    return { proof: DEMO };
+    return { proof: DEMO, mobile: null };
   }
   const t = openToken<{ m: string; tx: string }>(TICKET, ticket);
   if (!t || !cfg) throw new OtpError("otpExpired");
@@ -111,7 +111,7 @@ export async function finishPhoneCheck(ticket: string, code: string) {
   if (!r.ok) throw new OtpError("otpWrong");
   // only wrong codes use up a number's tries
   await giveBack(wrong, wrongSeconds);
-  return { proof: signToken(PROOF, { m: t.m }, 2 * 3600) };
+  return { proof: signToken(PROOF, { m: t.m }, 2 * 3600), mobile: t.m };
 }
 
 /** True when this mobile may place an order or request a kit: a valid proof for it, or OTP is switched off (demo). */

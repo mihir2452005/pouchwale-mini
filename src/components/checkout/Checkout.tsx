@@ -13,12 +13,14 @@ import { orderAttempt, useCart } from "@/store/cart";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
 import { useFull } from "@/store/full";
 import { closeCheckout, useCheckoutOpen } from "@/store/ui";
+import { setCheckoutStep } from "@/store/journey";
 import OrderCard from "@/components/account/OrderCard";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
 import { usePhoneOtp } from "@/components/ui/usePhoneOtp";
 import { usePincodeCity } from "@/components/ui/usePincodeCity";
 import CityChoices from "@/components/ui/CityChoices";
 import { useContent, useFill, useNames, useSiteVersion } from "@/content/SiteProvider";
+import RichText from "@/content/RichText";
 import { useHold, useKeep } from "@/store/keep";
 import { isValidGstin } from "@/lib/gstin";
 
@@ -104,6 +106,10 @@ export default function Checkout() {
 
   // an order waiting for its Razorpay payment: paying again reuses it, unless the cart or details changed
   const [started, setStarted] = useState<{ key: string; order: Started } | null>(null);
+
+  // where the customer is, for Admin → Customers: the first part that still needs something
+  const step = placed ? "thanks" : !items.length ? "cart" : pending && started ? "pay" : !verified ? "mobile" : !addressOk ? "address" : "confirm";
+  useEffect(() => setCheckoutStep(step), [step]);
 
   // the four points changed while the page was open (an update): ticks given to the old wording don't count for the new
   const wording = JSON.stringify(POINTS.map(p => p.text));
@@ -297,6 +303,7 @@ export default function Checkout() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                <RichText text={fm.visitNote} className="meta mt-3" />
                 {otp.error && (
                   <p role="alert" className="mt-3 flex items-center gap-2 text-[14px] font-bold">
                     <CircleAlert aria-hidden size={16} strokeWidth={2.6} className="shrink-0 text-pink-shade" />{otp.error}

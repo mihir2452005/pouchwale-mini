@@ -4,6 +4,8 @@ import { and, desc, eq, gte, ilike, isNull, inArray, lt, lte, or, sql, type SQL 
 import { getDb, schema } from "./db";
 import { notFound } from "./errors";
 import { rankOf } from "@/lib/pipeline";
+import { SEEN_LABEL, isMain } from "@/lib/journey";
+import { atStep, journeyStats, seenIs } from "./journey-admin";
 import { ORDER_STATUSES, type LeadStatus, type OrderStatus } from "./db/schema";
 
 /**
@@ -11,7 +13,7 @@ import { ORDER_STATUSES, type LeadStatus, type OrderStatus } from "./db/schema";
  * Every list is paginated (limit ≤ 100 for screens; exports page through everything).
  */
 
-export type ListParams = { q?: string; status?: string; from?: Date; to?: Date; limit?: number; offset?: number; /** the Excel files: these rows, chosen by matchingIds(), and no counting */ ids?: string[] };
+export type ListParams = { q?: string; status?: string; /** customers: the step they stopped at, and whether they are still around */ step?: string; seen?: string; from?: Date; to?: Date; limit?: number; offset?: number; /** the Excel files: these rows, chosen by matchingIds(), and no counting */ ids?: string[] };
 const page = (p: ListParams) => ({ limit: Math.min(p.limit ?? 25, 5000), offset: p.offset ?? 0 });
 const like = (q: string) => `%${q.replace(/[%_\\]/g, m => "\\" + m)}%`;
 
@@ -118,6 +120,7 @@ const customerStats = {
   spent: sql<number>`(select coalesce(sum(total - refunded), 0)::float8 from orders where orders.customer_id = customers.id and orders.status <> 'cancelled' and orders.payment_status not in ('pending', 'failed'))`,
   lastOrderAt: sql<Date | null>`(select max(placed_at) from orders where orders.customer_id = customers.id)`,
   enquiries: sql<number>`(select count(*)::int from leads where leads.customer_id = customers.id)`,
+  ...journeyStats,
   signIns: sql<number>`(select count(*)::int from customer_sessions where customer_sessions.mobile = customers.mobile)`,
   otpsSent: sql<number>`(select count(*)::int from customer_otps where customer_otps.mobile = customers.mobile and customer_otps.result = 'sent')`,
 };
@@ -127,7 +130,9 @@ function customersWhere(p: ListParams) {
   const where: SQL[] = [];
   if (p.q) where.push(or(ilike(c.name, like(p.q)), ilike(c.mobile, like(p.q)), ilike(c.email, like(p.q)), sql`${customerNoSql(sql`${c.id}`)} ilike ${like(p.q)}`)!);
   if (p.status === "ordered") where.push(sql`exists (select 1 from orders where orders.customer_id = ${c.id})`);
-  if (p.status === "enquiry_only") where.push(sql`not exists (select 1 from orders where orders.customer_id = ${c.id})`);
+  if (p.status === "enquiry_only") where.push(sql`${c.source} <> 'sign_in' and not exists (select 1 from orders where orders.customer_id = ${c.id})`);
+  if (p.step && isMain(p.step)) where.push(atStep(p.step));
+  if (p.seen && p.seen in SEEN_LABEL) where.push(seenIs(p.seen));
   if (p.from) where.push(gte(c.createdAt, p.from));
   if (p.to) where.push(lte(c.createdAt, p.to));
   return and(...where);
@@ -135,7 +140,7 @@ function customersWhere(p: ListParams) {
 
 export async function listCustomers(p: ListParams & { sort?: "recent" | "spent" | "orders" } = {}) {
   const c = schema.customers, cond = p.ids ? inArray(c.id, p.ids) : customersWhere(p);
-  const order = p.sort === "spent" ? desc(customerStats.spent) : p.sort === "orders" ? desc(customerStats.orders) : desc(c.lastActivityAt);
+  const order = p.sort === "spent" ? desc(customerStats.spent) : p.sort === "orders" ? desc(customerStats.orders) : desc(journeyStats.lastSeen);
   const db = getDb();
   const [rows, [{ total }]] = await Promise.all([
     db.select({ customer: c, ...customerStats }).from(c).where(cond).orderBy(order, desc(c.id)).limit(page(p).limit).offset(page(p).offset),
@@ -182,7 +187,7 @@ export async function listLeads(p: ListParams = {}) {
 export async function matchingIds(kind: "orders" | "customers" | "leads", p: ListParams, max: number) {
   const db = getDb(), { orders: o, customers: c, leads: l } = schema;
   const rows = kind === "orders" ? await db.select({ id: o.id }).from(o).where(ordersWhere(p)).orderBy(desc(o.placedAt), desc(o.id)).limit(max)
-    : kind === "customers" ? await db.select({ id: c.id }).from(c).where(customersWhere(p)).orderBy(desc(c.lastActivityAt), desc(c.id)).limit(max)
+    : kind === "customers" ? await db.select({ id: c.id }).from(c).where(customersWhere(p)).orderBy(desc(journeyStats.lastSeen), desc(c.id)).limit(max)
       : await db.select({ id: l.id }).from(l).where(leadsWhere(p)).orderBy(desc(l.createdAt), desc(l.id)).limit(max);
   return rows.map(r => r.id);
 }
@@ -204,6 +209,8 @@ export function listParamsFrom(get: (k: string) => string | null | undefined): L
   return {
     q: cleanText(get("q"))?.trim().slice(0, 100) || undefined,
     status: cleanText(get("status"))?.trim() || undefined,
+    step: cleanText(get("step")) || undefined,
+    seen: cleanText(get("seen")) || undefined,
     from: date(get("from")),
     to: date(get("to"), true),
   };

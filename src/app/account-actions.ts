@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { clientInfo } from "@/server/auth";
+import { forgetVisitor, linkVisitor } from "@/server/store";
 import { AppError, log } from "@/server/errors";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
 import { limit } from "@/server/limits";
@@ -48,6 +49,7 @@ async function customerLoginHere(mobile: unknown, proof: unknown) {
       if (!fresh) return { ok: false as const, error: await message("loginFailed") };
     }
     await startCustomerSession(verified);
+    after(() => linkVisitor(verified));
     revalidatePath("/account");
     return { ok: true as const };
   } catch (err) {
@@ -94,6 +96,7 @@ export async function downloadInvoice(id: unknown) {
 
 async function customerLogoutHere(): Promise<{ ok: boolean }> {
   await endCustomerSession();
+  await forgetVisitor();
   revalidatePath("/account");
   return { ok: true };
 }

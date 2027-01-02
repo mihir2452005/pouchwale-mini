@@ -4,15 +4,19 @@ import { z } from "zod";
 import { isPolicyPath } from "@/lib/nav";
 import { bridged, bridgeUrl, sendSealed } from "./bridge";
 import { getDb, hasDatabase } from "./db";
+import { MAIN_STEPS, SIDE_STEPS } from "@/lib/journey";
 import { FUNNEL_EVENTS, type FunnelEvent } from "./db/schema";
 import { log } from "./errors";
+import { saveSteps, type StepBeat } from "./journey";
 
 /**
- * Visits and funnel steps for the dashboard. The shop's visitors are on the live website, which has no database: it
- * keeps what it counted in memory for a moment and sends it to v1 in small sealed batches. When v1 is asleep or
+ * Visits, funnel steps and the customer journey (type "step", see src/server/journey.ts) for the dashboard. The shop's
+ * visitors are on the live website, which has no database: it keeps what it counted in memory for a moment and sends it to v1 in small sealed batches. When v1 is asleep or
  * restarting the batch waits and is sent again, with the time each visit really happened.
  */
 export type Visit = { type: FunnelEvent; visitorId: string; path: string; referrer: string | null; device: string | null; at: number };
+
+export type Counted = Visit | ({ type: "step" } & StepBeat);
 
 export const VISITS_PATH = "/api/v1/visits";
 const MAX_WAITING = 5_000, BATCH = 200;
@@ -21,7 +25,11 @@ const VisitSchema = z.object({
   type: z.enum(FUNNEL_EVENTS), visitorId: z.string().regex(/^[\w-]{8,64}$/), path: z.string().max(200),
   referrer: z.string().max(200).nullable(), device: z.enum(["mobile", "tablet", "desktop"]).nullable(), at: z.number().int().positive(),
 });
-export const VisitsSchema = z.object({ visits: z.array(VisitSchema).max(BATCH) });
+const StepSchema = z.object({
+  type: z.literal("step"), visitorId: z.string().regex(/^[\w-]{8,64}$/), step: z.enum([...MAIN_STEPS, ...SIDE_STEPS]), ms: z.number().int().min(0).max(120_000),
+  device: z.enum(["mobile", "tablet", "desktop"]).nullable(), at: z.number().int().positive(),
+});
+export const VisitsSchema = z.object({ visits: z.array(z.union([VisitSchema, StepSchema])).max(BATCH) });
 
 /** Pages real visitors open; anything else a script makes up is not listed on the dashboard. */
 export const isShopPath = (p: string) => p === "/" || p === "/account" || isPolicyPath(p);
@@ -40,9 +48,11 @@ export const countsVisitorsHere = () => bridged() || (hasDatabase() && (!process
  * Saves visits. A page view sent twice (the answer to a batch got lost) is saved once; a step such as "changed the
  * design" counts once per visitor in 30 minutes, so repeated price checks don't flood the table.
  */
-export async function saveVisits(visits: Visit[]) {
+export async function saveVisits(all: Counted[]) {
   const db = getDb(), now = Date.now();
-  for (const v of visits) {
+  await saveSteps(all.filter(v => v.type === "step"));
+  for (const v of all) {
+    if (v.type === "step") continue;
     // never in the future, never older than a day
     const at = new Date(Math.max(now - 864e5, Math.min(now, v.at))).toISOString();
     const since = v.type === "page_view" || v.type === "order_placed" ? sql`${at}::timestamptz` : sql`${at}::timestamptz - interval '30 minutes'`;
@@ -53,11 +63,11 @@ export async function saveVisits(visits: Visit[]) {
   }
 }
 
-const g = globalThis as unknown as { __pwmVisits?: { waiting: Visit[]; sending: boolean; timer?: NodeJS.Timeout } };
+const g = globalThis as unknown as { __pwmVisits?: { waiting: Counted[]; sending: boolean; timer?: NodeJS.Timeout } };
 const box = () => (g.__pwmVisits ??= { waiting: [], sending: false });
 
 /** Counts one visit or step: saved here where the database is, otherwise on its way to v1 within a few seconds. */
-export async function countVisit(v: Visit) {
+export async function countVisit(v: Counted) {
   if (hasDatabase()) return saveVisits([v]);
   if (!bridged()) return;
   const b = box();

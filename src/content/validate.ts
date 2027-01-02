@@ -102,6 +102,23 @@ export function visitsCounted<T>(v: T): T {
   return v;
 }
 
+/** The customer journey (Admin → Customers) is part of the policies: the same sentences saved in Admin before that say so too. */
+const JOURNEY: [string, string][] = [
+  ["Short version: no advertising or tracking cookies. We only keep what makes the shop work, and a random number to count visits.", "Short version: no advertising cookies and no third-party tracking. We only keep what makes the shop work, and a random number to see how our shop is used."],
+  ["We count visits ourselves, with one cookie that holds a random number for up to a year. It never holds your name, mobile number or address.", "We record visits ourselves, with one cookie that holds a random number for up to a year. The cookie never holds your name, mobile number or address. Once you give us your mobile number, we link that random number to it, as our [privacy policy](?legal=privacy) explains."],
+  ["To make and deliver your pouches, send order updates, fill in your details when you order again and ring you back when you ask us to. Nothing else.", "To make and deliver your pouches, send order updates, fill in your details when you order again and ring you back when you ask us to. We use the record of your visits to see where customers get stuck, so that we can help them and improve our shop. Nothing else."],
+];
+const KIT_LINE = "- What you type into the sample kit form on our home page.", USE_LINE = "- What you type into the sample kit form on our home page.\n- How you use our shop: which steps you open, when and for how long, and whether you use a phone, tablet or computer. Once you give us your mobile number, we link this to it, including your earlier visits in the same browser. We delete it after about 13 months.";
+export function journeyTold<T>(v: T): T {
+  if (typeof v === "string") {
+    const s = JOURNEY.reduce((t, [a, b]) => t.replace(a, b), v as string);
+    return (s.includes("How you use our shop:") ? s : s.replace(KIT_LINE, USE_LINE)) as T;
+  }
+  if (Array.isArray(v)) return v.map(journeyTold) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, journeyTold(x)])) as T;
+  return v;
+}
+
 /** Artwork is taken as PDF, CDR or AI only: wording saved in Admin while JPG and PNG were taken says so too. */
 export function printFormats<T>(v: T): T {
   if (typeof v === "string") return v.replace("Only PDF, JPG or PNG files", "Only PDF, CDR (CorelDRAW) or AI (Adobe Illustrator) files")
@@ -243,7 +260,7 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
       if (v === undefined || !fieldSchema(f).safeParse(v).success) continue;
-      const words = goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v)))))))));
+      const words = goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(journeyTold(visitsCounted(heightFirst(inPouches(shortDashes(v))))))))));
       if (!firstFaq(key, name, words)) out[key][name] = words;
     }
   }

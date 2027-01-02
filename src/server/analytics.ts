@@ -30,7 +30,7 @@ export async function getSummary(range: Range) {
     db.execute(sql`
       select count(*)::int as orders, coalesce(sum(total - refunded),0)::bigint as revenue,
              (select count(distinct visitor_id) from events where from_shop and type = 'page_view' and created_at between ${prevFrom} and ${from})::int as visitors,
-             (select count(*) from customers where created_at between ${prevFrom} and ${from})::int as customers,
+             (select count(*) from customers where source <> 'sign_in' and created_at between ${prevFrom} and ${from})::int as customers,
              (select count(*) from leads where created_at between ${prevFrom} and ${from})::int as leads
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${prevFrom} and ${from}`),
     db.execute(sql`
@@ -60,7 +60,7 @@ export async function getSummary(range: Range) {
       select pincode, count(*)::int as orders, sum(total - refunded)::bigint as revenue
       from orders where status <> 'cancelled' and payment_status not in ('pending', 'failed') and placed_at between ${from} and ${to}
       group by pincode order by orders desc, revenue desc limit 8`),
-    db.execute(sql`select count(*)::int as n from customers where created_at between ${from} and ${to}`),
+    db.execute(sql`select count(*)::int as n from customers where source <> 'sign_in' and created_at between ${from} and ${to}`),
     db.execute(sql`
       select count(*)::int as total, count(*) filter (where status = 'new')::int as open,
              case when grouping(topic) = 1 then null else coalesce(topic, 'Other') end as topic

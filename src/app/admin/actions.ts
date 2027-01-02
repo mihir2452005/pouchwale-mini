@@ -34,6 +34,7 @@ import {
 } from "@/server/production";
 import { getClosed, saveHolidays as saveHolidaysHere, setDispatchDate as setDispatchDateHere, startTimer, stopTimer, type OrderMove } from "@/server/order-timer";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
+import { saveJourneySettings } from "@/server/journey";
 import { CapacityInput, saveCapacity } from "@/server/capacity";
 import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "@/server/merge";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
@@ -1208,6 +1209,11 @@ export async function updateCustomer(id: string, data: unknown): Promise<Result>
     });
     return {};
   });
+}
+
+/** Admin → Customers: the customer journey on or off, and after how many days somebody counts as inactive. */
+export async function saveJourney(data: unknown): Promise<Result> {
+  return act("customers.update", async admin => { await saveJourneySettings(admin, data); return {}; });
 }
 
 /** Ends every login of this customer on Your orders (a lost phone, a shared device, anything odd). */

@@ -1,5 +1,6 @@
 "use client";
 
+import RichText from "@/content/RichText";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown, CircleAlert } from "lucide-react";
@@ -255,6 +256,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
                     ? <span> {fill(fm.resendIn, { n: otp.wait })}</span>
                     : <> <button type="button" className="link-line font-bold" disabled={otp.pending} onClick={otp.send}>{fm.resendOtp}</button></>)}
                 </p>
+                <RichText text={fm.visitNote} className={`meta mt-1 ${compact ? "text-[13px] leading-[1.35] lg:text-[12px]" : ""}`} />
                 <input type="hidden" name="phoneVerified" value={otp.verified ? "1" : ""} />
                 <input type="hidden" name="otpProof" value={otp.proof ?? ""} />
               </>

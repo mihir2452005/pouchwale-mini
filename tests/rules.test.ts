@@ -11,6 +11,7 @@ import { isWorkingDay, moveDay, planAfterHold, planFrom, stepsDue, workingDayNum
 import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
+import { currentJourney, seenState, spent, track, visitsOf, type StepRow } from "../src/lib/journey";
 import { fullQuantities } from "../src/lib/capacity";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
@@ -205,6 +206,34 @@ test("the FAQ: its files exist, and an FAQ changed in Admin is kept", () => {
   assert.deepEqual(mergeContent({ faq: { title: "Questions, answered." } }).faq, faq);
   const own = [{ question: "Mine?", answer: "Yes." }];
   assert.deepEqual(mergeContent({ faq: { questions: own } }).faq.questions, own);
+});
+
+test("the customer journey: where somebody stopped, also after an order", () => {
+  const t = (min: number) => new Date(Date.UTC(2027, 0, 2, 10, min));
+  const row = (step: string, min: number, ms = 60_000, visit = 0): StepRow => ({ visitorId: "v", visitAt: t(visit), step, ms, firstAt: t(min), lastAt: new Date(t(min).getTime() + ms), device: "mobile" });
+  const first = [row("site", 0), row("design", 1), row("kit", 2), row("cart", 3), row("mobile", 4), row("address", 5)];
+  assert.equal(currentJourney(first, []).at, "address");
+  assert.equal(currentJourney([], []).at, null);
+  assert.equal(currentJourney([row("account", 1)], []).at, null);
+  assert.deepEqual(track(first, "address").map(s => s.state), ["done", "done", "done", "done", "here", "not", "not", "not"]);
+  // ordered at minute 8; looking around afterwards is no new purchase, a cart is
+  const bought = [...first, row("confirm", 6), row("pay", 7), row("order", 8.01, 0)], look = [row("site", 50, 1000, 50), row("design", 51, 1000, 50)];
+  assert.equal(currentJourney([...bought, ...look], [t(8)]).at, "order");
+  assert.ok(track(currentJourney([...bought, ...look], [t(8)]).rows, "order").every(s => s.state === "done"));
+  assert.equal(currentJourney([...bought, ...look, row("cart", 52, 1000, 50)], [t(8)]).at, "cart");
+  assert.deepEqual(visitsOf([...first, ...look]).map(v => [v.steps.length, v.ms]), [[2, 2000], [6, 360_000]]);
+  assert.deepEqual([seenState(t(8), t(8), t(12), 7), seenState(t(0), t(0), t(40), 7), seenState(null, t(0), new Date(t(0).getTime() + 8 * 864e5), 7)], ["now", "left", "inactive"]);
+  assert.deepEqual([spent(400), spent(45_000), spent(380_000), spent(600_000), spent(3_720_000)], ["0 s", "45 s", "6 min 20 s", "10 min", "1 h 2 min"]);
+});
+
+test("the policies tell about the journey, also when they were saved in Admin before", () => {
+  const old = { legal: { cookiesIntro: "Short version: no advertising or tracking cookies. We only keep what makes the shop work, and a random number to count visits.", privacy: [{ title: "What we collect", body: "- Your mobile number.\n- What you type into the sample kit form on our home page." }, { title: "How we use it", body: "To make and deliver your pouches, send order updates, fill in your details when you order again and ring you back when you ask us to. Nothing else." }] } };
+  const legal = mergeContent(old).legal, again = mergeContent({ legal }).legal;
+  assert.match(legal.privacy[0].body, /How you use our shop/);
+  assert.match(legal.privacy[1].body, /record of your visits/);
+  assert.ok(!legal.cookiesIntro.includes("advertising or tracking"));
+  assert.deepEqual(again, legal); // nothing is added twice
+  assert.match(JSON.stringify(mergeContent({}).legal.cookies), /we link that random number to it/);
 });
 
 test("every email ends with the same name: Pouchwale Mini team", () => {
