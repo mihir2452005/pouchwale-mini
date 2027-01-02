@@ -111,7 +111,7 @@ export const CONTENT = {
       payDescription: when("kitPaid", text("Payment window: description", "Sample kit shipping")),
       payNotFinished: when("kitPaid", text("Payment window closed", "Your payment wasn’t completed. Press the button again to pay the shipping and get your kit.")),
       donePaid: when("kitPaid", text("Thank-you: shipping paid", "{amount} shipping paid", "{amount} is what was paid.")),
-      doneTitle: text("Thank-you title", "Your kit is on the list."),
+      doneTitle: text("Thank-you title", "Thank you - your kit is on the list."),
       doneBody: textarea("Thank-you text", "We’ll be in touch on your mobile number about your sample kit."),
       doneNote: text("Small note under the reference", "", "Leave empty to show nothing."),
     },

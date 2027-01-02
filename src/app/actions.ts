@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG } from "@/lib/catalog";
 import { ORDER_CODE } from "@/lib/order-code";
 import { createOrder, findOrderForPayment, findRecentSameOrder, linkVisitor, ordersOfAttempt, getOrderTracking, setRazorpayOrder, trackStep } from "@/server/store";
 import { getPaymentConfig } from "@/server/integrations";
-import { capturedPayment, checkoutSignatureOk, createRazorpayOrder, markOrderPaid, paymentFor } from "@/server/payments";
+import { checkPayment, createRazorpayOrder, markOrderPaid, paymentFor } from "@/server/payments";
 import { announceOrderPaid, settlePayment } from "@/server/settle";
 import { alertPayment } from "@/server/payment-alerts";
 import { clientInfo } from "@/server/auth";
@@ -195,14 +195,12 @@ async function confirmPaymentHere(input: unknown) {
     const { ip } = await clientInfo();
     await rateLimit(`pay-confirm:${ip}`, limit("PAY_PER_VISITOR"), 600);
     const [pay, order] = await Promise.all([getPaymentConfig({ requireEnabled: false }), findOrderForPayment(v.code, v.mobile)]);
-    if (!pay || !order?.razorpayOrderId || order.razorpayOrderId !== v.razorpay_order_id
-      || !checkoutSignatureOk(pay.keySecret, order.razorpayOrderId, v.razorpay_payment_id, v.razorpay_signature)) {
-      log("warn", "payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id });
-      if (pay && order?.razorpayOrderId === v.razorpay_order_id) alertPayment("rejected", { razorpayOrderId: v.razorpay_order_id, paymentId: v.razorpay_payment_id });
+    if (!pay || !order?.razorpayOrderId) {
+      log("warn", "payment confirmation rejected", { code: v.code, paymentId: v.razorpay_payment_id, why: pay ? "no such order" : "no Razorpay keys" });
       return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     }
-    // the signature proves an authorized payment; Razorpay itself must say it is ours, the right amount, and captured
-    const money = order.paymentStatus === "paid" ? "captured" : await capturedPayment(pay, v.razorpay_payment_id, order.razorpayOrderId, order.total);
+    // Razorpay itself must say it is ours, the right amount, and captured
+    const money = await checkPayment(pay, { ref: order.code, razorpayOrderId: order.razorpayOrderId, amount: order.total, paid: order.paymentStatus === "paid", paymentId: order.razorpayPaymentId }, v);
     if (money === "mismatch") return { ok: false as const, error: await message("payRejected", { id: v.code }) };
     if (money === "unknown") return { ok: false as const, error: await message("payUpdateFailed", { id: v.code }), paidPending: true as const };
     const changed = await markOrderPaid(order.razorpayOrderId, v.razorpay_payment_id, "checkout");

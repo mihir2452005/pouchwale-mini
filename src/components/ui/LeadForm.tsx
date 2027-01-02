@@ -122,6 +122,17 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
     if (k.sent) setState(k.sent);
   });
 
+  // the thank-you is much shorter than the form it replaces: bring it into view, or on a phone it ends up above the screen
+  const thanks = useRef<HTMLDivElement>(null);
+  const sent = state.status === "ok";
+  useEffect(() => {
+    const el = sent ? thanks.current : null, box = el?.closest<HTMLElement>("[data-scroll-box]");
+    if (!el) return;
+    if (box) box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: "smooth" });
+    const top = el.getBoundingClientRect().top;
+    if (top < 110 || top > window.innerHeight - 240) scrollToY(window.scrollY + top - 120);
+  }, [sent]);
+
   // after a failed submit, take the user straight to the first field that needs fixing.
   // The smooth scroller would cancel the browser's own focus scroll, so glide there through it.
   useEffect(() => {
@@ -183,7 +194,7 @@ export default function LeadForm({ kind, fields, submit, done, note, fee, compac
 
   if (state.status === "ok") {
     return (
-      <motion.div role="status"
+      <motion.div ref={thanks} role="status"
         initial={still ? false : { clipPath: "inset(0 100% 0 0)" }} animate={{ clipPath: "inset(0 0% 0 0)" }}
         transition={{ duration: 0.36, ease: [0.2, 0.8, 0.2, 1] }}
         className={`rounded-[20px] border-[3px] border-ink bg-yellow shadow-pw-lg ${compact ? "p-6 md:p-8" : "p-8 md:p-12"}`}>
