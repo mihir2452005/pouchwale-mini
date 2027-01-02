@@ -34,13 +34,14 @@ import {
 } from "@/server/production";
 import { getClosed, saveHolidays as saveHolidaysHere, setDispatchDate as setDispatchDateHere, startTimer, stopTimer, type OrderMove } from "@/server/order-timer";
 import { adminLink, cancelledMail, tellTeam } from "@/server/team-mail";
+import { CapacityInput, saveCapacity } from "@/server/capacity";
 import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "@/server/merge";
 import { isContentKey, mergeContent, parseSection } from "@/content/validate";
 import { tidyLayout } from "@/content/layout";
 import { TEXT_KEY, setTextAt, textEntries } from "@/content/textKeys";
 import { CONTENT, defaultContent, type ContentKey } from "@/content/registry";
 import { LEAD_STATUSES, ORDER_STATUSES } from "@/server/db/schema";
-import { liveSiteUrl, pingLiveSite, readLiveSnapshot, saveLiveSnapshot, type LivePart } from "@/server/live";
+import { goesLive, liveSiteUrl, pingLiveSite, readLiveSnapshot, saveLiveSnapshot, type LivePart } from "@/server/live";
 import { addressLine, endAllCustomerSessions, newRequestCode } from "@/server/customer";
 import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
@@ -575,6 +576,15 @@ export async function publishPricing(): Promise<Result<{ message: string }>> {
   return act("catalog.edit", async admin => {
     await publishPriceDraft(admin);
     return { message: await publishedMessage(admin, { pricing: true }) };
+  });
+}
+
+/** How many pouches the machines make in a day; null = no limit. The shop follows at once, so it takes the right to change the live website. */
+export async function saveMachineCapacity(perDay: unknown): Promise<Result> {
+  return act("catalog.edit", async admin => {
+    if (!goesLive(admin)) throw forbidden();
+    await saveCapacity(CapacityInput.parse(perDay), admin);
+    return {};
   });
 }
 
