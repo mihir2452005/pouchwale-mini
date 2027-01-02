@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
-import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, paymentState, type ListParams } from "./queries";
-import { linePieces } from "@/lib/catalog";
+import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, type ListParams } from "./queries";
+import { linePieces, PAYMENT_WORD, paymentState } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
 import { STEP_LABEL } from "@/lib/journey";
 
@@ -100,7 +100,7 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
     };
     for await (const o of rowsOf(ids, withCodes)) {
       ws.addRow({
-        code: o.code, placedAt: ist(o.placedAt), status: o.status, payment: o.paymentStatus, name: o.contactName, mobile: o.mobile,
+        code: o.code, placedAt: ist(o.placedAt), status: o.status, payment: o.paymentStatus === "paid" ? PAYMENT_WORD[paymentState({ paid: true, amount: o.total, refunded: o.refunded })].toLowerCase() : o.paymentStatus, name: o.contactName, mobile: o.mobile,
         address: o.address, city: o.city, pincode: o.pincode, gstin: o.gstin ?? "", items: o.items.map(i => i.description).join("; "), codes: o.coded.map(d => d.code).join(", "), po: o.poNumber ?? o.pos.map(p => p.number).join(", "), poDate: o.poDate ?? [...new Set(o.pos.map(p => p.date))].join(", "), pieces: o.pieces,
         subtotal: rupees(o.subtotal), gst: rupees(o.gst), shipping: rupees(o.shipping), total: rupees(o.total),
         courier: o.courier ?? "", awb: o.awb ?? "", notes: o.internalNotes,
@@ -135,14 +135,13 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
         ref: l.ref, createdAt: ist(l.createdAt), status: l.status, name: l.name, phone: l.phone, verified: l.phoneVerified ? "Yes" : "No",
         email: l.email ?? "", topic: l.topic ?? "", address: l.address ?? "", pincode: l.pincode ?? "", product: l.product ?? "",
         message: l.message ?? "", notes: l.internalNotes,
-        amount: l.amount ? rupees(l.amount) : "", paid: l.amount ? (l.paymentStatus === "paid" ? "Paid" : "Not paid") : "", paymentId: l.razorpayPaymentId ?? "",
+        amount: l.amount ? rupees(l.amount) : "", paid: l.amount ? PAYMENT_WORD[paymentState({ paid: l.paymentStatus === "paid", amount: l.amount, refunded: l.refunded })] : "", paymentId: l.razorpayPaymentId ?? "",
         sentAt: l.sentAt ? ist(l.sentAt) : "", courier: l.courier ?? "", awb: l.awb ?? "",
       }).commit();
     }
   }
 
   if (kind === "payments") {
-    const PAYMENT_WORD = { unpaid: "Not paid", paid: "Paid", refunded: "Refunded", part_refunded: "Part refunded" };
     const ws = sheet(wb, "Payments", [
       { header: "Customer name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 }, { header: "GST number", key: "gstin", width: 19 },
       { header: "Razorpay order ID", key: "rzpOrder", width: 26 }, { header: "Razorpay payment ID", key: "rzpPayment", width: 26 },

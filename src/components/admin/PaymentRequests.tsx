@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Copy, MessageCircle, Send } from "lucide-react";
 import { cancelPaymentRequest, createPaymentRequest } from "@/app/admin/actions";
-import { inr } from "@/lib/catalog";
+import { inr, paymentState } from "@/lib/catalog";
 import { fmtDateTime, Status } from "./ui";
 import { useSave } from "./useSave";
 
@@ -64,7 +64,7 @@ export function PaymentRequests({ orderId, orderCode, mobile, name, perPieceWith
                 </div>
                 <div className="text-right">
                   <p className="font-extrabold tabular-nums">{inr(r.amount)}</p>
-                  <Status value={r.status === "open" ? "waiting" : r.status} />
+                  <Status value={r.status === "open" ? "waiting" : r.status === "paid" ? paymentState({ paid: true, amount: r.amount, refunded: r.refunded }) : r.status} />
                 </div>
               </div>
               {r.status === "open" && canEdit && (

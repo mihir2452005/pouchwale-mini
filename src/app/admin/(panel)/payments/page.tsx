@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage, can } from "@/server/auth";
-import { listParamsFrom, listPayments, PAID_FOR, paymentState } from "@/server/queries";
+import { listParamsFrom, listPayments, PAID_FOR } from "@/server/queries";
 import { customerNo } from "@/lib/customer-no";
-import { inr } from "@/lib/catalog";
+import { inr, paymentState } from "@/lib/catalog";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Payments" };
