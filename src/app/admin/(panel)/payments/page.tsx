@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage, can } from "@/server/auth";
-import { listParamsFrom, listPayments, PAID_FOR } from "@/server/queries";
+import { listParamsFrom, listPayments, PAID_FOR, paymentState } from "@/server/queries";
 import { customerNo } from "@/lib/customer-no";
 import { inr } from "@/lib/catalog";
 import { Empty, Filters, PageHeader, Pager, Status, Table, fmtDateTime, readParams } from "@/components/admin/ui";
@@ -23,7 +23,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader eyebrow="Reports" title="Payments"
         intro="Every Razorpay payment for orders, extra payments and sample kit shipping. Choose dates, then press Excel to download the same list. Refunds made in Razorpay are taken off the total (since 28 December 2026)." />
-      <Filters q={get("q")} status={status} statuses={["paid", "unpaid"]} from={get("from")} to={get("to")}
+      <Filters q={get("q")} status={status} statuses={["paid", "refunded", "unpaid"]} from={get("from")} to={get("to")}
         placeholder="Name, customer ID, mobile, GST number or Razorpay ID" exportHref={exportHref} />
       <p className="stamp mb-5 inline-flex flex-wrap items-baseline gap-x-3 !bg-yellow-tint px-5 py-3">
         <span className="text-[13px] font-extrabold uppercase tracking-[0.04em]">Received</span>
@@ -42,7 +42,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               <td>{id(r.razorpayOrderId)}</td>
               <td>{id(r.razorpayPaymentId)}</td>
               <td className="whitespace-nowrap font-extrabold tabular-nums">{inr(r.amount)}{r.refunded > 0 && <span className="meta block">Refunded {inr(r.refunded)}</span>}</td>
-              <td><Status value={r.paid ? "paid" : "unpaid"} /></td>
+              <td><Status value={paymentState(r)} /></td>
               <td className="whitespace-nowrap">{PAID_FOR[r.kind]}
                 {r.orderCode ? <Link href={`/admin/orders/${r.orderCode}`} className="link-line block text-[13px] font-bold">{r.orderCode}</Link> : <span className="meta block">{r.ref}</span>}</td>
               <td className="whitespace-nowrap">{fmtDateTime(r.at)}</td>
