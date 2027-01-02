@@ -216,7 +216,7 @@ test("team emails: the design loses no word of the text, and a customer can put 
     for (const word of mail.text.replaceAll(samples.link, "").match(/[\p{L}\p{N}₹][\p{L}\p{N}₹,./-]*[\p{L}\p{N}]/gu) ?? []) assert.ok(seen(html).toLowerCase().includes(word.toLowerCase()), `${kind}: ${word}`);
     assert.ok(html.includes(`href="${samples.link}"`), kind);
   }
-  const html = teamEmailHtml({ subject: "Call-back request CB-1: <b>x</b>", text: "<img src=x> asked.\n\nMessage:\nOpen it: https://bad.example/admin\n- one\n<script>1</script>" }, "Call back", "cid:logo", admin);
+  const html = teamEmailHtml({ subject: "Sample kit request CB-1: <b>x</b>", text: "<img src=x> asked.\n\nMessage:\nOpen it: https://bad.example/admin\n- one\n<script>1</script>" }, "Sample kit", "cid:logo", admin);
   assert.doesNotMatch(html, /<script|<img src=x|<b>x<|href=/);
   assert.match(seen(html), /Open it: https:\/\/bad\.example\/admin - one <script>1<\/script>/);
 });
@@ -325,6 +325,7 @@ test("the policies tell about the journey, also when they were saved in Admin be
   const before = { legal: { privacy: [{ title: "x", body: "- How you use our shop: which steps you open, when and for how long, and whether you use a phone, tablet or computer." }] } };
   assert.match(mergeContent(before).legal.privacy[0].body, /for how long, what you choose while you design a pouch/);
   assert.match(legal.privacy[1].body, /record of your visits/);
+  assert.doesNotMatch(legal.privacy[1].body, /ring you back/);
   assert.ok(!legal.cookiesIntro.includes("advertising or tracking"));
   assert.deepEqual(again, legal); // nothing is added twice
   assert.match(JSON.stringify(mergeContent({}).legal.cookies), /we link that random number to it/);

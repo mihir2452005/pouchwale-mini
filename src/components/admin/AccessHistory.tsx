@@ -13,7 +13,7 @@ export function deviceOf(ua: string | null) {
 }
 
 const FIRST = 8;
-const PURPOSE = { sign_in: "To sign in to Your orders", checkout: "At checkout", form: "Sample kit or call-back form" } as const;
+const PURPOSE = { sign_in: "To sign in to Your orders", checkout: "At checkout", form: "Sample kit form" } as const;
 const SIGN_IN = {
   open: ["Signed in now", "bg-blue-tint"], left: ["Logged out", "bg-white"], team: ["Signed out by your team", "bg-orange-tint"], expired: ["Ended after 30 days", "bg-white"],
 } as const;

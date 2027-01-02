@@ -131,7 +131,7 @@ export const customers = pgTable("customers", {
   mobile: text("mobile").notNull().unique(),
   name: text("name"),
   email: text("email"),
-  source: text("source").notNull().default("order"), // where we first met them: order | callback | sample_kit
+  source: text("source").notNull().default("order"), // where we first met them: order | sample_kit | sign_in (callback: before 2027)
   notes: text("notes").notNull().default(""),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: created(),
@@ -151,7 +151,7 @@ export const customerSessions = pgTable("customer_sessions", {
   revokedBy: uuid("revoked_by").references(() => adminUsers.id, { onDelete: "set null" }),
 }, t => [index("customer_sessions_mobile_idx").on(t.mobile)]);
 
-/** Where on the shop the code was asked for: Your orders, checkout, or the sample kit / call-back form. */
+/** Where on the shop the code was asked for: Your orders, checkout, or the sample kit form. */
 export const OTP_PURPOSES = ["sign_in", "checkout", "form"] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 /** sent: the SMS company took it; failed: it refused or didn't answer; blocked: the number had reached its limit. */

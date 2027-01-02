@@ -158,6 +158,7 @@ export function lateDispatchOnly<T>(v: T): T {
 
 /** Grammar put right in the shop's words: the same sentences saved in Admin before that follow. */
 const GRAMMAR: [string, string][] = [
+  ["send order updates, fill in your details when you order again and ring you back when you ask us to.", "send order updates and fill in your details when you order again."],
   ["PouchWale is a brand name used for marketing purposes by / a brand of Gujarat Print Pack.", "PouchWale is a brand of Gujarat Print Pack, and the name is used for marketing purposes."],
   ["(distinguished from other similar name brands by our web domain", "(distinguished from other brands with similar names by our web domain"],
   ["Printed pouches are custom manufactured products", "Printed pouches are custom-manufactured products"],
@@ -207,7 +208,6 @@ const GRAMMAR_WHOLE: Record<string, string> = {
   "Add your city": "Add your city.",
   "Enter a 6-digit pincode": "Enter a 6-digit pincode.",
   "Check the GST number": "Check the GST number.",
-  "Pick what it’s about": "Pick what it’s about.",
   "Verify your mobile number with the OTP": "Verify your mobile number with the OTP.",
   "Signing in opens once SMS OTP is switched on.": "Signing in isn't available right now. Please try again later.",
   "Online payment isn't switched on yet. We'll get in touch on your mobile number to arrange this payment.": "Online payment isn't available right now. We'll get in touch on your mobile number to arrange this payment.",

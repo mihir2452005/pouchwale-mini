@@ -25,7 +25,3 @@ export const DUMMY_HASH = "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$" + Buffer.alloc(64).
 
 export const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
-
-/** Short human references like PWM-KIT-48291. */
-export const shortRef = (prefix: string, digits = 6) =>
-  `${prefix}-${String(randomBytes(4).readUInt32BE() % 10 ** digits).padStart(digits, "0")}`;

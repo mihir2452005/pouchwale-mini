@@ -333,3 +333,15 @@ test("customer IDs: the customers there are get C-0001, C-0002, … in the order
   const [o] = await db.update(schema.orders).set({ customerId: first, razorpayOrderId: "order_check" }).where(eq(schema.orders.id, (await db.select().from(schema.orders).limit(1))[0].id)).returning();
   assert.deepEqual((await listPayments({ q: customerNo(n + 1) })).rows.map(r => [r.ref, r.customerNumber]), [[o.code, n + 1]]);
 });
+
+test("Team emails: a saved tick for call-backs, which are gone, is left out and the list can be saved", async () => {
+  const s = schema.settings, { getTeamEmails, saveTeamEmails, TeamEmailsInput, forgetIntegrations } = await import("../src/server/integrations");
+  const [{ value }] = await db.select().from(s).where(eq(s.key, "integrations")), all = value as { email: object };
+  const people = [{ name: "Sales team", email: "sales@example.com", gets: ["orders", "callback"] }];
+  await db.update(s).set({ value: { ...all, email: { ...all.email, people } } }).where(eq(s.key, "integrations"));
+  forgetIntegrations();
+  const { people: shown, wording } = await getTeamEmails();
+  assert.ok(shown[0].gets.includes("orders") && !(shown[0].gets as string[]).includes("callback"));
+  await saveTeamEmails(TeamEmailsInput.parse({ people: shown, wording }), { people: shown, wording }, admin.id);
+  assert.deepEqual((await getTeamEmails()).people, shown);
+});

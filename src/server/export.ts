@@ -70,7 +70,7 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
       { header: "Name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 }, { header: "Mobile", key: "mobile", width: 14 }, { header: "Email", key: "email", width: 26 },
       { header: "First seen via", key: "source", width: 14 }, { header: "Orders", key: "orders", width: 9 },
       { header: "Total spent", key: "spent", width: 14, style: money }, { header: "Last order", key: "lastOrderAt", width: 18, style: date },
-      { header: "Call-backs", key: "enquiries", width: 10 }, { header: "Times signed in", key: "signIns", width: 15 }, { header: "OTPs sent", key: "otpsSent", width: 11 }, { header: "First seen", key: "createdAt", width: 18, style: date },
+      { header: "Sample kits", key: "enquiries", width: 12 }, { header: "Times signed in", key: "signIns", width: 15 }, { header: "OTPs sent", key: "otpsSent", width: 11 }, { header: "First seen", key: "createdAt", width: 18, style: date },
       { header: "Last seen", key: "lastSeen", width: 18, style: date }, { header: "Stopped at", key: "at", width: 24 }, { header: "Minutes on site", key: "minutes", width: 15 }, { header: "Notes", key: "notes", width: 40 },
     ]);
     for await (const r of rowsOf(ids, listCustomers)) {
@@ -121,7 +121,7 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
   }
 
   if (kind === "leads") {
-    const ws = sheet(wb, "Enquiries", [
+    const ws = sheet(wb, "Sample kits", [
       { header: "Reference", key: "ref", width: 14 }, { header: "Received", key: "createdAt", width: 18, style: date },
       { header: "Status", key: "status", width: 11 }, { header: "Name", key: "name", width: 24 }, { header: "Mobile", key: "phone", width: 13 },
       { header: "Mobile verified", key: "verified", width: 9 }, { header: "Email", key: "email", width: 26 },

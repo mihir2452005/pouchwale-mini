@@ -48,7 +48,7 @@ const spec = {
       } },
       Lead: { type: "object", properties: {
         id: { type: "string" }, ref: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, topic: { type: ["string", "null"] },
-        kind: { type: "string", enum: ["sampleKit", "callback"] }, email: { type: ["string", "null"] }, address: { type: ["string", "null"] },
+        kind: { type: "string", enum: ["sampleKit", "callback"], description: "callback: only on requests from before 2027" }, email: { type: ["string", "null"] }, address: { type: ["string", "null"] },
         pincode: { type: ["string", "null"] }, product: { type: ["string", "null"] }, phoneVerified: { type: "boolean" },
         amount: { type: ["integer", "null"] }, paymentStatus: { type: ["string", "null"] }, paidAt: { type: ["string", "null"] },
         message: { type: ["string", "null"] }, status: { type: "string", enum: ["new", "sent", "cancelled"] },
@@ -65,7 +65,7 @@ const spec = {
     "/orders/{code}": secured("orders:read", "One order with its status history", { type: "object", properties: { data: { $ref: "#/components/schemas/Order" } } }, [{ name: "code", in: "path", required: true, schema: { type: "string" } }]),
     "/customers": secured("customers:read", "List customers with order totals", list("Customer"), [...filters, { name: "sort", in: "query", schema: { type: "string", enum: ["recent", "spent", "orders"] } }]),
     "/customers/{id}": secured("customers:read", "One customer with orders and enquiries", { type: "object" }, [{ name: "id", in: "path", required: true, schema: { type: "string" } }]),
-    "/leads": secured("leads:read", "List sample kit requests and call-backs", list("Lead"), filters),
+    "/leads": secured("leads:read", "List sample kit requests", list("Lead"), filters),
     "/analytics/summary": secured("analytics:read", "Dashboard figures", { type: "object" }, [{ name: "days", in: "query", schema: { type: "integer", enum: [7, 30, 90, 365] } }]),
   },
 };

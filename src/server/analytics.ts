@@ -62,9 +62,8 @@ export async function getSummary(range: Range) {
       group by pincode order by orders desc, revenue desc limit 8`),
     db.execute(sql`select count(*)::int as n from customers where source <> 'sign_in' and created_at between ${from} and ${to}`),
     db.execute(sql`
-      select count(*)::int as total, count(*) filter (where status = 'new')::int as open,
-             case when grouping(topic) = 1 then null else coalesce(topic, 'Other') end as topic
-      from leads where created_at between ${from} and ${to} group by rollup(topic)`),
+      select count(*)::int as total, count(*) filter (where status = 'new' and payment_status is distinct from 'pending')::int as open
+      from leads where created_at between ${from} and ${to}`),
     db.execute(sql`
       select coalesce(device, 'unknown') as device, count(distinct visitor_id)::int as visitors
       from events where from_shop and type = 'page_view' and created_at between ${from} and ${to} group by 1 order by 2 desc`),
@@ -77,8 +76,7 @@ export async function getSummary(range: Range) {
   const k = kpi.rows[0] as Record<string, unknown>;
   const p = prev.rows[0] as Record<string, unknown>;
   const f = Object.fromEntries(funnel.rows.map(r => [String(r.type), num(r.visitors)]));
-  const leadRows = leads.rows as { total: number; open: number; topic: string | null }[];
-  const leadTotal = leadRows.find(r => r.topic === null || r.topic === undefined);
+  const leadTotal = leads.rows[0] as { total: number; open: number };
   const orders = num(k.orders), revenue = num(k.revenue), visitors = num(f.page_view);
 
   const firstVisit = (counting.rows[0] as Record<string, unknown>).since;
@@ -92,7 +90,7 @@ export async function getSummary(range: Range) {
       visitors,
       conversion: visitors ? orders / visitors : null,
       newCustomers: num((newCustomers.rows[0] as Record<string, unknown>).n),
-      enquiries: num(leadTotal?.total), openEnquiries: num(leadTotal?.open),
+      enquiries: num(leadTotal.total), openEnquiries: num(leadTotal.open),
       previous: { orders: num(p.orders), revenue: num(p.revenue), // only a period counted from start to end can be compared
         visitors: since && since <= prevFrom ? num(p.visitors) : 0, newCustomers: num(p.customers), enquiries: num(p.leads) },
     },
@@ -108,7 +106,6 @@ export async function getSummary(range: Range) {
       { step: "Placed an order", visitors: num(f.order_placed) },
     ],
     topPincodes: topPincodes.rows.map(r => ({ pincode: String(r.pincode), orders: num(r.orders), revenue: num(r.revenue) })),
-    enquiryTopics: leadRows.filter(r => r.topic !== null && r.topic !== undefined).map(r => ({ topic: String(r.topic), enquiries: num(r.total) })),
     devices: devices.rows.map(r => ({ device: String(r.device), visitors: num(r.visitors) })),
     topPages: pages.rows.map(r => ({ path: String(r.path), views: num(r.views), visitors: num(r.visitors) })),
   };

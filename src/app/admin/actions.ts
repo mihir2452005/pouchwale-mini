@@ -666,7 +666,7 @@ export async function testEmail(): Promise<Result<{ message: string }>> {
       const name = i ? `${sender.name} (backup)` : sender.name;
       const r = await sendWith(sender, cfg.everyone, {
         subject: `Test email from Pouchwale Mini: ${name}`,
-        text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email, through ${name}. New orders, sample kit and call-back requests, and artwork will be emailed like this.`,
+        text: `This is a test sent by ${admin.name} from Admin → Payments, OTP & email, through ${name}. New orders, sample kit requests and artwork will be emailed like this.`,
       });
       log(r.ok ? "info" : "warn", "test email", { sender: name, ok: r.ok, ...(!r.ok && { httpStatus: r.httpStatus, message: r.message }) });
       return { ok: r.ok, line: r.ok ? `${name}: sent.` : `${name}: NOT sent. ${r.message}` };
@@ -1194,7 +1194,7 @@ function mergeTyped<T extends Record<string, string>>(typed: T, was: Record<keyo
   return out;
 }
 
-/** A sample kit request or call-back. A kit marked sent, or whose courier or tracking number is corrected after that, emails the customer. */
+/** A sample kit request. A kit marked sent, or whose courier or tracking number is corrected after that, emails the customer. */
 export async function updateLead(id: string, data: unknown): Promise<Result> {
   return act("leads.update", async admin => {
     const v = z.object({

@@ -17,7 +17,7 @@ const ADD: { label: string; person: TeamPerson }[] = [
   { label: "Add a designer", person: { name: "Designer", email: "", gets: ["design"] } },
   { label: "Add an artwork manager", person: { name: "Artwork manager", email: "", gets: ["orders", "artwork"] } },
   { label: "Add operations", person: { name: "Operations", email: "", gets: ["po", "dispatch"] } },
-  { label: "Add sales", person: { name: "Sales team", email: "", gets: ["orders", "sampleKit", "callback"] } },
+  { label: "Add sales", person: { name: "Sales team", email: "", gets: ["orders", "sampleKit"] } },
   { label: "Add an accountant", person: { name: "Accountant", email: "", gets: ["invoices", "payments"] } },
   { label: "Add someone else", person: { name: "", email: "", gets: ["orders"] } },
 ];

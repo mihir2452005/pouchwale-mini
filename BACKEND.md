@@ -72,7 +72,7 @@ npm run build; npm run test:site  # the site test uses the last build
 | `OTP_VISITOR_MAX`, `OTP_VISITOR_MINUTES`, `OTP_VISITOR_HOURLY_MAX` | Optional, OTP texts from one internet connection: 8 in 10 minutes and 15 an hour. |
 | `OTP_WRONG_MAX`, `OTP_WRONG_HOURS` | Optional, wrong codes typed for one number: 10 in 3 hours (at most 50). |
 | `ORDERS_PER_VISITOR`, `ORDERS_VISITOR_MINUTES` | Optional, orders started from one connection: 10 in 10 minutes. |
-| `LEADS_PER_VISITOR`, `LEADS_VISITOR_MINUTES` | Optional, sample kit and call-back requests from one connection: 5 in 10 minutes. |
+| `LEADS_PER_VISITOR`, `LEADS_VISITOR_MINUTES` | Optional, sample kit requests from one connection: 5 in 10 minutes. |
 | `LEADS_PER_MOBILE`, `LEADS_MOBILE_HOURS`, `LEADS_PER_DAY` | Optional, and 2 per number in 24 hours, 100 of each kind a day for the whole shop. |
 | `PAY_PER_VISITOR`, `LOGIN_PER_VISITOR`, `SAVED_DETAILS_PER_VISITOR`, `TRACK_PER_VISITOR` | Optional, from one connection in 10 minutes: 20 kit or extra payments (and 20 payment checks), 20 sign-ins, 30 saved-details lookups, 60 order lookups. |
 | `ARTWORK_PER_VISITOR`, `ADDRESS_PER_MOBILE` | Optional, in an hour: 30 artwork uploads started from one connection, 10 address changes by one number. |
@@ -166,7 +166,7 @@ The person button in the shop's header opens `/account`.
 
 The live website (pouchwale-mini) has no database. Everything a visitor does there that needs the backend goes
 server-to-server to v1's `POST /api/v1/bridge`: OTP, placing an order, Razorpay confirmation, tracking, Your orders
-sign-in and orders, extra payments, artwork upload and the call-back / sample kit forms. So the switches and keys in
+sign-in and orders, extra payments, artwork upload and the sample kit form. So the switches and keys in
 Admin → Payments & OTP on v1 apply to both websites, and every order lands in v1's database.
 
 - Sealed with `BRIDGE_SECRET` (protocol pwm-bridge/2, details in `src/server/bridge.ts`), which must be the same on
@@ -197,7 +197,7 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 - **Payments:** before an order or extra payment is marked paid, Razorpay is asked about the payment: it must belong to our Razorpay order, be the exact amount in INR, and be captured (an authorized payment is captured then). Otherwise the order stays pending and the webhook finishes it. Money paid on a withdrawn extra-payment request is recorded with a "refund or keep" note. A cancelled order that gets paid sends no "order confirmed" WhatsApp.
 - **Artwork:** pieces are write-once; at most 400 pieces an hour per visitor (also counted in memory on the live site); bodies need a Content-Length and are cut off past 4 MB while streaming; browser uploads must carry an Origin. Artwork passes name the order's mobile, so changing the mobile ends old passes; a repeat demo order gets no pass.
 - **IPv6** visitors are counted per /64 in every per-IP limit.
-- **OTP:** limits per number, per IP and for the shop (see Settings). A login proof signs in once. Call-backs need an OTP once it is on, and are capped at `LEADS_PER_MOBILE` (default 2) per number and `LEADS_PER_DAY` (default 100) per kind a day.
+- **OTP:** limits per number, per IP and for the shop (see Settings). A login proof signs in once. Sample kit requests are capped at `LEADS_PER_MOBILE` (default 2) per number and `LEADS_PER_DAY` (default 100) per kind a day.
 - **v1 shop** stays closed when `LIVE_SITE_URL` is missing; opening it takes `V1_PUBLIC_SHOP=true`.
 - **Admins:** switching on two-step login needs the password; at most 5 two-step codes and 5 password checks per 10 minutes per account; resetting an admin's password or two-step login revokes their API keys; a superadmin's key can only be revoked by a superadmin or its maker; `/admin/preview?to=` only goes to this site.
 - **API keys** stop while their admin must change a password or set up required two-step login; 600 calls per 10 minutes per key; reads logged once a minute per key and address.
@@ -210,7 +210,7 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
 
 - Customer logins (Your orders) are rows in `customer_sessions`; the cookie is a signed token naming the row. A login counts only while its row is open, so Log out and **Admin → Customers → a customer → Sign out everywhere** end it at once, on the live website too (logout goes over the bridge). Logins made before this change no longer count: those customers sign in again.
 - Orders record `phone_verified`. With demo orders on (no SMS keys), the phone check proves nothing, so such orders: are limited to 3 per IP an hour, 2 per mobile a day and `DEMO_ORDERS_PER_DAY` (default 30) for the whole shop; get no automatic WhatsApp updates; can't change an existing customer's name or email. The order page says "Mobile not checked by OTP".
-- A sample kit or call-back is marked phone-verified only when the server saw a real OTP proof (it used to trust the form).
+- A sample kit is marked phone-verified only when the server saw a real OTP proof (it used to trust the form).
 
 ### Hardening (21 Dec 2026)
 
@@ -241,7 +241,6 @@ Admin → Payments & OTP on v1 apply to both websites, and every order lands in 
   audit log (`apikey.read`). Customer staff notes are not in the API.
 - **Live site pictures:** ids v1 doesn't know are remembered for 10 minutes, at most 120 picture fetches per visitor
   a minute, 15 s timeout.
-- **Call-back requests** (no phone check) no longer overwrite an existing customer's name or email.
 - **Public content feed** no longer names the admin who published.
 - Not done: nonce-based script rules. Next.js can't put a nonce on pre-rendered page shells, which this site uses,
   so inline scripts stay allowed (everything else in the policy is strict).

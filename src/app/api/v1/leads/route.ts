@@ -1,7 +1,7 @@
 import { listLeads, listParamsFrom } from "@/server/queries";
 import { json, paging, requireRead, resolveCaller, route } from "@/server/http";
 
-/** GET /api/v1/leads — sample kit requests and call-backs, newest first. Needs leads:read. Filters: ?q ?status=new|sent|cancelled ?from ?to ?limit ?offset. */
+/** GET /api/v1/leads — sample kit requests, newest first. Needs leads:read. Filters: ?q ?status=new|sent|cancelled ?from ?to ?limit ?offset. */
 export const GET = route(async req => {
   const caller = await resolveCaller(req);
   requireRead(caller, "leads:read", "leads.view");

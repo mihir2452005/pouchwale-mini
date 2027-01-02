@@ -21,7 +21,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. When you post a kit, set it to Sent with its courier name and tracking number: the customer gets them by email." />
+      <PageHeader eyebrow="People" title="Sample kits" intro="Sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. When you post a kit, set it to Sent with its courier name and tracking number: the customer gets them by email." />
       {(!on.team || !on.customer) && (
         <div role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
           {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in {sets ? <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link> : "Team emails (by a superadmin)"}, and check that emails are switched on.</p>}

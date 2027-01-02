@@ -177,5 +177,5 @@ export function teamEmailHtml(mail: { subject: string; text: string }, kind: str
 </table></td></tr></table></body></html>`;
 }
 
-const KINDS: Record<TeamEvent, string> = { orders: "Orders", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Payments", design: "Design", po: "Production order", production: "Production", dispatch: "Morning list", invoices: "Invoices" };
+const KINDS: Record<TeamEvent, string> = { orders: "Orders", artwork: "Artwork", sampleKit: "Sample kit", payments: "Payments", design: "Design", po: "Production order", production: "Production", dispatch: "Morning list", invoices: "Invoices" };
 export const teamEmailKind = (event: string) => KINDS[event as TeamEvent] ?? "Login";
