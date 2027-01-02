@@ -72,7 +72,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   return (
     <>
       <Link href="/admin/orders" className="link-action mb-4 text-[14px]"><ArrowLeft size={16} strokeWidth={2.4} aria-hidden /> All orders</Link>
-      <PageHeader eyebrow={`Placed ${fmtDateTime(o.placedAt)}`} title={o.code} actions={<Status value={o.status} />} />
+      <PageHeader eyebrow={`Placed ${fmtDateTime(o.placedAt)}${o.oldCode ? ` · before: ${o.oldCode}` : ""}`} title={o.code} actions={<Status value={o.status} />} />
 
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="grid content-start gap-6">

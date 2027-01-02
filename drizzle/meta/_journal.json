@@ -281,6 +281,13 @@
       "when": 1799330000000,
       "tag": "0039_design_looks",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1799340000000,
+      "tag": "0040_order_series",
+      "breakpoints": true
     }
   ]
 }
