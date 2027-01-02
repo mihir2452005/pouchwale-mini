@@ -21,7 +21,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Free sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. When you post a kit, set it to Sent with its courier name and tracking number: the customer gets them by email." />
+      <PageHeader eyebrow="People" title="Sample kits & enquiries" intro="Sample kit requests from the shop, with where to post them. When shipping is paid online, send a kit only once it says Paid. When you post a kit, set it to Sent with its courier name and tracking number: the customer gets them by email." />
       {(!on.team || !on.customer) && (
         <div role="status" className="mb-6 rounded-xl border-2 border-ink bg-yellow-tint px-4 py-3 text-[15px]">
           {!on.team && <p><strong>Your team gets no sample kit emails.</strong> Tick &ldquo;Sample kit&rdquo; for someone in {sets ? <Link className="link-line font-bold" href="/admin/team-emails">Team emails</Link> : "Team emails (by a superadmin)"}, and check that emails are switched on.</p>}
@@ -35,7 +35,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
             <tr key={l.id}>
               <td className="whitespace-nowrap"><span className="font-extrabold">{l.ref}</span><span className="meta block">{fmtDateTime(l.createdAt)}</span></td>
               <td><span className="font-bold">{l.name}</span><a href={`tel:${l.phone}`} className="link-line block text-[14px]">{l.phone}</a></td>
-              <td className="max-w-[340px]">{l.kind !== "sampleKit" && <span className="block font-bold">{l.topic}</span>}
+              <td className="min-w-[220px] max-w-[340px]">{l.kind !== "sampleKit" && <span className="block font-bold">{l.topic}</span>}
                 {l.address && <span className="block whitespace-pre-line text-[14px]">{l.address}{l.pincode ? ` · PIN ${l.pincode}` : ""}</span>}
                 {l.product && <span className="mt-1 block text-[14px] text-fg2">Will pack: {l.product}</span>}
                 {l.email && <a href={`mailto:${l.email}`} className="link-line mt-1 block break-all text-[14px]">{l.email}</a>}
