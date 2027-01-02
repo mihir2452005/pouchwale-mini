@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Barcode, CalendarOff, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
+  Barcode, CalendarOff, ListTodo, FileCheck, FilePen, Layers, Printer, Scissors, ShoppingBag, Truck, SlidersHorizontal, ClipboardList, FileText, Gift, ImageUp, IndianRupee, Mail, MailCheck, ReceiptText, MousePointerClick, Globe, KeyRound, LayoutDashboard, MessageCircle, Package, PhoneCall, Plug, ScrollText, Tags, UserCog, Users,
 } from "lucide-react";
+import { WORK_PERMS } from "@/lib/my-day";
 
 export const NAV = [
+  { href: "/admin/my-day", label: "My day", icon: ListTodo, perm: WORK_PERMS },
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
   { href: "/admin/orders", label: "Orders", icon: Package, perm: "orders.view" },
   { href: "/admin/artwork", label: "Artwork", icon: ImageUp, perm: ["artwork.manage", "artwork.design", "orders.update"] },

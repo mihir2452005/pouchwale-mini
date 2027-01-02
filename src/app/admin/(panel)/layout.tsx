@@ -13,6 +13,7 @@ import { poWaitingCount } from "@/server/item-codes";
 import { liveWaitingCount } from "@/server/live";
 import { leadsWaitingCount } from "@/server/queries";
 import { ARTWORK_PERMS, DESIGN_PERMS, STAGE_PERMS, managedLogin } from "@/server/permissions";
+import { stagePerm, type Stage } from "@/lib/production";
 import { logout } from "../actions";
 
 /** The admin frame: brand bar, side menu by permission, and the logged-in admin. Everything here needs a session. */
@@ -34,7 +35,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     can(admin, "leads.update") ? leadsWaitingCount().catch(() => 0) : 0,
     can(admin, "live.publish") ? liveWaitingCount().catch(() => 0) : 0,
   ]);
-  const counts: Record<string, number> = { [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, "/admin/invoices": invoices, "/admin/enquiries": leads, "/admin/live": live, ...Object.fromEntries(Object.entries(stages).map(([s, n]) => [`/admin/production/${s}`, n])) };
+  const counts: Record<string, number> = { [can(admin, DESIGN_PERMS) ? "/admin/artwork" : "/admin/orders"]: artwork, "/admin/purchase-orders": po, "/admin/invoices": invoices, "/admin/enquiries": leads, "/admin/live": live, ...Object.fromEntries(Object.entries(stages).filter(([s]) => can(admin, stagePerm(s as Stage))).map(([s, n]) => [`/admin/production/${s}`, n])) };
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[264px_1fr]">
       <aside className="border-b-2 border-ink bg-yellow p-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r-2">

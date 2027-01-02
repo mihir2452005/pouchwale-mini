@@ -188,11 +188,13 @@ export async function matchingIds(kind: "orders" | "customers" | "leads", p: Lis
 }
 
 /** Requests nobody has answered yet. A kit whose shipping is not paid is not waiting for the team. */
+const leadWaiting = () => and(eq(schema.leads.status, "new"), sql`${schema.leads.paymentStatus} is distinct from 'pending'`);
 export async function leadsWaitingCount() {
-  const l = schema.leads;
-  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(l).where(and(eq(l.status, "new"), sql`${l.paymentStatus} is distinct from 'pending'`));
+  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.leads).where(leadWaiting());
   return n;
 }
+/** The same ones, the longest waiting first (Admin → My day). */
+export const leadWaits = () => getDb().select({ ref: schema.leads.ref, name: schema.leads.name, at: schema.leads.createdAt }).from(schema.leads).where(leadWaiting()).orderBy(schema.leads.createdAt);
 
 /** Parses ?q, ?status, ?from, ?to (YYYY-MM-DD) from a URL or a page's searchParams. */
 export function listParamsFrom(get: (k: string) => string | null | undefined): ListParams {

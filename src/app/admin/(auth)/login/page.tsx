@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Log in" };
 async function Gate({ searchParams }: { searchParams: Promise<{ ended?: string }> }) {
   await connection(); // always ask the database at request time, never while building
   if (await needsSetup()) redirect("/admin/setup");
-  if (await getAdmin()) redirect("/admin");
+  if (await getAdmin()) redirect("/admin/my-day");
   const { ended } = await searchParams;
   return (
     <>

@@ -19,7 +19,7 @@ import { stageLogins, tickedFor } from "./team-people";
  */
 
 /** working days before it counts as standing still */
-const CHECK_DAYS = 1, DESIGN_DAYS = 2;
+export const CHECK_DAYS = 1, DESIGN_DAYS = 2;
 /** the customer had both reminders by then (reminders.ts) */
 const CUSTOMER_DAYS = 5;
 const SHOWN = 30;

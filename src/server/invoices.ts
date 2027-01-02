@@ -771,6 +771,8 @@ export async function invoicesWaiting() {
   const [[todo], [irn]] = await Promise.all([getDb().select({ n }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(TAB.todo), getDb().select({ n }).from(v).where(TAB.irn)]);
   return todo.n + irn.n;
 }
+/** The same ones, the longest waiting first (Admin → My day). */
+export const waitingInvoices = () => getDb().select({ id: v.id, number: v.number, code: o.code, name: o.contactName, at: v.updatedAt }).from(v).innerJoin(o, eq(o.id, v.orderId)).where(or(TAB.todo, TAB.irn)).orderBy(asc(v.updatedAt));
 
 export type InvoiceState = { id: string; status: "draft" | "sent_back" | "approved"; number: string | null; backNote: string | null; waitsForIrn: boolean; total: number; ewayBill: string | null; issuedAt: Date | null };
 /** The invoice each order stands on now, for Dispatch and the order page. An order without one is not in the map. */

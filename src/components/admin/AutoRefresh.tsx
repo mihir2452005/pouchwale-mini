@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 const EVERY = 30_000;
 /** the screens that show the shop's daily work; the ones for settings and wording are only changed by the admin using them */
-const SCREENS = /^\/admin($|\/(orders|artwork|production|purchase-orders|invoices|payments|customers|enquiries)(\/|$))/;
+const SCREENS = /^\/admin($|\/(my-day|orders|artwork|production|purchase-orders|invoices|payments|customers|enquiries)(\/|$))/;
 /** something entered on this screen and maybe not saved holds an update back for this long */
 const ENTERED_MS = 10 * 60_000;
 /** Updating counts as using the login, so it stops when nobody is there: an unattended screen must still be logged out. */

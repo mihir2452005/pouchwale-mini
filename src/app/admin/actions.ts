@@ -34,6 +34,7 @@ import {
   PoSheetInput, ProofStart, SetupInput, askNewFile, changeDesigner, finishProof, finishStage, jobView, recordApproval, refreshPoSetup, savePoSheet as savePoSheetHere, saveSetup, sendToDesigner, setAwb, startProof, tellDesigner, tellDesignerApproved, tellNewDesigner, tellNewPo, undoStage,
 } from "@/server/production";
 import { getClosed, saveHolidays as saveHolidaysHere, setDispatchDate as setDispatchDateHere, startTimer, stopTimer, type OrderMove } from "@/server/order-timer";
+import { TargetsInput, saveTargets } from "@/server/my-day";
 import { adminLink, cancelledMail, teamLook, tellTeam } from "@/server/team-mail";
 import { tellApproved, tellDispatchAddress, tellNotReady, tellSales, tellStage, tellWorkers } from "@/server/team-steps";
 import { OTHERS_KEPT, Was, keepOthers, mergeForm, oneAtATime } from "@/server/merge";
@@ -177,7 +178,7 @@ export async function login(_: unknown, form: FormData): Promise<LoginResult> {
   await createSession(user.id);
   await audit({ id: user.id, email: user.email }, "admin.login", user.email, undefined, { ip, ...(known ? {} : { newBrowser: true }) });
   if (!known) after(() => tellNewBrowser(user, where));
-  redirect("/admin");
+  redirect("/admin/my-day"); // it goes on to /admin for someone without daily work
 }
 
 export async function logout() {
@@ -847,6 +848,11 @@ export async function undoJobStage(jobId: string, stage: unknown): Promise<Resul
 
 export async function saveProductionSetup(data: unknown, was: unknown): Promise<Result<{ note?: string }>> {
   return act("catalog.edit", admin => saveSetup(SetupInput.parse(data), was, admin));
+}
+
+/** The daily targets on My day. */
+export async function saveDailyTargets(data: unknown, was: unknown): Promise<Result<{ message: string; note?: string }>> {
+  return act("users.manage", async admin => ({ message: "Targets saved.", ...(await saveTargets(TargetsInput.parse(data), was, admin)) }));
 }
 
 /** Saves the values typed on one PO: its layers, and the boxes of its PDF. */

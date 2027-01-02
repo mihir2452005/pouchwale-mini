@@ -11,6 +11,7 @@ import { isWorkingDay, moveDay, planAfterHold, planFrom, stepsDue, workingDayNum
 import { addWorkingDays, dispatchPromise, indiaDate } from "../src/lib/catalog";
 import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
+import { doneToday, workOf } from "../src/lib/my-day";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
 import { ALL_PERMISSIONS, accessOf, managedLogin, withTicks } from "../src/server/permissions";
@@ -216,4 +217,19 @@ test("one person's own access replaces their role's, and ticks that need each ot
   assert.deepEqual(withTicks(["orders.view", "orders.update", "leads.view"], ["orders.view"], false), ["leads.view"]);
   assert.deepEqual(withTicks(["orders.view", "orders.update"], ["orders.update"], false), ["orders.view"]);
   assert.deepEqual(withTicks(["orders.update"], ["leads.view"], true), ["orders.update", "leads.view"]); // only what was pressed
+});
+
+test("My day: one job counts once, and not when it was taken back", () => {
+  const done = doneToday([
+    { action: "stage.printing", key: "job1", actor: "ravi" }, { action: "undo.printing", key: "job1", actor: "ravi" }, { action: "stage.printing", key: "job1", actor: "anna" },
+    { action: "stage.printing", key: "job2", actor: "ravi" }, { action: "undo.printing", key: "job2", actor: "ravi" }, { action: "stage.lamination", key: "job1", actor: "ravi" },
+    { action: "order.artwork_changes", key: "PWM-1", actor: "a" }, { action: "artwork.to_designer", key: "PWM-1", actor: "a" },
+    { action: "lead.update", key: "K1", actor: "s", before: "new", after: "contacted" }, { action: "lead.update", key: "K1", actor: "s", before: "contacted", after: "sent" },
+    { action: "lead.update", key: "K2", actor: "s", before: "new", after: "sent" }, { action: "lead.update", key: "K2", actor: "s", before: "sent", after: "new" },
+    { action: "lead.update", key: "K3", actor: "s", before: "contacted", after: "closed" }, { action: "lead.update", key: "K4", actor: "s", before: "new", after: "new" },
+  ]);
+  assert.deepEqual([...done.printing], [["job1", "anna"]]);
+  assert.deepEqual([done.lamination.size, done.artwork.size, done.enquiries.size, done.design.size], [1, 1, 1, 0]);
+  assert.deepEqual(workOf(["production.dispatch", "artwork.manage", "orders.view"]), ["artwork", "dispatch"]);
+  assert.deepEqual(workOf(["content.edit"]), []);
 });

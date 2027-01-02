@@ -8,7 +8,7 @@ import { liveWaitingCount } from "@/server/live";
 import { lateOrdersCount } from "@/server/queries";
 import { finishOf, productOf, sizeOf, type FinishId, type ProductId, type SizeId } from "@/lib/catalog";
 import { PERMISSIONS, isPermission } from "@/server/permissions";
-import { STAGES as PRODUCTION, stagePerm } from "@/lib/production";
+import { WORK_PERMS } from "@/lib/my-day";
 import { ORDER_STATUSES, type OrderStatus } from "@/server/db/schema";
 import { Card, Empty, PageHeader, readParams } from "@/components/admin/ui";
 import { BarList, ColumnChart } from "@/components/admin/Charts";
@@ -79,12 +79,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { get } = await readParams(searchParams);
   const denied = get("denied");
 
-  // an artwork manager lands on their own screen
-  if (!can(admin, "dashboard.view") && can(admin, ["artwork.manage", "artwork.design"]) && !denied) redirect("/admin/artwork");
-  // and so does a PO manager
-  if (!can(admin, "dashboard.view") && can(admin, "po.manage") && !denied) redirect("/admin/purchase-orders");
-  const stage = PRODUCTION.find(s => can(admin, stagePerm(s)));
-  if (!can(admin, "dashboard.view") && stage && !denied) redirect(`/admin/production/${stage}`);
+  // the factory, the designers and the accountant have no shop figures: their first screen is their work of today
+  if (!can(admin, "dashboard.view") && can(admin, WORK_PERMS) && !denied) redirect("/admin/my-day");
   if (!can(admin, "dashboard.view") && can(admin, "invoices.view") && !denied) redirect("/admin/invoices");
   if (!can(admin, "dashboard.view")) {
     return (
