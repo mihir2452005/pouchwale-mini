@@ -447,6 +447,8 @@ export const orderChats = pgTable("order_chats", {
   /** the newest message each side has read, and the newest one it was emailed about */
   customerRead: bigint("customer_read", { mode: "number" }).notNull().default(0),
   designerRead: bigint("designer_read", { mode: "number" }).notNull().default(0),
+  /** the customer sees only the messages after this one (the team sees all) */
+  customerFrom: bigint("customer_from", { mode: "number" }).notNull().default(0),
   customerMailed: bigint("customer_mailed", { mode: "number" }).notNull().default(0),
   customerMailedAt: timestamp("customer_mailed_at", { withTimezone: true }),
   designerMailed: bigint("designer_mailed", { mode: "number" }).notNull().default(0),

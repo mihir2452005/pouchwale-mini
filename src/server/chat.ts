@@ -37,6 +37,7 @@ type Side = { customer: true } | { customer: false; admin: Admin };
 async function view(orderId: string, status: string, side: Side, { read, have }: z.infer<typeof Look>): Promise<ChatView> {
   const db = getDb();
   const mark = side.customer ? c.customerRead : c.designerRead;
+  const shown = side.customer ? sql`${m.id} > (select customer_from from order_chats where order_id = ${orderId})` : undefined;
   // read up to what they saw, never past the newest message and never back; the artwork manager reading counts only while there is no designer
   if (read > 0) {
     const upTo = sql`greatest(${mark}, least(${read}, (select coalesce(max(id), 0) from order_messages where order_id = ${orderId})))`;
@@ -45,10 +46,10 @@ async function view(orderId: string, status: string, side: Side, { read, have }:
   }
   const [[n], designer] = await Promise.all([
     db.select({ all: count(m.id), unread: sql<number>`count(*) filter (where ${m.fromCustomer} = ${!side.customer} and ${m.id} > ${mark})::int` })
-      .from(c).leftJoin(m, eq(m.orderId, c.orderId)).where(eq(c.orderId, orderId)).groupBy(c.orderId),
+      .from(c).leftJoin(m, and(eq(m.orderId, c.orderId), shown)).where(eq(c.orderId, orderId)).groupBy(c.orderId),
     designerOf(orderId),
   ]);
-  const messages = n.all === have ? null : (await db.select().from(m).where(eq(m.orderId, orderId)).orderBy(desc(m.id)).limit(SHOWN)).reverse().map(x => ({
+  const messages = n.all === have ? null : (await db.select().from(m).where(and(eq(m.orderId, orderId), shown)).orderBy(desc(m.id)).limit(SHOWN)).reverse().map(x => ({
     id: x.id, mine: side.customer ? x.fromCustomer : !!x.adminId && x.adminId === side.admin.id, fromCustomer: x.fromCustomer,
     from: side.customer ? firstName(x.author) : x.author, text: x.body, at: x.createdAt.toISOString(),
   }));
