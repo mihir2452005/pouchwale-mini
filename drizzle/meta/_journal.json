@@ -286,14 +286,21 @@
       "idx": 41,
       "version": "7",
       "when": 1799350000000,
-      "tag": "0041_lead_statuses",
+      "tag": "0041_chat_cleared",
       "breakpoints": true
     },
     {
       "idx": 42,
       "version": "7",
       "when": 1799360000000,
-      "tag": "0042_customer_numbers",
+      "tag": "0042_lead_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1799370000000,
+      "tag": "0043_customer_numbers",
       "breakpoints": true
     }
   ]
