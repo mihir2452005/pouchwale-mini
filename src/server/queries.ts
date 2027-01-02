@@ -74,7 +74,11 @@ export type PaymentRow = {
   razorpayOrderId: string | null; razorpayPaymentId: string | null; amount: number; /** sent back to the customer */ refunded: number; paid: boolean; at: Date;
 };
 
-/** One row per Razorpay payment. status "paid" = money received, "unpaid" = started and not finished; the date is when it was paid. */
+/** The word for a payment in Admin → Payments and its Excel file. */
+export const paymentState = (r: Pick<PaymentRow, "paid" | "amount" | "refunded">) =>
+  !r.paid ? "unpaid" : r.refunded <= 0 ? "paid" : r.refunded < r.amount ? "part_refunded" : "refunded";
+
+/** One row per Razorpay payment. status "paid" = money received, also when some or all of it went back since; "refunded" = only those; "unpaid" = started and not finished. The date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
   const sources = [sql`(
     select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
@@ -96,6 +100,7 @@ export async function listPayments(p: ListParams = {}) {
     where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or order_code in (select code from orders where old_code ilike ${q}) or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or gstin ilike ${q} or ${customerNoSql(sql`customer_id`)} ilike ${q})`);
   }
   if (p.status === "paid") where.push(sql`paid`);
+  if (p.status === "refunded") where.push(sql`paid and refunded > 0`);
   if (p.status === "unpaid") where.push(sql`not paid`);
   if (p.from) where.push(sql`at >= ${p.from.toISOString()}::timestamptz`);
   if (p.to) where.push(sql`at <= ${p.to.toISOString()}::timestamptz`);
