@@ -45,7 +45,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           {rows.map(r => (
             <tr key={r.customer.id} className="hover:bg-yellow-tint">
               <td><Link href={`/admin/customers/${r.customer.id}`} className="link-line font-extrabold">{r.customer.name || "No name yet"}</Link>
-                <span className="meta block">{customerNo(r.customer.id)}</span>
+                <span className="meta block">{customerNo(r.customer.number)}</span>
                 {r.customer.email && <span className="meta block">{r.customer.email}</span>}</td>
               <td className="whitespace-nowrap">{r.customer.mobile}</td>
               <td className="font-bold">{r.at ? STEP_LABEL[r.at] : "-"}</td>

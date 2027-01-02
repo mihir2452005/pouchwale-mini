@@ -309,3 +309,27 @@ test("sample kit numbers, and a new format typed in Admin", async () => {
   await saveCodeFormat("order", { format: "pouch-{yy}-{number}", digits: 3, next: 1 }, now, admin.id);
   assert.match(await take("order"), /^POUCH-\d\d-001$/);
 });
+
+test("customer IDs: the customers there are get C-0001, C-0002, … in the order they came, and one who comes back uses up no number", async () => {
+  const c = schema.customers, { customerNo } = await import("../src/lib/customer-no"), { upsertCustomer } = await import("../src/server/store"), { listCustomers, listPayments } = await import("../src/server/queries");
+  const all = () => db.select({ id: c.id, number: c.number }).from(c).orderBy(c.createdAt, c.id);
+  const before = await all();
+  // drizzle/0042 on a database that has customers already, and a second time
+  await db.execute('DROP TRIGGER customers_number ON customers; ALTER TABLE customers DROP COLUMN number');
+  const migrate = async () => { for (const s of readFileSync("drizzle/0042_customer_numbers.sql", "utf8").split("--> statement-breakpoint")) await db.execute(s); };
+  await migrate(); await migrate();
+  assert.ok(before.length > 5);
+  assert.deepEqual(await all(), before.map((x, i) => ({ id: x.id, number: i + 1 })));
+
+  const come = (mobile: string) => db.transaction(tx => upsertCustomer(tx, mobile, "Asha Test", "order"));
+  const first = await come("9000011111");
+  for (let i = 0; i < 3; i++) assert.equal(await come("9000011111"), first);
+  await Promise.all(["9000011112", "9000011113", "9000011114"].map(come));
+  const now = await all(), n = before.length;
+  assert.deepEqual(now.slice(n).map(x => x.number).sort((a, b) => a! - b!), [n + 1, n + 2, n + 3, n + 4]);
+  assert.deepEqual([customerNo(7), customerNo(12_345), customerNo(null)], ["C-0007", "C-12345", ""]);
+  assert.deepEqual((await listCustomers({ q: customerNo(n + 1).toLowerCase() })).rows.map(r => r.customer.id), [first]);
+  // and in the list of payments
+  const [o] = await db.update(schema.orders).set({ customerId: first, razorpayOrderId: "order_check" }).where(eq(schema.orders.id, (await db.select().from(schema.orders).limit(1))[0].id)).returning();
+  assert.deepEqual((await listPayments({ q: customerNo(n + 1) })).rows.map(r => [r.ref, r.customerNumber]), [[o.code, n + 1]]);
+});

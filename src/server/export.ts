@@ -75,7 +75,7 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
     ]);
     for await (const r of rowsOf(ids, listCustomers)) {
       ws.addRow({
-        name: r.customer.name ?? "", id: customerNo(r.customer.id), mobile: r.customer.mobile, email: r.customer.email ?? "", source: r.customer.source,
+        name: r.customer.name ?? "", id: customerNo(r.customer.number), mobile: r.customer.mobile, email: r.customer.email ?? "", source: r.customer.source,
         orders: r.orders, spent: rupees(r.spent), lastOrderAt: ist(r.lastOrderAt ? new Date(r.lastOrderAt) : null),
         enquiries: r.enquiries, signIns: r.signIns, otpsSent: r.otpsSent, createdAt: ist(r.customer.createdAt), lastSeen: ist(new Date(r.lastSeen)), at: r.at ? STEP_LABEL[r.at] : "", minutes: Math.round(r.siteMs / 6000) / 10, notes: r.customer.notes,
       }).commit();
@@ -156,7 +156,7 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
       for (const r of rows) {
         if (r.paid) sum += r.amount - r.refunded;
         ws.addRow({
-          name: r.name, id: r.customerId ? customerNo(r.customerId) : "", gstin: r.gstin ?? "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
+          name: r.name, id: customerNo(r.customerNumber), gstin: r.gstin ?? "", rzpOrder: r.razorpayOrderId ?? "", rzpPayment: r.razorpayPaymentId ?? "",
           amount: rupees(r.amount), refunded: r.refunded ? rupees(r.refunded) : "", paid: PAYMENT_WORD[paymentState(r)], at: ist(r.at), kind: PAID_FOR[r.kind],
           ref: r.orderCode && r.orderCode !== r.ref ? `${r.orderCode} / ${r.ref}` : r.ref, mobile: r.mobile,
         }).commit();

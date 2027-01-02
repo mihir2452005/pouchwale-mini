@@ -37,7 +37,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               <td>{r.customerId && can(admin, "customers.view")
                 ? <Link href={`/admin/customers/${r.customerId}`} className="link-line font-extrabold">{r.name}</Link> : <span className="font-extrabold">{r.name}</span>}
                 <span className="meta block">{r.mobile}</span></td>
-              <td>{id(r.customerId && customerNo(r.customerId))}</td>
+              <td>{id(customerNo(r.customerNumber) || null)}</td>
               <td>{id(r.gstin)}</td>
               <td>{id(r.razorpayOrderId)}</td>
               <td>{id(r.razorpayPaymentId)}</td>

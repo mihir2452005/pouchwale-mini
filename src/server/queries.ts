@@ -66,11 +66,11 @@ export async function getOrder(codeOrId: string) {
 /* ---------- Payments through Razorpay (orders, extra payments, sample kit shipping) ---------- */
 
 /** customerNo() from src/lib/customer-no.ts, in SQL, so it can be searched */
-const customerNoSql = (id: SQL) => sql`('CUS-' || upper(left(${id}::text, 8)))`;
+const customerNoSql = (number: SQL) => sql`('C-' || lpad(${number}::text, greatest(4, length(${number}::text)), '0'))`;
 
 export const PAID_FOR = { order: "Order", extra: "Extra payment", kit: "Sample kit shipping" } as const;
 export type PaymentRow = {
-  kind: keyof typeof PAID_FOR; ref: string; orderCode: string | null; name: string; mobile: string; customerId: string | null; gstin: string | null;
+  kind: keyof typeof PAID_FOR; ref: string; orderCode: string | null; name: string; mobile: string; customerId: string | null; customerNumber: number | null; gstin: string | null;
   razorpayOrderId: string | null; razorpayPaymentId: string | null; amount: number; /** sent back to the customer */ refunded: number; paid: boolean; at: Date;
 };
 
@@ -81,23 +81,23 @@ export const paymentState = (r: Pick<PaymentRow, "paid" | "amount" | "refunded">
 /** One row per Razorpay payment. status "paid" = money received, also when some or all of it went back since; "refunded" = only those; "unpaid" = started and not finished. The date is when it was paid. */
 export async function listPayments(p: ListParams = {}) {
   const sources = [sql`(
-    select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
+    select 'order' as kind, o.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, c.number as customer_number, nullif(o.gstin, '') as gstin,
       o.razorpay_order_id, o.razorpay_payment_id, o.total as amount, o.refunded, o.payment_status = 'paid' as paid, coalesce(o.paid_at, o.placed_at) as at
     from orders o left join customers c on c.id = o.customer_id where o.razorpay_order_id is not null
       and not exists (select 1 from payment_requests f where f.order_id = o.id and f.for_order)
   )`, sql`(
-    select 'extra' as kind, r.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, nullif(o.gstin, '') as gstin,
+    select 'extra' as kind, r.code as ref, o.code as order_code, coalesce(nullif(c.name, ''), o.contact_name) as name, o.mobile, o.customer_id, c.number as customer_number, nullif(o.gstin, '') as gstin,
       r.razorpay_order_id, r.razorpay_payment_id, r.amount, r.refunded, r.status = 'paid' as paid, coalesce(r.paid_at, r.created_at) as at
     from payment_requests r join orders o on o.id = r.order_id left join customers c on c.id = o.customer_id where r.razorpay_order_id is not null
   )`, sql`(
-    select 'kit' as kind, l.ref, null::text as order_code, coalesce(nullif(c.name, ''), l.name) as name, l.phone as mobile, l.customer_id, null::text as gstin,
+    select 'kit' as kind, l.ref, null::text as order_code, coalesce(nullif(c.name, ''), l.name) as name, l.phone as mobile, l.customer_id, c.number as customer_number, null::text as gstin,
       l.razorpay_order_id, l.razorpay_payment_id, coalesce(l.amount, 0) as amount, l.refunded, coalesce(l.payment_status = 'paid', false) as paid, coalesce(l.paid_at, l.created_at) as at
     from leads l left join customers c on c.id = l.customer_id where l.razorpay_order_id is not null
   )`];
   const where: SQL[] = [sql`true`];
   if (p.q) {
     const q = like(p.q);
-    where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or order_code in (select code from orders where old_code ilike ${q}) or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or gstin ilike ${q} or ${customerNoSql(sql`customer_id`)} ilike ${q})`);
+    where.push(sql`(name ilike ${q} or mobile ilike ${q} or ref ilike ${q} or order_code ilike ${q} or order_code in (select code from orders where old_code ilike ${q}) or razorpay_order_id ilike ${q} or razorpay_payment_id ilike ${q} or gstin ilike ${q} or ${customerNoSql(sql`customer_number`)} ilike ${q})`);
   }
   if (p.status === "paid") where.push(sql`paid`);
   if (p.status === "refunded") where.push(sql`paid and refunded > 0`);
@@ -111,7 +111,7 @@ export async function listPayments(p: ListParams = {}) {
   const newest = sql.join(sources.map(s => sql`(select * from ${s} pay where ${cond} ${top})`), sql` union all `);
   const totals = sql.join(sources.map(s => sql`(select count(*) as total, count(*) filter (where paid) as n, sum(amount - refunded) filter (where paid) as s from ${s} pay where ${cond})`), sql` union all `);
   const [list, sums] = await Promise.all([
-    db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", gstin, razorpay_order_id as "razorpayOrderId",
+    db.execute(sql`select kind, ref, order_code as "orderCode", name, mobile, customer_id as "customerId", customer_number as "customerNumber", gstin, razorpay_order_id as "razorpayOrderId",
       razorpay_payment_id as "razorpayPaymentId", amount, refunded, paid, at from (${newest}) pay order by at desc, ref desc limit ${limit} offset ${offset}`),
     db.execute(sql`select sum(total)::int as total, sum(n)::int as "paidCount", coalesce(sum(s), 0)::float8 as "paidSum" from (${totals}) t`),
   ]);
@@ -134,7 +134,7 @@ const customerStats = {
 function customersWhere(p: ListParams) {
   const c = schema.customers;
   const where: SQL[] = [];
-  if (p.q) where.push(or(ilike(c.name, like(p.q)), ilike(c.mobile, like(p.q)), ilike(c.email, like(p.q)), sql`${customerNoSql(sql`${c.id}`)} ilike ${like(p.q)}`)!);
+  if (p.q) where.push(or(ilike(c.name, like(p.q)), ilike(c.mobile, like(p.q)), ilike(c.email, like(p.q)), sql`${customerNoSql(sql`${c.number}`)} ilike ${like(p.q)}`)!);
   if (p.status === "ordered") where.push(sql`exists (select 1 from orders where orders.customer_id = ${c.id})`);
   if (p.status === "enquiry_only") where.push(sql`${c.source} <> 'sign_in' and not exists (select 1 from orders where orders.customer_id = ${c.id})`);
   if (p.step && isMain(p.step)) where.push(atStep(p.step));
