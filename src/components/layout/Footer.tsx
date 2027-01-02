@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useContent, useFill } from "@/content/SiteProvider";
+import RichText from "@/content/RichText";
 import { LEGAL } from "@/lib/nav";
 import Logo from "@/components/ui/Logo";
 import LegalLink from "@/components/legal/LegalLink";
@@ -38,7 +39,8 @@ export default function Footer() {
                       {fill(q.question)}
                       <Plus size={22} strokeWidth={3} aria-hidden className="shrink-0 text-yellow transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none" />
                     </summary>
-                    <p className="max-w-[62ch] whitespace-pre-line pb-5 text-[16px] font-medium leading-[1.6] text-white/80">{fill(q.answer)}</p>
+                    <RichText text={q.answer} className="max-w-[62ch] space-y-3 pb-5 text-[16px] font-medium leading-[1.6] text-white/80 [&_li]:relative [&_li]:pl-5 [&_li]:before:absolute [&_li]:before:left-0 [&_li]:before:font-black [&_li]:before:text-yellow [&_li]:before:content-['•']"
+                      linkClass="py-1.5 font-extrabold text-yellow underline underline-offset-4 hover:text-white" />
                   </details>
                 ))}
               </div>

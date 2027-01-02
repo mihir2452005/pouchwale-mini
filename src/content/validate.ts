@@ -218,6 +218,22 @@ export function parseSection(key: ContentKey, input: unknown) {
   return z.object(shape).partial().parse(shortDashes(input)) as Record<string, unknown>;
 }
 
+/** The FAQ as first written: saved in Admin without a change, it follows today's questions and answers. */
+const FIRST_FAQ = JSON.stringify([
+  { question: "What is the minimum order?", answer: "{minQty} pouches. Choose from these quantities: {quantities}. All of them come in any type, finish and size." },
+  { question: "How fast do you dispatch?", answer: "Within {days} working days. The clock starts when you approve our print design and stops when your order is handed to the courier with an AWB number." },
+  { question: "What if you miss the {days} days?", answer: "You get a full refund of everything you paid - and you still receive your pouches. This does not apply if a delay is caused on your side (the clock restarts) or by events outside our control." },
+  { question: "Why might I get more or fewer pouches?", answer: "Every print run varies a little, so each variant will be + or - {tolerance} pouches. If we make fewer, the missing pouches are refunded automatically. If we make more, you pay for the extra pouches before we dispatch." },
+  { question: "Do I need artwork before paying?", answer: "No. You upload it after payment: right after paying, or later in Your orders. Our artwork team checks every file and prepares a print design, and we print only after you approve it." },
+  { question: "Is the 3D preview exact?", answer: "It is illustrative. Screens cannot promise an exact colour match, and printed shades can differ." },
+  { question: "What is the difference between matte and gloss?", answer: "Matte is soft and glare-free. Gloss is bright and shiny." },
+  { question: "How do I pay?", answer: "Online with Razorpay. Your price, GST and shipping are shown before you pay." },
+  { question: "How do I sign in?", answer: "With your mobile number and a one-time password (OTP). No passwords to remember." },
+  { question: "Can I cancel?", answer: "No. Once your order is confirmed it cannot be cancelled, and there is no refund on cancellation." },
+].map(q => [q.question, q.answer]));
+const firstFaq = (key: string, name: string, v: unknown) => key === "faq" && (name === "title" ? v === "Questions, answered."
+  : Array.isArray(v) && JSON.stringify(v.map(q => [q.question, q.answer])) === FIRST_FAQ);
+
 /** Defaults overlaid with whatever stored overrides still match their field (a bad or old value falls back to the default). */
 export function mergeContent(stored: Record<string, unknown>): Content {
   const out = defaultContent() as unknown as Record<string, Record<string, unknown>>;
@@ -226,7 +242,9 @@ export function mergeContent(stored: Record<string, unknown>): Content {
     if (!saved || typeof saved !== "object") continue;
     for (const [name, f] of Object.entries(section.fields as Record<string, Field>)) {
       const v = (saved as Record<string, unknown>)[name];
-      if (v !== undefined && fieldSchema(f).safeParse(v).success) out[key][name] = goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v)))))))));
+      if (v === undefined || !fieldSchema(f).safeParse(v).success) continue;
+      const words = goodGrammar(lateDispatchOnly(eachVariant(printFormats(customerApproves(visitsCounted(heightFirst(inPouches(shortDashes(v)))))))));
+      if (!firstFaq(key, name, words)) out[key][name] = words;
     }
   }
   return out as unknown as Content;

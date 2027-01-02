@@ -285,10 +285,11 @@ export const orderEvents = pgTable("order_events", {
 }, t => [index("order_events_order_idx").on(t.orderId)]);
 
 /**
- * Every update sent (or tried) to a customer: WhatsApp today, other channels later. `providerId` is the message id the
- * provider gave back; its delivery reports (sent, delivered, read, failed) update `status` through the webhook.
+ * Every update sent (or tried) to a customer, on WhatsApp or by email. A WhatsApp message is handed to our WhatsApp bot
+ * under this row's id: `nextAt` is set while that still has to happen, `providerId` once the bot has it. The bot's
+ * reports (sent, delivered, read, failed) update `status` (src/server/whatsapp.ts).
  */
-export const CUSTOMER_MESSAGE_STATUSES = ["sent", "delivered", "read", "failed", "skipped"] as const;
+export const CUSTOMER_MESSAGE_STATUSES = ["queued", "sent", "delivered", "read", "failed", "skipped"] as const;
 export type CustomerMessageStatus = (typeof CUSTOMER_MESSAGE_STATUSES)[number];
 
 export const customerMessages = pgTable("customer_messages", {
@@ -302,6 +303,10 @@ export const customerMessages = pgTable("customer_messages", {
   params: jsonb("params").$type<string[]>().notNull().default([]),
   status: text("status").$type<CustomerMessageStatus>().notNull(),
   providerId: text("provider_id"),
+  /** the message as the bot gets it, until the bot has it */
+  botBody: jsonb("bot_body").$type<import("../wa-bot").BotMessage>(),
+  tries: integer("tries").notNull().default(0),
+  nextAt: timestamp("next_at", { withTimezone: true }),
   error: text("error"),
   actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: created(),
@@ -310,6 +315,7 @@ export const customerMessages = pgTable("customer_messages", {
   index("customer_messages_order_idx").on(t.orderId),
   index("customer_messages_created_idx").on(t.createdAt),
   uniqueIndex("customer_messages_provider_uq").on(t.providerId),
+  index("customer_messages_next_idx").on(t.nextAt).where(sql`"next_at" is not null`),
 ]);
 
 /** Emails the mail server did not take: the 5-minute timer sends them again (src/server/mail-retry.ts). */

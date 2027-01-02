@@ -233,3 +233,12 @@ test("My day: one job counts once, and not when it was taken back", () => {
   assert.deepEqual(workOf(["production.dispatch", "artwork.manage", "orders.view"]), ["artwork", "dispatch"]);
   assert.deepEqual(workOf(["content.edit"]), []);
 });
+
+test("the FAQ: its files exist, and an FAQ changed in Admin is kept", () => {
+  const faq = mergeContent({}).faq, files = faq.questions.flatMap(q => [...q.answer.matchAll(/\]\((\/[^)]+)\)/g)].map(m => m[1]));
+  assert.equal(files.length, 4);
+  for (const f of files) assert.equal(readFileSync(`public${f}`).subarray(0, 4).toString(), "%PDF");
+  assert.deepEqual(mergeContent({ faq: { title: "Questions, answered." } }).faq, faq);
+  const own = [{ question: "Mine?", answer: "Yes." }];
+  assert.deepEqual(mergeContent({ faq: { questions: own } }).faq.questions, own);
+});

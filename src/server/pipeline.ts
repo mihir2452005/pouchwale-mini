@@ -17,7 +17,7 @@ import { sendReminders } from "./reminders";
 import { adminLink, tellTeam } from "./team-mail";
 import { factoryToday, remindTeam } from "./team-reminders";
 import { tellSales } from "./team-steps";
-import { STATUS_EVENT } from "./whatsapp";
+import { STATUS_EVENT, readBotReports, sendWaiting } from "./whatsapp";
 import { isCustomerEmail } from "@/lib/customer-emails";
 
 /**
@@ -122,6 +122,8 @@ export async function runPipeline(now = new Date()) {
   await findMissedPayments().catch(err => log("warn", "asking Razorpay about open payments failed", { err: String(err) }));
   await closeUnpaid().catch(err => log("warn", "closing unpaid orders failed", { err: String(err) }));
   await retryMails().catch(err => log("warn", "sending failed emails again did not work", { err: String(err) }));
+  await sendWaiting().catch(err => log("warn", "handing waiting WhatsApp messages to the bot failed", { err: String(err) }));
+  await readBotReports().catch(err => log("warn", "asking the bot about WhatsApp messages failed", { err: String(err) }));
   await mailsNeverSent().catch(err => log("warn", "looking for orders without their emails failed", { err: String(err) }));
   await retryIrns(now).catch(err => log("warn", "registering invoices with the government failed", { err: String(err) }));
   await morningEmail(now).catch(err => log("warn", "the morning order email failed", { err: String(err) }));

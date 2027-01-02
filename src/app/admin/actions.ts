@@ -49,7 +49,7 @@ import { upsertCustomer } from "@/server/store";
 import { isValidGstin } from "@/lib/gstin";
 import { getPincodeView, savePincodeKey as savePincodeKeyHere, stageUploadPart, startGovDownload, type PincodeView } from "@/server/pincodes";
 import { unpackRows } from "@/lib/pincodes";
-import { STATUS_EVENT, WhatsAppInput, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate } from "@/server/whatsapp";
+import { STATUS_EVENT, WhatsAppInput, checkBot, isUpdateEvent, notifyCustomer, saveWhatsApp, sendTestUpdate } from "@/server/whatsapp";
 import { mailAddressChanged, mailCustomerNow, mailKitSent, mailSample, tellCustomer } from "@/server/customer-mail";
 import { CUSTOMER_EMAIL_KEYS, isCustomerEmail } from "@/lib/customer-emails";
 import { TEAM_EMAILS, TEAM_EVENT_LABEL, WORDED, fillWording, samplesFor } from "@/lib/team-emails";
@@ -720,6 +720,14 @@ export async function saveWhatsAppSettings(data: unknown, was: unknown): Promise
   });
 }
 
+/** Asks our WhatsApp bot whether the saved address and key work. Sends nothing. */
+export async function checkWhatsAppBot(): Promise<Result<{ message: string }>> {
+  return act("updates.manage", async admin => {
+    await rateLimit(`whatsapp-check:${admin.id}`, 20, 600);
+    return { message: await checkBot() };
+  });
+}
+
 /** Sends one moment's template, with sample values, to a mobile the admin types (their own). */
 export async function testWhatsApp(event: unknown, mobile: unknown): Promise<Result<{ message: string }>> {
   return act("updates.manage", async admin => {
@@ -740,7 +748,7 @@ export async function sendCustomerUpdate(orderId: unknown, event: unknown, chann
     const byEmail = channel === "email";
     const r = byEmail ? await mailCustomerNow(event, id, admin.id) : await notifyCustomer(event, id, {}, { force: true, actorId: admin.id });
     if (!r.ok) throw badRequest(r.error);
-    return { message: byEmail ? "Sent by email." : "Sent on WhatsApp." };
+    return { message: byEmail ? "Sent by email." : "note" in r && typeof r.note === "string" ? r.note : "Sent on WhatsApp." };
   });
 }
 

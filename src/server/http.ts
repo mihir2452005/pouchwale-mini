@@ -75,7 +75,7 @@ export async function readBodyLimited(req: Request, max: number, tooBig = "Each 
   return readUpTo(req, max, tooBig);
 }
 
-/** The body, cut off as soon as it passes `max` bytes. For senders that may leave out Content-Length (payment and WhatsApp messages). */
+/** The body, cut off as soon as it passes `max` bytes. For senders that may leave out Content-Length (payment messages). */
 export async function readUpTo(req: Request, max: number, tooBig: string): Promise<Buffer> {
   if (Number(req.headers.get("content-length")) > max) throw badRequest(tooBig);
   const reader = req.body?.getReader();
@@ -99,8 +99,8 @@ export function requireRead(caller: Caller, scope: ApiScope, perm: Permission) {
   if (!ok) throw forbidden(caller.kind === "apikey" ? `This API key does not have the ${scope} scope.` : undefined);
 }
 
-/** Not counted per connection: the other site, Razorpay and WhatsApp send everything from a few addresses, and uploads have limits of their own. */
-const OWN_LIMITS = /^\/api\/v1\/(bridge|live-refresh|live-snapshot|visits|media|artwork|admin|pipeline|payments|whatsapp)(\/|$)/;
+/** Not counted per connection: the other site and Razorpay send everything from a few addresses, and uploads have limits of their own. */
+const OWN_LIMITS = /^\/api\/v1\/(bridge|live-refresh|live-snapshot|visits|media|artwork|admin|pipeline|payments)(\/|$)/;
 
 type Handler<C> = (req: Request, ctx: C & { requestId: string }) => Promise<Response>;
 
