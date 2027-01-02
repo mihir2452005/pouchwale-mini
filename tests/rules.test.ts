@@ -13,7 +13,9 @@ import { WHATSAPP_TEMPLATES, forMeta } from "../src/lib/whatsapp-templates";
 import { weekdaysText } from "../src/lib/holidays";
 import { defaultContent } from "../src/content/registry";
 import { mergeContent } from "../src/content/validate";
+import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerSamples, renderCustomerEmail } from "../src/lib/customer-emails";
 import { openToken, signToken } from "../src/server/secrets";
+import { EMAIL_TEAM, signed } from "../src/lib/team-emails";
 
 /** The rules that cost money or trust when they break. No server or database: runs in seconds. */
 
@@ -184,4 +186,19 @@ test("the shop's words: no notes from before the launch, also when they were sav
   assert.equal(saved.legal.badge, "");
   assert.deepEqual(saved.legal.terms.map(t => t.title), ["Ownership"]);
   for (const words of [JSON.stringify(defaultContent()), JSON.stringify(saved)]) assert.doesNotMatch(words, /draft|pending legal|still to confirm|before launch|coming soon|lorem|switched on/i);
+});
+
+test("every email ends with the same name: Pouchwale Mini team", () => {
+  const frame = { logo: "cid:logo", link: "https://example.com/account", steps: [] };
+  for (const k of CUSTOMER_EMAIL_KEYS) {
+    const w = CUSTOMER_EMAILS[k].wording, mail = renderCustomerEmail(k, { ...w, text: `${w.text}\n\nPouchWale Team\nGujarat Print Pack Publications Pvt Ltd` }, customerSamples(k), frame);
+    assert.ok(mail.text.endsWith(`\n\n${EMAIL_TEAM}`), k);
+    assert.ok(mail.html.includes(`<b>${EMAIL_TEAM}</b><br>Questions?`), k);
+    assert.doesNotMatch(mail.text + mail.html, /pouchwale team|gujarat/i, k);
+  }
+  const { orderEmail, kitEmail } = defaultContent();
+  for (const { body } of [orderEmail, kitEmail]) assert.equal(signed(body), body);
+  for (const name of ["Pouchwale team", "Team PouchWale", "- Gujarat Printpack Publication", "Gujarat Print Pack Publications Pvt. Ltd.", "Pouchwale Mini"]) assert.equal(signed(`Hello\n\n${name}\n`), `Hello\n\n${EMAIL_TEAM}`, name);
+  // only a line that is our name: not a sentence with it, nor a customer's own name
+  assert.equal(signed("Ask the Pouchwale team about it.\nName: Gujarat Foods"), `Ask the Pouchwale team about it.\nName: Gujarat Foods\n\n${EMAIL_TEAM}`);
 });

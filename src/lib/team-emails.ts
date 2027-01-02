@@ -3,6 +3,19 @@
  * writes them in plain words with details in curly braces, e.g. "New order {order}". Shared by the screen and the server.
  */
 
+/** The name under every email, to customers and to the team. */
+export const EMAIL_TEAM = "Pouchwale Mini team";
+
+/** A line with only our name on it, in another way: "PouchWale Team", "Gujarat Print Pack Publications Pvt Ltd". */
+const OTHER_NAME = /^[-–—]?\s*(the\s+|team\s+)?(pouch\s*wale(\s*mini)?(\s+team)?|gujarat\s*print\s*pack(\s+publications?)?(\s+(pvt|private)\.?\s*(ltd|limited)\.?)?)[.,]?$/i;
+export const teamNamed = (text: string) => text.split("\n").map(l => (OTHER_NAME.test(l.trim()) ? EMAIL_TEAM : l)).join("\n");
+
+/** The text of an email, with our name as its last line (once). */
+export function signed(text: string) {
+  const t = teamNamed(text).trimEnd();
+  return t === EMAIL_TEAM || t.endsWith(`\n${EMAIL_TEAM}`) ? t : `${t}\n\n${EMAIL_TEAM}`;
+}
+
 export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "design", "po", "dispatch", "invoices"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
 export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", design: "Artwork to design", po: "New PO", dispatch: "Dispatch reminder", invoices: "Invoices" };

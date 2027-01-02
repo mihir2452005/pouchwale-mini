@@ -1,5 +1,5 @@
 import "server-only";
-import { OLD_WORDINGS, TEAM_EMAILS, TEAM_EVENTS, WORDED, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
+import { OLD_WORDINGS, TEAM_EMAILS, TEAM_EVENTS, WORDED, signed, wordingProblem, type TeamEvent, type TeamPerson, type Worded, type Wording } from "@/lib/team-emails";
 import { CUSTOMER_EMAILS, CUSTOMER_EMAIL_KEYS, customerWordingProblem, type CustomerEmail, type CustomerEmailKey } from "@/lib/customer-emails";
 import { createHash } from "node:crypto";
 import { createTransport } from "nodemailer";
@@ -522,8 +522,9 @@ export async function keepMail(messageId: string | null, to: string[], mail: Omi
   }).catch(err => log("error", "a failed email could not be kept", { subject, err: String(err) }));
 }
 
-/** One try with one sender. Never throws. */
+/** One try with one sender. Every email goes through here, so each one ends with the same name. Never throws. */
 export async function sendWith(sender: Sender, to: string[], mail: Omit<Mail, "to">): Promise<MailResult> {
+  mail = { ...mail, text: signed(mail.text) };
   if (sender.kind === "smtp") return sendWithSmtp(sender, to, mail);
   try {
     // https://resend.com/docs/api-reference/emails/send-email
