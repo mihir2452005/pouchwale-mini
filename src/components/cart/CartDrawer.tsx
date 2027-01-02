@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Plus, Trash2, X } from "lucide-react";
 import { quoteCart } from "@/app/actions";
 import { useCart } from "@/store/cart";
+import { useFull } from "@/store/full";
 import { closeCart, useCartOpen } from "@/store/ui";
 import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import QuantityNote from "@/components/pricing/QuantityNote";
@@ -23,9 +24,10 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  * nothing here adds amounts up in the browser.
  */
 export default function CartDrawer() {
-  const { cart: t } = useContent();
+  const { cart: t, messages } = useContent();
+  const booked = useFull();
   const fill = useFill();
-  const { product: productOf, describe } = useNames();
+  const { product: productOf, describe, pcs } = useNames();
   const open = useCartOpen();
   const path = usePathname();
   const still = useReducedMotion();
@@ -140,6 +142,7 @@ export default function CartDrawer() {
                               </div>
                               <p className="mt-0.5 text-[13px] font-medium text-fg2">{describe(it).split(" · ").slice(1).join(" · ")}</p>
                               {variantsOf(it) > 1 && <p className="text-[13px] font-extrabold tabular-nums">{fill(t.linePieces, { total: piecesOf(it).toLocaleString("en-IN") })}</p>}
+                              {booked.includes(it.qty) && <p role="status" className="text-[13px] font-bold leading-[1.35] text-pink-shade">{fill(messages.qtyFull, { qty: pcs(it.qty) })}</p>}
                               <div className="mt-1 flex items-center justify-between gap-x-3 max-[319px]:flex-wrap">
                                 <p className="meta line-clamp-2 text-[12px] [overflow-wrap:anywhere]">{fill(t.artwork, { name: it.artworkName ?? t.artworkLater })}</p>
                                 <button type="button" onClick={() => remove(it.key)} aria-label={`${t.remove} ${describe(it)}`}

@@ -11,6 +11,7 @@ import { inr } from "@/lib/catalog";
 import { payWithRazorpay } from "./razorpay";
 import { orderAttempt, useCart } from "@/store/cart";
 import { lockScroll, scrollToId } from "@/components/layout/SmoothScroll";
+import { useFull } from "@/store/full";
 import { closeCheckout, useCheckoutOpen } from "@/store/ui";
 import OrderCard from "@/components/account/OrderCard";
 import ArtworkUpload from "@/components/artwork/ArtworkUpload";
@@ -43,7 +44,9 @@ export default function Checkout() {
   const version = useSiteVersion();
   const { checkout: t, forms: fm, messages: msg } = useContent();
   const fill = useFill();
-  const { describe } = useNames();
+  const { describe, pcs } = useNames();
+  // said before the customer fills in everything; our server decides when they pay (an order already started may still be paid)
+  const booked = useFull(), full = items.find(i => booked.includes(i.qty));
   const POINTS = POINT_IDS.map((id, i) => ({ id, text: fill(t.points[i]?.text ?? "") }));
   const [placedId, setPlacedId] = useState<string | null>(null);
   const placed = orders.find(o => o.id === placedId);
@@ -386,6 +389,7 @@ export default function Checkout() {
             </button>
             {error
               ? <p role="alert" className="mt-3 text-[14px] font-bold text-pink-shade">{error}</p>
+              : full ? <p role="status" className="mt-3 text-[14px] font-bold text-pink-shade">{fill(msg.qtyFull, { qty: pcs(full.qty) })}</p>
               : missing && items.length > 0 && <p className="meta mt-3">{missing}</p>}
           </div>
         </aside>

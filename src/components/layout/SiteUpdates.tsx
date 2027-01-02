@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { useContent, useSiteVersion } from "@/content/SiteProvider";
+import { setFull } from "@/store/full";
 import { afterReload, isHeld, saveAll, takeKept } from "@/store/keep";
 import { isCartOpen, isCheckoutOpen, openCart, openCheckout } from "@/store/ui";
 
@@ -30,6 +31,7 @@ function typedAndUnsaved(fields: Set<HTMLInputElement | HTMLTextAreaElement>) {
  *  - new words, prices or sizes: the page updates in place, nothing the customer entered is touched;
  *  - a new version of the site itself: the page reloads by itself, and puts back the design, forms, mobile check, open
  *    panel and scroll position.
+ * The same answer says which quantities are full for today.
  * It waits while a payment, an upload or an answer is under way, and while the customer is typing.
  */
 export default function SiteUpdates() {
@@ -68,7 +70,10 @@ export default function SiteUpdates() {
 
   const ask = async () => {
     const r = await fetch("/api/v1/version", { cache: "no-store" });
-    return r.ok ? ((await r.json()) as { build?: string; content?: string | null }) : null;
+    if (!r.ok) return null;
+    const now = (await r.json()) as { build?: string; content?: string | null; full?: number[] };
+    setFull(now.full ?? []);
+    return now;
   };
   const busy = () => isHeld() || Date.now() - typed.current < TYPING_MS;
 
@@ -115,6 +120,7 @@ export default function SiteUpdates() {
       const f = e.target;
       if ((f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement) && !f.closest("[data-kept]")) unsaved.current.add(f);
     };
+    look(); // the quantities that are full should be known before the customer gets to them
     const id = setInterval(look, CHECK_EVERY);
     document.addEventListener("visibilitychange", look);
     window.addEventListener("online", look);

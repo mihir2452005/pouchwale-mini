@@ -18,6 +18,7 @@ import AnimatedPrice from "@/components/pricing/AnimatedPrice";
 import QuantityNote from "@/components/pricing/QuantityNote";
 import ReviewSpec, { SizeDrawing } from "./ReviewSpec";
 import { useContent, useDims, useFill, useNames, useRules, useSiteVersion } from "@/content/SiteProvider";
+import { useFull } from "@/store/full";
 import { useKeep } from "@/store/keep";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 
@@ -63,7 +64,11 @@ export default function Configurator() {
   });
 
   // one quantity per design, in as many variants as wanted; a quantity taken off sale falls back to the default one
-  const qty = quantities.includes(config.qty) ? config.qty : defaultQty(quantities);
+  // so does one whose machine time is booked for today, as long as another is still open
+  const booked = useFull(), open = quantities.filter(q => !booked.includes(q)), allFull = !open.length;
+  const offered = allFull ? quantities : open;
+  const qty = offered.includes(config.qty) ? config.qty : defaultQty(offered);
+  const fullNote = allFull ? t.qtyAllFull : booked.includes(config.qty) ? fill(messages.qtyFull, { qty: names.pcs(config.qty) }) : "";
   const variants = variantsOf(config);
   const line: Config = { ...config, qty, variants };
   const lineKey = JSON.stringify(line);
@@ -219,8 +224,9 @@ export default function Configurator() {
                   <QuantityNote qty={qty} rule className="mb-[min(16px,calc(1.8*var(--svh)))] bg-yellow-tint lg:h800:mb-2.5 lg:h800:py-1.5" />
                   {/* one quantity, in one or more variants (designs); each variant is a full run of that quantity */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-[min(16px,calc(1.8*var(--svh)))]">
-                    {quantities.map(q => <Choice key={q} on={qty === q} onClick={() => set("qty", q)} title={names.pcs(q)} />)}
+                    {quantities.map(q => <Choice key={q} on={qty === q && !booked.includes(q)} onClick={() => set("qty", q)} title={names.pcs(q)} full={booked.includes(q) ? t.qtyFull : undefined} />)}
                   </div>
+                  {open.length < quantities.length && <p role="status" className="mt-2 text-[13px] font-bold leading-[1.4] sm:text-[14px]">{allFull ? t.qtyAllFull : t.qtyFullNote}</p>}
                   <div role="group" aria-label={`${d.variantsLabel} · ${names.pcs(qty)}`}
                     className="mt-[min(10px,calc(1.2*var(--svh)))] overflow-hidden lg:mt-[min(16px,calc(1.8*var(--svh)))] lg:h800:mt-2.5 rounded-[16px] border-2 border-ink bg-white shadow-pw-md sm:rounded-[20px]">
                     <div className="flex items-center justify-between gap-4 px-4 max-[319px]:gap-2 max-[319px]:px-2.5 py-[min(6px,calc(0.8*var(--svh)))] sm:px-5 lg:py-[min(12px,calc(1.4*var(--svh)))] lg:h800:py-1">
@@ -286,12 +292,13 @@ export default function Configurator() {
               </button>
             ) : (
               /* on the review step, Add to cart takes Next's place so the summary fits the screen */
-              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[429px]:[&_svg]:hidden">
+              <motion.button whileTap={{ scale: 0.98 }} onClick={addToCart} disabled={added || full || allFull || !quote} className="btn btn-pink btn-pop side:!min-h-11 side:max-sm:!px-3 side:max-sm:!text-[12px] side:max-sm:[&_svg]:hidden max-sm:!px-4 max-[374px]:!px-3 max-[374px]:!text-[12px] max-[429px]:[&_svg]:hidden">
                 {added ? <><Check size={18} strokeWidth={3} /> {d.added}</> : <><ShoppingBag size={18} strokeWidth={2.6} /> {t.addToCart}</>}
               </motion.button>
             )}
           </div>
           {full && step === STEPS.length - 1 && !added && <p role="alert" className="mt-2 text-[14px] font-bold text-pink-shade">{fill(messages.cartFull, { max: MAX_CART })}</p>}
+          {fullNote && step === STEPS.length - 1 && !added && <p role="status" className="mt-2 text-[14px] font-bold">{fullNote}</p>}
         </div>
       </div>
     </div>
@@ -308,17 +315,19 @@ function Step({ title, sub, children }: { title: string; sub?: string; children:
   );
 }
 
-function Choice({ on, onClick, title, body, foot }: { on: boolean; onClick: () => void; title: string; body?: string; foot?: string }) {
+/** `full`: why it can't be picked now */
+function Choice({ on, onClick, title, body, foot, full }: { on: boolean; onClick: () => void; title: string; body?: string; foot?: string; full?: string }) {
   return (
     <motion.button
-      type="button" onClick={onClick} aria-pressed={on} whileHover={{ y: -2 }} whileTap={{ y: 2 }}
+      type="button" onClick={onClick} aria-pressed={on} disabled={full !== undefined} whileHover={full === undefined ? { y: -2 } : undefined} whileTap={full === undefined ? { y: 2 } : undefined}
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
-      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,calc(2.2*var(--svh)))] side:px-3 transition-[background-color,box-shadow] ${on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
+      className={`relative h-full rounded-[16px] border-2 border-ink px-3 py-3 text-left sm:rounded-[20px] sm:px-5 sm:py-[min(20px,calc(2.2*var(--svh)))] side:px-3 transition-[background-color,box-shadow] ${full !== undefined ? "cursor-not-allowed border-dashed bg-ink/5" : on ? "bg-yellow shadow-[6px_6px_0_0_var(--pw-ink)]" : "bg-white shadow-pw-md hover:bg-yellow-tint"}`}
     >
-      <span aria-hidden className={`absolute right-1.5 top-1.5 max-[374px]:right-1 max-[374px]:top-1 grid h-[18px] w-[18px] max-[374px]:h-[14px] max-[374px]:w-[14px] max-[374px]:[&_svg]:size-2 sm:right-4 sm:top-4 sm:h-6 sm:w-6 lg:max-xl:right-2 lg:max-xl:top-2 lg:max-xl:h-5 lg:max-xl:w-5 side:right-1.5 side:top-1.5 side:h-[18px] side:w-[18px] place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
+      {full === undefined && <span aria-hidden className={`absolute right-1.5 top-1.5 max-[374px]:right-1 max-[374px]:top-1 grid h-[18px] w-[18px] max-[374px]:h-[14px] max-[374px]:w-[14px] max-[374px]:[&_svg]:size-2 sm:right-4 sm:top-4 sm:h-6 sm:w-6 lg:max-xl:right-2 lg:max-xl:top-2 lg:max-xl:h-5 lg:max-xl:w-5 side:right-1.5 side:top-1.5 side:h-[18px] side:w-[18px] place-items-center rounded-full border-2 border-ink ${on ? "bg-pink text-white" : "bg-white"}`}>
         {on && <Check size={14} strokeWidth={3.2} />}
-      </span>
-      <span className="h-display block pr-5 text-[15px] max-[374px]:pr-0 max-[374px]:text-[13px] sm:pr-8 sm:text-[clamp(18px,calc(2.8*var(--svh)),24px)] side:pr-5 side:text-[15px]">{title}</span>
+      </span>}
+      <span className={`h-display block pr-5 text-[15px] max-[374px]:pr-0 max-[374px]:text-[13px] sm:pr-8 sm:text-[clamp(18px,calc(2.8*var(--svh)),24px)] side:pr-5 side:text-[15px] ${full !== undefined ? "text-fg2 line-through" : ""}`}>{title}</span>
+      {full && <span className="mt-1 block text-[13px] font-extrabold leading-[1.35] text-pink-shade sm:text-[15px] side:text-[13px]">{full}</span>}
       {body && <span className="mt-1 block text-[13px] font-bold leading-[1.35] sm:mt-[min(8px,calc(1*var(--svh)))] sm:text-[15px] side:text-[13px]">{body}</span>}
       {foot && <span className="meta mt-2 block">{foot}</span>}
     </motion.button>

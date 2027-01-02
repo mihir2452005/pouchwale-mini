@@ -22,7 +22,8 @@ export type BridgeAction =
   | "getArtworkState" | "startArtworkUpload" | "finishArtworkUpload" | "getProofPage" | "approveDesign" | "askDesignChange"
   | "submitLead" | "confirmKitPayment" | "reportPayTrouble"
   | "lookupPincode"
-  | "customerChat" | "sendChat";
+  | "customerChat" | "sendChat"
+  | "fullToday";
 
 /** The visitor's details for v1: IP and browser for rate limits, and their customer-login cookie. */
 async function visitor(): Promise<Visitor> {
