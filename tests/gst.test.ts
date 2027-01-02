@@ -345,3 +345,58 @@ test("Team emails: a saved tick for call-backs, which are gone, is left out and 
   await saveTeamEmails(TeamEmailsInput.parse({ people: shown, wording }), { people: shown, wording }, admin.id);
   assert.deepEqual((await getTeamEmails()).people, shown);
 });
+
+test("Customer logs: everything one customer did in one list, without the team's own notes and emails", async () => {
+  const { listCustomerLogs } = await import("../src/server/customer-logs"), { ADDRESS_CHANGED } = await import("../src/lib/address"), { buildExport } = await import("../src/server/export");
+  const mobile = "9000022222", at = (min: number) => new Date(Date.UTC(2026, 11, 1, 6, min)), s = schema;
+  const [c] = await db.insert(s.customers).values({ mobile, name: "Log Test" }).returning({ id: s.customers.id });
+  const customer = (await db.select().from(s.customers).where(eq(s.customers.id, c.id)))[0];
+  const [{ id: _, code: __, oldCode: ___, razorpayOrderId: ____, ...copy }] = await db.select().from(s.orders).limit(1);
+  const [o] = await db.insert(s.orders).values({ ...copy, poNumber: null, code: "ORD-LOG1", customerId: customer.id, mobile, total: 684_400 }).returning();
+  const ua = "Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile Safari/537.36";
+  await db.insert(s.customerOtps).values([{ mobile, purpose: "sign_in", result: "sent", wrongTries: 1, verifiedAt: at(1), userAgent: ua, createdAt: at(0) }, { mobile: "9000033333", result: "blocked", createdAt: at(0) }]);
+  await db.insert(s.customerSessions).values({ mobile, userAgent: ua, createdAt: at(2), expiresAt: at(9999), revokedAt: at(30) });
+  await db.insert(s.journeySteps).values([
+    { visitorId: "v1", visitAt: at(3), step: "cart", mobile, device: "mobile", ms: 80_000, firstAt: at(3), lastAt: at(4) },
+    { visitorId: "v1", visitAt: at(3), step: "order", mobile, firstAt: at(5), lastAt: at(5) }, { visitorId: "v2", visitAt: at(3), step: "site", firstAt: at(3), lastAt: at(4) }]);
+  const event = (min: number, note: string, status = "placed", actorId: string | null = null) => ({ orderId: o.id, status, note, actorId, createdAt: at(min) });
+  await db.insert(s.orderEvents).values([
+    event(5, "Placed on the website, waiting for the Razorpay payment"), event(6, "Payment failed: Razorpay pay_1 (Card declined)"), event(7, "Payment received: Razorpay pay_2 (confirmed by webhook)"),
+    event(8, "Artwork uploaded by the customer: front.pdf (2.0 MB)"), event(9, "Moved by itself, as planned"), event(10, "The customer asked to change the design: bigger logo"), event(11, "Variant 1 approved by the customer. Item code A1, PO 26-27/1"),
+    event(12, `${ADDRESS_CHANGED}. Before: a. Now: b`), event(13, "Designer: Asha", "placed", admin.id), event(20, "Payment received: Razorpay pay_3 (confirmed by webhook), but this order is cancelled: check it, then refund or reopen", "cancelled"), event(19, "Cancelled by the team: asked by phone", "cancelled", admin.id)]);
+  await db.insert(s.orderChats).values({ orderId: o.id });
+  await db.insert(s.orderMessages).values([{ orderId: o.id, fromCustomer: true, author: "Log Test", body: "Is it ready?", clientKey: crypto.randomUUID(), createdAt: at(14) }, { orderId: o.id, fromCustomer: false, author: "Ravi", body: "Yes", clientKey: crypto.randomUUID(), createdAt: at(15) }]);
+  await db.insert(s.leads).values({ ref: "DG-KIT-LOG1", kind: "sampleKit", name: "Log Test", phone: mobile, paymentStatus: "paid", amount: 19_900, paidAt: at(17), sentAt: at(18), courier: "Delhivery", awb: "T1", createdAt: at(16) });
+  await db.insert(s.customerMessages).values([
+    { orderId: o.id, channel: "whatsapp", event: "orderConfirmed", to: mobile, status: "read", createdAt: at(21) }, { channel: "email", event: "kitSent", to: "a@example.com", params: ["DG-KIT-LOG1", "x"], status: "failed", error: "No such address", createdAt: at(22) },
+    { orderId: o.id, channel: "team", event: "orders", to: "team@example.com", status: "sent", createdAt: at(23) }]);
+
+  const all = await listCustomerLogs({ mobile });
+  assert.deepEqual(all.rows.map(r => r.what).reverse(), ["OTP sent", "Signed in", "Cart", "Order placed", "Payment failed", "Payment received", "Artwork sent", "Asked to change the design", "Design approved", "Delivery address changed",
+    "Message from the customer", "Answer from Ravi", "Sample kit asked for", "Sample kit shipping paid", "Sample kit sent", "Order cancelled", "Payment received", "WhatsApp: Order confirmed", "Email: Sample kit sent", "Signed out"]);
+  assert.equal(all.total, 20);
+  const detail = (what: string) => all.rows.findLast(r => r.what === what)!.detail;
+  assert.equal(detail("OTP sent"), "To sign in · Used · 1 wrong try · Chrome on Android");
+  assert.equal(detail("Cart"), "Stayed 1 min 20 s · Mobile");
+  assert.match(detail("Order placed"), /^₹6,844 · Placed on the website/);
+  assert.equal(detail("Email: Sample kit sent"), "Failed · To a@example.com · No such address");
+  assert.ok(all.rows.every(r => r.customerId === customer.id && r.customerNumber === customer.number));
+
+  // the filters, the pages and a role that can't open orders
+  const { customerNo } = await import("../src/lib/customer-no"), id = customerNo(customer.number);
+  for (const q of [mobile, "log test", id.toLowerCase()]) assert.equal((await listCustomerLogs({ q })).total, 20, q);
+  assert.equal((await listCustomerLogs({ q: "ord-log1" })).total, 12);
+  for (const [kind, n] of [["payment", 4], ["chat", 2], ["signin", 2], ["address", 1], ["message", 2], ["site", 1]] as const) assert.equal((await listCustomerLogs({ mobile, kind })).total, n, kind);
+  assert.equal((await listCustomerLogs({ mobile, from: at(21), to: at(22) })).total, 2);
+  const pages = (await Promise.all([0, 7, 14].map(offset => listCustomerLogs({ mobile, limit: 7, offset })))).flatMap(p => p.rows.map(r => r.key));
+  assert.deepEqual(pages, all.rows.map(r => r.key));
+  const few = await listCustomerLogs({ mobile, noOrders: true });
+  assert.ok(few.total > 0 && !few.rows.some(r => ["order", "artwork", "address", "chat"].includes(r.kind)));
+  assert.deepEqual(await listCustomerLogs({ kind: "chat", noOrders: true }), { rows: [], total: 0 });
+  // somebody who only asked for an OTP is listed by the number
+  assert.deepEqual((await listCustomerLogs({ q: "9000033333" })).rows.map(r => [r.what, r.customerId]), [["OTP not sent: limit reached", null]]);
+
+  const file = await buildExport("logs", { mobile, kind: "payment" }), wb = new (await import("exceljs")).default.Workbook();
+  await wb.xlsx.readFile(file); rmSync(file, { force: true });
+  assert.deepEqual([wb.worksheets[0].rowCount, wb.worksheets[0].getRow(2).getCell(3).value, wb.worksheets[0].getRow(2).getCell(6).value], [5, id, "Payment received"]);
+});

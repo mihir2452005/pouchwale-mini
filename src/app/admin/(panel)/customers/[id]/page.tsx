@@ -9,13 +9,18 @@ import { customerNo } from "@/lib/customer-no";
 import { inr } from "@/lib/catalog";
 import { Card, PageHeader, Status, fmtDateTime } from "@/components/admin/ui";
 import { CustomerEditor, CustomerLogins } from "@/components/admin/SmallEditors";
-import { AccessHistory, deviceOf } from "@/components/admin/AccessHistory";
+import { browserOf } from "@/lib/device";
+import { AccessHistory } from "@/components/admin/AccessHistory";
 import { customerSessionsOf } from "@/server/customer";
 import { accessHistory } from "@/server/otp-history";
+import { listCustomerLogs, logParamsFor } from "@/server/customer-logs";
+import { CustomerLogTable } from "@/components/admin/CustomerLogTable";
 import { journeyOf } from "@/server/journey-admin";
 import { CustomerJourney } from "@/components/admin/CustomerJourney";
 
 export const metadata: Metadata = { title: "Customer" };
+
+const LOGS = 15;
 
 async function load(id: string) {
   try { return await getCustomer(id); } catch (e) { if (e instanceof AppError && e.status === 404) notFound(); throw e; }
@@ -25,9 +30,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const admin = await requireAdminPage("customers.view");
   const c = await load((await params).id);
   const p = c.customer;
-  const [open, history, journey] = await Promise.all([customerSessionsOf(p.mobile), accessHistory(p.mobile), journeyOf(p.mobile, c.orderList, new Date(c.lastSeen))]);
+  const [open, history, journey, logs] = await Promise.all([customerSessionsOf(p.mobile), accessHistory(p.mobile), journeyOf(p.mobile, c.orderList, new Date(c.lastSeen)),
+    listCustomerLogs({ mobile: p.mobile, ...logParamsFor(admin), limit: LOGS })]);
   const logins = open.map(s => ({
-    id: s.id, createdAt: fmtDateTime(s.createdAt), lastSeenAt: fmtDateTime(s.lastSeenAt), ip: s.ip, device: deviceOf(s.userAgent),
+    id: s.id, createdAt: fmtDateTime(s.createdAt), lastSeenAt: fmtDateTime(s.lastSeenAt), ip: s.ip, device: browserOf(s.userAgent),
   }));
   const box = "rounded-[16px] border-2 border-ink bg-white p-4 shadow-pw-md";
   const stat = (label: string, value: string, jump?: string) => {
@@ -81,6 +87,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
       </div>
+      {logs.rows.length > 0 && (
+        <section className="mt-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="pw-h4">Logs</h2>
+            {logs.total > LOGS && p.number && <Link href={`/admin/customer-logs?q=${customerNo(p.number)}`} className="link-action text-[14px]">See all {logs.total.toLocaleString("en-IN")}</Link>}
+          </div>
+          <CustomerLogTable rows={logs.rows} seesOrders={can(admin, "orders.view")} oneCustomer />
+        </section>
+      )}
       <AccessHistory h={history} />
     </>
   );

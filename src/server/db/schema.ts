@@ -149,7 +149,7 @@ export const customerSessions = pgTable("customer_sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   revokedBy: uuid("revoked_by").references(() => adminUsers.id, { onDelete: "set null" }),
-}, t => [index("customer_sessions_mobile_idx").on(t.mobile)]);
+}, t => [index("customer_sessions_mobile_idx").on(t.mobile), index("customer_sessions_created_idx").on(t.createdAt)]);
 
 /** Where on the shop the code was asked for: Your orders, checkout, or the sample kit form. */
 export const OTP_PURPOSES = ["sign_in", "checkout", "form"] as const;
@@ -170,7 +170,7 @@ export const customerOtps = pgTable("customer_otps", {
   ip: text("ip"),
   userAgent: text("user_agent"),
   createdAt: created(),
-}, t => [index("customer_otps_mobile_idx").on(t.mobile, t.createdAt)]);
+}, t => [index("customer_otps_mobile_idx").on(t.mobile, t.createdAt), index("customer_otps_created_idx").on(t.createdAt)]);
 
 export const ORDER_STATUSES = ["placed", "artwork_pending", "artwork_approved", "in_production", "quality_check", "dispatched", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -288,7 +288,7 @@ export const orderEvents = pgTable("order_events", {
   note: text("note").notNull().default(""),
   actorId: uuid("actor_id").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: created(),
-}, t => [index("order_events_order_idx").on(t.orderId)]);
+}, t => [index("order_events_order_idx").on(t.orderId), index("order_events_created_idx").on(t.createdAt)]);
 
 /**
  * Every update sent (or tried) to a customer, on WhatsApp or by email. A WhatsApp message is handed to our WhatsApp bot
@@ -468,7 +468,7 @@ export const orderMessages = pgTable("order_messages", {
   /** made by the sender's screen: the same message sent twice is kept once */
   clientKey: uuid("client_key").notNull(),
   createdAt: created(),
-}, t => [index("order_messages_order_idx").on(t.orderId, t.id), uniqueIndex("order_messages_key_uq").on(t.orderId, t.clientKey)]);
+}, t => [index("order_messages_order_idx").on(t.orderId, t.id), index("order_messages_created_idx").on(t.createdAt), uniqueIndex("order_messages_key_uq").on(t.orderId, t.clientKey)]);
 
 /** Every Done (and Undo) pressed on a job, with who and when. */
 export const jobSteps = pgTable("job_steps", {
@@ -624,7 +624,8 @@ export const journeySteps = pgTable("journey_steps", {
   lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
   countedTo: timestamp("counted_to", { withTimezone: true }),
 }, t => [uniqueIndex("journey_steps_visit_step_uq").on(t.visitorId, t.visitAt, t.step),
-  index("journey_steps_mobile_idx").on(t.mobile, t.firstAt).where(sql`${t.mobile} is not null`), index("journey_steps_last_idx").on(t.lastAt)]);
+  index("journey_steps_mobile_idx").on(t.mobile, t.firstAt).where(sql`${t.mobile} is not null`), index("journey_steps_last_idx").on(t.lastAt),
+  index("journey_steps_named_idx").on(t.firstAt).where(sql`${t.mobile} is not null`)]);
 
 /** The pouches somebody designed, screen by screen (src/lib/design-look.ts); `screen` is the last one they were on, 1 to 5. */
 export const designLooks = pgTable("design_looks", {

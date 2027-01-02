@@ -120,6 +120,6 @@ export async function readParams(sp: Promise<Record<string, string | string[] | 
   const raw = await sp;
   const get = (k: string) => { const v = raw[k]; return cleanText(Array.isArray(v) ? v[0] : v); };
   const qs = new URLSearchParams();
-  for (const k of ["q", "status", "step", "seen", "from", "to", "sort", "days"]) { const v = get(k); if (v) qs.set(k, v); }
+  for (const k of ["q", "status", "kind", "step", "seen", "from", "to", "sort", "days"]) { const v = get(k); if (v) qs.set(k, v); }
   return { get, qs, offset: offsetFrom(get("offset")) };
 }

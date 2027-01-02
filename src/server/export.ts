@@ -6,6 +6,8 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import { codedItems, itemCodesByOrder, posByOrder } from "./item-codes";
 import { listCustomers, listLeads, listOrders, listPayments, matchingIds, PAID_FOR, type ListParams } from "./queries";
+import { listCustomerLogs, type LogParams } from "./customer-logs";
+import { LOG_KINDS } from "@/lib/customer-logs";
 import { linePieces, PAYMENT_WORD, paymentState } from "@/lib/catalog";
 import { customerNo } from "@/lib/customer-no";
 import { STEP_LABEL } from "@/lib/journey";
@@ -15,7 +17,7 @@ import { STEP_LABEL } from "@/lib/journey";
  * pages through every matching row, and writes rupees (not paise) with Indian date formats.
  * Rows go to a temporary file as they are read: a whole year of orders kept in memory would stop a small server.
  */
-export const EXPORT_KINDS = ["customers", "orders", "leads", "payments"] as const;
+export const EXPORT_KINDS = ["customers", "orders", "leads", "payments", "logs"] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 export const rupees = (paise: number) => Math.round(paise) / 100;
@@ -50,7 +52,7 @@ async function* rowsOf<T>(ids: string[], fetch: (p: ListParams) => Promise<{ row
 export const ist = (d: Date | null) => (d ? new Date(d.getTime() + 5.5 * 3600e3) : null);
 
 /** Writes the Excel file and returns where it is; the caller deletes it once it is sent. */
-export async function buildExport(kind: ExportKind, params: ListParams) {
+export async function buildExport(kind: ExportKind, params: ListParams & LogParams) {
   const file = path.join(tmpdir(), `pwm-export-${randomUUID()}.xlsx`);
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: file, useStyles: true, creator: "Pouchwale Mini admin", created: new Date() } as ConstructorParameters<typeof ExcelJS.stream.xlsx.WorkbookWriter>[0]);
   try {
@@ -63,8 +65,8 @@ export async function buildExport(kind: ExportKind, params: ListParams) {
   }
 }
 
-async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
-  const ids = kind === "payments" ? [] : await matchingIds(kind, params, MAX_ROWS);
+async function writeRows(wb: Writer, kind: ExportKind, params: ListParams & LogParams) {
+  const ids = kind === "payments" || kind === "logs" ? [] : await matchingIds(kind, params, MAX_ROWS);
   if (kind === "customers") {
     const ws = sheet(wb, "Customers", [
       { header: "Name", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 15 }, { header: "Mobile", key: "mobile", width: 14 }, { header: "Email", key: "email", width: 26 },
@@ -138,6 +140,19 @@ async function writeRows(wb: Writer, kind: ExportKind, params: ListParams) {
         amount: l.amount ? rupees(l.amount) : "", paid: l.amount ? PAYMENT_WORD[paymentState({ paid: l.paymentStatus === "paid", amount: l.amount, refunded: l.refunded })] : "", paymentId: l.razorpayPaymentId ?? "",
         sentAt: l.sentAt ? ist(l.sentAt) : "", courier: l.courier ?? "", awb: l.awb ?? "",
       }).commit();
+    }
+  }
+
+  if (kind === "logs") {
+    const ws = sheet(wb, "Customer logs", [
+      { header: "Date and time", key: "at", width: 18, style: date }, { header: "Customer", key: "name", width: 26 }, { header: "Customer ID", key: "id", width: 13 }, { header: "Mobile", key: "mobile", width: 14 },
+      { header: "Type", key: "kind", width: 20 }, { header: "What happened", key: "what", width: 32 }, { header: "Details", key: "detail", width: 70 }, { header: "Order", key: "order", width: 13 },
+    ]);
+    const to = params.to ?? new Date(); // entries that come in meanwhile would move the pages
+    for (let offset = 0; offset < MAX_ROWS; offset += PAYMENTS_PAGE) {
+      const { rows } = await listCustomerLogs({ ...params, to, limit: PAYMENTS_PAGE, offset });
+      for (const r of rows) ws.addRow({ at: ist(r.at), name: r.name ?? "", id: r.customerNumber ? customerNo(r.customerNumber) : "", mobile: r.mobile, kind: LOG_KINDS[r.kind], what: r.what, detail: r.detail, order: r.orderCode ?? "" }).commit();
+      if (rows.length < PAYMENTS_PAGE) break;
     }
   }
 
