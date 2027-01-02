@@ -9,7 +9,7 @@ import { shortCodes } from "@/lib/item-code";
 import { getDb, schema } from "./db";
 
 /**
- * Emails to the team about new orders, sample kit and call-back requests, and artwork (Admin → Team emails
+ * Emails to the team about new orders, sample kit requests, and artwork (Admin → Team emails
  * says who gets which, and what the order and artwork ones say). Sent after the customer's answer, and never fails what the customer did.
  */
 
@@ -150,25 +150,22 @@ export function cancelledMail(o: Order, reason: string, by: string, link: string
   };
 }
 
-/** A free sample kit or call-back request. Replying to the email answers the customer when they gave an email. */
+/** A sample kit request. Replying to the email answers the customer when they gave an email. */
 export function leadMail(l: Lead, link: string | null): Mail {
-  const kit = l.kind === "sampleKit";
   return {
-    subject: kit ? `Sample kit request ${l.ref}: ${l.name}` : `Call-back request ${l.ref}: ${l.name}`,
+    subject: `Sample kit request ${l.ref}: ${l.name}`,
     replyTo: l.email ?? undefined,
     text: [
-      kit ? `${l.name} asked for a free sample kit.` : `${l.name} asked for a call back.`,
+      `${l.name} asked for a free sample kit.`,
       "",
       `Mobile:   ${l.phone}${l.phoneVerified ? " (verified by OTP)" : ""}`,
       ...(l.email ? [`Email:    ${l.email}`] : []),
       ...(l.address ? [`Address:  ${l.address}${l.pincode ? ` ${l.pincode}` : ""}`] : []),
       ...(l.product ? [`Interested in: ${l.product}`] : []),
       ...(l.amount ? [`Shipping: ${inr(l.amount)}, ${(PAYMENT[l.paymentStatus ?? ""] ?? "not paid").toLowerCase()}${l.razorpayPaymentId ? ` (Razorpay ${l.razorpayPaymentId})` : ""}`] : []),
-      ...(!kit && l.topic ? [`Topic:    ${l.topic}`] : []),
-      ...(l.message ? ["", "Message:", l.message] : []),
       "",
       `Reference: ${l.ref}`,
-      link ? `Open the enquiries: ${link}` : "Open it in the admin panel under Enquiries.",
+      link ? `Open the sample kits: ${link}` : "Open it in the admin panel under Sample kits.",
     ].join("\n"),
   };
 }

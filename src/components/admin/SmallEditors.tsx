@@ -39,7 +39,7 @@ export function CustomerEditor({ id, initial, canEdit }: { id: string; canEdit: 
   );
 }
 
-/** Inline status + notes for one sample kit request or call-back. */
+/** Inline status + notes for one sample kit request. */
 export function LeadEditor({ id, statuses, initial, canEdit }: { id: string; statuses: readonly string[]; canEdit: boolean; initial: { status: string; internalNotes: string; courier: string; awb: string } }) {
   const { v, setV, base } = useFields(initial);
   const { run, pending, Notice } = useSave();

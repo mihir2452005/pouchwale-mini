@@ -19,8 +19,8 @@ export const PERMISSIONS = {
   "invoices.setup": { module: "Invoices", label: "Change what is printed on invoices: company GSTIN, HSN code, numbers, bank details and terms, and the login of the government e-invoice portal" },
   "customers.view": { module: "Customers", label: "See customers and their details" },
   "customers.update": { module: "Customers", label: "Edit customer notes and details" },
-  "leads.view": { module: "Enquiries", label: "See sample kit requests and call-backs" },
-  "leads.update": { module: "Enquiries", label: "Change enquiry status and notes" },
+  "leads.view": { module: "Sample kits", label: "See sample kit requests" },
+  "leads.update": { module: "Sample kits", label: "Change sample kit status and notes" },
   "export.download": { module: "Exports", label: "Download Excel files" },
   "content.edit": { module: "Website", label: "Edit website text, product names and policies" },
   "media.manage": { module: "Website", label: "Upload the logo and images" },
@@ -53,7 +53,7 @@ export const API_SCOPES = {
   "catalog:read": "Products, sizes, finishes and prices",
   "orders:read": "Orders",
   "customers:read": "Customers",
-  "leads:read": "Sample kit requests and call-backs",
+  "leads:read": "Sample kit requests",
   "analytics:read": "Dashboard figures",
 } as const;
 export type ApiScope = keyof typeof API_SCOPES;

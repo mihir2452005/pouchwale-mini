@@ -2,7 +2,6 @@ import "server-only";
 import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, hasDatabase, schema } from "./db";
-import { shortRef } from "./crypto";
 import { hasCode, takeCode } from "./order-code";
 import { bridgeContext } from "./bridge";
 import { journeySettings, linkVisitorTo, unlinkVisitor } from "./journey";
@@ -18,18 +17,18 @@ import { getContent, pricingForOrder } from "./site";
 import { ShopError } from "./messages";
 import type { FunnelEvent, OrderItem, PaymentStatus } from "./db/schema";
 
-/** Storefront writes: customers, orders, enquiries (call-backs and sample kits) and anonymous funnel events. */
+/** Storefront writes: customers, orders, sample kit requests and anonymous funnel events. */
 
 export type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 /** sign_in: only the mobile is known so far, from an OTP typed in on the shop */
-type Source = "order" | "callback" | "sample_kit" | "sign_in";
+type Source = "order" | "sample_kit" | "sign_in";
 
 /**
  * Finds the customer by mobile or creates them, and bumps their last activity. When the mobile was checked by OTP
- * the newest name/email wins; otherwise (a call-back request, a demo order) it only fills ones still empty, so a
+ * the newest name/email wins; otherwise (a demo order) it only fills ones still empty, so a
  * stranger can't rename someone else's customer record.
  */
-export async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null, verified = source !== "callback") {
+export async function upsertCustomer(tx: Tx, mobile: string, name: string | null, source: Source, email?: string | null, verified = true) {
   const c = schema.customers;
   const [row] = await tx.insert(c)
     .values({ mobile, name, source, email: email || null })
@@ -128,21 +127,20 @@ export async function createOrder(input: OrderInput, paymentStatus: PaymentStatu
 }
 
 export type LeadInput = {
-  kind: "callback" | "sampleKit"; name: string; phone: string; topic?: string; message?: string;
+  name: string; phone: string;
   email?: string; address?: string; pincode?: string; product?: string; phoneVerified?: boolean;
   /** the kit's shipping, when it is paid online */
   amount?: number; paymentStatus?: PaymentStatus;
 };
 
 export async function createLead(input: LeadInput) {
-  const isKit = input.kind === "sampleKit";
   return getDb().transaction(async tx => {
-    const customerId = await upsertCustomer(tx, input.phone, input.name, isKit ? "sample_kit" : "callback", input.email, input.phoneVerified === true);
+    const customerId = await upsertCustomer(tx, input.phone, input.name, "sample_kit", input.email, input.phoneVerified === true);
     for (let attempt = 0; ; attempt++) {
-      const ref = isKit ? await takeCode(tx, "kit") : shortRef("PWM-CB", 5);
+      const ref = await takeCode(tx, "kit");
       const [row] = await tx.insert(schema.leads).values({
-        ref, kind: input.kind, customerId, name: input.name, phone: input.phone,
-        topic: isKit ? "Free sample kit" : input.topic ?? null, message: input.message || null,
+        ref, kind: "sampleKit", customerId, name: input.name, phone: input.phone,
+        topic: "Free sample kit",
         email: input.email || null, address: input.address || null, pincode: input.pincode || null,
         product: input.product || null, phoneVerified: input.phoneVerified ?? false,
         amount: input.amount ?? null, paymentStatus: input.paymentStatus ?? null,

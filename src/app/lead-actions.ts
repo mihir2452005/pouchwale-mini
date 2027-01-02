@@ -5,7 +5,6 @@ import { z } from "zod";
 import { bridgeContext, bridged } from "@/server/bridge";
 import { sendAdminToLogin, shopAction, shopClosedHere, viaV1 } from "@/server/v1-client";
 import { after } from "next/server";
-import { CALLBACK_TOPICS } from "@/lib/forms";
 import { createLead, linkVisitor, trackStep } from "@/server/store";
 import { clientInfo } from "@/server/auth";
 import { rateLimit, visitorLimit } from "@/server/rate-limit";
@@ -17,10 +16,10 @@ import { getPaymentConfig } from "@/server/integrations";
 import { alertPayment } from "@/server/payment-alerts";
 import { checkPayment, createRazorpayOrder } from "@/server/payments";
 import { pricingForOrder } from "@/server/site";
-import { demoOrdersAllowed, isPhoneProven, isPhoneVerified, shopOtpConfig } from "@/server/otp";
+import { demoOrdersAllowed, isPhoneProven, isPhoneVerified } from "@/server/otp";
 import { hasDatabase } from "@/server/db";
 import { sha256 } from "@/server/crypto";
-import { adminLink, leadMail, tellTeam } from "@/server/team-mail";
+import { adminLink } from "@/server/team-mail";
 import { afterInTurn } from "@/server/in-turn";
 
 // accepts "+91 98765 43210", "098765-43210" or "9876543210"
@@ -29,12 +28,6 @@ const phone = z.string()
   .pipe(z.string().regex(/^[6-9]\d{9}$/));
 
 const SCHEMAS = {
-  callback: z.object({
-    name: z.string().trim().min(2).max(120),
-    phone,
-    topic: z.enum(CALLBACK_TOPICS),
-    message: z.string().trim().max(2000).optional(),
-  }),
   // free sample kit: where to post it
   sampleKit: z.object({
     name: z.string().trim().min(2).max(120),
@@ -50,7 +43,7 @@ const SCHEMAS = {
 
 /** Which message (Admin → Website content → Error messages) each field shows when it is not right. */
 const FIELD_MESSAGES: Record<string, MessageKey> = {
-  name: "needName", phone: "badMobile", topic: "pickTopic", email: "badEmail", address: "badAddress",
+  name: "needName", phone: "badMobile", email: "badEmail", address: "badAddress",
   city: "badCity", pincode: "badPincode", phoneVerified: "verifyMobile",
 };
 
@@ -65,8 +58,8 @@ export type LeadState =
   | { status: "error"; errors: Record<string, string[] | undefined>; reverify?: boolean };
 
 /**
- * Server Function behind the enquiry forms (the free sample kit, and the call-back form if it is used again):
- * validated, rate limited, then saved as an enquiry (Admin → Enquiries) and linked to the customer with that mobile.
+ * Server Function behind the sample kit form:
+ * validated, rate limited, then saved (Admin → Sample kits) and linked to the customer with that mobile.
  * Problems are reported on the mobile-number field, because the form shows its messages under each field.
  */
 async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState> {
@@ -88,21 +81,17 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
       return { status: "error", errors: { form: [text], phone: [text] } };
     }
     // a developer's computer without a database: checked, then answered with a reference; nothing is stored
-    return { status: "ok", ref: `${kind === "sampleKit" ? "DG-KIT" : "PWM-CB"}-${Math.floor(1000 + Math.random() * 9000)}` };
+    return { status: "ok", ref: `DG-KIT-${Math.floor(1000 + Math.random() * 9000)}` };
   }
   try {
     // the sample kit needs a verified mobile: a signed proof from the OTP check (once OTP is switched on in the admin)
-    if (kind === "sampleKit" && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
-      return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
-    }
-    // a call-back needs no OTP form, but once OTP is on its number must be checked too
-    if (kind === "callback" && (await shopOtpConfig()) && !(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
+    if (!(await isPhoneVerified(d.phone!, data.get("otpProof")?.toString()))) {
       return { status: "error", errors: { phone: [await message("verifyAgain")] }, reverify: true };
     }
     const address = d.city ? `${d.address}, ${d.city}` : d.address;
     // the kit is free, its shipping is not (Admin → Prices). A live website still on the version without payment does not
     // send kitPay, so its form keeps working as before; the browser can't leave it out (submitLead below sets it)
-    const fee = kind === "sampleKit" && (!bridgeContext() || data.get("kitPay") === "1") ? (await pricingForOrder()).kitShippingPaise : 0;
+    const fee = !bridgeContext() || data.get("kitPay") === "1" ? (await pricingForOrder()).kitShippingPaise : 0;
     const pay = fee ? await getPaymentConfig() : null;
     if (fee && !pay && !demoOrdersAllowed()) {
       log("error", "sample kit refused: its shipping can't be paid while payments are switched off (Admin → Payments & OTP)");
@@ -122,16 +111,16 @@ async function submitLeadHere(kind: LeadKind, data: FormData): Promise<LeadState
     await visitorLimit(`lead:mobile:${kind}:${sha256(d.phone!)}`, limit("LEADS_PER_MOBILE"), limit("LEADS_MOBILE_HOURS") * 3600);
     await rateLimit(`lead:all:${kind}`, limit("LEADS_PER_DAY"), 86400);
     const lead = await createLead({
-      kind, name: d.name!, phone: d.phone!, topic: d.topic, message: d.message,
+      name: d.name!, phone: d.phone!,
       email: d.email, address, pincode: d.pincode, product: d.product, phoneVerified: await isPhoneProven(d.phone!, data.get("otpProof")?.toString()),
       ...(fee ? { amount: fee, paymentStatus: pay ? "pending" as const : "demo_unpaid" as const } : {}),
     });
     after(() => linkVisitor(d.phone!));
     // nobody is told about a kit until its shipping is paid
     if (pay) return await startKitPayment(pay, lead.id, lead.ref, fee, null);
-    if (kind === "sampleKit") after(() => trackStep("sample_kit"));
+    after(() => trackStep("sample_kit"));
     const link = await adminLink("/admin/enquiries");
-    afterInTurn(() => (kind === "sampleKit" ? announceKit(lead, link) : tellTeam(kind, leadMail(lead, link))));
+    afterInTurn(() => announceKit(lead, link));
     return { status: "ok", ref: lead.ref };
   } catch (err) {
     if (!(err instanceof AppError)) log("error", "submitLead failed", { kind, err: String(err) });

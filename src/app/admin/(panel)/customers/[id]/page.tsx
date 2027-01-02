@@ -59,7 +59,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             ) : <p className="meta mt-3">No orders yet.</p>}
           </Card>
           <Card>
-            <h2 className="pw-h4">Sample kits & enquiries</h2>
+            <h2 className="pw-h4">Sample kits</h2>
             {c.leadList.length ? (
               <ul className="mt-4 grid gap-3">{c.leadList.map(l => (
                 <li key={l.id} className="rounded-xl border-2 border-ink p-3">

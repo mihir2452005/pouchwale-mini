@@ -58,7 +58,7 @@ type Stored = {
   };
 };
 
-export const MAIL_EVENTS = ["orders", "sampleKit", "callback", "artwork", "payments", "design", "po", "dispatch", "invoices", "customerOrder", "customerKit"] as const;
+export const MAIL_EVENTS = ["orders", "sampleKit", "artwork", "payments", "design", "po", "dispatch", "invoices", "customerOrder", "customerKit"] as const;
 export type MailEvent = (typeof MAIL_EVENTS)[number];
 /** The team emails in the log on the order (`customer_messages.channel`). */
 export const TEAM_CHANNEL = "team";
@@ -75,7 +75,7 @@ const EMPTY: Stored = {
     twofactor: { apiKey: null, template: "" },
   },
   payments: { enabled: false, keyId: "", keySecret: null, webhookSecret: null },
-  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, callback: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, design: false, po: false, invoices: false, dispatch: true, customerOrder: true, customerKit: true }, routes: {} },
+  email: { enabled: false, provider: "resend", apiKey: null, appPassword: null, from: "", to: "", smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: null, backup: true, backupFrom: "", notify: { orders: true, sampleKit: true, artwork: true, /* nobody until someone is ticked for it */ payments: false, design: false, po: false, invoices: false, dispatch: true, customerOrder: true, customerKit: true }, routes: {} },
 };
 
 /**
@@ -300,7 +300,8 @@ export async function buildIntegrations(typed: z.infer<typeof IntegrationsInput>
 
 /** The people and their ticks. Settings saved before this screen existed are turned into the same list. */
 function peopleOf(e: Stored["email"]): TeamPerson[] {
-  if (e.people) return e.people;
+  // a tick for a kind of email there is no more (call-backs) is left out, or the list could not be saved again
+  if (e.people) return e.people.map(p => ({ ...p, gets: p.gets.filter(k => TEAM_EVENTS.includes(k)) }));
   const by = new Map<string, TeamPerson>();
   const person = (email: string) => by.get(email.toLowerCase()) ?? by.set(email.toLowerCase(), { name: "", email, gets: [] }).get(email.toLowerCase())!;
   for (const a of addressesOf(e.to)) person(a);

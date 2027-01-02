@@ -16,9 +16,9 @@ export function signed(text: string) {
   return t === EMAIL_TEAM || t.endsWith(`\n${EMAIL_TEAM}`) ? t : `${t}\n\n${EMAIL_TEAM}`;
 }
 
-export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "callback", "payments", "design", "po", "dispatch", "invoices"] as const;
+export const TEAM_EVENTS = ["orders", "artwork", "sampleKit", "payments", "design", "po", "dispatch", "invoices"] as const;
 export type TeamEvent = (typeof TEAM_EVENTS)[number];
-export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", callback: "Call back", payments: "Razorpay problem", design: "Artwork to design", po: "New PO", dispatch: "Dispatch reminder", invoices: "Invoices" };
+export const TEAM_EVENT_LABEL: Record<TeamEvent, string> = { orders: "New order", artwork: "Artwork", sampleKit: "Sample kit", payments: "Razorpay problem", design: "Artwork to design", po: "New PO", dispatch: "Dispatch reminder", invoices: "Invoices" };
 
 export type TeamPerson = { name: string; email: string; gets: TeamEvent[] };
 

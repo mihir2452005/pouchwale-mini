@@ -204,10 +204,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               ["Best-selling pouch", best ? pouchName(best) : "None yet"],
               ["Top pincode", pin ? `${pin.pincode} (${n(pin.orders)} order${pin.orders === 1 ? "" : "s"})` : "None yet"],
               ["Payment not finished", n(unpaid)],
-              ["Enquiries to answer", `${n(k.openEnquiries)} of ${n(k.enquiries)}`],
+              ["Sample kits to send", `${n(k.openEnquiries)} of ${n(k.enquiries)}`],
             ] as [string, string][]).map(([label, value]) => (
               <div key={label} className="flex items-baseline justify-between gap-4 py-[7px]">
-                <dt className="shrink-0 font-semibold">{label === "Enquiries to answer" && seesLeads ? <Link href="/admin/enquiries?status=new" className="underline underline-offset-4">{label}</Link> : label}</dt>
+                <dt className="shrink-0 font-semibold">{label === "Sample kits to send" && seesLeads ? <Link href="/admin/enquiries?status=new" className="underline underline-offset-4">{label}</Link> : label}</dt>
                 <dd className="min-w-0 text-right font-extrabold tabular-nums">{value}</dd>
               </div>
             ))}
@@ -241,12 +241,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <p className="meta mt-1 mb-5">Where orders are delivered.</p>
           {s.topPincodes.length ? <BarList color="var(--pw-blue)" format={n} rows={s.topPincodes.map(p => ({ label: p.pincode, value: p.orders, note: shortInr(p.revenue) }))} /> : <p className="meta">No orders in this period yet.</p>}
         </Card>
-        <Card>
-          <h3 className="pw-h4">Enquiries by type</h3>
-          <p className="meta mt-1 mb-5">What people want to talk about.</p>
-          {s.enquiryTopics.length ? <BarList color="var(--pw-orange)" format={n} rows={s.enquiryTopics.map(t => ({ label: t.topic, value: t.enquiries }))} /> : <p className="meta">No requests in this period.</p>}
-        </Card>
-        <Card>
+        <Card className="md:col-span-2">
           <h3 className="pw-h4">Devices and pages</h3>
           <p className="meta mt-1 mb-5">Visitors by device, then the most viewed pages.</p>
           {s.devices.length ? (

@@ -24,7 +24,7 @@ const LIMITS = {
   /** orders started from one internet connection, in MINUTES */
   ORDERS_PER_VISITOR: [10, 1, 1000],
   ORDERS_VISITOR_MINUTES: [10, 1, 60],
-  /** sample kit and call-back requests: from one connection in MINUTES, for one mobile number in HOURS, and for the whole shop in a day (each kind) */
+  /** sample kit requests: from one connection in MINUTES, for one mobile number in HOURS, and for the whole shop in a day */
   LEADS_PER_VISITOR: [5, 1, 1000],
   LEADS_VISITOR_MINUTES: [10, 1, 60],
   LEADS_PER_MOBILE: [2, 1, 100],

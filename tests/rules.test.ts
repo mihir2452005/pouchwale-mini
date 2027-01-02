@@ -287,6 +287,7 @@ test("the policies tell about the journey, also when they were saved in Admin be
   const before = { legal: { privacy: [{ title: "x", body: "- How you use our shop: which steps you open, when and for how long, and whether you use a phone, tablet or computer." }] } };
   assert.match(mergeContent(before).legal.privacy[0].body, /for how long, what you choose while you design a pouch/);
   assert.match(legal.privacy[1].body, /record of your visits/);
+  assert.doesNotMatch(legal.privacy[1].body, /ring you back/);
   assert.ok(!legal.cookiesIntro.includes("advertising or tracking"));
   assert.deepEqual(again, legal); // nothing is added twice
   assert.match(JSON.stringify(mergeContent({}).legal.cookies), /we link that random number to it/);
